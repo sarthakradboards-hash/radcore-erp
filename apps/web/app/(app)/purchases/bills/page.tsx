@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { z } from 'zod';
-import { useShowFromUrl } from '../../show-from-url.ts';
+import { chooseInUrl, useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -15,7 +15,7 @@ import { type ListFilterValue } from '../../../../components/ui/table/list-filte
 import { DocList } from '../../doc-list.tsx';
 import { showCost } from '../shared.tsx';
 import { billStatusName, billNumberText } from './bill-shared.tsx';
-import { PaymentBadge, PaymentFilter, type PaymentShow } from '../../payment-status.tsx';
+import { PAYMENT_STATES, PaymentBadge, PaymentFilter, type PaymentShow } from '../../payment-status.tsx';
 
 type Row = z.output<typeof listPurchaseBills.output>['items'][number];
 type Show = Row['status'] | 'all';
@@ -30,16 +30,16 @@ const columns: Column<Row>[] = [
 ];
 
 export default function PurchaseBillsPage() {
-  const [show, setShow] = useState<Show>(useShowFromUrl(PURCHASE_BILL_STATUSES));
-  const [paid, setPaid] = useState<PaymentShow>('all');
+  const show: Show = useShowFromUrl(PURCHASE_BILL_STATUSES);
+  const paid: PaymentShow = useShowFromUrl(PAYMENT_STATES, 'paid');
   const orderId = useSearchParams().get('orderId') ?? undefined;
   const [filter, setFilter] = useState<ListFilterValue>({});
   const list = useApiList(listPurchaseBills, { filter: { ...(orderId === undefined ? {} : { orderId }), ...(show === 'all' ? {} : { status: show }), ...(paid === 'all' ? {} : { paymentStatus: paid }), ...filter } });
   return (
     <DocList title={t('purchases.bills.title')} intro={t('purchases.bills.intro')} label={t('purchases.col.status')}
-      show={show} onShow={setShow} all={t('purchases.bill.all')} statuses={['draft', 'posted', 'cancelled'] as const} name={billStatusName}
+      show={show} onShow={(s) => chooseInUrl({ status: s })} all={t('purchases.bill.all')} statuses={['draft', 'posted', 'cancelled'] as const} name={billStatusName}
       add={{ may: 'bills:write', href: '/purchases/bills/new', label: t('purchases.bill.new') }}
-      tools={<PaymentFilter value={paid} onChange={setPaid} />} onFilter={setFilter} searchLabel={t('purchases.bill.filter.search')} list={list} columns={columns}
+      tools={<PaymentFilter value={paid} onChange={(p) => chooseInUrl({ paid: p })} />} onFilter={setFilter} searchLabel={t('purchases.bill.filter.search')} list={list} columns={columns}
       empty={paid === 'all' ? t('purchases.bills.empty') : t('kit.filter.none')} />
   );
 }

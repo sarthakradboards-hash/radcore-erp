@@ -6,7 +6,7 @@ import { listQuotes } from '@radcore/lib-sales/contract';
 import { formatDate, formatMoney } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useState } from 'react';
-import { useShowFromUrl } from '../../show-from-url.ts';
+import { chooseInUrl, useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -27,13 +27,13 @@ const columns: Column<QuoteRow>[] = [
 ];
 
 export default function QuotesPage() {
-  const [show, setShow] = useState<Show>(useShowFromUrl(SALES_QUOTE_STATUSES));
+  const show: Show = useShowFromUrl(SALES_QUOTE_STATUSES);
   const counts = useStatusCounts('quote');
   const [filter, setFilter] = useState<ListFilterValue>({});
   const list = useApiList(listQuotes, { filter: { ...(show === 'all' ? {} : { status: show }), ...filter } });
   return (
     <DocList title={t('sales.quotes.title')} intro={t('sales.quotes.intro')} label={t('sales.status')}
-      show={show} onShow={setShow} all={t('sales.all')} statuses={SALES_QUOTE_STATUSES} name={(s) => t(`sales.quote.status.${s}`)}
+      show={show} onShow={(s) => chooseInUrl({ status: s })} all={t('sales.all')} statuses={SALES_QUOTE_STATUSES} name={(s) => t(`sales.quote.status.${s}`)}
       add={{ may: 'sales:write', href: '/sales/quotes/new', label: t('sales.quotes.new') }}
       counts={counts} onFilter={setFilter} list={list} columns={columns} empty={t('sales.quotes.empty')} />
   );

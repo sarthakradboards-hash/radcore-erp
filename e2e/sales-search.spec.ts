@@ -54,6 +54,9 @@ test.beforeAll(async ({ browser, baseURL }) => {
         lines: [{ itemId, qty: String(qty), rate: '200', discountPercent: '0' }] });
       await api(r, 'post', `/sales/orders/${orderId}/confirm`, { id: orderId });
       const { lines } = await api<{ lines: { id: string }[] }>(r, 'get', `/sales/orders/${orderId}?input=${q({ id: orderId })}`);
+      // A draft quotation too, for the menu-link test below.
+      await api(r, 'post', '/sales/quotes', { partyId, businessDate: today, validUntil: null, notes: null,
+        lines: [{ itemId, qty: '1', rate: '200', discountPercent: '0' }] });
       for (let n = 0; n < qty; n += 1) {
         await api(r, 'post', '/sales/deliveries', { orderId, locationId: placeId, businessDate: today, notes: null,
           lines: [{ orderLineId: lines[0]!.id, qty: '1', batches: [{ batchId, qty: '1' }], serials: [] }] });
@@ -95,4 +98,17 @@ test('a delivery past the first page is found by its party’s name', async ({ p
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await expect(table.getByRole('cell', { name: NEW }).first()).toBeVisible();
   await expect(page.getByRole('searchbox', { name: 'Search by number or party' })).toHaveValue('');
+});
+
+// A dashboard or Home link opens a list on one status; the menu's plain link to the same page then shows every status again.
+test('the menu link shows every status again', async ({ page }) => {
+  for (const [path, link, status] of [['/sales/deliveries', 'Deliveries', 'Cancelled'], ['/sales/quotes', 'Quotes', 'Declined']] as const) {
+    await page.goto(`${path}?status=${status.toLowerCase()}`);
+    const all = page.getByRole('button', { name: /^All\b/ });
+    await expect(page.getByRole('button', { name: new RegExp(`^${status}`) })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('cell', { name: 'Draft', exact: true })).toHaveCount(0);
+    await page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: link, exact: true }).click();
+    await expect(all).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('cell', { name: 'Draft', exact: true }).first()).toBeVisible();
+  }
 });

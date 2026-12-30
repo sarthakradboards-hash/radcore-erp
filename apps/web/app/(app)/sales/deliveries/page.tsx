@@ -6,7 +6,7 @@ import { formatDate } from '@radcore/lib-common';
 import { listDeliveries } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
-import { useShowFromUrl } from '../../show-from-url.ts';
+import { chooseInUrl, useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -25,12 +25,12 @@ const columns: Column<DeliveryRow>[] = [
 ];
 
 export default function DeliveriesPage() {
-  const [show, setShow] = useState<Show>(useShowFromUrl(STATUSES));
+  const show: Show = useShowFromUrl(STATUSES);
   const [filter, setFilter] = useState<ListFilterValue>({});
   const list = useApiList(listDeliveries, { filter: { ...(show === 'all' ? {} : { status: show }), ...filter } });
   return (
     <DocList title={t('sales.deliveries.title')} intro={t('sales.deliveries.intro')} label={t('sales.status')}
-      show={show} onShow={setShow} all={t('sales.all')} statuses={STATUSES} name={(s) => t(`sales.delivery.status.${s}`)}
+      show={show} onShow={(s) => chooseInUrl({ status: s })} all={t('sales.all')} statuses={STATUSES} name={(s) => t(`sales.delivery.status.${s}`)}
       add={{ may: 'deliveries:write', href: '/sales/deliveries/new', label: t('sales.deliveries.new') }}
       onFilter={setFilter} list={list} columns={columns} empty={t('sales.deliveries.empty')} />
   );
