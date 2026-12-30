@@ -3,10 +3,10 @@
 // Each row says what is being approved, and Review opens here the same panel, with the same checks, as the kind's own page.
 import { formatMoney } from '@radcore/lib-common';
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useMe } from '../../../components/shell/session-provider.tsx';
 import { PageHead } from '../../../components/ui/page/page-head.tsx';
-import { DataTable } from '../../../components/ui/table/data-table.tsx';
+import { Table } from '../../../components/ui/table/table.tsx';
 import { useApiList } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
 import { kindsFor, type ApprovalKind } from '../approval-kinds.ts';
@@ -18,11 +18,19 @@ const name = (kind: ApprovalKind) => t(`home.waiting.${kind.key}` as 'home.waiti
 type Open = { kind: string; row: Row } | null;
 type Outcome = { said: string; what: string; href: string | undefined };
 
-/** The opened request's panel; the keyboard goes to it. */
-function Panel({ children }: { children: ReactNode }) {
+/** The opened request on a card headed by whose it is, what it is and how much; the keyboard goes to it. */
+function Panel({ kind, row, children }: { kind: string; row: Row; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   useEffect(() => { panel.current?.focus(); }, []);
-  return <div ref={panel} tabIndex={-1} className="approvals-panel">{children}</div>;
+  return (
+    <div ref={panel} tabIndex={-1} role="group" aria-labelledby={titleId} className="kit-card approvals-panel">
+      <p id={titleId} className="approvals-panel-title">
+        <strong>{about(kind, row).title}</strong>{row.about?.amount == null ? null : <strong>{formatMoney(row.about.amount)}</strong>}
+      </p>
+      {children}
+    </div>
+  );
 }
 
 /** A kind with nothing waiting draws nothing; one that can't be read says so, and the others still show. */
@@ -44,16 +52,17 @@ function Kind({ kind, open, setOpen, setOutcome, heading }: {
   }, [gone, left, setOpen, heading]);
   if (list.error !== null && left === 0) return <p role="alert" className="kit-form-alert">{t('approvals.failed', { kind: name(kind) })}</p>;
   if (list.isPending) return <p>{t('loading')}</p>;
-  if (left === 0 && !list.hasNextPage) return null;
+  if (left === 0) return null;
   const label = (r: Row, words: 'approvals.open.for' | 'approvals.review.for') =>
     t(words, { kind: name(kind), n: String(list.items.findIndex((x) => x.id === r.id) + 1), who: who(r) });
   return (
     <div ref={table}>
       <h2>{name(kind)}</h2>
-      <DataTable main caption={name(kind)} rowKey={(r) => r.id} list={list} empty={t('approvals.none')} rowFilter={false} columns={[
-        { id: 'what', header: t('approvals.col.what'), cell: (r) => <About kind={kind.key} row={r} /> },
-        { id: 'amount', header: t('approvals.col.amount'), numeric: true, cell: (r) => (r.about?.amount == null ? '' : formatMoney(r.about.amount)) },
-        { id: 'open', header: t('approvals.col.actions'), cell: (r) => (review === undefined ? (
+      {/* A plain table: each request is decided by itself, so there is nothing to tick. The queue is one page. */}
+      <Table caption={name(kind)} rows={list.items} rowKey={(r) => r.id} columns={[
+        { header: t('approvals.col.what'), cell: (r) => <About kind={kind.key} row={r} /> },
+        { header: t('approvals.col.amount'), numeric: true, cell: (r) => (r.about?.amount == null ? '' : formatMoney(r.about.amount)) },
+        { header: t('approvals.col.actions'), cell: (r) => (review === undefined ? (
           <Link className="kit-button" href={kind.record?.(r.recordId) ?? kind.href} aria-label={label(r, 'approvals.open.for')}>{t('approvals.open')}</Link>
         ) : (
           <button type="button" className="kit-button" aria-pressed={mine?.id === r.id} onClick={() => setOpen({ kind: kind.key, row: r })}
@@ -64,7 +73,7 @@ function Kind({ kind, open, setOpen, setOutcome, heading }: {
         // The record is linked only for a person who may read it, which is when the server says what it is about.
         <DecidedContext.Provider key={mine.id}
           value={(said) => setOutcome({ said, what: about(kind.key, mine).title, href: mine.about === null ? undefined : recordPath(kind.key, mine.recordId) })}>
-          <Panel>{review(mine)}</Panel>
+          <Panel kind={kind.key} row={mine}>{review(mine)}</Panel>
         </DecidedContext.Provider>
       )}
     </div>

@@ -138,6 +138,9 @@ test('cash past the limit is approved by another person, by keyboard at 320 px',
   expect(box.x + box.width).toBeLessThanOrEqual(320);
   await press(page, 'button', new RegExp(`^Review: ${CASH}.*${asker.name}`));
   await expect(page).toHaveURL(/\/approvals$/);
+  // The opened card says whose it is and how much, so two like rows can't be mistaken.
+  const card = page.getByRole('group', { name: new RegExp(`Approvals customer ${R}.*2,50,000\\.00`) });
+  await expect(card).toBeFocused();
   const facts = page.getByLabel('What approving posts');
   await expect(facts).toContainText(`Approvals customer ${R}`);
   await expect(facts).toContainText('2,50,000.00');
@@ -205,7 +208,9 @@ test.describe('a request someone else decides while Review is open', () => {
       await review.focus();
       await page.keyboard.press('Enter');
       await expect(page.getByLabel('What approving posts')).toContainText('2,60,000.00');
-      const queue = (await (await other.get(`/api/approvals/cash-limit?input=${enc({ filter: {} })}`)).json()) as { items: { id: string; recordId: string }[] };
+      const listed = await other.get(`/api/approvals/cash-limit?input=${enc({ filter: {}, limit: 100 })}`);
+      expect(listed.status(), await listed.text()).toBe(200);
+      const queue = (await listed.json()) as { items: { id: string; recordId: string }[] };
       await send(other, `/approvals/cash-limit/${queue.items.find((i) => i.recordId === receipt.id)!.id}/decision`, { decision: 'reject', reason: 'E2E: decided elsewhere' });
       await press(page, 'button', 'Approve and post');
       const dialog = page.getByRole('dialog');
