@@ -596,7 +596,7 @@ test('lines', async ({ browser, baseURL, browserName }) => {
 
 /** The customer's invoice, opened again and again as a buyer would: its words, its button and the browser's own "loaded". */
 test('customer link', async ({ browser, baseURL, browserName }) => {
-  test.skip(MODE !== 'link'); test.setTimeout(20 * 60_000); const slow: string[] = []; const v = { template: '/l/invoice', path: '/l/invoice', note: '' };
+  test.skip(MODE !== 'link'); test.setTimeout(20 * 60_000); expect(links['/l/invoice'], 'a real customer link').toBeTruthy(); const slow: string[] = []; const v = { template: '/l/invoice', path: '/l/invoice', note: '' };
   for (let i = 0; i < 40; i += 1) {
     // Every other time after a page behind the sign-in, and through the sweep's own route, as when it hung.
     if (i % 2 === 1) { const before = await fresh(browser, baseURL!, { template: '/hr/payroll-payments', path: '/hr/payroll-payments', note: '' }, 'admin', 1366); await before.page.goto('/hr/payroll-payments', { timeout: 30_000 }).catch((e) => slow.push(`${i} payroll: ${String(e).slice(0, 80)}`)); await before.context.close(); }
