@@ -38,9 +38,10 @@ export default function StockUnitPage() {
   const service = useApiQuery(getServiceUnit, { id }).data;
   useCrumb(u?.serialNo);
   const { permissions } = useMe();
-  // Sales documents are linked only when the read shows the reader this unit's sale: the session doesn't say whether
-  // their sales are all or their own, so a returned unit, or a failed read, gets no link rather than a refusal.
-  const maySales = permissions.includes('sales:read') && service?.sale?.hidden === false;
+  // Without the right, or when the sale is one the reader may not see, the trail says what happened and no more. The
+  // session doesn't say whether a person's sales are all or their own, so on a returned unit everyone with the right
+  // gets the link: for one limited to their own it may end in a refusal, which names nobody.
+  const maySales = permissions.includes('sales:read') && service?.sale?.hidden !== true;
   const back = <p><Link href="/stock/units">{t('stock.units.back')}</Link></p>;
   if (q.error !== null) return <Missing back={back} text={t('stock.units.missing')} retry={q.refetch} />;
   if (u === undefined) return <p>{t('loading')}</p>;
