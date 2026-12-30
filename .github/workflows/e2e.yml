@@ -23,9 +23,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: pics-chromium, specs: "pics826 --workers=1", engine: "chromium", base: "" }
-          - { name: pics-firefox, specs: "pics826 --workers=1", engine: "firefox", base: "" }
-          - { name: pics-webkit, specs: "pics826 --workers=1", engine: "webkit", base: "" }
+          - { name: filters-chromium, specs: "v826 -g '826-8' --workers=1", engine: "chromium", base: "" }
+          - { name: filters-firefox, specs: "v826 -g '826-8' --workers=1", engine: "firefox", base: "" }
+          - { name: filters-webkit, specs: "v826 -g '826-8' --workers=1", engine: "webkit", base: "" }
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
