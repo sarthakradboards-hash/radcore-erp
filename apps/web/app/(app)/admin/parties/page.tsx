@@ -52,7 +52,7 @@ export default function PartiesPage() {
           <button type="button" className="kit-button kit-button-primary" onClick={() => setAdding(true)}>{t('admin.parties.add')}</button>
         ) : null}
       </div>
-      <p>{t('admin.parties.intro')}</p>
+      <p className="page-intro">{t('admin.parties.intro')}</p>
       <DataTable main rowFilter={false} caption={t('admin.parties.title')} columns={columns} rowKey={(p) => p.id} list={list} empty={t('admin.parties.empty')}
         tools={<>
           <SearchBox compact label={t('admin.parties.search')} action={t('admin.audit.apply')} onSearch={setSearch} />
