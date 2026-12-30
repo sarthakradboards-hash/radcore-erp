@@ -112,6 +112,8 @@ test('the items view switch keeps the search', async ({ page }) => {
   await box.fill(`SS-${u}`);
   await page.getByRole('button', { name: 'Show', exact: true }).click();
   const view = page.getByRole('combobox').filter({ has: page.locator('option[value="cards"]') });
+  // Choosing an option doesn't focus the box; a keyboard user's is focused, and a box drawn anew would lose it.
+  await view.focus();
   await view.selectOption('cards');
   await expect(page.getByRole('link', { name: `Search charger ${u}` })).toBeVisible();
   await expect(box).toHaveValue(`SS-${u}`);
