@@ -26,6 +26,8 @@ test.beforeAll(async ({ browser, baseURL }) => {
     const { id: categoryId } = await post<{ id: string }>(r, baseURL!, '/item-categories', { name: `Focus goods ${u}` });
     const { id: itemId } = await post<{ id: string }>(r, baseURL!, '/items', { sku: `FP-${u}`, name: ITEM, categoryId, hsn: '9503', unit: 'NOS', barcode: null,
       serialised: false, hasChassis: false, purchasePrice: '100' });
+    await post(r, baseURL!, '/items', { sku: `FQ-${u}`, name: `Focus panel ${u}`, categoryId, hsn: '9503', unit: 'NOS', barcode: null,
+      serialised: false, hasChassis: false, purchasePrice: '100' });
     const { id: placeId } = await post<{ id: string }>(r, baseURL!, '/stock/locations', { code: `FP-${u}`, name: `Focus store ${u}`, kind: 'store' });
     const today = indiaDate(new Date());
     await openYearFor(today);
@@ -160,4 +162,32 @@ test('Escape in a dialog closes the picker’s list first, and the next one the 
   await expect(box).toHaveValue(ITEM);
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+});
+
+test('Enter before the answer for the new text picks nothing from the old one, then picks the match', async ({ page }) => {
+  await page.goto('/sales/quotes/new');
+  const item = page.getByRole('group', { name: /^Line 1\b/ }).getByRole('combobox', { name: 'Item' });
+  await item.fill(u);
+  await expect(page.getByRole('option', { name: `Focus panel ${u}` })).toHaveAttribute('data-selected', 'true');
+  await page.route(/\/api\/items\?/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  await item.fill(ITEM);
+  await item.press('Enter');
+  await expect(item).toHaveValue(ITEM);
+  await expect(item).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('option', { name: `Focus panel ${u}` })).toHaveCount(0);
+  await item.press('Enter');
+  await expect(item).toHaveAttribute('aria-expanded', 'false');
+  await expect(item).toHaveValue(ITEM);
+});
+
+test('a scan sent while the lookup is slow still adds the scanned item, and only it', async ({ page }) => {
+  await page.goto('/sales/invoices/new-items');
+  await page.getByLabel('Goods leave from').selectOption({ label: `Focus store ${u}` });
+  await page.route(/\/api\/items\?/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  const box = page.getByRole('searchbox', { name: 'Search or scan' });
+  await box.focus();
+  await page.keyboard.type(`FP-${u}`);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('group', { name: ITEM }).getByLabel('Rate before GST')).toBeVisible();
+  await expect(page.getByRole('group', { name: `Focus panel ${u}` })).toHaveCount(0);
 });

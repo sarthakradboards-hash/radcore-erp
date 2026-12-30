@@ -94,6 +94,9 @@ export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, 
         onKeyDown={(e) => {
           // Escape closes the list first; a dialog the picker sits in closes on the next Escape.
           if (e.key === 'Escape' && shown) { e.preventDefault(); setOpen(false); }
+          // Until the answer for this text is in, the rows are the last text's: a fast typist or a scanner would pick a
+          // wrong record (RAD-277). cmdk leaves a prevented Enter alone.
+          if (e.key === 'Enter' && query.trim() !== '' && loading) e.preventDefault();
           // cmdk scrolls only when the highlight moves, so with one match, or at an end, an arrow left it off screen.
           if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown) {
             requestAnimationFrame(() => list.current?.querySelector('[cmdk-item][data-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
