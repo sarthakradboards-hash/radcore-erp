@@ -102,3 +102,23 @@ test('a screen that fails inside the app keeps the top bar', async ({ page, base
   expect(pageProblems.join('\n')).toContain('console error');
   pageProblems.length = 0;
 });
+
+test.describe('when the server fails', () => {
+  test.use({ storageState: stateFor('admin') });
+  // Page, then the read that fails on it.
+  const FAILS: [string, string][] = [['/accounts/bank', '/api/money-accounts'], ['/accounts/bank/reconciliation', '/api/money-accounts'],
+    ['/accounts/payments/new', '/api/money-accounts'], ['/accounts/transfers/new', '/api/money-accounts'], ['/hr/hiring', '/api/hr/openings'],
+    ['/account/sessions', '/api/me/sessions'], [`/workshop/jobs/${randomUUID()}`, '/api/jobs/']];
+  test('each screen says the server failed, with Try again, and never blames a permission', async ({ page, pageProblems }) => {
+    test.setTimeout(120_000);
+    for (const [at, read] of FAILS) {
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await page.route((url) => url.pathname.startsWith(read), (route) => route.fulfill({ status: 500, json: {} }));
+      await page.goto(at);
+      await expect(page.getByRole('main').getByRole('button', { name: 'Try again' }), at).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole('main').getByRole('heading', { level: 1 }), at).toBeVisible();
+      await expect(page.getByRole('main'), at).not.toContainText(/permission|shown to you|can’t see/);
+    }
+    pageProblems.length = 0; // the failures are this test's own
+  });
+});

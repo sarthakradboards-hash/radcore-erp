@@ -1,6 +1,7 @@
 'use client';
 // Your sessions (M1-16, RAD-55): where you're signed in, and ending any but this one. This device's session ends by
 // signing out, so it has no End button (endMySession refuses it with current_session).
+import { FailedNote } from '../ui/page-state.tsx';
 import { endMySession, listMySessions } from '@radcore/lib-platform/contract';
 import { formatMoment } from '@radcore/lib-common';
 import { ApiError } from '../../lib/api-client.ts';
@@ -15,7 +16,7 @@ export function SessionsList() {
   const list = useApiList(listMySessions, { filter: {} });
   const end = useApiMutation(endMySession, { invalidates: [listMySessions] });
   if (list.isPending) return <p role="status">{t('loading')}</p>;
-  if (list.error) return <p role="alert">{message(list.error)}</p>;
+  if (list.error !== null && list.items.length === 0) return <FailedNote error={list.error} retry={list.refetch} />;
   const finish = (id: string, device: string) => end.submit({ id })
     .then(() => announce(t('sessions.ended', { device })), () => undefined); // the error shows below the list
   return (

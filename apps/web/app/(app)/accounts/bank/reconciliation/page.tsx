@@ -2,6 +2,7 @@
 // The bank reconciliation statement (RAD-168 on RAD-165's #464; ADR-009 §12, GL-132): for a bank account and a date, the
 // balance in the books, the lines each side doesn't show the other by then, what they leave unexplained, and the bank's
 // balance. Every figure is the server's; the screen only lays them out. bank:read, and money_accounts:read for the accounts.
+import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { readFailure } from '../../../../../lib/api/read-failure.ts';
 import { dateString, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { listMoneyAccounts, reconciliationContract } from '@radcore/lib-accounts/contract';
@@ -102,7 +103,7 @@ function Chosen() {
   const dateId = useId();
   const dated = dateString().safeParse(asAt).success;
   const body = !mayRead ? <p>{t('books.bank.none')}</p>
-    : money.error !== null ? <p role="alert" className="kit-form-alert">{t('books.bank.noAccounts')}</p>
+    : money.data === undefined && money.error !== null ? <FailedNote error={money.error} retry={money.refetch} />
     : money.data === undefined ? <p>{t('loading')}</p>
     : banks.length === 0 ? <p>{t('books.bank.empty')}</p>
     : (
