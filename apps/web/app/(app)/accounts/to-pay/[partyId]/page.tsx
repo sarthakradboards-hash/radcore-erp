@@ -6,6 +6,7 @@ import { financialYear, formatDate, indiaDate } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useId } from 'react';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { PageHead } from '../../../../../components/ui/page/page-head.tsx';
 import { CountCards, Missing } from '../../../../../components/ui/record/record.tsx';
@@ -16,12 +17,14 @@ import { showCost } from '../../../purchases/shared.tsx';
 import { useSupplierPayment } from '../../../sales/invoices/register-payment.tsx';
 import { documentHref } from '../../collect/document-href.ts';
 import { owedCards } from '../owed-cards.ts';
+import '../to-pay.css';
 
 export default function SupplierToPayPage() {
   const { partyId } = useParams<{ partyId: string }>();
   const { permissions } = useMe();
   const q = useApiQuery(getToPay, { id: partyId });
   const payment = useSupplierPayment(q.data, q);
+  useCrumb(q.data?.party.name);
   const billsId = useId();
   const back = <p><Link href="/accounts/to-pay">{t('books.toPay.back')}</Link></p>;
   if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('books.toPay.missing')} retry={q.refetch} />;
@@ -29,9 +32,9 @@ export default function SupplierToPayPage() {
   if (s === undefined) return <p>{t('loading')}</p>;
   const today = indiaDate(new Date());
   return (
-    <>
+    <div className="to-pay">
       {payment.dialog}
-      <PageHead title={t('books.toPay.supplier', { party: s.party.name })} intro={t('books.collect.st.days', { n: String(s.party.creditDays) })}
+      <PageHead title={s.party.name} intro={t('books.collect.st.days', { n: String(s.party.creditDays) })}
         actions={(
           <>
             {permissions.includes('parties:read')
@@ -40,20 +43,21 @@ export default function SupplierToPayPage() {
           </>
         )} />
       <CountCards label={t('books.toPay.totals')} cards={owedCards(s)} />
-      <h2 id={billsId}>{t('books.collect.bills')}</h2>
-      {s.bills.length === 0 ? <p>{t('books.collect.bills.none')}</p> : (
+      <p className="kit-field-hint">{t('books.toPay.notOnBill.note')}</p>
+      {s.bills.length === 0 ? <><h2 id={billsId}>{t('books.collect.bills')}</h2><p>{t('books.collect.bills.none')}</p></> : (
         <div className="kit-table">
+          <h2 id={billsId}>{t('books.collect.bills')}</h2>
           <div className="kit-table-scroll" role="region" aria-labelledby={billsId} tabIndex={0}>
-            <table>
+            <table className="to-pay-bills">
               <thead>
                 <tr>
                   <th scope="col">{t('books.collect.bills.col.document')}</th>
                   <th scope="col">{t('books.collect.bills.col.date')}</th>
                   <th scope="col">{t('books.collect.bills.col.due')}</th>
-                  <th scope="col" className="kit-numeric">{t('books.collect.bills.col.open')}</th>
                   <th scope="col" className="kit-numeric">{t('books.collect.bills.col.amount')}</th>
                   <th scope="col" className="kit-numeric">{t('books.collect.bills.col.paid')}</th>
-                  <th scope="col">{t('books.collect.bills.col.overdue')}</th>
+                  <th scope="col" className="kit-numeric">{t('books.collect.bills.col.open')}</th>
+                  <th scope="col">{t('books.toPay.col.details')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -61,15 +65,21 @@ export default function SupplierToPayPage() {
                   // A link only where there is a number to read and a page to open.
                   const href = b.number === null ? null : documentHref(b.table, b.id);
                   const text = b.number ?? b.entryNumber;
+                  const overdue = b.overdue ? <span className="kit-badge" data-tone="danger">{t('books.toPay.col.overdue')}</span> : null;
                   return (
                     <tr key={`${b.table}:${b.id}`}>
                       <td>{href === null ? text : <Link href={href}>{text}</Link>}</td>
-                      <td>{formatDate(b.date)}</td>
-                      <td>{formatDate(b.due)}</td>
-                      <td className="kit-numeric">{showCost(b.open)}</td>
-                      <td className="kit-numeric">{showCost(b.amount)}</td>
-                      <td className="kit-numeric">{showCost(b.paid)}</td>
-                      <td>{b.overdue ? t('books.collect.yes') : t('books.collect.no')}</td>
+                      <td data-wide className="kit-date">{formatDate(b.date)}</td>
+                      <td data-wide className="kit-date">{formatDate(b.due)} {overdue}</td>
+                      <td data-wide className="kit-numeric">{showCost(b.amount)}</td>
+                      <td data-wide className="kit-numeric">{showCost(b.paid)}</td>
+                      <td className="kit-numeric to-pay-figure">{showCost(b.open)}</td>
+                      <td>
+                        <span className="to-pay-line">
+                          <span>{t('books.collect.bills.col.due')} {formatDate(b.due)}</span> · <span>{t('books.collect.bills.col.amount')} {showCost(b.amount)}</span>
+                          {' · '}<span>{t('books.collect.bills.col.paid')} {showCost(b.paid)}</span> {overdue}
+                        </span>
+                      </td>
                     </tr>
                   );
                 })}
@@ -78,7 +88,6 @@ export default function SupplierToPayPage() {
           </div>
         </div>
       )}
-      <p className="kit-field-hint">{t('books.toPay.notOnBill.note')}</p>
-    </>
+    </div>
   );
 }
