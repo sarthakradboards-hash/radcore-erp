@@ -308,7 +308,7 @@ export function DataTable<T extends RowData, K extends string = string>(
               <tr>
                 <td />
                 {columns.map((c, i) => (
-                  <td key={c.id} className={c.numeric === true ? 'kit-numeric' : undefined}>
+                  <td key={c.id} className={c.numeric === true ? 'kit-numeric' : undefined} data-label={c.total === undefined ? undefined : c.header}>
                     {c.total !== undefined ? totalOf(c, ticked.length > 0 ? ticked : shown)
                       : i !== 0 ? null : ticked.length > 0 ? t('kit.table.totalPicked')
                         : list.hasNextPage ? t('kit.table.totalShown', { count: String(shown.length) }) : t('kit.table.total')}

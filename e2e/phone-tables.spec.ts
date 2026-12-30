@@ -47,6 +47,12 @@ function faults(): string[] {
       }
     }
   }
+  // Off the main list a card has no heading: every value but the first, and every total, says which column it is.
+  for (const cell of document.querySelectorAll('.kit-table-cards:not(.kit-table-main) :is(tbody, tfoot) td')) {
+    if (cell.getClientRects().length === 0 || cell.textContent === '') continue;
+    if (cell.matches('.kit-pick, .kit-pick + td, tfoot td:nth-child(2), [colspan], [data-label=""]') || cell.querySelector(':scope > .kit-badge') !== null) continue;
+    if (getComputedStyle(cell, '::before').content === 'none') found.push(`no column name: ${cell.textContent}`);
+  }
   return [...new Set(found)];
 }
 
