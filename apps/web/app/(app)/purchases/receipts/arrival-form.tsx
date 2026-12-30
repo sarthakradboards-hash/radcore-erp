@@ -30,7 +30,8 @@ function AddOrder({ append, hasLines, fixed, preset }: { append: (lines: Arrival
   // A change keeps the draft's order: only its own lines can be brought back.
   const orderId = fixed ? chosen : picked;
   const error = getFieldState('orderId', formState).error?.message;
-  const order = useApiQuery(getPurchaseOrder, { id: orderId }, { enabled: orderId !== '' }).data;
+  const read = useApiQuery(getPurchaseOrder, { id: orderId }, { enabled: orderId !== '' });
+  const order = read.data;
   const bring = () => {
     if (order === undefined) return;
     setValue('orderId', order.id);
@@ -53,7 +54,7 @@ function AddOrder({ append, hasLines, fixed, preset }: { append: (lines: Arrival
             useSearch={usePlacedOrders} optionLabel={(o) => t('inward.form.order.option', { number: o.number ?? '', supplier: o.supplierName })} />
         </>
       )}
-      <ActButton missing={order === undefined ? t('kit.form.pickFirst', { what: t('inward.form.order') }) : undefined}
+      <ActButton missing={orderId === '' ? t('kit.form.pickFirst', { what: t('inward.form.order') }) : undefined} read={{ picked: orderId, query: read }}
         onClick={() => { bring(); setPicked(''); }}>{t('inward.form.order.add')}</ActButton>
     </div>
   );
