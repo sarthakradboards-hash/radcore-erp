@@ -34,10 +34,12 @@ type Props<T> = {
   /** In a form: the field's ref (so a refused save can focus the box) and its message (marks the box invalid). */
   fieldRef?: (el: HTMLInputElement | null) => void;
   invalid?: string | undefined;
+  /** Must be chosen: a star beside the label, and said to a screen reader. */
+  required?: boolean;
 };
 
 export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, options, optionKey, optionLabel,
-  optionDetail, loading = false, error = null, actions = [], fieldRef, invalid }: Props<T>) {
+  optionDetail, loading = false, error = null, actions = [], fieldRef, invalid, required = false }: Props<T>) {
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -89,7 +91,7 @@ export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, 
   };
 
   return (
-    <div className="kit-field kit-picker">
+    <div className="kit-field kit-picker" data-required={required || undefined}>
       <Command label={label} shouldFilter={false} value={highlight} onValueChange={(key) => setMoved({ matches, key })}
         onKeyDown={(e) => {
           // Escape closes the list first; a dialog the picker sits in closes on the next Escape.
@@ -102,7 +104,7 @@ export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, 
             requestAnimationFrame(() => list.current?.querySelector('[cmdk-item][data-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
           }
         }}>
-        <Command.Input aria-invalid={invalid !== undefined || undefined}
+        <Command.Input aria-invalid={invalid !== undefined || undefined} aria-required={required || undefined}
           ref={(el) => {
             input.current = el;
             fieldRef?.(el);
