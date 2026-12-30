@@ -92,10 +92,14 @@ const brokenNames = (page: Page) => page.evaluate(() => {
 /** A document's line tables on a phone and on a tablet: each line is a card there, so nothing is swiped to (RAD-277). */
 async function noSwipe(page: Page) {
   const wide = page.viewportSize()!;
-  for (const width of [320, 360, 768]) {
+  for (const width of [320, 360, 768, 1024]) {
     await page.setViewportSize({ width, height: 1024 });
+    // Each one that swipes names itself: the table, its widths and the cells that stick out.
     await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.kit-table-stack .kit-table-scroll, html')]
-      .filter((el) => el.scrollWidth > el.clientWidth).length)).toBe(0);
+      .filter((el) => el.scrollWidth > el.clientWidth)
+      .map((el) => `${el.querySelector('caption')?.textContent ?? el.tagName}: ${el.scrollWidth} in ${el.clientWidth}; ${[...el.querySelectorAll('tbody > tr > *')]
+        .filter((c) => c.scrollWidth > c.clientWidth || c.getBoundingClientRect().right > el.getBoundingClientRect().right)
+        .map((c) => `${c.getAttribute('data-label')} "${c.textContent}" ${c.scrollWidth} in ${c.clientWidth}`).join(', ')}`)), `sideways at ${width}`).toEqual([]);
     if (width < 768) expect(await brokenNames(page), `names broken inside a word at ${width}`).toEqual([]);
   }
   await page.setViewportSize(wide);
