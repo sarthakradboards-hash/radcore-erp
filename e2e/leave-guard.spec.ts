@@ -39,6 +39,26 @@ test('a dialog with nothing typed closes at once, on every way out', async ({ pa
   expect(asked).toEqual([]);
 });
 
+test('Back asks, staying keeps the typing, and leaving goes back', async ({ page }) => {
+  await page.goto('/sales/quotes');
+  test.skip(!(await page.evaluate(() => 'navigation' in window)), 'this browser cannot refuse Back');
+  await page.getByRole('link', { name: 'New quote' }).click();
+  const notes = page.getByRole('textbox', { name: 'Notes' });
+  await notes.click();
+  await notes.fill('Half typed');
+  const asked = answers(page, false);
+  // Not page.goBack(): it waits for a navigation that is refused here.
+  await page.evaluate(() => history.back());
+  await expect.poll(() => asked).toEqual(['confirm']);
+  await expect(page).toHaveURL(/\/sales\/quotes\/new$/);
+  await expect(notes).toHaveValue('Half typed');
+  page.removeAllListeners('dialog');
+  answers(page, true);
+  await notes.click(); // the browser refuses a second time only after the person has touched the page again
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/sales\/quotes$/);
+});
+
 test('closing a dialog with typing in it asks, by Escape, × and Cancel', async ({ page }) => {
   await page.goto('/admin/parties');
   await page.getByRole('button', { name: 'New party' }).click();

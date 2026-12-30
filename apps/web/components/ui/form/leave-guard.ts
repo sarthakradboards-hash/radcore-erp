@@ -47,17 +47,27 @@ export function useLeaveGuard(dirty: boolean, values: () => unknown, on: boolean
     const unsaved = () => touched.current && JSON.stringify(values()) !== sent.current;
     const unload = (e: BeforeUnloadEvent) => { if (Date.now() > quietUntil && unsaved()) e.preventDefault(); };
     // Ahead of Next's own link handler, which keeps to a cancelled click.
-    // shortcut: links, a dialog's close, reload and tab close; not the browser's Back button or router.push. Add when Next has
-    // a way to hold a navigation.
+    // shortcut: not router.push. Add when Next has a way to hold a navigation.
     const click = (e: MouseEvent) => {
       if (!unsaved() || !leaves(e)) return;
       if (window.confirm(t('kit.form.leave'))) touched.current = false;
       else e.preventDefault();
     };
+    // Back and Forward within the app fire no beforeunload. The Navigation API can refuse them before Next hears of them.
+    // shortcut: a browser without it goes back unasked, and one that has asked once lets a second Back with no click between
+    // through (it won't let a page trap the person).
+    const history = (window as { navigation?: EventTarget }).navigation;
+    const traverse = (e: Event) => {
+      if ((e as Event & { navigationType?: string }).navigationType !== 'traverse' || !e.cancelable || !unsaved()) return;
+      if (window.confirm(t('kit.form.leave'))) touched.current = false;
+      else e.preventDefault();
+    };
+    history?.addEventListener('navigate', traverse);
     window.addEventListener('beforeunload', unload);
     document.addEventListener('click', click, true);
     dialog?.add(unsaved);
     return () => {
+      history?.removeEventListener('navigate', traverse);
       window.removeEventListener('beforeunload', unload);
       document.removeEventListener('click', click, true);
       dialog?.delete(unsaved);
