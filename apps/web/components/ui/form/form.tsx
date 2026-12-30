@@ -79,11 +79,13 @@ type FormProps<I extends FieldValues, O extends FieldValues> = {
   mapIssues?: (issues: readonly Issue[], values: I) => readonly Issue[];
   /** A filter or a lookup: nothing typed there is lost by leaving, so it doesn't ask. */
   filter?: boolean;
+  /** An action meant to be asked again with the same values (a check, a catch up), so a second press isn't held. */
+  repeats?: boolean;
   children: ReactNode;
 };
 
 export function Form<I extends FieldValues, O extends FieldValues>(
-  { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, filter = false, children, ...aria }: FormProps<I, O>,
+  { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, filter = false, repeats = false, children, ...aria }: FormProps<I, O>,
 ) {
   const [names] = useState<Names>(() => ({ mounted: new Set(), masked: new Set(), required: requiredNames(schema, defaultValues) }));
   const check = zodResolver(schema, { error: plain });
@@ -133,7 +135,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   useEffect(() => form.subscribe({ formState: { values: true }, callback: () => { spent.current = false; } }), [form]);
 
   const submit = form.handleSubmit(async (values) => {
-    if (spent.current) {
+    if (spent.current && !repeats) {
       form.setError('root.server', { type: 'saved', message: t('kit.form.alreadySaved') });
       return;
     }
