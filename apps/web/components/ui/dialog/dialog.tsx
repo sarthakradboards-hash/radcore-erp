@@ -39,7 +39,11 @@ export function Dialog({ open, onOpenChange, title, description, dismissible = t
       <Radix.Portal>
         {/* A click on the overlay (a double click on the opener lands there) must not take focus off the dialog. */}
         <Radix.Overlay className="kit-overlay" onMouseDown={(e) => e.preventDefault()} />
-        <Radix.Content className="kit-dialog" onEscapeKeyDown={stay} onInteractOutside={stay}
+        <Radix.Content className="kit-dialog" onEscapeKeyDown={(e) => {
+          // Radix hears Escape before the box does: an open picker list closes first, the next Escape is ours (RAD-277).
+          if ((e.target as Element).matches('[cmdk-input][aria-expanded="true"]')) e.preventDefault();
+          else stay?.(e);
+        }} onInteractOutside={stay}
           onOpenAutoFocus={remember} onCloseAutoFocus={giveBack}
           {...(description === undefined && { 'aria-describedby': undefined })}>
           <Radix.Title className="kit-dialog-title">{title}</Radix.Title>
