@@ -81,7 +81,7 @@ export const gst = {
   'gst.rcm.add': 'Add a rule',
   'gst.rcm.add.hint': 'A rule covers its prefix and supplier from its date. The same prefix, supplier and date again corrects that rule.',
   'gst.rcm.correct': 'Correct',
-  'gst.rcm.correct.title': 'Correct the rule for {prefix} from {from}',
+  'gst.rcm.correct.title': 'Correct the rule for {prefix} from',
   'gst.rcm.correct.hint': 'The prefix, supplier and date stay; a different one is a new rule. Say why you’re correcting it.',
   'gst.rcm.save': 'Save rule',
   'gst.rcm.saved': 'The rule for {prefix} from {from} is saved',
