@@ -13,10 +13,19 @@ import { t } from '../../../../../lib/i18n/index.ts';
 
 type Unit = z.output<typeof getServiceUnit.output>;
 
+/** A date stays whole: a narrow line must not break it at its hyphens. */
+export const whole = (date: string) => <span className="kit-date">{date}</span>;
+/** A moment's time may go under its date on a narrow line. */
+const wholeDay = (moment: string) => {
+  const [day = '', time] = moment.split(' ');
+  return <>{whole(day)} {time}</>;
+};
+
 function warrantyText({ status, until, why }: Unit['warranty']) {
   if (why !== null) return t(`stock.units.warranty.${why}`);
   if (until === null) return '';
-  return t(status === 'warranty' ? 'stock.units.warranty.until' : 'stock.units.warranty.over', { date: formatDate(until) });
+  const [before, after] = t(status === 'warranty' ? 'stock.units.warranty.until' : 'stock.units.warranty.over', { date: '|' }).split('|');
+  return <>{before}{whole(formatDate(until))}{after}</>;
 }
 
 // `facts` is the page's own card: it sits beside "Sale and warranty" where there is room.
@@ -50,7 +59,7 @@ export function UnitService({ id, facts }: { id: string; facts: ReactNode }) {
               <dd>{sale.hidden ? t('stock.units.owner.hidden') : sale.customer === null ? '—' : may('parties:read', `/admin/parties/${sale.customer.id}`, sale.customer.name)}</dd>
               {sale.invoice === null ? null : <><dt>{t('stock.units.invoice')}</dt><dd>{may('sales:read', `/sales/invoices/${sale.invoice.id}`, sale.invoice.number)}</dd></>}
               {sale.delivery === null ? null : <><dt>{t('stock.units.delivery')}</dt><dd>{may('sales:read', `/sales/deliveries/${sale.delivery.id}`, sale.delivery.number)}</dd></>}
-              <dt>{t('stock.units.soldOn')}</dt><dd>{sale.soldOn === null ? t('stock.units.notInvoiced') : formatDate(sale.soldOn)}</dd>
+              <dt>{t('stock.units.soldOn')}</dt><dd>{sale.soldOn === null ? t('stock.units.notInvoiced') : whole(formatDate(sale.soldOn))}</dd>
             </>
           )}
           <dt>{t('stock.units.warranty')}</dt><dd>{warrantyText(warranty)}</dd>
@@ -68,7 +77,7 @@ export function UnitService({ id, facts }: { id: string; facts: ReactNode }) {
             { header: t('stock.units.jobs.number'), cell: (j) => may('jobs:read', `/workshop/jobs/${j.id}`, j.number ?? '—') },
             { header: t('stock.units.jobs.stage'), cell: (j) => <span className="kit-badge" data-tone="neutral">{t(`jobs.status.${j.status}`)}</span> },
             { header: t('stock.units.jobs.issue'), cell: (j) => j.issue },
-            { header: t('stock.units.jobs.received'), cell: (j) => formatMoment(j.receivedAt) },
+            { header: t('stock.units.jobs.received'), cell: (j) => wholeDay(formatMoment(j.receivedAt)) },
             { header: t('stock.units.jobs.warranty'), cell: (j) => t(`jobs.warranty.${j.warranty}`) },
           ]} />
         </div>

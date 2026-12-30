@@ -4,14 +4,23 @@
 .unit-facts dd { margin: 0; overflow-wrap: anywhere; }
 .unit-rows .kit-table caption { text-align: start; font-size: var(--text-md); font-weight: 700; color: var(--text); }
 .unit-rows .kit-table caption small { font-size: var(--text-sm); font-weight: 400; color: var(--text-muted); }
-/* A phone shows each row as two or three short lines, never sideways. */
-@media (max-width: 40rem) {
+/* Said only where the column heads are hidden (below). */
+.unit-label { display: none; }
+/* A stage is one badge on one line. */
+.unit-jobs .kit-badge { white-space: nowrap; }
+/* A phone or a tablet shows each row as two or three short lines, never sideways: five columns don't fit at 768 px. */
+@media (max-width: 48rem) {
   .unit-rows .kit-table table, .unit-rows .kit-table tbody, .unit-rows .kit-table caption { display: block; inline-size: 100%; }
   .unit-rows .kit-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .unit-rows .kit-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3);
     padding: var(--space-2) var(--space-3); border-block-end: 1px solid var(--border-subtle); }
   .unit-rows .kit-table td { block-size: auto; inline-size: auto; padding: 0; border: 0; overflow-wrap: anywhere; }
   .unit-rows .kit-table td:nth-child(2) { justify-self: end; }
+  .unit-label { display: inline-block; position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .unit-jobs .kit-table td:nth-child(3) { grid-column: 1 / -1; }
   .unit-jobs .kit-table td:nth-child(n + 4), .unit-trail .kit-table td:nth-child(n + 3) { color: var(--text-muted); font-size: var(--text-sm); }
+}
+/* A phone has no room for two of these side by side: the trail's place, and a job's received time and warranty, take a line each. */
+@media (max-width: 40rem) {
+  .unit-trail .kit-table td:nth-child(3), .unit-jobs .kit-table td:nth-child(n + 4) { grid-column: 1 / -1; }
 }

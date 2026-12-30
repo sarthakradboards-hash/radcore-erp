@@ -13,6 +13,21 @@ type Sold = {
   today: () => string;
 };
 
+/** Pairs of texts in one card or row whose boxes cross; a screen reader's hidden names don't count. */
+const overlaps = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.unit-rows tbody tr, .kit-card')].flatMap((card) => {
+  const texts: { text: string; r: DOMRect }[] = [];
+  const walk = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) {
+    const text = n.textContent ?? '';
+    if (text.trim() === '' || n.parentElement?.closest('.unit-label') !== null) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    texts.push(...Array.from(range.getClientRects(), (r) => ({ text, r })));
+  }
+  const cross = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+  return texts.flatMap((a, i) => texts.slice(i + 1).filter((b) => cross(a.r, b.r)).map((b) => `${a.text} / ${b.text}`));
+}));
+
 export function unitPageTests({ run, u, BUYER, SOLD, CHASSIS, api, fact, heading, today }: Sold): void {
   let unitPath = '';
 
@@ -36,9 +51,43 @@ export function unitPageTests({ run, u, BUYER, SOLD, CHASSIS, api, fact, heading
     await expect(fact(page, 'Sale date')).toHaveText(formatDate(today()));
     await expect(fact(page, 'Warranty')).toContainText('Under warranty until');
     await expectAccessible(page);
-    await page.setViewportSize({ width: 320, height: 640 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    // At each width nothing scrolls sideways, the jobs table included, and each date (sale, warranty, trail, job) sits on
+    // one line: a broken inline box would have two rectangles.
+    // The longest stage word, so the table is measured at its widest.
+    await page.route('**/api/service/units/**', async (route) => {
+      const res = await route.fetch();
+      const body = (await res.json()) as { jobs: { status: string }[] };
+      body.jobs[0]!.status = 'approval';
+      await route.fulfill({ response: res, json: body });
+    });
+    await page.reload();
+    await expect(page.getByText('Waiting for approval')).toBeVisible();
+    const dates = page.locator('.kit-date');
+    await expect(page.getByRole('table', { name: 'Service jobs' })).toBeVisible();
+    await expect(fact(page, 'Warranty').locator('.kit-date')).toHaveCount(1);
+    for (const width of [1024, 768, 360, 320]) {
+      await page.setViewportSize({ width, height: 640 });
+      const wide = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('.unit-rows .kit-table-scroll')]
+        .map((e) => e.scrollWidth - e.clientWidth).filter((over) => over > 0));
+      expect(wide, `sideways at ${width}`).toEqual([]);
+      expect(await dates.evaluateAll((all) => all.filter((d) => d.getClientRects().length !== 1).map((d) => d.textContent)), `split at ${width}`).toEqual([]);
+      if (width === 320) expect(await overlaps(page), 'texts printed over each other').toEqual([]);
+    }
     await page.setViewportSize({ width: 1280, height: 720 });
+
+    // A returned unit (the read says it is with no customer): its old delivery is still one click away for a full-access reader.
+    const reads = '**/api/service/units/**';
+    await page.unroute(reads);
+    await page.route(reads, async (route) => {
+      const res = await route.fetch();
+      await route.fulfill({ response: res, json: { ...((await res.json()) as object), sale: null } });
+    });
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Sale and warranty' })).toBeVisible();
+    await expect(fact(page, 'Owner')).toHaveCount(0);
+    await expect(page.getByRole('table', { name: /^Trail/ }).getByRole('row', { name: /Delivered/ }).getByRole('link')).toHaveCount(1);
+    await page.unroute(reads);
+    await page.reload();
 
     const unit = page.url();
     unitPath = new URL(unit).pathname;
