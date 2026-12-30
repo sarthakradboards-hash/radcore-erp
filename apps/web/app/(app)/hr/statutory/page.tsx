@@ -64,10 +64,9 @@ export default function StatutoryPage() {
         }}>{t('hr.st.confirm')}</button>)) },
     ];
     return (
-      <section key={table} aria-label={t(`hr.st.${table}` as MessageKey)}>
+      <section key={table} className="hr-rates" aria-label={t(`hr.st.${table}` as MessageKey)}>
         <h2>{t(`hr.st.${table}` as MessageKey)}</h2>
-        {/* The heading above names it, so the table's caption is for screen readers only. */}
-        <DataTable main caption={t(`hr.st.${table}` as MessageKey)} columns={columns} rowKey={(r) => r.id} empty={t('hr.st.none')} list={wholeList(data, (d) => d[table] as Row[])} />
+        <DataTable caption={t(`hr.st.${table}` as MessageKey)} columns={columns} rowKey={(r) => r.id} empty={t('hr.st.none')} list={wholeList(data, (d) => d[table] as Row[])} />
         <button type="button" className="kit-button" onClick={() => setAdding(table)}>{t('hr.st.add')}</button>
       </section>
     );

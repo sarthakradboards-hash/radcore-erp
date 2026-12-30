@@ -90,7 +90,8 @@ test('the rates page lists PF, ESIC, professional tax and LWF, each with a Confi
   const pf = page.getByRole('table', { name: 'PF rates' });
   await expect(pf).toContainText('₹15,000.00');
   await expect(pf).not.toContainText('000000');
-  await expect(pf.locator('caption')).toHaveClass('visually-hidden');
+  await expect(pf.locator('caption')).toHaveCSS('width', '1px');
+  await expect(pf.getByRole('columnheader', { name: 'Employer EPS %' })).toBeVisible(); // on a phone too
   await expect(page.getByRole('table', { name: 'Professional tax slabs' })).toContainText('Maharashtra');
   // The add dialog checks its fields on the page before asking the server.
   await expect(page.getByRole('region', { name: 'PF rates' })).toHaveCount(1); // the section, not its table's scroller too
