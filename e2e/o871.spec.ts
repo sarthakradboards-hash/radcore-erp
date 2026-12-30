@@ -60,7 +60,7 @@ test('871 part payment, limits, then the rest: pressed twice records one', async
 test('871 two tabs: the second is told, and records nothing by itself', async ({ page, context }) => {
   const s = await supplier(`T tabs ${u}`, [[2, '80']]), two = await context.newPage(); await opened(page, s.id); await opened(two, s.id);
   await pay(page).click(); await expect(dialog(page)).toHaveCount(0, { timeout: 20_000 }); await expect.poll(async () => (await money(s.id)).open).toEqual([]);
-  await pay(two).click(); await expect.soft(two.getByText(/The balance changed while this was open: ₹0\.00|Nothing is owed on this any more/).first(), 'the second tab is told').toBeAttached(); say('second tab: dialog, words', [await dialog(two).count(), (await main(two).innerText()).slice(0, 300)]); expect(await money(s.id)).toMatchObject({ n: 1, total: '80.00' });
+  await pay(two).click(); await expect.soft(two.getByText(/There’s nothing left to pay here/).first(), 'the second tab is told').toBeAttached(); say('second tab: dialog, words', [await dialog(two).allInnerTexts(), await focused(two)]); await expect.soft(dialog(two).getByRole('textbox')).toHaveCount(0); for (const w of [1366, 320]) { await two.setViewportSize({ width: w, height: 768 }); await expectAccessible(two); expect.soft(await wrong(two), `nothing left, ${w}`).toEqual([]); await shot(two, `nothing-left-${w}`); } await two.setViewportSize({ width: 1366, height: 768 }); expect(await money(s.id)).toMatchObject({ n: 1, total: '80.00' });
   if (await dialog(two).count() > 0) await two.keyboard.press('Escape'); await expect(dialog(two)).toHaveCount(0); await two.waitForTimeout(600); say('second tab afterwards', [(await main(two).innerText()).slice(0, 400), await focused(two)]);
   // A tab left on old figures: the press itself finds nothing owed.
   const t = await supplier(`T stale ${u}`, [[1, '60']]); await two.goto(`/accounts/to-pay/${t.id}`); await expect(btn(two, 'Register payment')).toBeVisible(); await opened(page, t.id); await pay(page).click(); await expect(dialog(page)).toHaveCount(0, { timeout: 20_000 }); await expect.poll(async () => (await money(t.id)).open).toEqual([]);
@@ -143,6 +143,7 @@ for (const side of ['payment', 'receipt'] as const) test(`871 apply part of a ${
 });
 });
 // Two tabs at the same moment: 'pressed' as they fall, 'held' with both payments let go together, after both have read what is owed.
+test.describe('871 at once', () => { test.use({ expectedStatuses: [409, 422] });
 for (const how of ['pressed', 'held'] as const) test(`871 same moment, two tabs, ${how}: the bill is never overpaid, and what is left over is told`, async ({ page, context }) => {
   const b = await supplier(`T same ${how} ${u}`, [[1, '70']]), two = await context.newPage(); await opened(page, b.id); await opened(two, b.id); const posts: string[] = [];
   let go = () => {}; const both = new Promise<void>((d) => { go = d; });
@@ -152,4 +153,13 @@ for (const how of ['pressed', 'held'] as const) test(`871 same moment, two tabs,
   for (const [tab, p] of [['first', page], ['second', two]] as const) say(`same moment ${how}: ${tab} tab`, { dialog: await dialog(p).count(), alerts: await p.getByRole('alert').allInnerTexts(), notices: await p.locator('.admin-notice').allInnerTexts(), button: await btn(p, 'Register payment').count(), page: (await main(p).innerText()).replace(/\s+/g, ' ').slice(0, 420) });
   say(`same moment ${how}`, { m, on, posts }); expect(m.open).toEqual([]); expect(on.reduce((t, r) => t + Number(r['applied']), 0)).toBe(70);
   await page.reload(); await page.waitForTimeout(1500); say(`same moment ${how}: after a reload`, [(await main(page).innerText()).replace(/\s+/g, ' ').slice(0, 420), await page.locator('.admin-notice').allInnerTexts()]); await two.close();
+});
+});
+test('871 an invoice in two tabs: the second is told, records nothing, and can be closed', async ({ page, context, browser, baseURL }) => {
+  const s = await seedSales(browser, baseURL!), two = await context.newPage(), url = `/sales/invoices/${s.overdue.id}`;
+  const receipts = async () => (await sql("select count(*)::int n, coalesce(sum(amount), 0)::text total from radcore.payments where party_id = $1 and kind = 'receipt'", [s.dealerId]))[0]!;
+  for (const p of [page, two]) { await p.goto(url); await btn(p, 'Register payment').click(); await expect(amount(p)).toHaveValue('1050.00'); const from = dialog(p).getByLabel('Money account'); await expect(from.locator('option', { hasText: /bank/i }).first()).toBeAttached(); await from.selectOption({ label: (await from.locator('option', { hasText: /bank/i }).first().textContent())! }); }
+  await pay(page).click(); await expect(dialog(page)).toHaveCount(0, { timeout: 20_000 }); await expect.poll(async () => (await receipts())['total']).toBe('1050.00'); await expect(btn(page, 'Register payment')).toHaveCount(0, { timeout: 15_000 });
+  await pay(two).click(); await expect(dialog(two)).toContainText('₹0.00 is now owed'); say('invoice, second tab says', await dialog(two).getByRole('alert').allInnerTexts()); expect(await receipts()).toEqual({ n: 1, total: '1050.00' });
+  await two.keyboard.press('Escape'); await expect(dialog(two)).toHaveCount(0); await two.waitForTimeout(1500); say('invoice, second tab closed', [await btn(two, 'Register payment').count(), await focused(two)]); expect(await receipts()).toEqual({ n: 1, total: '1050.00' }); await two.close();
 });
