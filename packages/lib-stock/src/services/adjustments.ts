@@ -169,7 +169,7 @@ export const adjustmentApprovalSpec: ApprovalSpec<AdjustmentVersion> = {
     const made = await stockTx(ctx).select({ id: stockAdjustments.id, owner: stockAdjustments.createdBy }).from(stockAdjustments)
       .where(inArray(stockAdjustments.id, rows.map((r) => r.recordId)));
     const names = await placeNames(ctx, rows.map((r) => r.version.locationId));
-    return aboutEach(rows, readableIds(ctx, 'stock:read', made), (v) => ({ name: names.get(v.locationId) ?? null, date: v.businessDate, note: v.reason }));
+    return aboutEach(rows, readableIds(made, (owner) => ctx.can('stock:read', { owner })), (v) => ({ name: names.get(v.locationId) ?? null, date: v.businessDate, note: v.reason }));
   },
   approved: postAdjustment,
   // A refused adjustment stays a draft, for its maker to change or throw away.

@@ -148,7 +148,7 @@ export const transferApprovalSpec: ApprovalSpec<TransferVersion> = {
     const made = await stockTx(ctx).select({ id: stockTransfers.id, owner: stockTransfers.createdBy }).from(stockTransfers)
       .where(inArray(stockTransfers.id, rows.map((r) => r.recordId)));
     const names = await placeNames(ctx, rows.flatMap((r) => [r.version.fromId, r.version.toId]));
-    return aboutEach(rows, readableIds(ctx, 'stock:read', made), (v) => ({ name: `${names.get(v.fromId) ?? ''} → ${names.get(v.toId) ?? ''}`,
+    return aboutEach(rows, readableIds(made, (owner) => ctx.can('stock:read', { owner })), (v) => ({ name: `${names.get(v.fromId) ?? ''} → ${names.get(v.toId) ?? ''}`,
       date: v.businessDate, note: v.reason }));
   },
   approved: async (ctx, id) => { await postTransfer(ctx, id); },

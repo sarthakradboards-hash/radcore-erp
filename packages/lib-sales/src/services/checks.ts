@@ -164,7 +164,7 @@ export function overrideApproval(o: Readonly<{
       const refs = await o.refs?.(ctx, ids);
       // What it's over its limit by tells what the customer owes, so it needs the all-parties key.
       const mayOwe = ctx.can('receivables:read', { owner: '' });
-      return aboutEach(rows, readableIds(ctx, 'sales:read', owned), (version, id) => {
+      return aboutEach(rows, readableIds(owned, (owner) => ctx.can('sales:read', { owner })), (version, id) => {
         const f = said.get(version);
         return f === undefined ? {} : { name: names.get(f.partyId) ?? null, ref: refs?.get(id) ?? null, date: f.date, amount: f.total,
           why: [...new Set(version.issues.map((i) => i.code))].map((code) => ({ code, amount: code === 'over_limit' && mayOwe ? f.over : null })) };

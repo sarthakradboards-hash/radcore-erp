@@ -711,7 +711,9 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       type About = Record<string, unknown> | null;
       const listed = async (as: Principal, path: string): Promise<About[]> => {
         reader = as;
-        const res = await fetch(`http://127.0.0.1:${server.port}${path}?filter=%7B%7D&limit=200`,
+        const route = routes.find((x) => x.contract.path === path);
+        const sent = route === undefined ? path : requestFor(route.contract, { filter: {}, limit: 200 }).path;
+        const res = await fetch(`http://127.0.0.1:${server.port}${sent}`,
           { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } });
         if (res.status >= 500) broken.push(`GET ${path} as ${as.kind}: ${res.status}`);
         return res.status === 200 ? ((await res.json()) as { items: { about: About }[] }).items.map((i) => i.about) : [];

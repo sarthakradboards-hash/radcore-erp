@@ -281,7 +281,7 @@ export const billApproval: ApprovalSpec<Version> = {
     const made = await purchasingTx(ctx).select({ id: purchaseBills.id, owner: purchaseBills.createdBy }).from(purchaseBills)
       .where(inArray(purchaseBills.id, rows.map((r) => r.recordId)));
     const names = await partyNames(ctx, rows.map((r) => r.version.supplierId));
-    return aboutEach(rows, readableIds(ctx, 'purchasing:read', made), (v) => ({ name: names.get(v.supplierId) ?? null, ref: v.supplierInvoiceNumber,
+    return aboutEach(rows, readableIds(made, (owner) => ctx.can('purchasing:read', { owner })), (v) => ({ name: names.get(v.supplierId) ?? null, ref: v.supplierInvoiceNumber,
       date: v.businessDate, amount: ctx.can('cost:read') ? roundMoney(v.statedTotal) : null }));
   },
   async lockFirst(ctx, id) {

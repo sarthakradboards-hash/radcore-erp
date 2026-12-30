@@ -141,7 +141,7 @@ export const orderApproval: ApprovalSpec<Version> = {
     const made = await purchasingTx(ctx).select({ id: purchaseOrders.id, owner: purchaseOrders.createdBy }).from(purchaseOrders)
       .where(inArray(purchaseOrders.id, rows.map((r) => r.recordId)));
     const names = await partyNames(ctx, rows.map((r) => r.version.supplierId));
-    return aboutEach(rows, readableIds(ctx, 'purchasing:read', made), (v) => ({ name: names.get(v.supplierId) ?? null, date: v.businessDate,
+    return aboutEach(rows, readableIds(made, (owner) => ctx.can('purchasing:read', { owner })), (v) => ({ name: names.get(v.supplierId) ?? null, date: v.businessDate,
       amount: ctx.can('cost:read') && v.total !== null ? v.total : null }));
   },
   // The period's locks first, before the engine locks the PO (ADR-006 §1, the auditor on #340), refusing nothing: a

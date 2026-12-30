@@ -293,7 +293,7 @@ export const expenseCashSpec: ApprovalSpec<Version> = {
     const made = await accountsTx(ctx).select({ id: expenses.id, owner: expenses.createdBy }).from(expenses)
       .where(inArray(expenses.id, rows.map((r) => r.recordId)));
     const names = await partyNames(ctx, rows.flatMap((r) => r.version.partyId ?? []));
-    return aboutEach(rows, readableIds(ctx, 'expenses:read', made), (v) => ({ name: names.get(v.partyId ?? '') ?? null, ref: v.supplierInvoiceNumber,
+    return aboutEach(rows, readableIds(made, (owner) => ctx.can('expenses:read', { owner })), (v) => ({ name: names.get(v.partyId ?? '') ?? null, ref: v.supplierInvoiceNumber,
       date: v.businessDate, amount: v.statedTotal }));
   },
   // The period's locks first, before the engine locks the expense, refusing nothing; posting checks under the same locks.

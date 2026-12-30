@@ -149,7 +149,7 @@ export const creditNoteApprovalSpec: ApprovalSpec<NoteVersion> = {
     const names = await partyNames(ctx, found.map((n) => n.partyId));
     const openings = await openingInvoiceNumbers(ctx, rows.flatMap((r) => r.version.openingInvoiceId ?? []));
     const byId = new Map(found.map((n) => [n.id, n]));
-    return aboutEach(rows, readableIds(ctx, 'sales:read', found), (v, id) => ({ name: names.get(byId.get(id)?.partyId ?? '') ?? null,
+    return aboutEach(rows, readableIds(found, (owner) => ctx.can('sales:read', { owner })), (v, id) => ({ name: names.get(byId.get(id)?.partyId ?? '') ?? null,
       ref: v.openingInvoiceId === undefined ? byId.get(id)?.invoice ?? null : openings.get(v.openingInvoiceId) ?? null,
       date: v.businessDate, amount: v.amounts?.total ?? null, note: v.reason,
       why: [...(v.amounts?.late === true ? [{ code: 'late', amount: null }] : []), ...(v.refund === null ? [] : [{ code: 'refund', amount: v.refund.amount }])] }));

@@ -181,7 +181,7 @@ export const cashLimitSpec: ApprovalSpec<{ kind: string; partyId: string; busine
     const made = await accountsTx(ctx).select({ id: payments.id, owner: payments.createdBy }).from(payments)
       .where(inArray(payments.id, rows.map((r) => r.recordId)));
     const names = await partyNames(ctx, rows.map((r) => r.version.partyId));
-    return aboutEach(rows, readableIds(ctx, 'payments:read', made), (v) => ({ name: names.get(v.partyId) ?? null, date: v.businessDate,
+    return aboutEach(rows, readableIds(made, (owner) => ctx.can('payments:read', { owner })), (v) => ({ name: names.get(v.partyId) ?? null, date: v.businessDate,
       amount: v.amount, why: [{ code: v.kind, amount: null }] }));
   },
   // The period's locks first, before the engine locks the payment (the architect on RAD-114), refusing nothing: a

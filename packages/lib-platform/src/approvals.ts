@@ -71,9 +71,10 @@ const notPending = () => new AppError('not_pending', 'This request was already d
 
 const NOTHING: ApprovalAbout = { name: null, ref: null, date: null, amount: null, why: [], note: null };
 
-/** Of `owned` records, those this reader may read under `key`, respecting an own scope (RAD-272). */
-export const readableIds = (ctx: Ctx, key: string, owned: readonly { id: string; owner: string }[]): ReadonlySet<string> =>
-  new Set(owned.filter((o) => ctx.can(key, { owner: o.owner })).map((o) => o.id));
+/** Of `owned` records, those whose owner this reader `may` read, which respects an own scope (RAD-272). The caller says
+ * `ctx.can` itself, where E7 sees it beside the read. */
+export const readableIds = (owned: readonly { id: string; owner: string }[], may: (owner: string) => boolean): ReadonlySet<string> =>
+  new Set(owned.filter((o) => may(o.owner)).map((o) => o.id));
 
 /** A spec's `about`: what `of` says for each row in `readable` (true: every row), the rest left unsaid. */
 export const aboutEach = <V>(rows: readonly { recordId: string; version: V }[], readable: true | ReadonlySet<string>,

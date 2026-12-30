@@ -231,7 +231,7 @@ export const countApprovalSpec: ApprovalSpec<CountVersion> = {
     const made = await stockTx(ctx).select({ id: stockCounts.id, owner: stockCounts.createdBy }).from(stockCounts)
       .where(inArray(stockCounts.id, rows.map((r) => r.recordId)));
     const names = await placeNames(ctx, rows.map((r) => r.version.locationId));
-    return aboutEach(rows, readableIds(ctx, 'stock:read', made), (v) => ({ name: names.get(v.locationId) ?? null, date: v.businessDate, note: v.reason }));
+    return aboutEach(rows, readableIds(made, (owner) => ctx.can('stock:read', { owner })), (v) => ({ name: names.get(v.locationId) ?? null, date: v.businessDate, note: v.reason }));
   },
   approved: postCount,
   // A refused count stays a draft, for its counter to change or throw away.

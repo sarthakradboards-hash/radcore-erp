@@ -73,9 +73,9 @@ export const deliveryOverride = overrideApproval({
     return { figures: figuresOf(d, lines), sale, total: sale.adds };
   },
   async refs(ctx, ids) {
-    const rows = await salesTx(ctx).select({ id: deliveries.id, number: salesOrders.number }).from(deliveries)
+    const rows = await salesTx(ctx).select({ id: deliveries.id, number: salesOrders.number, owner: deliveries.owner }).from(deliveries)
       .innerJoin(salesOrders, eq(salesOrders.id, deliveries.orderId)).where(inArray(deliveries.id, [...ids]));
-    return new Map(rows.map((r) => [r.id, r.number]));
+    return new Map(rows.filter((r) => ctx.can('sales:read', { owner: r.owner })).map((r) => [r.id, r.number]));
   },
   // It records what was approved; posting the delivery is its maker's next step.
 });
