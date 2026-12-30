@@ -8,7 +8,7 @@ import { dec, formatMoney, indiaDate, moneyString, quantityString, sum } from '@
 import { getPartyStatement, listMoneyAccounts, findParties } from '@radcore/lib-accounts/contract';
 import { getSalePrice } from '@radcore/lib-sales/contract';
 import { getItem, getOnHand } from '@radcore/lib-stock/contract';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -16,7 +16,7 @@ import { ActButton, Form, SaveBar, SubmitButton } from '../../../../components/u
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asPrice } from '../../admin/decimal.ts';
+import { asPrice, asWritten } from '../../admin/decimal.ts';
 import { usePlaces } from '../deliveries/shared.tsx';
 import { batchKey, StockPick } from '../deliveries/stock-pick.tsx';
 import { customerMasters } from '../../masters-create.tsx';
@@ -24,9 +24,10 @@ import { PickedField } from '../picked-field.tsx';
 import {
   blankLine, blankPayment, PAYMENT_METHODS, approvalIssues, quickBillSchema, rateFor, type QuickBillInput, type QuickBillValues, type Refusal,
 } from './quick-bill-values.ts';
-import { BuyerBox, HoldChoice, PhoneMatch, Preview, usePartyName } from './quick-bill-extras.tsx';
+import { BuyerBox, type Figures, HoldChoice, PhoneMatch, Preview, usePartyName } from './quick-bill-extras.tsx';
 import { Tiles, type Tile } from './quick-bill-tiles.tsx';
 import { QUICK_BILL_MESSAGES } from './shared.ts';
+import './quick-bill.css';
 
 const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
 
@@ -47,7 +48,7 @@ export function Balance({ partyId }: { partyId: string }) {
   );
 }
 
-/** The customer, optional until here: the Counter (walk-in) customer unless one is named. Found by name or GSTIN, or by mobile number
+/** The customer, asked first so each line's rate is theirs from the start, and optional: the Counter (walk-in) customer unless one is named. Found by name or GSTIN, or by mobile number
  * (parties:contact), or created into Masters from the box. `customer` follows whether a party is chosen. */
 function CustomerBox() {
   const { control, setValue } = useFormContext<QuickBillInput>();
@@ -58,21 +59,22 @@ function CustomerBox() {
   useEffect(() => { setValue('customer', partyId === '' ? 'counter' : 'named'); }, [partyId, setValue]);
   return (
     <fieldset>
-      <legend>{t('sales.quick.customer')}</legend>
-      <p className="kit-field-hint">{t('sales.quick.customer.hint')}</p>
+      {/* Said, not shown: each box names itself, and the line under them says who is billed. */}
+      <legend className="visually-hidden">{t('sales.quick.customer')}</legend>
+      <p className="visually-hidden">{t('sales.quick.customer.hint')}</p>
+      <div className="bill-two">
       <PickedField name="partyId" label={t('sales.quick.party')} hint={t('sales.quick.party.hint')} initial={chosen} useSearch={useParties}
         optionLabel={(p) => p.name} masters={customerMasters} />
       {mayContact ? (
-        <>
           <div className="kit-field">
             <label htmlFor="quick-phone">{t('sales.quick.customer.phone')}</label>
             <input id="quick-phone" type="tel" inputMode="tel" value={phone} onChange={(e) => setValue('contactPhone', e.target.value)} autoComplete="off"
               onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
           </div>
-          <PhoneMatch phone={phone.trim()} />
-        </>
       ) : null}
-      {partyId === '' ? <p>{t('sales.quick.customer.walkin')}</p> : (
+      </div>
+      {mayContact ? <PhoneMatch phone={phone.trim()} /> : null}
+      {partyId === '' ? <p className="kit-field-hint">{t('sales.quick.customer.walkin')}</p> : (
         <>
           <Balance partyId={partyId} />
           <button type="button" className="kit-button" onClick={() => setValue('partyId', '')}>{t('sales.quick.customer.clear')}</button>
@@ -83,7 +85,7 @@ function CustomerBox() {
 }
 
 /** One ticket line: its item's name, quantity, rate and discount, remove, and where it comes from. */
-function TicketLine({ index, onRemove, onSplit }: { index: number; onRemove: () => void; onSplit: () => void }) {
+function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figures: Figures | null; onRemove: () => void; onSplit: () => void }) {
   const { control, setValue, getValues } = useFormContext<QuickBillInput>();
   const itemId = useWatch({ control, name: `lines.${index}.itemId` });
   const qty = useWatch({ control, name: `lines.${index}.qty` });
@@ -98,10 +100,9 @@ function TicketLine({ index, onRemove, onSplit }: { index: number; onRemove: () 
   const price = useApiQuery(getSalePrice, { itemId, ...(customer === 'named' && partyId !== '' ? { partyId } : {}), on },
     { enabled: mayPrice && /^\d{4}-\d{2}-\d{2}$/.test(on) }).data;
   const listRate = price?.rate != null && price.taxInclusive === false ? asPrice(price.rate) : null;
-  const filled = useRef<string | null>(null);
   useEffect(() => {
-    const next = rateFor(false, getValues(`lines.${index}.rate`), filled.current, listRate);
-    filled.current = next.filled;
+    const next = rateFor(false, getValues(`lines.${index}.rate`), getValues(`lines.${index}.filled`) ?? null, listRate);
+    setValue(`lines.${index}.filled`, next.filled);
     if (next.rate !== getValues(`lines.${index}.rate`)) setValue(`lines.${index}.rate`, next.rate);
   }, [listRate, index, getValues, setValue]);
   const item = useApiQuery(getItem, { id: itemId }).data;
@@ -113,23 +114,34 @@ function TicketLine({ index, onRemove, onSplit }: { index: number; onRemove: () 
   useEffect(() => {
     if (only) setValue(`lines.${index}.pick`, quantityString().safeParse(qty.trim()).success ? { [batch]: qty.trim() } : {});
   }, [only, batch, qty, index, setValue]);
+  // The preview's lines are the ticket's, in order; one of another item is an older preview, so it shows nothing.
+  const priced = figures?.lines[index];
   return (
-    <fieldset>
+    <fieldset className="bill-line">
       <legend>{item?.name ?? t('loading')}</legend>
-      {price?.taxInclusive === true ? <p>{t('sales.quick.line.rate.inclusive')}</p> : null}
-      <TextField name={`lines.${index}.qty`} label={t('sales.quick.line.qty')} inputMode="decimal" autoComplete="off" />
-      <TextField name={`lines.${index}.rate`} label={t('sales.quick.line.rate')} inputMode="decimal" autoComplete="off" />
-      <TextField name={`lines.${index}.discountPercent`} label={t('sales.quick.line.discount')} inputMode="decimal" autoComplete="off" />
-      {only ? null : <StockPick index={index} itemId={itemId} onSplit={onSplit} />}
-      <button type="button" className="kit-button" onClick={onRemove}>{t('sales.quick.line.remove', { name: item?.name ?? String(index + 1) })}</button>
+      <button type="button" className="bill-x" aria-label={t('sales.quick.line.remove', { name: item?.name ?? String(index + 1) })} onClick={onRemove}>×</button>
+      <div className="bill-mini">
+        <TextField name={`lines.${index}.qty`} label={t('sales.quick.line.qty')} inputMode="decimal" autoComplete="off" />
+        <TextField name={`lines.${index}.rate`} label={t('sales.quick.line.rate')} inputMode="decimal" autoComplete="off" />
+        <TextField name={`lines.${index}.discountPercent`} label={t('sales.quick.line.discount')} inputMode="decimal" autoComplete="off" />
+      </div>
+      {priced === undefined || priced.itemId !== itemId ? null : (
+        <p className="bill-amount"><span>{t('sales.quick.line.gst', { rate: asWritten(priced.gstRate) })}</span><strong>{formatMoney(priced.lineTotal)}</strong></p>
+      )}
+      {price?.taxInclusive === true ? <p className="kit-field-hint">{t('sales.quick.line.rate.inclusive')}</p> : null}
+      {only ? null : <div className="bill-pick"><StockPick index={index} itemId={itemId} onSplit={onSplit} /></div>}
     </fieldset>
   );
 }
 
 /** The tiles and the running ticket beside them (below them on a phone). A tile adds its item; one already on the ticket gets one more. */
-export function Counter() {
+export function Counter({ figures, before, children, foot, below }: { figures: Figures | null; before: ReactNode; children: ReactNode; foot: ReactNode; below?: ReactNode }) {
   const { control, getValues, setValue } = useFormContext<QuickBillInput>();
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
+  const lines = useWatch({ control, name: 'lines' });
+  // How many of each item are on the ticket, for its tile.
+  const picked = new Map<string, string>();
+  for (const l of lines) if (quantityString().safeParse(l.qty.trim()).success) picked.set(l.itemId, sum([picked.get(l.itemId) ?? '0', l.qty.trim()]).toString());
   const add = (item: Tile) => {
     const at = getValues('lines').findIndex((l) => l.itemId === item.id);
     if (at === -1) append({ ...blankLine, itemId: item.id }, { shouldFocus: false }); // focus stays where the scanner types
@@ -140,16 +152,64 @@ export function Counter() {
     }
   };
   return (
-    <div className="quick-counter">
-      <Tiles onPick={add} />
-      <section aria-labelledby="quick-ticket">
+    <div className="bill">
+      <div className="bill-main">
+        <div className="bill-card bill-top">{before}</div>
+        <div className="bill-card"><Tiles onPick={add} picked={picked} /></div>
+      </div>
+      <section className="bill-card bill-side" aria-labelledby="quick-ticket">
         <h2 id="quick-ticket">{t('sales.quick.ticket')}</h2>
-        {fields.length === 0 ? <p>{t('sales.quick.line.none')}</p> : null}
-        {fields.map((f, i) => (
-          <TicketLine key={f.id} index={i} onRemove={() => remove(i)}
-            onSplit={() => { const here = getValues(`lines.${i}`); append({ ...blankLine, itemId: here.itemId, rate: here.rate, discountPercent: here.discountPercent }); }} />
-        ))}
+        <div className="bill-body">
+          {fields.length === 0 ? <p>{t('sales.quick.line.none')}</p> : null}
+          {fields.map((f, i) => (
+            <TicketLine key={f.id} index={i} figures={figures} onRemove={() => remove(i)}
+              onSplit={() => { const here = getValues(`lines.${i}`); append({ ...blankLine, itemId: here.itemId, rate: here.rate, discountPercent: here.discountPercent }); }} />
+          ))}
+          {children}
+        </div>
+        {foot}
       </section>
+      {below}
+    </div>
+  );
+}
+
+/** A ticket line as the payment step shows it: read only. */
+function SoldLine({ index, figures }: { index: number; figures: Figures | null }) {
+  const { control } = useFormContext<QuickBillInput>();
+  const line = useWatch({ control, name: `lines.${index}` });
+  const name = useApiQuery(getItem, { id: line.itemId }).data?.name ?? t('loading');
+  const priced = figures?.lines[index];
+  const discount = line.discountPercent.trim();
+  const off = moneyString().safeParse(discount).success && dec(discount).gt(0) ? asWritten(discount) : null;
+  return (
+    <li className="bill-amount">
+      <span>{name} · {line.qty} × {formatMoney(line.rate)}{off === null ? '' : ` · ${t('sales.quick.sold.discount', { discount: off })}`}</span>
+      <strong>{priced?.itemId === line.itemId ? formatMoney(priced.lineTotal) : ''}</strong>
+    </li>
+  );
+}
+
+function TicketSummary({ figures }: { figures: Figures | null }) {
+  const { control } = useFormContext<QuickBillInput>();
+  const lines = useWatch({ control, name: 'lines' });
+  const partyId = useWatch({ control, name: 'partyId' });
+  const party = usePartyName(partyId);
+  return (
+    <>
+      <h2>{t('sales.quick.ticket')}</h2>
+      {/* Who the bill is for, said where the money is taken. */}
+      <p className="bill-to">{partyId === '' ? t('sales.quick.sold.counter') : t('sales.quick.sold.to', { name: party?.name ?? t('loading') })}</p>
+      <ul className="bill-sold">{lines.map((l, i) => <SoldLine key={`${i}-${l.itemId}`} index={i} figures={figures} />)}</ul>
+    </>
+  );
+}
+
+/** Below the screen's left column, and inside the form only to sit there: Enter in one of its boxes must not save the bill. */
+function Below({ children }: { children: ReactNode }) {
+  return (
+    <div className="bill-below" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.currentTarget.contains(e.target)) e.preventDefault(); }}>
+      {children}
     </div>
   );
 }
@@ -189,24 +249,24 @@ export function Payments({ left, hint = 'sales.quick.payments.hint' }: { left: s
       {fields.map((f, i) => {
         const method = payments[i]?.method ?? f.method;
         return (
-          <fieldset key={f.id}>
+          <fieldset key={f.id} className="bill-pay">
             <legend>{t('sales.quick.payment', { n: String(i + 1) })}: {t(`sales.quick.payment.method.${method}`)}</legend>
             <TextField name={`payments.${i}.amount`} label={t('sales.quick.payment.amount')} inputMode="decimal" autoComplete="off" />
             {method === 'upi' || method === 'bank' ? (
               <>
                 <SelectField name={`payments.${i}.accountId`} label={t('sales.quick.payment.account')} placeholder={t('sales.quick.payment.account.none')} options={accounts === 'hidden' ? [] : accounts} />
-                <TextField name={`payments.${i}.reference`} label={t(`sales.quick.payment.reference.${method}`)} autoComplete="off" />
+                <TextField name={`payments.${i}.reference`} label={t(`sales.quick.payment.reference.${method}`)} hint={method === 'upi' ? t('sales.quick.payment.reference.upi.hint') : undefined} autoComplete="off" />
               </>
             ) : null}
             {method === 'card' && !hold ? (
               <TextField name={`payments.${i}.approvalCode`} label={t('sales.quick.payment.approval')} hint={t('sales.quick.payment.approval.hint')} autoComplete="off" />
             ) : null}
-            <button type="button" className="kit-button" onClick={() => remove(i)}>{t('sales.quick.payment.remove', { n: String(i + 1) })}</button>
+            <button type="button" className="bill-x" aria-label={t('sales.quick.payment.remove', { n: String(i + 1) })} onClick={() => remove(i)}>×</button>
           </fieldset>
         );
       })}
       <PaymentsTotal />
-      <div className="kit-actions">
+      <div className="kit-actions bill-chips">
         {PAYMENT_METHODS.filter((m) => (m !== 'upi' && m !== 'bank') || accounts !== 'hidden').map((m) => (
           <button key={m} type="button" className="kit-button" onClick={() => start(m)}>{t(`sales.quick.payment.add.${m}`)}</button>
         ))}
@@ -216,19 +276,42 @@ export function Payments({ left, hint = 'sales.quick.payments.hint' }: { left: s
   );
 }
 
+/** The foot of the ticket (the foot of the screen on a phone): the total, a line under it, and the main button. */
+function Foot({ figures, sub, children }: { figures: Figures | null; sub: string; children: ReactNode }) {
+  return (
+    <SaveBar>
+      <div className="bill-sum">
+        <p className="bill-total"><span>{t('sales.quick.done.total')}</span><span>{figures === null ? '—' : formatMoney(figures.total)}</span></p>
+        <p className="kit-field-hint">{sub}</p>
+      </div>
+      {children}
+    </SaveBar>
+  );
+}
+
 /** The save button says what it does: the bill is saved, or held for an approval. */
-export function SubmitLabel({ save = 'sales.quick.save' }: { save?: 'sales.quick.save' | 'sales.invoice.save' }) {
+export function SubmitLabel({ figures, save = 'sales.quick.save', cancel }: { figures: Figures | null; save?: 'sales.quick.save' | 'sales.invoice.save'; cancel?: ReactNode }) {
   const { control } = useFormContext<QuickBillInput>();
   const mode = useWatch({ control, name: 'mode' });
-  // An empty ticket has nothing to save: the button says so when pressed.
-  const empty = useWatch({ control, name: 'lines' }).length === 0;
+  const [partyId, locationId] = useWatch({ control, name: ['partyId', 'locationId'] });
+  const lines = useWatch({ control, name: 'lines' });
+  // New invoice says what the total is waiting for.
+  const why = save !== 'sales.invoice.save' ? null : partyId === '' ? 'customer' : locationId === '' ? 'place' : lines.length === 0 ? 'lines'
+    : lines.some((l) => l.rate.trim() === '') ? 'rate' : null;
   // It appears where "Go to payment" was, so it waits a moment: the rest of a double or triple click or tap does nothing.
   const [justShown, setJustShown] = useState(true);
   useEffect(() => {
     const timer = setTimeout(() => setJustShown(false), 500);
     return () => clearTimeout(timer);
   }, []);
-  return <SaveBar><SubmitButton disabled={justShown} missing={empty ? t('sales.quick.line.none') : undefined}>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton></SaveBar>;
+  return (
+    <Foot figures={figures} sub={figures === null ? (why === null ? '\u00a0' : t(`sales.invoice.direct.total.${why}`))
+      // More than the bill is refused on save, so it is said beside the total first.
+      : dec(figures.paid).gt(figures.total) ? t('sales.quick.foot.over', { amount: formatMoney(dec(figures.paid).minus(figures.total).toString()) }) : `${t('sales.quick.done.paid')} ${formatMoney(figures.paid)} · ${t('sales.quick.done.left')} ${formatMoney(figures.left)}`}>
+      {cancel}
+      <SubmitButton disabled={justShown} missing={lines.length === 0 ? t('sales.quick.line.none') : undefined}>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton>
+    </Foot>
+  );
 }
 
 /** The place the goods leave from: the only place there is is chosen already. */
@@ -240,55 +323,60 @@ export function PlaceBox({ options }: { options: { value: string; label: string 
 }
 
 /** The button that goes to payment: it needs a line, and goes only when the lines are right (a quantity of 0 or none is said on its line). */
-function ToPayment({ onClick }: { onClick: () => void }) {
+function ToPayment({ figures, onClick }: { figures: Figures | null; onClick: () => void }) {
   const { control, trigger } = useFormContext<QuickBillInput>();
   const n = useWatch({ control, name: 'lines' }).length;
   return (
-    <SaveBar>
+    <Foot figures={figures} sub={t('sales.quick.lines.n', { n: String(n) })}>
       <ActButton primary missing={n === 0 ? t('sales.quick.line.none') : undefined} onClick={async () => { if (await trigger('lines')) onClick(); }}>{t('sales.quick.to.payment')}</ActButton>
-    </SaveBar>
+    </Foot>
   );
 }
 
-/** The form, in two steps: the products on the ticket, then payment (the customer, how it is paid, Validate). `refused` is set when a
+export type Step = 'items' | 'payment';
+
+/** The form, in two steps: the products on the ticket, then payment (how it is paid, Validate). `refused` is set when a
  * save was refused in a way a hold answers; `figures` are the preview's, kept by the page. */
-export function QuickBillForm({ labelledBy, initial, refused, figures, onFigures, onSubmit }: {
-  labelledBy: string; initial: QuickBillInput; refused: Refusal;
-  figures: { total: string; left: string; issues: readonly string[] } | null;
-  onFigures: (figures: { total: string; left: string; issues: readonly string[] } | null) => void;
+export function QuickBillForm({ labelledBy, initial, refused, figures, below, step, onStep: setStep, onFigures, onSubmit }: {
+  labelledBy: string; initial: QuickBillInput; refused: Refusal; below: ReactNode;
+  figures: Figures | null;
+  step: Step; onStep: (step: Step) => void;
+  onFigures: (figures: Figures | null) => void;
   onSubmit: (values: QuickBillValues) => Promise<unknown>;
 }) {
   const places = usePlaces('');
-  const [step, setStep] = useState<'items' | 'payment'>('items');
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   // Focus goes to the step's heading when the step changes (not on the first draw).
   useEffect(() => { if (moved.current) heading.current?.focus(); moved.current = true; }, [step]);
   // A select's chosen value is lost if its options arrive after it, so the form waits for the places.
-  if (!places.ready) return <p>{t('loading')}</p>;
+  if (!places.ready) return <><p>{t('loading')}</p>{below}</>;
   return (
     <Form aria-labelledby={labelledBy} schema={quickBillSchema} saved={false} messages={QUICK_BILL_MESSAGES} defaultValues={initial}
       onSubmit={async (v) => { if (step === 'items') setStep('payment'); else await onSubmit(v); }}>
-      <h2 ref={heading} tabIndex={-1}>{t(`sales.quick.step.${step}`)}</h2>
+      <h2 ref={heading} tabIndex={-1} className="visually-hidden">{t(`sales.quick.step.${step}`)}</h2>
       {step === 'items' ? (
-        <>
-          <TextField name="businessDate" label={t('sales.quick.date')} type="date" />
-          <PlaceBox options={places.options} />
-          <Counter />
+        <Counter figures={figures} foot={<ToPayment figures={figures} onClick={() => setStep('payment')} />}
+          below={<Below>{below}</Below>}
+          before={<><CustomerBox /><TextField name="businessDate" label={t('sales.quick.date')} type="date" /><PlaceBox options={places.options} /></>}>
           <Preview onFigures={onFigures} />
-          <ToPayment onClick={() => setStep('payment')} />
-        </>
+        </Counter>
       ) : (
-        <>
-          <button type="button" className="kit-button" onClick={() => setStep('items')}>{t('sales.quick.to.items')}</button>
-          <CustomerBox />
-          <TextAreaField name="notes" label={t('sales.quick.notes')} />
-          <Payments left={figures?.left ?? null} />
-          <Preview onFigures={onFigures} />
-          <HoldChoice issues={approvalIssues(figures?.issues ?? []).length} refused={refused} left={figures?.left ?? null} />
-          <BuyerBox />
-          <SubmitLabel />
-        </>
+        <div className="bill">
+          <div className="bill-main bill-card">
+            <Payments left={figures?.left ?? null} />
+            <TextAreaField name="notes" label={t('sales.quick.notes')} />
+            <HoldChoice issues={approvalIssues(figures?.issues ?? []).length} refused={refused} left={figures?.left ?? null} />
+            {/* Their rates are set on the ticket, so a customer picked here goes back to it. */}
+            <BuyerBox onUse={() => setStep('items')} />
+          </div>
+          <div className="bill-card bill-side">
+            <div className="bill-body"><TicketSummary figures={figures} /><Preview onFigures={onFigures} /></div>
+            {/* Short on screen, so a second press of "Go to payment" never lands on it. */}
+            <SubmitLabel figures={figures} cancel={<button type="button" className="kit-button bill-cancel" aria-label={t('sales.quick.to.items')} onClick={() => setStep('items')}>{t('sales.quick.back')}</button>} />
+          </div>
+          <Below>{below}</Below>
+        </div>
       )}
     </Form>
   );

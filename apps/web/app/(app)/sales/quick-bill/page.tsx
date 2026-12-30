@@ -15,7 +15,9 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { HeldBills } from './held-bills.tsx';
 import { clearHandOver, peekHandOver } from './walk-in-handoff.ts';
 import { QuickBillDone, type Sold } from './quick-bill-done.tsx';
-import { QuickBillForm } from './quick-bill-form.tsx';
+import { PageHead } from '../../../../components/ui/page/page-head.tsx';
+import { StatusBar } from '../../../../components/ui/record/record.tsx';
+import { QuickBillForm, type Step } from './quick-bill-form.tsx';
 import { NEW_QUICK_BILL } from './quick-bill-values.ts';
 import { QUICK_BILL_NEEDS } from './shared.ts';
 import { useBillSave } from './use-bill-save.ts';
@@ -48,25 +50,28 @@ function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUIC
   // Starting another bill remounts the form, so nothing of the last one stays in it.
   const [round, setRound] = useState(0);
   const [heldNote, setHeldNote] = useState(false);
+  const [step, setStep] = useState<Step>('items');
   // Focus goes to the page heading after an action that ends a bill (saved, held, completed, or the next one begun), not on the first draw.
   const heading = useRef<HTMLHeadingElement>(null);
   const acted = useRef(false);
   useEffect(() => { if (acted.current) heading.current?.focus(); acted.current = true; }, [done, round, heldNote]);
-  const next = () => { setDone(null); setPhone(''); reset(); setHeldNote(false); setRound((n) => n + 1); };
+  const next = () => { setDone(null); setPhone(''); reset(); setHeldNote(false); setStep('items'); setRound((n) => n + 1); };
   const missing = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k));
   if (missing.length > 0) {
     return <><h1>{t('sales.quick.title')}</h1><p role="alert" className="kit-form-alert">{t('sales.quick.err.forbidden', { keys: missing.join(', ') })}</p></>;
   }
   const completed = (sold: Sold, mobile = '') => { setPhone(mobile); setDone(sold); later(t('sales.quick.saved', { number: sold.invoice.number })); };
+  const held = <HeldBills onCompleted={(sold) => completed(sold)} onDiscarded={() => heading.current?.focus()} />;
   return (
     <>
-      <h1 id="quick-bill" ref={heading} tabIndex={-1}>{t('sales.quick.title')}</h1>
-      <p>{t('sales.quick.intro')}</p>
+      <PageHead id="quick-bill" title={t('sales.quick.title')} heading={heading} intro={t('sales.quick.intro')}
+        badge={done === null ? <StatusBar label={t('sales.quick.steps')} current={step}
+          steps={[{ key: 'items', label: t('sales.quick.step.items') }, { key: 'payment', label: t('sales.quick.step.payment') }]} /> : null} />
       {unreadable ? <p role="status" className="admin-notice">{t('sales.quick.party.unreadable')}</p> : null}
       {done === null ? (
         <>
           {heldNote ? <p role="status" className="admin-notice">{t('sales.quick.held')}</p> : null}
-          <QuickBillForm key={round} labelledBy="quick-bill" initial={round === 0 ? prefilled : NEW_QUICK_BILL} refused={refused} figures={figures} onFigures={onFigures}
+          <QuickBillForm key={round} labelledBy="quick-bill" initial={round === 0 ? prefilled : NEW_QUICK_BILL} refused={refused} figures={figures} onFigures={onFigures} below={held} step={step} onStep={setStep}
             onSubmit={async (v) => {
               const sold = await submit(v);
               if (sold === 'held') {
@@ -76,8 +81,7 @@ function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUIC
               } else completed(sold, v.phone);
             }} />
         </>
-      ) : <QuickBillDone sold={done} phone={phone} onNext={next} />}
-      <HeldBills onCompleted={(sold) => completed(sold)} onDiscarded={() => heading.current?.focus()} />
+      ) : <><QuickBillDone sold={done} phone={phone} onNext={next} />{held}</>}
     </>
   );
 }

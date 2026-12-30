@@ -8,6 +8,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
+import { PageHead } from '../../../../../components/ui/page/page-head.tsx';
 import { Form } from '../../../../../components/ui/form/form.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { later } from '../../../../../components/ui/live-region.tsx';
@@ -30,11 +31,11 @@ function Customer() {
   const partyId = useWatch({ control: useFormContext<QuickBillInput>().control, name: 'partyId' });
   const chosen = usePartyName(partyId);
   return (
-    <>
+    <div>
       <PickedField name="partyId" label={t('sales.party')} hint={t('sales.quick.party.hint')} initial={chosen} useSearch={useParties}
         optionLabel={(p) => p.name} masters={customerMasters} />
       {partyId === '' ? null : <Balance partyId={partyId} />}
-    </>
+    </div>
   );
 }
 
@@ -54,14 +55,13 @@ export default function NewDirectInvoicePage() {
   const [saved, setSaved] = useState<{ id: string; number: string } | null>(null);
   useCrumb(t('sales.invoice.direct.title'));
   const missing = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k));
-  const title = <h1 id="new-direct-invoice" ref={heading} tabIndex={-1}>{t('sales.invoice.direct.title')}</h1>;
+  const title = <PageHead id="new-direct-invoice" title={t('sales.invoice.direct.title')} heading={heading} intro={t('sales.invoice.direct.intro')} />;
   if (missing.length > 0) {
     return <>{title}<p role="alert" className="kit-form-alert">{t('sales.invoice.direct.forbidden', { keys: missing.join(', ') })}</p></>;
   }
   return (
     <>
       {title}
-      <p>{t('sales.invoice.direct.intro')}</p>
       {/* Seen here; a screen reader hears it once, from later() below. */}
       {round === 0 ? null : (
         <p className="admin-notice">{t('sales.invoice.direct.held')} <Link href="/sales/quick-bill">{t('sales.invoice.direct.held.link')}</Link></p>
@@ -87,17 +87,15 @@ export default function NewDirectInvoicePage() {
               router.replace(`/sales/invoices/${sold.invoice.id}`);
             }
           }}>
-          <Customer />
-          <TextField name="businessDate" label={t('sales.date')} type="date" />
-          <PlaceBox options={places.options} />
-          <Counter />
-          <Sending filledRef={filled} />
-          <TextAreaField name="notes" label={t('sales.quick.notes')} />
-          <Payments left={figures?.left ?? null} hint="sales.invoice.direct.payments.hint" />
-          <p className="kit-field-hint">{t('sales.invoice.direct.credit')}</p>
-          <Preview onFigures={onFigures} schema={schema} />
-          <HoldChoice issues={approvalIssues(figures?.issues ?? []).length} refused={refused} left={figures?.left ?? null} />
-          <SubmitLabel save="sales.invoice.save" />
+          <Counter figures={figures}
+            before={<><Customer /><TextField name="businessDate" label={t('sales.date')} type="date" /><PlaceBox options={places.options} /><Sending filledRef={filled} /></>}
+            foot={<SubmitLabel figures={figures} save="sales.invoice.save" cancel={<Link className="bill-cancel" href="/sales/invoices">{t('sales.cancel')}</Link>} />}>
+            <Preview onFigures={onFigures} schema={schema} />
+            <Payments left={figures?.left ?? null} hint="sales.invoice.direct.payments.hint" />
+            <p className="kit-field-hint">{t('sales.invoice.direct.credit')}</p>
+            <TextAreaField name="notes" label={t('sales.quick.notes')} />
+            <HoldChoice issues={approvalIssues(figures?.issues ?? []).length} refused={refused} left={figures?.left ?? null} />
+          </Counter>
         </Form>
       )}
     </>
