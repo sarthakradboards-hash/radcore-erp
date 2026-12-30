@@ -91,8 +91,9 @@ function Lines() {
         <AddTextButtons onSection={() => append({ kind: 'section', text: '' })} onNote={() => append({ kind: 'note', text: '' })} />
       </>
     )}>
-      {fields.map((f, i) => (rows[i]?.kind ?? f.kind) !== 'item' ? (
-        <TextRowFieldset key={f.id} name="lines" i={i} kind={rows[i]?.kind === 'section' ? 'section' : 'note'} n={numberOf(i)} count={fields.length}
+      {/* The row's own kind: the watched rows are a draw behind a new one, and a section drawn first as an item line lost the cursor. */}
+      {fields.map((f, i) => f.kind !== 'item' ? (
+        <TextRowFieldset key={f.id} name="lines" i={i} kind={f.kind} n={numberOf(i)} count={fields.length}
           move={move} removeAt={removeAt} />
       ) : (
         <fieldset key={f.id} className="record-line" data-cols="2" data-row={i} tabIndex={-1}>
