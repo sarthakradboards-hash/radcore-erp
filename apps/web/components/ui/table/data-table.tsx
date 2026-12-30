@@ -159,6 +159,8 @@ export function DataTable<T extends RowData, K extends string = string>(
   // A masked amount (a cost without cost:read) makes the total masked: never 0.00 or NaN.
   const totalOf = (c: Column<T, K>, rows: readonly T[]) => {
     const amounts = rows.map((r) => c.total!(r)).filter((v) => v !== null);
+    // No amounts at all (drafts only) is blank, not ₹0.00.
+    if (amounts.length === 0) return '';
     return amounts.some(isMasked) ? t('kit.masked') : formatMoney(sum(amounts.filter((v): v is string => !isMasked(v))));
   };
   // "Select all rows" leaves folded groups alone: it never ticks what can't be seen.
@@ -215,9 +217,14 @@ export function DataTable<T extends RowData, K extends string = string>(
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
                 <th scope="col" className="kit-pick">
-                  <input type="checkbox" aria-label={t('kit.table.pickAll')} checked={allTicked}
-                    ref={(el) => { if (el !== null) el.indeterminate = !allTicked && ticked.length > 0; }}
-                    onChange={() => setPicked(allTicked ? new Set() : new Set([...picked, ...open.map(rowKey)]))} />
+                  {shown.length === 0 ? <span className="visually-hidden">{t('kit.table.pick')}</span> : (
+                    <label className="kit-pick-all">
+                      <input type="checkbox" aria-label={t('kit.table.pickAll')} checked={allTicked}
+                        ref={(el) => { if (el !== null) el.indeterminate = !allTicked && ticked.length > 0; }}
+                        onChange={() => setPicked(allTicked ? new Set() : new Set([...picked, ...open.map(rowKey)]))} />
+                      <span className="kit-narrow-only">{t('kit.table.pickAllShort')}</span>
+                    </label>
+                  )}
                 </th>
                 {group.headers.map(({ column }) => {
                   const col = byId.get(column.id);
