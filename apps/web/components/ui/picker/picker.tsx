@@ -16,6 +16,8 @@ import { t } from '../../../lib/i18n/index.ts';
 type Props<T> = {
   label: string;
   hint?: string;
+  /** Words in the empty box, where the hint under it is out of sight (a line table). */
+  placeholder?: string | undefined;
   value: T | null;
   onChange: (value: T) => void;
   /** The search text, sent as `filter.search` by useApiSearch. */
@@ -38,7 +40,7 @@ type Props<T> = {
   required?: boolean;
 };
 
-export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, options, optionKey, optionLabel,
+export function Picker<T>({ label, hint, placeholder, value, onChange, query, onQueryChange, options, optionKey, optionLabel,
   optionDetail, loading = false, error = null, actions = [], fieldRef, invalid, required = false }: Props<T>) {
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
@@ -104,7 +106,7 @@ export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, 
             requestAnimationFrame(() => list.current?.querySelector('[cmdk-item][data-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
           }
         }}>
-        <Command.Input aria-invalid={invalid !== undefined || undefined} aria-required={required || undefined}
+        <Command.Input placeholder={placeholder} aria-invalid={invalid !== undefined || undefined} aria-required={required || undefined}
           ref={(el) => {
             input.current = el;
             fieldRef?.(el);
