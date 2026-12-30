@@ -22,7 +22,7 @@ export const LEAVE_OVER_BALANCE = defineSetting('hr.leave_over_balance', z.enum(
   label: 'Leave over the balance', description: 'Refuse leave that goes past a person’s balance, or approve it with the extra days unpaid.',
   input: { kind: 'choice', choices: [{ value: 'refuse', label: 'Refuse it' }, { value: 'unpaid', label: 'Approve, the extra days unpaid' }] } });
 export const WEEKLY_OFF_NEEDS_PRESENCE = defineSetting('hr.weekly_off_needs_presence', z.boolean(), true, {
-  label: 'Weekly off paid only after a day worked', description: 'A weekly off is paid only in a week with a day present (RC-101). Off, every weekly off is paid.',
+  label: 'Weekly off paid only after a day worked', description: 'A weekly off is paid only in a week with a day present. Off, every weekly off is paid.',
   input: { kind: 'yes_no' } });
 export const RULES_CONFIRMED = defineSetting('hr.rules_confirmed', z.boolean(), false, {
   label: 'Pay rules checked', description: 'Set after the labour adviser has checked these rules and the pay settings. Until then no payroll month can be approved.',
