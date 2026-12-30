@@ -4,7 +4,7 @@ import { defineExport, defineRoute } from '@radcore/lib-platform';
 import {
   bookCredit, cancelClaim, claimableParts, claimsList, createClaim,
   blockedOnParts, cancelPartOrder, fitPart, jobSupply, orderPart, receivePart, resumeRepair,
-  homeNumbers, searchAll,
+  homeNumbers, searchAll, serviceUnit,
   answerEstimateNow, counterForms, approveByLink, declineByLink, startPhotoByLink, startSignatureByLink, confirmPhotosByLink, receiptsByLink, discardForm, jobByLink, receiveForm, shareJobLink, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
   addProductType, jobDashboard, jobRevenue, jobRegister, backToRepair, billAgainNow, cancel, completeBillOn, dropBillOn, handBack, holdBillOn, repairDone, reopen, returnUnrepaired, cantFix, changeProductType, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
   setServiceModel, setServicePart, takeIn,
@@ -14,7 +14,7 @@ import { jobPhotoFiles, jobSignatureFiles } from '@radcore/lib-platform/contract
 import {
   bookClaimCredit, cancelWarrantyClaim, createWarrantyClaim, listClaimableParts, listWarrantyClaims,
   cancelJobPartOrder, fitJobPart, getJobSupply, listBlockedOnParts, orderJobPart, receiveJobPart, resumeJobRepair,
-  getHomeNumbers, search,
+  getHomeNumbers, search, getServiceUnit,
   answerEstimate, approveJobLink, declineJobLink, startJobPhoto, startJobSignature, confirmJobPhotos, viewJobReceipts, discardCounterForm, listCounterForms, receiveCounterForm, shareJob, viewJobLink, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate,
   ackJobAlarm, getJobDashboard, getJobRevenue, listJobRegister, cancelJob, createProductType, billJobAgain, completeJobBill, dropBill, handBackRepaired, holdBill, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
   putServiceModel, putServicePart, takeInJob, updateProductType,
@@ -23,6 +23,7 @@ import {
 export default [
   ...defineExport(serviceExports),
   defineRoute(search, searchAll),
+  defineRoute(getServiceUnit, serviceUnit),
   defineRoute(listClaimableParts, claimableParts),
   defineRoute(listWarrantyClaims, claimsList),
   defineRoute(createWarrantyClaim, createClaim),

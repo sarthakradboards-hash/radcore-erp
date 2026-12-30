@@ -4,7 +4,7 @@ import { idString, READ_TX, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 /** What a search finds, and how many of each kind it shows at most. */
-export const SEARCH_KINDS = ['party', 'invoice', 'quote', 'order', 'delivery', 'purchaseOrder', 'bill', 'lead', 'job', 'item'] as const;
+export const SEARCH_KINDS = ['party', 'invoice', 'quote', 'order', 'delivery', 'purchaseOrder', 'bill', 'lead', 'job', 'unit', 'item'] as const;
 export const SEARCH_PER_KIND = 5;
 
 /** POST /search/find, a read: the records of the kinds above that the person may read, matching by name or number (a lead by name),

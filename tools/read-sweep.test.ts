@@ -199,7 +199,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       content_type, size, status) select $1, 'item_picture', $2, 'pad.webp', 'image/webp', 2048, 'ready' from p`, [picture, `item_picture/${picture}`]);
     await run((ctx) => addItemPicture(ctx, { id: base.plain, fileId: picture }));
     // A unit received above: its trail (RAD-144).
-    add(['GET /stock/units/:id'], (await su.query<{ id: string }>('select id from radcore.units where item_id = $1 order by serial_key limit 1',
+    add(['GET /stock/units/:id', 'GET /service/units/:id'], (await su.query<{ id: string }>('select id from radcore.units where item_id = $1 order by serial_key limit 1',
       [base.serial])).rows[0]?.id);
     add(['hsn'], base.hsn);
     add(['stores'], base.stores);
