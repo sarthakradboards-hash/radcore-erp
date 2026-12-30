@@ -20,7 +20,7 @@ export function Review({ request }: { request: Pending }) {
   return (
     <ApprovalReview approval={priceListApproval} id={request.id} refresh={[listPriceLists, getPriceList]} p="admin.approvals" who={who}
       messages={APPROVAL_MESSAGES} mayApprove={() => shown}>
-      {(a) => <PriceChanges versionId={a.recordId} />}
+      {(a) => <PriceChanges versionId={a.recordId} failed={t('admin.approvals.unreadable')} />}
     </ApprovalReview>
   );
 }
