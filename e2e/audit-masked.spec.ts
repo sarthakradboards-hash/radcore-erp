@@ -92,8 +92,8 @@ for (const width of [320, 390]) test(`at ${width} px the filters fold behind "Fi
   await expectAccessible(page);
 });
 
-test('at 1366 px the filters take two rows at most, and no label lies over its box, on either tab', async ({ page, baseURL }) => {
-  await page.setViewportSize({ width: 1366, height: 768 });
+for (const width of [1280, 1366]) test(`at ${width} px the filters take two rows at most, and no label lies over its box, on either tab`, async ({ page, baseURL }) => {
+  await page.setViewportSize({ width, height: 768 });
   await signedIn(page, baseURL!, admin);
   await page.goto('/admin/audit');
   await page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((k) => k.startsWith('__reactFiber')));
