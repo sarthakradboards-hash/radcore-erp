@@ -225,7 +225,9 @@ const slug = (v: Visit) => `${v.template}${v.note === '' ? '' : `--${v.note}`}`.
 test.beforeAll(async ({ baseURL }) => {
   test.setTimeout(240_000);
   const { all, missing } = await visits();
-  plan = all.filter((v) => ONLY === undefined || v.path.includes(ONLY)).filter((_, i) => i % SHARDS === SHARD - 1);
+  plan = all.filter((v) => ONLY === undefined || v.path.includes(ONLY))
+    // By name, not by place in the list: each job makes its own data, so the lists can differ.
+    .filter((v) => createHash('sha256').update(v.template + v.note).digest()[0]! % SHARDS === SHARD - 1);
   if (SHARD === 1) console.log('NO RECORD FOR >>', JSON.stringify(missing, null, 1));
   console.log(`PLAN ${MODE} ${SHARD}/${SHARDS}: ${plan.length} of ${all.length} visits`);
   links = await tokens();
