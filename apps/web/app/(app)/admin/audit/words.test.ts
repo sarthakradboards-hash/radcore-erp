@@ -58,6 +58,10 @@ it('leaves out a matching form only beside the column it is made from (RAD-277)'
     repeats('sku', { sku: 1 })]).toEqual([true, true, false, false, false]);
 });
 
+it('says a stored month in words, and leaves other text alone (RAD-277)', () => {
+  expect([auditValue('settings', 'value', '2026-10'), auditValue('items', 'notes', '2026-27 season')]).toEqual(['October 2026', '2026-27 season']);
+});
+
 it('words codes by the column’s ending, and a table’s name as its kind (RAD-277)', () => {
   expect([auditValue('journal_entries', 'entry_kind', 'statutory_payment'), auditValue('accounts', 'system_key', 'card_fees'),
     auditValue('payment_allocations', 'document_table', 'opening_payments'), auditValue('items', 'notes', 'card_fees')])
