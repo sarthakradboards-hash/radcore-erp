@@ -12,6 +12,7 @@ import type { Issue } from '@radcore/lib-common';
 import { ApiError } from '../../../lib/api-client.ts';
 import { announce } from '../live-region.tsx';
 import { formAlert, notChosen, omitFields, placeIssues, unshownErrors } from './issues.ts';
+import { enterLeavesDate, halfDates } from './whole-date.ts';
 import './form.css';
 import { t } from '../../../lib/i18n/index.ts';
 import { useLeaveGuard } from './leave-guard.ts';
@@ -86,6 +87,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
 ) {
   const [names] = useState<Names>(() => ({ mounted: new Set(), masked: new Set(), required: requiredNames(schema, defaultValues) }));
   const check = zodResolver(schema, { error: plain });
+  const element = useRef<HTMLFormElement>(null);
   const form = useForm<I, unknown, O>({
     defaultValues,
     shouldFocusError: false,
@@ -93,6 +95,9 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     resolver: async (values, context, options) => {
       const sent = omitFields(values, names.masked);
       const result = await check(sent, context, options);
+      // A half-typed date reaches the schema as empty, so it is refused here, whatever the schema said of it.
+      const half = halfDates(element.current).map((name) => [name, { type: 'date', message: t('kit.form.partialDate') }] as const);
+      if (half.length > 0) return { values: {}, errors: { ...result.errors, ...Object.fromEntries(half) } as FieldErrors<I> };
       const unshown = unshownErrors(result.errors, names.mounted);
       if (unshown.length === 0) return result;
       // No field on screen can show these, so without the alert the save would silently do nothing.
@@ -111,7 +116,6 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   // Form's own focus goes to the first field registered, which isn't the first on the page once a row is added above).
   // `unchosen`: the refusal was for something not chosen, so with no box at fault the cursor goes to the chooser.
   const [refused, setRefused] = useState<{ unchosen: boolean } | null>(null);
-  const element = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (refused === null) return;
     // After the fields have redrawn with their errors: they follow the form's state on their own, a render later.
@@ -160,7 +164,8 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   return (
     <FormProvider {...form}>
       <NamesContext.Provider value={names}>
-        <form ref={element} className={filter ? 'kit-form kit-filter' : 'kit-form'} noValidate onPointerDownCapture={guard.acted} onKeyDownCapture={guard.acted} onInputCapture={guard.acted} onSubmit={(event) => {
+        <form ref={element} className={filter ? 'kit-form kit-filter' : 'kit-form'} noValidate onPointerDownCapture={guard.acted} onKeyDownCapture={guard.acted} onInputCapture={guard.acted}
+          onKeyDown={enterLeavesDate} onSubmit={(event) => {
           event.preventDefault();
           // A form in a dialog opened from a form (a picker's "Create and edit…") is its React child, portal or not.
           event.stopPropagation();
