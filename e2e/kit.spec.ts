@@ -227,7 +227,7 @@ test.describe('the menu and dialogs', () => {
       await page.getByRole('menuitem', { name: 'Cancel invoice' }).click();
       const dialog = page.getByRole('dialog', { name: 'Cancel invoice INV-0042' });
       await dialog.getByLabel('Reason').fill('Typed but not sent');
-      page.once('dialog', (d) => void d.accept()); // typed and not sent, so it asks first (RAD-277)
+      if (how !== 'Keep it') page.once('dialog', (d) => void d.accept()); // typed and not sent: a slip asks first, "Keep it" doesn't (RAD-277)
       if (how === 'Escape') await page.keyboard.press('Escape');
       else await dialog.getByRole('button', { name: how, exact: true }).click();
       await expect(dialog).toHaveCount(0);
@@ -416,6 +416,36 @@ test.describe('the picker', () => {
     await expect(chosen(page)).toHaveText('Devi Traders 1004');
     await input.fill('zzzz');
     await expect(page.getByText('Nothing matches “zzzz”')).toBeVisible(LOAD);
+  });
+
+  test('clicking a filled box and typing replaces the name (WebKit added to it)', async ({ page }) => {
+    await open(page);
+    const input = picker(page);
+    await input.fill('2050');
+    await suggestions(page).first().click();
+    await expect(input).toHaveValue('Gopal Traders 2050');
+    await page.getByRole('heading', { name: 'Pickers' }).click();
+    await input.click();
+    await page.keyboard.type('Devi');
+    await expect(input).toHaveValue('Devi');
+  });
+
+  test('at 320 px the highlighted match comes on screen, and an arrow key brings it back', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await open(page);
+    const input = picker(page);
+    // The box at the foot of the screen, as on a long form.
+    const toFoot = () => input.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom - window.innerHeight + 4));
+    await input.focus();
+    await toFoot();
+    await page.keyboard.type('2050');
+    const only = suggestions(page);
+    await expect(only).toHaveCount(1, LOAD);
+    await expect(only).toBeInViewport({ ratio: 0.95 });
+    await toFoot();
+    await expect(only).not.toBeInViewport({ ratio: 0.95 });
+    await page.keyboard.press('ArrowDown');
+    await expect(only).toBeInViewport({ ratio: 0.95 });
   });
 });
 

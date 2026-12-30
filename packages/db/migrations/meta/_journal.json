@@ -1394,6 +1394,20 @@
       "when": 1798555562648,
       "tag": "0200_owner_parties_write",
       "breakpoints": true
+    },
+    {
+      "idx": 199,
+      "version": "7",
+      "when": 1798616888599,
+      "tag": "0201_supplier_kind_at_posting",
+      "breakpoints": true
+    },
+    {
+      "idx": 200,
+      "version": "7",
+      "when": 1798627107546,
+      "tag": "0202_unpaid_owed",
+      "breakpoints": true
     }
   ]
 }

@@ -212,6 +212,9 @@ describe.skipIf(!url || !superUrl)('debit notes', { timeout: 60_000 }, () => {
     expect([await entryOf(at, id), await entryOf(plain, other)]).toEqual([
       ['Creditors 65100.00 0.00', 'Input CGST 0.00 1550.00', 'Input SGST 0.00 1550.00', 'Stock in Hand 0.00 62000.00'].sort(),
       ['Creditors 62000.00 0.00', 'Stock in Hand 0.00 62000.00'].sort()]);
+    // RAD-268: the return's 3B row follows its bill line, not the supplier as it is now.
+    expect((await su.query(`select sign, credit_cgst, credit_reason from radcore.gst_inward_lines where document_id = $1`, [id])).rows)
+      .toEqual([{ sign: -1, credit_cgst: '1550.00', credit_reason: null }]);
   });
 
   // §8: applied only while the bill has anything open. Paid 150,000.00 of its 195,300.00, the bill takes 45,300.00 of the

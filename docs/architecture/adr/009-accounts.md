@@ -63,7 +63,8 @@ the line's own account for a service bill's charge or an expense.
   expense, where the heads are typed as printed and a mismatch means no credit.
 - **What the line records:** the credit claimed by head, and, where none, why (`supplier_kind`, `blocked`, `state`, or
   `time_barred` past section 16(4), [ADR-010](010-gst.md) §10). ADR-010's 3B tables read the claimed and the ineligible
-  amounts from here.
+  amounts from here. The kind is the supplier's when the document posted: a supplier that later changes kind leaves its
+  posted lines as they are (RAD-268).
 - **Not enforced in M5 (CA-12):** section 16(4)'s cut-off, matching to GSTR-2B, Rule 37's 180-day reversal and Rules
   42 and 43. Until the CA says which the software must hold, they're the CA's monthly checklist, and ADR-010 says where
   each would go.
@@ -474,6 +475,9 @@ paid in cash. Category "Staff welfare", blocked under 17(5)(b).
   row. Where Drizzle can't express a window or a grouping, a view in packages/db does (ADR-002 §3).
 - **Indexes** M5-14 adds: `journal_lines (account_id, business_date, id)`, `journal_lines (party_id, business_date, id)`
   where the party is set, and any other a report's query plan shows it needs.
+- **To pay** (`GET /to-pay`, `reports:read`, RAD-274) lists what suppliers are owed from the payables ageing's own
+  balances and `v_open_bills`, so the two always agree. A bill's amounts are `cost()`, and its supplier's number shows
+  only to someone who may read every document of its kind.
 - **One snapshot.** A report of several figures (trial balance, balance sheet, P&L, ageing) reads in one read-only
   `REPEATABLE READ` transaction, as the books check does (ADR-006 §7).
 - **Closed years** read without their `year_close` entry (§6). Stock valuation and profit by bill and customer show

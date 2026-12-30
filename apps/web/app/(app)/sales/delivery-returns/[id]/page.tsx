@@ -48,7 +48,6 @@ export default function DeliveryReturnPage() {
 
   return (
     <>
-      <p><Link href="/sales/delivery-returns">{t('sales.back')}</Link></p>
       <h1>{ret.number === null ? t('sales.return.title.draft') : t('sales.return.title', { number: ret.number })}</h1>
       <StatusBar label={t('sales.status.step')} steps={returnSteps(ret.status)} current={ret.status} />
       <RelatedRecords label={t('sales.related')} links={[{ label: t('sales.return.delivery'), href: `/sales/deliveries/${ret.deliveryId}` }]} />
@@ -83,7 +82,7 @@ export default function DeliveryReturnPage() {
 
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.return.cancel.title', { number: ret.number ?? '' })}
         description={t('sales.return.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={RETURN_CANCEL_MESSAGES} cancel={t('kit.reason.keep')} action={t('sales.return.cancel')}
+        messages={RETURN_CANCEL_MESSAGES} keep cancel={t('kit.reason.keep')} action={t('sales.return.cancel')}
         onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.return.cancelled')); }}>
         <TextField name="businessDate" label={t('sales.delivery.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('sales.reason')} />

@@ -42,7 +42,7 @@ export function ConfirmDialog({ open, onOpenChange, title, body, action, onConfi
 }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title={title} description={body} schema={nothing} defaultValues={{}}
-      messages={messages} cancel={t(keep ? 'kit.reason.keep' : 'admin.cancel')} action={action} onSubmit={async () => {
+      messages={messages} keep={keep} cancel={t(keep ? 'kit.reason.keep' : 'admin.cancel')} action={action} onSubmit={async () => {
         const said = await onConfirm();
         onOpenChange(false);
         later(said ?? done);

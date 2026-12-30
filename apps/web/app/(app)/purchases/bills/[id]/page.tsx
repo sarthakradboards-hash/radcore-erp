@@ -55,7 +55,6 @@ export default function PurchaseBillPage() {
   const after = <T,>(r: T, status: (typeof PURCHASE_BILL_STATUSES)[number], number: string | null = null, awaiting = false): T => { setTook({ from: read.status, status, number, awaiting }); toHeading(); return r; };
   return (
     <>
-      <p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>
       {payment.dialog}
       <FormView
         actions={(
@@ -114,7 +113,7 @@ export default function PurchaseBillPage() {
         onConfirm={async () => { await remove.submit({ id }); router.push('/purchases/bills'); }} />
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('purchases.bill.cancel.title')}
         description={t('purchases.bill.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={PURCHASE_MESSAGES} cancel={t('kit.reason.keep')} action={t('purchases.bill.cancel')}
+        messages={PURCHASE_MESSAGES} keep cancel={t('kit.reason.keep')} action={t('purchases.bill.cancel')}
         onSubmit={async (v) => { after(await cancel.submit({ id, ...v }), 'cancelled'); setDialog(null); later(t('purchases.bill.cancelled')); }}>
         <TextField name="businessDate" label={t('purchases.bill.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('admin.reason')} />

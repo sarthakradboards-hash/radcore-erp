@@ -129,7 +129,6 @@ export default function OpeningBalancePage() {
   const who = (p: { displayName: string | null }) => p.displayName ?? t('books.unknown');
   return (
     <>
-      {back}
       <h1 id={headingId} ref={heading} tabIndex={-1}>
         {d.number === null ? openingKind(d.kind) : t('books.opening.numbered', { kind: openingKind(d.kind), number: d.number })}
       </h1>

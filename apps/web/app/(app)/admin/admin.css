@@ -59,3 +59,5 @@
 .quick-tiles { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); margin: 0; padding: 0; list-style: none; }
 .quick-tile { display: grid; gap: var(--space-1); align-content: start; inline-size: 100%; min-block-size: 2.75rem; padding: var(--space-2); text-align: start; font: inherit; color: inherit; background: none; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); cursor: pointer; }
 .quick-tile img { inline-size: 100%; block-size: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-sm); }
+/* A full-width tile on a phone stays short enough to show whole above a held Save button. */
+.quick-tile img, .quick-tile .admin-card-blank { max-block-size: 8rem; }

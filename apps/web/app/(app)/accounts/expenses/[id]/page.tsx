@@ -66,7 +66,6 @@ export default function ExpensePage() {
     .map((key) => ({ key, label: t(`books.expense.status.${key}`) }));
   return (
     <>
-      {back}
       <h1 ref={heading} tabIndex={-1}>{expenseTitle(e)}</h1>
       <StatusBar label={t('books.expense.col.status')} steps={steps} current={e.status} />
       {e.awaitingApproval ? <p className="admin-notice">{t('books.expense.awaiting')}</p> : null}
@@ -108,7 +107,7 @@ export default function ExpensePage() {
         onConfirm={async () => { await remove.submit({ id }); afterDelete.focusList = true; router.push('/accounts/expenses'); }} />
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('books.expense.cancel.title')} description={t('books.expense.cancel.body')}
         schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={EXPENSE_MESSAGES}
-        cancel={t('kit.reason.keep')} action={t('books.expense.cancel')} onSubmit={async (v) => {
+        keep cancel={t('kit.reason.keep')} action={t('books.expense.cancel')} onSubmit={async (v) => {
           await cancel.submit({ id, ...v });
           setDialog(null);
           setTimeout(() => { heading.current?.focus(); announce(t('books.expense.cancelled')); }, 0);

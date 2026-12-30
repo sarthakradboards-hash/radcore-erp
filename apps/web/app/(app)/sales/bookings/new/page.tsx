@@ -17,7 +17,6 @@ export default function NewBookingPage() {
   if (!mayWrite) return <><p><Link href="/sales/bookings">{t('sales.back')}</Link></p><p role="alert" className="kit-form-alert">{t('sales.booking.err.noWrite')}</p></>;
   return (
     <>
-      <p><Link href="/sales/bookings">{t('sales.back')}</Link></p>
       <h1 id="new-booking">{t('sales.booking.new.title')}</h1>
       <BookingForm labelledBy="new-booking" initial={NEW_BOOKING} submit={t('sales.booking.form.save')}
         onSubmit={async (v) => {

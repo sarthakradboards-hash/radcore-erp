@@ -3,7 +3,7 @@
 // Invoiced and the party's credit carry until it's invoiced. Its lines copy their order lines' prices unchanged, so
 // only credit is checked here (§9: price where it isn't copied from an approved order line). Over it, posting needs
 // an override someone else approved (sales:override), for exactly these figures and issues, as an order's.
-import { deliveries, deliveryLines, salesOrderLines, salesTx } from '@radcore/db/sales';
+import { deliveries, deliveryLines, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { dec, type Money } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
 import type { Ctx } from '@radcore/lib-platform';
@@ -69,7 +69,13 @@ export const deliveryOverride = overrideApproval({
     if (d === undefined || d.status !== 'draft') return null;
     if (!ctx.can('deliveries:write', { owner: d.owner }) && !ctx.can('sales:override', { owner: d.owner })) return null;
     const lines = await deliveryLinesOf(ctx, id);
-    return { figures: figuresOf(d, lines), sale: await saleOf(ctx, d, lines) };
+    const sale = await saleOf(ctx, d, lines);
+    return { figures: figuresOf(d, lines), sale, total: sale.adds };
+  },
+  async refs(ctx, ids) {
+    const rows = await salesTx(ctx).select({ id: deliveries.id, number: salesOrders.number, owner: deliveries.owner }).from(deliveries)
+      .innerJoin(salesOrders, eq(salesOrders.id, deliveries.orderId)).where(inArray(deliveries.id, [...ids]));
+    return new Map(rows.filter((r) => ctx.can('sales:read', { owner: r.owner })).map((r) => [r.id, r.number]));
   },
   // It records what was approved; posting the delivery is its maker's next step.
 });

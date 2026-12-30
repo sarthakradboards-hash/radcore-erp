@@ -8,13 +8,13 @@ import { Form, SubmitButton } from '../form/form.tsx';
 import { CloseButton, Dialog } from './dialog.tsx';
 
 /** A form's last row: a button that closes the dialog, then the submit. */
-export function FormActions({ cancel, submit, note }: { cancel: ReactNode; submit: ReactNode; note?: string | undefined }) {
+export function FormActions({ cancel, submit, note, keep = false }: { cancel: ReactNode; submit: ReactNode; note?: string | undefined; keep?: boolean }) {
   return (
     <>
       {note === undefined ? null : <p className="kit-note-body">{note}</p>}
       <div className="kit-actions">
         {note === undefined ? null : <p className="kit-actions-note">{note}</p>}
-        <CloseButton>{cancel}</CloseButton>
+        <CloseButton keep={keep}>{cancel}</CloseButton>
         <SubmitButton>{submit}</SubmitButton>
       </div>
     </>
@@ -35,18 +35,20 @@ type FormDialogProps<I extends FieldValues, O extends FieldValues> = {
   messages?: Partial<Record<string, string>> | undefined;
   /** The close button's words and the submit's. */
   cancel: ReactNode;
+  /** The way out reads "Keep it": the person decided not to do the thing, so it closes without asking. */
+  keep?: boolean;
   action: ReactNode;
   children?: ReactNode;
 };
 
 export function FormDialog<I extends FieldValues, O extends FieldValues>(
-  { open = true, onOpenChange, title, description, note, schema, defaultValues, onSubmit, messages, cancel, action, children }: FormDialogProps<I, O>,
+  { open = true, onOpenChange, title, description, note, schema, defaultValues, onSubmit, messages, cancel, keep = false, action, children }: FormDialogProps<I, O>,
 ) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={title} {...(description === undefined ? {} : { description })}>
       <Form schema={schema} defaultValues={defaultValues} saved={false} onSubmit={onSubmit} {...(messages === undefined ? {} : { messages })}>
         {children}
-        <FormActions cancel={cancel} submit={action} note={note} />
+        <FormActions cancel={cancel} keep={keep} submit={action} note={note} />
       </Form>
     </Dialog>
   );

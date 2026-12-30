@@ -180,7 +180,7 @@ function ReceiptPick({ index }: { index: number }) {
     <>
       <DocPicker<ReceiptRow> label={t('purchases.bill.receipt')} hint={t('purchases.bill.receipt.hint')} invalid={message}
         value={receiptId === '' ? null : row?.id === receiptId ? row : receipt ?? null} onChange={choose} useSearch={useReceipts} optionLabel={receiptLabel} />
-      {receipt === undefined && read.error !== null ? <ReadFailed message={t('purchases.pick.receiptFailed')} retry={() => void read.refetch()} /> : null}
+      {receipt === undefined && read.error !== null ? <ReadFailed message={t('purchases.pick.receiptFailed')} retry={() => void read.refetch()} focus={() => focusSoon(`[data-row="${index}"] input`)} /> : null}
       {receiptId !== '' ? <button type="button" className="kit-button" onClick={() => { setValue(name, '', { shouldDirty: true }); clearErrors(name); focusSoon(`[data-row="${index}"] input`); }}>{t('purchases.bill.receipt.none')}</button>
         : receiptLineId !== '' ? <p className="kit-hint">{t('purchases.bill.receipt.saved')}</p> : null}
       {receipt !== undefined && found === undefined ? <p role="alert" className="kit-form-alert">{t('purchases.bill.receipt.noLine')}</p> : null}

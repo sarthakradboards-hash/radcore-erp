@@ -1,7 +1,7 @@
 'use client';
 // The one dialog (M1-43): Radix, so focus is trapped and returned, Escape closes it, and the page behind is inert.
 import { Dialog as Radix } from 'radix-ui';
-import { useRef, useState, type ReactNode } from 'react';
+import { useContext, useRef, useState, type ReactNode } from 'react';
 import { OfflineBanner } from '../../../lib/offline/offline-banner.tsx';
 import { LiveRegion } from '../live-region.tsx';
 import './dialog.css';
@@ -42,7 +42,11 @@ export function Dialog({ open, onOpenChange, title, description, dismissible = t
       <Radix.Portal>
         {/* A click on the overlay (a double click on the opener lands there) must not take focus off the dialog. */}
         <Radix.Overlay className="kit-overlay" onMouseDown={(e) => e.preventDefault()} />
-        <Radix.Content className="kit-dialog" onEscapeKeyDown={stay} onInteractOutside={stay}
+        <Radix.Content className="kit-dialog" onEscapeKeyDown={(e) => {
+          // Radix hears Escape before the box does: an open picker list closes first, the next Escape is ours (RAD-277).
+          if ((e.target as Element).matches('[cmdk-input][aria-expanded="true"]')) e.preventDefault();
+          else stay?.(e);
+        }} onInteractOutside={stay}
           onOpenAutoFocus={remember} onCloseAutoFocus={giveBack}
           {...(description === undefined && { 'aria-describedby': undefined })}>
           <Radix.Title className="kit-dialog-title">{title}</Radix.Title>
@@ -63,6 +67,7 @@ export function Dialog({ open, onOpenChange, title, description, dismissible = t
 }
 
 /** A button that closes the dialog it is in, for a "Cancel" or "Keep it" beside the form's submit. */
-export function CloseButton({ children }: { children: ReactNode }) {
-  return <Radix.Close className="kit-button">{children}</Radix.Close>;
+export function CloseButton({ children, keep = false }: { children: ReactNode; /** "Keep it": close without asking. */ keep?: boolean }) {
+  const forms = useContext(LeaveContext);
+  return <Radix.Close className="kit-button" onClick={keep ? () => forms?.clear() : undefined}>{children}</Radix.Close>;
 }

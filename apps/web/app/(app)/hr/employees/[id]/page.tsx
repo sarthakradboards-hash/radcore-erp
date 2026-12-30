@@ -6,6 +6,7 @@ import { getEmployee, giveSignIn } from '@radcore/lib-hr/contract';
 import { listRoles } from '@radcore/lib-platform/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { useState } from 'react';
 import { z } from 'zod';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -13,10 +14,12 @@ import { SelectField, TextField } from '../../../../../components/ui/form/fields
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
+import { PageHead } from '../../../../../components/ui/page/page-head.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { failure, HR_MESSAGES } from '../../shared.ts';
+import { EmployeeForm } from '../employee-form.tsx';
 import { EmailAddress } from './email-address.tsx';
 import { Leaving } from './leaving.tsx';
 import { PaySection } from './pay.tsx';
@@ -49,6 +52,7 @@ export default function EmployeePage() {
   const q = useApiQuery(getEmployee, { id }, { enabled: permissions.includes('employees:read') });
   const e = q.data;
   useCrumb(e?.name);
+  const [editing, setEditing] = useState(false);
   if (!permissions.includes('employees:read')) return <p className="admin-notice">{t('hr.cannot')}</p>;
   if (q.error instanceof ApiError && q.error.code === 'not_found') return <p className="admin-notice">{t('hr.profile.notFound')}</p>;
   if (q.error !== null) return <p role="alert" className="admin-notice">{failure(q.error)}</p>;
@@ -56,8 +60,9 @@ export default function EmployeePage() {
   const none = t('hr.none');
   return (
     <>
-      <p><Link href="/hr/employees">{t('hr.profile.back')}</Link></p>
-      <h1>{e.name} ({e.code})</h1>
+      <PageHead title={`${e.name} (${e.code})`}
+        actions={permissions.includes('employees:write') ? <button type="button" className="kit-button" onClick={() => setEditing(true)}>{t('hr.employees.edit')}</button> : null} />
+      {editing ? <EmployeeForm employee={e} onClose={() => setEditing(false)} /> : null}
       <dl className="admin-facts" aria-label={t('hr.profile.facts')}>
         <dt>{t('hr.col.designation')}</dt><dd>{e.designation ?? none}</dd>
         <dt>{t('hr.profile.department')}</dt><dd>{e.department ?? none}</dd>

@@ -62,7 +62,6 @@ export default function EntryPage() {
 
   return (
     <>
-      <p><Link href="/accounts/journal">{t('books.entry.back')}</Link></p>
       <h1>{e.number}</h1>
       <dl className="admin-facts" aria-label={t('books.entry.facts')}>
         <dt>{t('books.journal.date')}</dt><dd>{formatDate(e.businessDate)}</dd>
@@ -87,7 +86,7 @@ export default function EntryPage() {
 
       <FormDialog open={reversing} onOpenChange={setReversing} title={t('books.reverse.title', { number: e.number })}
         description={t('books.reverse.body')} schema={reverseSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={JOURNAL_MESSAGES} cancel={t('kit.reason.keep')} action={t('books.reverse')} onSubmit={async (v) => {
+        messages={JOURNAL_MESSAGES} keep cancel={t('kit.reason.keep')} action={t('books.reverse')} onSubmit={async (v) => {
           const done = await reverse.submit({ id: e.id, ...v });
           setReversing(false);
           later(t('books.reverse.done', { number: done.number }));

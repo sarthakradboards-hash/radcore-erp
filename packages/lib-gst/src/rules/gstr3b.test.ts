@@ -12,7 +12,7 @@ const heads = (igst: string, cgst: string, sgst: string) => ({ igst: m(igst), cg
 function bought(o: Partial<InwardLine> = {}): InwardLine {
   return {
     documentTable: 'purchase_bills', documentId: randomUUID(), lineId: randomUUID(), documentDate: '2026-11-10', sign: 1, supplierInvoiceDate: '2026-11-05',
-    registered: true, composition: false, overseas: false, intraState: true, gstRate: '18.000000', taxable: '1000.00', cgst: '90.00', sgst: '90.00',
+    registered: true, overseas: false, intraState: true, gstRate: '18.000000', taxable: '1000.00', cgst: '90.00', sgst: '90.00',
     igst: '0.00', rcmCgst: null, rcmSgst: null, rcmIgst: null, creditCgst: '90.00', creditSgst: '90.00', creditIgst: '0.00', creditReason: null, ...o,
   };
 }
@@ -48,7 +48,7 @@ describe('buildGstr3b', () => {
   it('lands each reason in its box: blocked in 4(A)(5) and 4(B)(1), state and time_barred in 4(D)(2), composition in 5, unregistered nowhere', () => {
     const none = { creditCgst: '0.00', creditSgst: '0.00', creditIgst: '0.00' };
     const g = build([], [bought(), bought({ ...none, creditReason: 'blocked' }), bought({ ...none, creditReason: 'state' }),
-      bought({ ...none, creditReason: 'time_barred' }), bought({ ...none, creditReason: 'supplier_kind', composition: true }),
+      bought({ ...none, creditReason: 'time_barred' }), bought({ ...none, creditReason: 'supplier_kind' }),
       bought({ ...none, creditReason: 'supplier_kind', registered: false })]);
     expect([g.t4.a5, g.t4.b1, g.t4.c, g.t4.d2]).toEqual([heads('0', '180', '180'), heads('0', '90', '90'), heads('0', '90', '90'), heads('0', '180', '180')]);
     expect(g.t5).toEqual({ inter: '0.00', intra: '1000.00' });
@@ -57,7 +57,7 @@ describe('buildGstr3b', () => {
   // RAD-267: an unregistered supplier's bill carries no GST, so its 0% mustn't put it in Table 5.
   it('puts 0% lines from registered suppliers in 5, an unregistered supplier’s nowhere', () => {
     const zero = { gstRate: '0.000000', cgst: '0.00', sgst: '0.00', creditCgst: '0.00', creditSgst: '0.00' };
-    const g = build([], [bought(zero), bought({ ...zero, composition: true }), bought({ ...zero, registered: false }),
+    const g = build([], [bought(zero), bought(zero), bought({ ...zero, registered: false }),
       bought({ ...zero, registered: false, intraState: false })]);
     expect(g.t5).toEqual({ inter: '0.00', intra: '2000.00' });
   });

@@ -97,19 +97,24 @@ async function answerAttach(page: Page): Promise<void> {
   await page.route(`**/api/files/purchase-bill/${id}/confirm`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'checking' }) }));
 }
 
+let cuts = 0;
 /** Makes the page's next reads of one record fail, as a dropped connection does; the answer undoes it. */
 async function dropReads(page: Page, webPath: string, kind: 'orders' | 'receipts' | 'bills') {
   const url = `/api/purchasing/${kind}/${webPath.split('/').pop()}`;
-  const handler = (route: import('@playwright/test').Route) => (route.request().method() === 'GET' ? route.abort() : route.continue());
+  const handler = (route: import('@playwright/test').Route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    cuts += 1;
+    return route.abort('aborted');
+  };
   const matches = (u: URL) => u.pathname === url;
   await page.route(matches, handler);
   return async () => { await page.unroute(matches, handler); };
 }
 /** The failed reads made on purpose, and nothing else. */
 const dropped = (pageProblems: string[]) => {
-  const problems = pageProblems.splice(0);
-  expect(problems.length).toBeGreaterThan(0);
-  for (const p of problems) expect(p).toMatch(/\/api\/purchasing\/(orders|receipts|bills)\/.*net::ERR_FAILED/);
+  expect(cuts).toBeGreaterThan(0);
+  cuts = 0;
+  expect(pageProblems.splice(0)).toEqual([]);
 };
 
 const heading1 = (page: Page) => page.locator('#main h1');

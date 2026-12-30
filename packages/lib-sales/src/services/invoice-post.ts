@@ -131,7 +131,7 @@ export const invoiceOverride = overrideApproval({
     // (e2e-2 on #285), so only a request or decision, which locks the invoice, takes the profile FOR SHARE.
     const company = forUpdate ? await companyForInvoice(ctx) : await companyRead(ctx);
     const w = await workedOut(ctx, inv, company, { forUpdate: false, permission: asks ? 'invoices:write' : 'sales:override' });
-    return { figures: figuresOf(inv, w.lines), sale: saleOf(inv, w.figures, w.totals.total, await notInvoicedLeft(ctx, inv.partyId)) };
+    return { figures: figuresOf(inv, w.lines), sale: saleOf(inv, w.figures, w.totals.total, await notInvoicedLeft(ctx, inv.partyId)), total: w.totals.total };
   },
   // It records what was approved; posting the invoice is its maker's next step.
 });

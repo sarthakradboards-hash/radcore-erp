@@ -22,11 +22,12 @@ export {
 } from './auth/sessions.ts';
 export { requestPasswordReset } from './auth/reset-email.ts';
 export {
-  approvedFor, awaitingApproval, decideApproval, defineApproval, listPendingApprovals, rejectionOf, requestApproval, showApproval, versionHash,
+  aboutEach, approvedFor, awaitingApproval, readableIds, decideApproval, defineApproval, listPendingApprovals, rejectionOf, requestApproval, showApproval, versionHash,
   withdrawPending,
   type ApprovalSpec,
   type ApprovalVersion, type Decision,
 } from './approvals.ts';
+export type { ApprovalAbout } from './approval-contracts.ts';
 export { cursorOf, DATED_PAGE_KEY, decodeCursor, encodeCursor, isoMoment, listScope, MOMENT_PAGE_KEY, momentKey, pageRows, sortedCursor, type SortKey } from './lists.ts';
 export { originAllowed } from './origin.ts';
 export { isActiveUser, peopleHolding, principalsOf, roleOf, userEmailsOf } from './principals.ts';

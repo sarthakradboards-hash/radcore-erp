@@ -3,7 +3,6 @@
 // (RC-142): the server says so, and leaves out the lead's id when it isn't this person's to open, so the screen shows
 // nothing of it.
 import { captureLead, listLeads } from '@radcore/lib-crm/contract';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { z } from 'zod';
@@ -23,7 +22,6 @@ export default function NewLeadPage() {
   const capture = useApiMutation(captureLead, { invalidates: [listLeads] });
   return (
     <>
-      <p><Link href="/crm/leads">{t('crm.back')}</Link></p>
       <h1 id="new-lead">{t('crm.capture.title')}</h1>
       <p>{t('crm.capture.intro')}</p>
       {mayWrite ? null : <p className="admin-notice">{t('crm.capture.cannot')}</p>}

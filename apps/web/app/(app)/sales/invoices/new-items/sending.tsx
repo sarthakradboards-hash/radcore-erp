@@ -6,6 +6,7 @@ import type { RefObject } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { RadioField, TextField } from '../../../../../components/ui/form/fields.tsx';
+import { enterLeavesDate } from '../../../../../components/ui/form/whole-date.ts';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import type { QuickBillInput } from '../../quick-bill/quick-bill-values.ts';
@@ -31,6 +32,7 @@ export function Sending({ filledRef }: { filledRef: RefObject<ShipBoxes> }) {
         </>
       ) : null}
       <TextField name="dueDate" type="date" label={t('sales.invoice.dueDate')}
+        onKeyDown={enterLeavesDate}
         hint={[due === null ? t('sales.invoice.dueDate.hint') : t('sales.invoice.dueDate.hint.date', { date: formatDate(due) }),
           ...(mayExtend ? [] : [t('sales.invoice.dueDate.hint.permission')])].join(' ')} />
     </>

@@ -6,8 +6,7 @@
 import { accounts, accountsTx, after, filingUndoRequests, gstFilings, journalEntries, journalLines, setFiledLock } from '@radcore/db/accounts';
 import { addDays, period, roundMoney, type In, type Out } from '@radcore/lib-common';
 import {
-  AppError, cursorOf, defineSetting, found, insertOne, pageRows, principalsOf, requestApproval, today, versionHash, type ApprovalSpec, type Ctx,
-} from '@radcore/lib-platform';
+  AppError, cursorOf, defineSetting, found, insertOne, pageRows, principalsOf, requestApproval, today, versionHash, type ApprovalSpec, type Ctx, aboutEach } from '@radcore/lib-platform';
 import { and, asc, desc, eq, gt, gte, isNull, lt, lte, sum } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -143,6 +142,9 @@ export const filingUndoSpec: ApprovalSpec<UndoVersion> = {
     const [lock] = r.appliedAt === null ? await filedLockRow(ctx) : [];
     const now = (f.return === 'gstr1' ? lock?.gstr1 : lock?.gstr3b) ?? null;
     return { filingId: r.filingId, return: f.return, month: f.month, reason: r.reason, through: r.appliedAt === null ? now : r.throughWas };
+  },
+  async about(ctx, rows) {
+    return ctx.can('books:unlock') ? aboutEach(rows, true, (v) => ({ date: v.month, why: [{ code: v.return, amount: null }], note: v.reason })) : new Map();
   },
   lockFirst: async (ctx) => { await lockPeriod(ctx, 'filed'); },
   async approved(ctx, id) {

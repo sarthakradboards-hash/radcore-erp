@@ -760,7 +760,10 @@ A workbook of several modules' sheets (`workbookOf`, RAD-92) is joined in the wo
 permission: the pending list, its count (Home's waiting counts, RAD-194), one request with its version hash, and the
 decision. The route file spreads
 `...defineApproval(contracts, spec)`, where `spec` is the module's part: the version the approver sees, and what
-approving and rejecting do. A decision is made in one transaction, with the record's row locked, and is refused
+approving and rejecting do.
+The pending list may say what each request is about (`about`): who it's for, the amount and why. It is read in one
+batch from the versions the list already works out, is no part of the version or its hash, and is null for anyone
+who can't read the record itself. A decision is made in one transaction, with the record's row locked, and is refused
 unless:
 - **a user decides,** who holds the permission;
 - **the decider made no change to what is being approved** (`own_request`): they're not the requester, and made no

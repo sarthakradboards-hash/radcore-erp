@@ -80,7 +80,7 @@ test('a day’s six exports are compared, its differences explained and the day 
   await expect(page.getByText('Comparing this day again clears its reconciled mark.')).toBeVisible();
   await expectAccessible(page);
 
-  await page.getByRole('link', { name: 'All days' }).press('Enter');
+  await page.getByRole('navigation', { name: 'You are here' }).getByRole('link').press('Enter'); // back to the days, by the trail (RAD-277)
   await expect(page.getByRole('table', { name: 'Days compared' }).getByRole('link', { name: formatDate(day) })).toBeVisible();
   await expectAccessible(page);
 
