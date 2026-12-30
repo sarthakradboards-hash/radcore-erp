@@ -353,13 +353,15 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     // RAD-276 (Rule 37's list): what's unpaid is of the amount owed, so the TDS held back is never "unpaid".
     const listed = async () => (await run((ctx) => unpaidCreditOf(ctx, { asAt: '2027-06-30' }), at.staff))
       .items.filter((i) => i.documentId === id).map((i) => i.unpaid);
-    await pay('39000');
+    const first = await pay('39000');
     expect(await listed()).toEqual(['200.00']);
-    const reversal = await pay('200');
+    const second = await pay('200');
     expect(await listed()).toEqual([]);
     expect([await statusOf(), await settled('paid'), await settled('not_paid')]).toEqual(['paid', 1, 0]);
-    const [applied] = (await su.query<{ id: string }>('select id from radcore.payment_allocations where payment_id = $1', [reversal])).rows;
-    await run((ctx) => reverseAllocation(ctx, { id: applied?.id ?? '', businessDate: DATE, reason: 'Applied in error' }), at.staff);
+    const applied = (await su.query<{ id: string }>('select id from radcore.payment_allocations where payment_id = any($1::uuid[])', [[first, second]])).rows;
+    for (const { id: allocationId } of applied) {
+      await run((ctx) => reverseAllocation(ctx, { id: allocationId, businessDate: DATE, reason: 'Applied in error' }), at.staff);
+    }
     await run((ctx) => cancelBillNow(ctx, { id, businessDate: DATE, reason: 'Entered twice' }), at.staff);
     expect((await pool.query("select coalesce(sum(amount), 0)::numeric(18, 2)::text as v from radcore.tds_deductions where source_id = $1", [id])).rows)
       .toEqual([{ v: '0.00' }]);
