@@ -26,11 +26,11 @@ test('the item list lies over the page, on the screen and clear of the Save bar'
     const save = page.getByRole('button', { name: 'Save the quote' });
     const below = page.getByRole('button', { name: 'Add a note' });
     await box.focus();
-    const before = await below.evaluate((e) => e.offsetTop);
+    const before = await below.evaluate((e) => (e as HTMLElement).offsetTop);
     await box.pressSequentially('made');
     const list = page.getByRole('listbox').filter({ visible: true });
     await expect(list.getByRole('option', { name: /^Made-up/ })).toHaveCount(12);
-    expect(await below.evaluate((e) => e.offsetTop), `${width}: nothing below moves`).toBe(before);
+    expect(await below.evaluate((e) => (e as HTMLElement).offsetTop), `${width}: nothing below moves`).toBe(before);
     const [l, b, s] = [(await list.boundingBox())!, (await box.boundingBox())!, (await save.boundingBox())!];
     expect(l.x, `${width}`).toBeGreaterThanOrEqual(0);
     expect(l.x + l.width, `${width}`).toBeLessThanOrEqual(width);
