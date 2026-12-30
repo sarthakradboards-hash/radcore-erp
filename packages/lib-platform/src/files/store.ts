@@ -131,7 +131,8 @@ export function createFileStore(s3: Config['s3'], client: S3Client = s3Client(s3
     }
   };
   return {
-    downloadUrl: (key, filename) => link(key, { ResponseContentDisposition: attachment(filename) }),
+    // The generic type: WebKit in our tests shows a text/csv attachment as a page. The name keeps the file's ending.
+    downloadUrl: (key, filename) => link(key, { ResponseContentDisposition: attachment(filename), ResponseContentType: 'application/octet-stream' }),
     viewUrl: (key, contentType) => link(key, { ResponseContentDisposition: 'inline', ResponseContentType: contentType }),
 
     async verifyUpload(key, kind, staged = false) {

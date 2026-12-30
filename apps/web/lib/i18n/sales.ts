@@ -116,7 +116,6 @@ export const sales = {
   'sales.orders.title': 'Orders',
   'sales.orders.intro': 'What customers have ordered, newest first. An order gets its number when it’s confirmed, after the credit and price checks.',
   'sales.orders.empty': 'No orders here.',
-  'sales.orders.empty.filtered': 'No orders match these filters.',
   'sales.orders.new': 'New order',
   'sales.order.title': 'Order {number}',
   'sales.order.title.draft': 'Draft order',

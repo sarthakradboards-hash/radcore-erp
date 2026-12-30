@@ -5,7 +5,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedReadyFile, seedRole, stateFor, type Person } from './people.ts';
+import { apiSignIn, changePerson, seedPerson, seedReadyFile, seedRole, stateFor, type Person } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
@@ -29,9 +29,8 @@ async function post<T>(request: APIRequestContext, path: string, data: unknown):
   return (await res.json()) as T;
 }
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  await page.context().clearCookies();
   const a = await apiSignIn(baseURL, who.email);
-  await page.context().addCookies((await a.storageState()).cookies);
+  await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
 /** Each page is read whole: no price anywhere in its text. */
