@@ -1,0 +1,152 @@
+// RAD-277: on a phone no list hides an amount, a status or a button off the side, sticks out of its card or breaks a
+// word in two. Measured, at 320, 360 and 768 px.
+import { expect, test } from './fixtures.ts';
+import { stateFor } from './people.ts';
+
+test.use({ storageState: stateFor('admin') });
+
+const LISTS = [
+  '/accounts/bank', '/accounts/bank/reconciliation', '/accounts/collect', '/accounts/to-pay', '/accounts/expense-categories', '/approvals', '/accounts/expenses', '/accounts/gst/filings',
+  '/accounts/gst/payments', '/accounts/journal', '/accounts/payments', '/accounts/payments/approvals', '/accounts/transfers',
+  '/accounts/vyapar/documents', '/accounts/vyapar/opening', '/admin/locations', '/admin/price-approvals', '/admin/price-lists',
+  '/admin/users', '/crm/leads', '/crm/lists', '/crm/sources', '/hr/hiring', '/hr/leave', '/hr/payroll', '/hr/payroll-payments',
+  '/purchases/approvals', '/purchases/bills', '/purchases/bills/approvals', '/purchases/receipts', '/sales/approvals',
+  '/sales/online-orders', '/sales/quick-bill', '/sales/test-rides', '/service/my-jobs', '/service/technicians',
+  '/accounts/tds', '/accounts/vyapar/compare', '/admin/gst-rates', '/admin/items', '/admin/parties', '/admin/rcm-rules', '/admin/roles',
+  '/crm/campaigns', '/hr/attendance', '/hr/employees', '/purchases/orders', '/purchases/returns', '/sales/bookings',
+  '/sales/credit-notes', '/sales/deliveries', '/sales/delivery-returns', '/sales/invoices', '/sales/orders', '/sales/quotes',
+  '/stock/adjustments', '/stock/counts', '/stock/job-work', '/stock/transfers', '/tasks/my-work', '/workshop/counter',
+  '/workshop/jobs', '/workshop/register',
+  '/accounts/gst/filings/approvals', '/accounts/tds/rates', '/admin/audit', '/admin/integrations', '/admin/sessions',
+  '/admin/whatsapp', '/admin/workshop', '/admin/workshop/parts', '/crm/ad-spend', '/crm/set-aside', '/hr/holidays',
+  '/hr/leave-types', '/hr/statutory',
+  '/stock/job-work/receipts', '/stock/on-hand', '/stock/online-items', '/stock/units', '/tasks/assets', '/tasks/routines',
+];
+
+/** What a card gets wrong: a word broken in two because its cell is too narrow, or something past the card's edge. */
+function faults(): string[] {
+  const found: string[] = [];
+  for (const scroll of document.querySelectorAll('.kit-table-cards .kit-table-scroll, .kit-table-stack .kit-table-scroll')) {
+    if (scroll.scrollWidth > scroll.clientWidth) found.push(`swipes ${scroll.scrollWidth - scroll.clientWidth}px`);
+    for (const row of scroll.querySelectorAll('tbody tr')) {
+      const edge = row.getBoundingClientRect().right + 1;
+      for (const el of row.querySelectorAll('*')) {
+        const box = el.getBoundingClientRect();
+        if (box.width > 1 && box.right > edge) found.push(`past the card: ${el.textContent}`);
+      }
+      const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
+        if (node.parentElement?.closest('.visually-hidden, option') !== null) continue;
+        // An email address has nowhere better to break, so it isn't counted.
+        for (const word of (node.textContent ?? '').matchAll(/[^\s/-]+/g)) {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          if (!word[0].includes('@') && new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) found.push(`broken: ${word[0]}`);
+        }
+      }
+    }
+  }
+  // Off the main list a card has no heading: every value but the first, and every total, says which column it is.
+  for (const cell of document.querySelectorAll('.kit-table-cards:not(.kit-table-main) :is(tbody, tfoot) td')) {
+    if (cell.getClientRects().length === 0 || cell.textContent === '') continue;
+    if (cell.matches('.kit-pick, .kit-pick + td, tfoot td:nth-child(2), [colspan], [data-label=""]') || cell.querySelector(':scope > :is(.kit-badge, button, a.kit-button, .kit-actions)') !== null) continue;
+    if (getComputedStyle(cell, '::before').content === 'none') found.push(`no column name: ${cell.textContent}`);
+  }
+  return [...new Set(found)];
+}
+
+for (const width of [320, 360, 768]) {
+  test(`every list fits a ${width} px screen`, async ({ page }) => {
+    test.setTimeout(300_000);
+    await page.setViewportSize({ width, height: 800 });
+    const wrong: string[] = [];
+    const empty: string[] = [];
+    for (const path of LISTS) {
+      await page.goto(path);
+      await page.locator('h1').first().waitFor();
+      await page.waitForLoadState('networkidle');
+      wrong.push(...(await page.evaluate(faults)).map((f) => `${path}: ${f}`));
+      if ((await page.locator('.kit-table tbody tr:not(:has(.kit-empty))').count()) === 0) empty.push(path);
+    }
+    // A list with no seeded rows was opened but not measured: say which, so nobody takes it as checked.
+    console.log(`no rows at ${width}: ${empty.join(' ')}`);
+    expect(wrong).toEqual([]);
+    // Seeded rows are really there, so the measure above is not of empty tables.
+    await page.goto('/admin/users');
+    await expect(page.getByRole('row').nth(1)).toBeVisible();
+  });
+}
+
+// Two record pages with their own tables, filled with made-up rows faked in the browser: no seeded record has them.
+const ID = '00000000-0000-4000-8000-000000000277';
+const openDoc = { id: ID, type: 'invoice', partyId: ID, partyName: 'Made-up Ravi', number: 'VY-277', date: '2026-02-15', dueDate: null,
+  amount: '1180.00', settled: '0.00', open: '1180.00', placeOfSupply: '29',
+  lines: [{ id: ID, gstRate: '18', taxable: '1000.00', tax: '180.00', left: { taxable: '1000.00', tax: '180.00' } }] };
+const statement = { party: { id: ID, name: 'Made-up Ravi', creditDays: 30 }, opening: '0.00', closing: '1180.00',
+  lines: [{ businessDate: '2026-02-15', entryNumber: 'JV/26-27/0000277', documentNumber: 'INV/26-27/0000277', kind: 'invoice', sourceTable: 'sales_invoices',
+    sourceId: ID, debit: '1180.00', credit: '0.00', balance: '1180.00' }],
+  openBills: [{ table: 'sales_invoices', id: ID, entryNumber: 'JV/26-27/0000277', documentNumber: 'INV/26-27/0000277', date: '2026-02-15', due: '2026-03-17',
+    amount: '1180.00', paid: '0.00', open: '1180.00', overdue: true }],
+  toCollect: { outstanding: '1180.00', overdue: '1180.00', oldestDue: '2026-03-17', notOnABill: '0.00' } };
+
+test('a Vyapar document and a party statement show their rows as named cards at 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.route(`**/api/opening/documents/invoice/${ID}`, (r) => r.fulfill({ json: openDoc }));
+  await page.route(`**/api/parties/${ID}/statement*`, (r) => r.fulfill({ json: statement }));
+  await page.route(`**/api/parties/${ID}/reminders*`, (r) => r.fulfill({ json: { items: [], next: null } }));
+  for (const [path, value] of [[`/accounts/vyapar/documents/invoice/${ID}`, 'Taxable'], [`/accounts/collect/${ID}`, 'Debit'], [`/accounts/collect/${ID}`, 'Paid']] as const) {
+    await page.goto(path);
+    const cell = page.locator(`.kit-table-stack tbody td[data-label*="${value}"]`).filter({ hasText: /\d/ }).first();
+    await expect(cell).toBeVisible();
+    expect(await cell.evaluate((td) => getComputedStyle(td, '::before').content)).toContain(value);
+    expect(await page.evaluate(faults)).toEqual([]);
+  }
+});
+
+// The longest values a real book would hold: every amount the server sends on these lists becomes twelve lakh.
+const longest = (value: unknown): unknown =>
+  typeof value === 'string' ? value.replace(/^(-?)\d+\.\d{2}$/, '$11234567.89')
+    : Array.isArray(value) ? value.map(longest)
+    : value !== null && typeof value === 'object' ? Object.fromEntries(Object.entries(value).map(([k, v]) => [k, longest(v)])) : value;
+
+for (const width of [320, 360]) {
+  test(`long amounts and numbers stay inside their cards at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.route('**/api/**', async (route) => {
+      if (route.request().method() !== 'GET') return route.fallback();
+      const response = await route.fetch();
+      if (!response.headers()['content-type']?.includes('json')) return route.fulfill({ response });
+      return route.fulfill({ response, json: longest(await response.json()) });
+    });
+    const wrong: string[] = [];
+    for (const path of ['/accounts/collect', '/accounts/to-pay', '/accounts/journal', '/accounts/transfers', '/accounts/gst/payments']) {
+      await page.goto(path);
+      await page.locator('h1').first().waitFor();
+      await page.waitForLoadState('networkidle');
+      wrong.push(...(await page.evaluate(faults)).map((f) => `${path}: ${f}`));
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+// The supplier's page draws its own cards (to-pay.css): made-up bills of twelve lakh, faked in the browser.
+const money = '1234567.89';
+const supplier = { party: { id: ID, name: 'Made-up Ravi', creditDays: 30 }, outstanding: money, overdue: money, dueThisWeek: money, oldestDue: '2026-03-17', notOnABill: money,
+  bills: [{ table: 'purchase_bills', id: ID, entryNumber: 'JV/26-27/0000277', number: 'BILL/26-27/0000277', date: '2026-02-15', due: '2026-03-17', overdue: true,
+    amount: money, paid: money, open: money }] };
+
+for (const width of [320, 360]) {
+  test(`a supplier's open bills fit a ${width} px screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.route(`**/api/to-pay/${ID}`, (r) => r.fulfill({ json: supplier }));
+    await page.goto(`/accounts/to-pay/${ID}`);
+    const bills = page.locator('.to-pay-bills');
+    await expect(bills.getByRole('link', { name: 'BILL/26-27/0000277' })).toBeVisible();
+    expect(await bills.evaluate((table) => {
+      const box = table.closest('.kit-table-scroll')!;
+      return box.scrollWidth - box.clientWidth;
+    })).toBeLessThanOrEqual(0);
+  });
+}
+

@@ -62,7 +62,7 @@ function Lines({ i }: { i: Invoice }) {
   const rows: Row[] = rowsAmong(i.lines, i.texts, (line) => ({ line }));
   const num = (f: (l: Invoice['lines'][number]) => ReactNode) => (r: Row): ReactNode => ('line' in r ? f(r.line) : '');
   return (
-    <Table caption={i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })} rows={rows} rowKey={(r) => ('line' in r ? r.line.id : `${r.kind}-${rows.indexOf(r)}`)} columns={[
+    <Table caption={i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })} rows={rows} rowKey={(r) => ('line' in r ? r.line.id : `${r.kind}-${rows.indexOf(r)}`)} stack columns={[
       { header: t('sales.line.item'), cell: (r) => ('line' in r ? <>{r.line.name} ({r.line.sku})</>
         : r.kind === 'section' ? <strong>{r.text}</strong> : <span className="record-note">{r.text}</span>) },
       condition && { header: t('sales.invoice.col.condition'), cell: num((l) => l.unitCondition === null ? '' : t(`sales.invoice.condition.${l.unitCondition}`)) },

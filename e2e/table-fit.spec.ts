@@ -1,0 +1,59 @@
+// RAD-277: a document's lines are a table where their columns fit and cards where they don't, in each browser's own text.
+import { randomUUID } from 'node:crypto';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
+import { stateFor } from './people.ts';
+
+test.use({ storageState: stateFor('admin') });
+
+const u = randomUUID().slice(0, 4).toUpperCase();
+const ITEM = `Fit scooter with a long name ${u}`;
+const BUYER = `Fit Traders ${u}`;
+const origin = () => `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
+
+async function api(r: APIRequestContext, path: string, data: unknown): Promise<{ id: string }> {
+  const res = await r.post(`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin: origin() } });
+  expect(res.status(), `${path}: ${await res.text()}`).toBe(200);
+  return (await res.json()) as { id: string };
+}
+
+async function pick(page: Page, label: string, name: string) {
+  await page.getByRole('combobox', { name: label }).first().fill(name);
+  await page.getByRole('option', { name: new RegExp(`^${name}`) }).click();
+}
+
+const carded = (page: Page) => page.locator('#main .kit-table-stack').first().evaluate((el) => el.classList.contains('kit-table-carded'));
+
+test('a quote’s lines in lakhs: a table where it fits, cards where it doesn’t, never a swipe or a flip', async ({ page }) => {
+  const { id: categoryId } = await api(page.request, '/item-categories', { name: `Fit goods ${u}` });
+  await api(page.request, '/items', { sku: `FIT-${u}`, name: ITEM, categoryId, hsn: '9503', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: '30' });
+  await api(page.request, '/parties', { name: BUYER, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null,
+    addressLine1: '12 Sample Road', addressLine2: null, city: 'Pune', pincode: '411001' });
+  await page.goto('/sales/quotes/new');
+  await pick(page, 'Customer', BUYER);
+  await pick(page, 'Item', ITEM);
+  await page.getByLabel(/^Rate/).first().fill('1234567.89');
+  await page.getByRole('button', { name: 'Save the quote' }).click();
+  await expect(page).toHaveURL(/\/sales\/quotes\/[0-9a-f-]{36}$/);
+  await expect(page.locator('#main .kit-table-stack')).toContainText('₹12,34,567.89');
+
+  // Wide, it stays a table.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await expect.poll(() => carded(page)).toBe(false);
+
+  // Narrowing: whatever it is at a width, nothing swipes; the first width it turns to cards is the edge.
+  let edge = 0;
+  for (let width = 1400; width >= 320; width -= 24) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.locator('#main .kit-table-stack .kit-table-scroll').evaluate((el) => el.scrollWidth - el.clientWidth), `sideways at ${width}`).toBeLessThanOrEqual(0);
+    if (edge === 0 && await carded(page)) edge = width;
+  }
+  // At the edge it holds still.
+  await page.setViewportSize({ width: edge, height: 900 });
+  const seen = await page.locator('#main .kit-table-stack').first().evaluate((el) => new Promise<number>((done) => {
+    let changes = 0, last = el.classList.contains('kit-table-carded');
+    const tick = setInterval(() => { const now = el.classList.contains('kit-table-carded'); if (now !== last) changes += 1; last = now; }, 20);
+    setTimeout(() => { clearInterval(tick); done(changes); }, 1000);
+  }));
+  expect(seen, `flips at ${edge}`).toBeLessThanOrEqual(1);
+});

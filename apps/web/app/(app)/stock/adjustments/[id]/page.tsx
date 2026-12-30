@@ -48,7 +48,7 @@ export default function StockAdjustmentPage() {
         <dt>{t('stock.date')}</dt><dd>{formatDate(a.businessDate)}</dd>
         <dt>{t('stock.reason')}</dt><dd>{a.reason}</dd>
       </dl>
-      <Table caption={t('stock.lines')} rows={a.lines} rowKey={(l) => l.id} columns={[
+      <Table caption={t('stock.lines')} rows={a.lines} rowKey={(l) => l.id} stack columns={[
         { header: t('stock.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('stock.adjustment.direction'), cell: (l) => t(l.direction === 'in' ? 'stock.adjustment.direction.in' : 'stock.adjustment.direction.out') },
         { header: t('stock.adjustment.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
