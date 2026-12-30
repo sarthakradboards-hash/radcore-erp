@@ -75,7 +75,8 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     const server = await listen(createApp(cfg, { info: vi.fn(), error: vi.fn() }, { db: made(own.db), authenticate: async () => who, routes: accountRoutes }),
       0, '127.0.0.1');
     try {
-      const res = await fetch(`http://127.0.0.1:${server.port}${requestFor(contract, input).path}`);
+      // A direct request, as the screen's own: any other sees pii() and cost() masked whatever its keys (ADR-005 §7c).
+      const res = await fetch(`http://127.0.0.1:${server.port}${requestFor(contract, input).path}`, { headers: { 'sec-fetch-site': 'same-origin' } });
       return { status: res.status, body: (await res.json()) as T };
     } finally {
       await server.stop();
