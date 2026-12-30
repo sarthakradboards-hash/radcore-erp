@@ -99,6 +99,24 @@ test('a delivery past the first page is found by its party’s name', async ({ p
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await expect(table.getByRole('cell', { name: NEW }).first()).toBeVisible();
   await expect(page.getByRole('searchbox', { name: 'Search by number or party' })).toHaveValue('');
+
+  // The phone's card rows still go when their group is folded.
+  await page.getByLabel('Group by').selectOption({ label: 'Customer' });
+  await table.getByRole('button', { name: new RegExp(NEW) }).click();
+  await expect(table.locator('tr[data-row]').first()).toBeHidden();
+});
+
+test('the items view switch keeps the search', async ({ page }) => {
+  await page.goto('/admin/items');
+  const box = page.getByRole('searchbox', { name: 'Search by name, SKU or barcode' });
+  await box.fill(`SS-${u}`);
+  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  const view = page.getByRole('combobox').filter({ has: page.locator('option[value="cards"]') });
+  await view.selectOption('cards');
+  await expect(page.getByRole('link', { name: `Search charger ${u}` })).toBeVisible();
+  await expect(box).toHaveValue(`SS-${u}`);
+  await expect(view).toBeFocused();
+  await view.selectOption('list');
 });
 
 // A dashboard or Home link opens a list on one status; the menu's plain link to the same page then shows every status again.

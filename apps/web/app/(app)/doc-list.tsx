@@ -51,7 +51,7 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
       {/* Said aloud when a search finds nothing: the empty state alone is silent. */}
       <p role="status" className="visually-hidden">{!list.isPending && list.items.length === 0 ? none : ''}</p>
       {/* The server's search is the one filter box on a list that has it (RAD-208). */}
-      <DataTable main caption={title} view={{ value: show, name: show === 'all' ? all : (more.find((m) => m.value === show)?.label ?? name(show as S)), apply: (v) => onShow(v as V | 'all') }} columns={columns} rowKey={(r) => r.id} list={list} empty={filtered ? t('kit.filter.none') : empty} action={addLink}
+      <DataTable main filtersOn={filtered || narrowed} caption={title} view={{ value: show, name: show === 'all' ? all : (more.find((m) => m.value === show)?.label ?? name(show as S)), apply: (v) => onShow(v as V | 'all') }} columns={columns} rowKey={(r) => r.id} list={list} empty={filtered ? t('kit.filter.none') : empty} action={addLink}
         rowFilter={onFilter === undefined}
         // "8 of 24 shown" only where the counts say how many there are: not under a search or a filter of the page's own.
         inAll={filtered || narrowed || counts === undefined || more.some((m) => m.value === show) ? undefined

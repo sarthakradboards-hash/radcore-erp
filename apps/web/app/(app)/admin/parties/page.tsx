@@ -51,7 +51,7 @@ export default function PartiesPage() {
         actions={mayWrite ? (
           <button type="button" className="kit-button kit-button-primary" onClick={() => setAdding(true)}>{t('admin.parties.add')}</button>
         ) : null} />
-      <DataTable main rowFilter={false} caption={t('admin.parties.title')} columns={columns} rowKey={(p) => p.id} list={list} empty={t('admin.parties.empty')}
+      <DataTable main rowFilter={false} filtersOn={search !== '' || kind !== 'all' || show !== 'active'} caption={t('admin.parties.title')} columns={columns} rowKey={(p) => p.id} list={list} empty={t('admin.parties.empty')}
         tools={<>
           <SearchBox compact label={t('admin.parties.search')} action={t('admin.audit.apply')} onSearch={setSearch} />
           <ChoiceSelect<Kind | 'all'> label={t('admin.parties.kinds')} value={kind} onChange={setKind} options={[

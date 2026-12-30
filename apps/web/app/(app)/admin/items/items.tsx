@@ -87,12 +87,8 @@ export function Items({ initialView }: { initialView: ItemView }) {
             {t('admin.items.add')}
           </button>
         ) : null} />
-      {view === 'list' ? (
-        <DataTable main rowFilter={false} caption={t('admin.items.title')} columns={columns} rowKey={(i) => i.id} list={list} empty={t('admin.items.empty')}
-          tools={tools} />
-      ) : (
-        <>
-          <div className="kit-list-bar" data-open>{tools}</div>
+      <DataTable main rowFilter={false} filtersOn={search !== '' || show !== 'active'} caption={t('admin.items.title')} columns={columns} rowKey={(i) => i.id}
+        list={list} empty={t('admin.items.empty')} tools={tools} instead={view === 'list' ? undefined : <>
           <ul aria-label={t('admin.items.title')} className="admin-cards">
             {items.map((i) => {
               const picture = i.pictures[0]?.url ?? null;
@@ -114,8 +110,7 @@ export function Items({ initialView }: { initialView: ItemView }) {
               {t('admin.items.more')}
             </button>
           ) : null}
-        </>
-      )}
+        </>} />
 
       <h2 id="categories-title">{t('admin.items.categories')}</h2>
       {mayWrite ? (

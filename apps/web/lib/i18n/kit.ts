@@ -17,6 +17,7 @@ export const kit = {
   'kit.table.shown': '{count} shown',
   'kit.table.shownOf': '{count} of {total} shown',
   'kit.table.filters': 'Filters',
+  'kit.table.filtersOn': 'Filters (on)',
   'kit.table.more': 'Show more',
   'kit.table.groupBy': 'Group by',
   'kit.table.groupNone': 'Nothing',
