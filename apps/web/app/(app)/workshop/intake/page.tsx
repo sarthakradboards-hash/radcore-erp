@@ -60,11 +60,13 @@ function CustomerStep() {
     }
   };
   return (
-    <fieldset className="kit-field">
+    <fieldset className="kit-fields">
       <legend>{t('jobs.intake.customer')}</legend>
+      <div className="kit-search">
       <TextField name="phone" label={t('jobs.intake.phone')} hint={t('jobs.intake.phone.hint')} inputMode="numeric" autoComplete="off" maxLength={10}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void look(); } }} />
       <button type="button" className="kit-button" disabled={find.isPending} onClick={() => void look()}>{t('jobs.intake.find')}</button>
+      </div>
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       {found === null ? null : found.length === 0 ? <p role="status">{t('jobs.intake.none')}</p> : (
         <RadioField name="partyId" label={t('jobs.intake.found')}
@@ -119,7 +121,7 @@ function DeviceStep({ models }: { models: Models }) {
     return () => clearTimeout(wait);
   }, [serialNo, itemId, check]);
   return (
-    <fieldset className="kit-field">
+    <fieldset className="kit-fields">
       <legend>{t('jobs.intake.device')}</legend>
       <SelectField name="itemId" label={t('jobs.intake.model')} placeholder={t('jobs.intake.model.other')}
         options={models.items.map((m) => ({ value: m.itemId, label: m.name }))} />
@@ -128,8 +130,10 @@ function DeviceStep({ models }: { models: Models }) {
         <SelectField name="productTypeId" label={t('jobs.intake.productType')} placeholder={t('jobs.intake.productType.pick')}
           options={models.types.map((x) => ({ value: x.id, label: x.name }))} />
       )}
-      <TextField name="serialNo" label={t('jobs.intake.serial')} autoComplete="off" />
-      <button type="button" className="kit-button" onClick={() => void check()}>{t('jobs.intake.serial.check')}</button>
+      <div className="kit-search">
+        <TextField name="serialNo" label={t('jobs.intake.serial')} autoComplete="off" />
+        <button type="button" className="kit-button" onClick={() => void check()}>{t('jobs.intake.serial.check')}</button>
+      </div>
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       {worked === null ? null : <p role="status">{worked.line}</p>}
       <TextField name="colour" label={t('jobs.intake.colour')} autoComplete="off" />
@@ -171,7 +175,7 @@ function Intake() {
         <p role="status">{t('jobs.intake.done', { number: done.number })}</p>
         <div className="kit-actions">
           <PrintButtons contract={printJobReceipt} id={done.id} papers={['a4']} label={t('jobs.intake.print')} />
-          {permissions.includes('jobs:read') ? <Link className="kit-button" href={`/workshop/jobs/${done.id}`}>{t('jobs.intake.open')}</Link> : null}
+          {permissions.includes('jobs:read') ? <Link className="kit-button kit-button-primary" href={`/workshop/jobs/${done.id}`}>{t('jobs.intake.open')}</Link> : null}
           <button type="button" className="kit-button" onClick={() => { setDone(null); setRound((n) => n + 1); }}>{t('jobs.intake.another')}</button>
         </div>
       </>
@@ -208,7 +212,7 @@ function Intake() {
           <CustomerStep />
           <DeviceStep models={models.data} />
           <PhotoPicker />
-          <fieldset className="kit-field">
+          <fieldset className="kit-fields">
             <legend>{t('jobs.intake.signatures')}</legend>
             {counterForm?.signed === true ? null : <SignaturePad name="customerSignatureId" label={t('jobs.intake.sign.customer')} />}
             <SignaturePad name="receiverSignatureId" label={t('jobs.intake.sign.receiver')} />

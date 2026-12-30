@@ -104,7 +104,7 @@ export default function NewJobPage() {
         <TextAreaField name="note" label={t('jobs.intake.note')} rows={2} />
         <CheckboxesField name="itemsLeft" label={t('jobs.intake.left')} options={ITEMS_LEFT.map((v) => ({ value: v, label: t(`jobs.left.${v}` as MessageKey) }))} />
         <PhotoPicker />
-        <fieldset className="kit-field">
+        <fieldset className="kit-fields">
           <legend>{t('jobs.intake.signatures')}</legend>
           <SignaturePad name="customerSignatureId" label={t('jobs.intake.sign.customer')} />
           <SignaturePad name="receiverSignatureId" label={t('jobs.intake.sign.receiver')} />

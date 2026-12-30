@@ -22,6 +22,7 @@ import { JobSteps } from './steps.tsx';
 import { HandBack, isHeld, type Mark } from './hand-back.tsx';
 import { TrackingLink } from './tracking-link.tsx';
 import { ChecklistTab, DiagnosisTab, PartsTab } from './work-tabs.tsx';
+import '../../../admin/admin.css';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 type Job = z.output<typeof getJob.output>;
@@ -48,7 +49,7 @@ function Overview({ job }: { job: Job }) {
   ];
   return (
     <>
-      <dl>
+      <dl className="admin-facts">
         {pairs.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl>
       <h2>{t('jobs.card.history')}</h2>
