@@ -54,7 +54,7 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
       <DataTable caption={title} view={{ value: show, name: show === 'all' ? all : (more.find((m) => m.value === show)?.label ?? name(show as S)), apply: (v) => onShow(v as V | 'all') }} columns={columns} rowKey={(r) => r.id} list={list} empty={filtered ? t('kit.filter.none') : empty} action={addLink}
         rowFilter={onFilter === undefined}
         // "8 of 24 shown" only where the counts say how many there are: not under a search or a filter of the page's own.
-        total={filtered || narrowed || counts === undefined || more.some((m) => m.value === show) ? undefined
+        inAll={filtered || narrowed || counts === undefined || more.some((m) => m.value === show) ? undefined
           : show === 'all' ? statuses.reduce((sum, s) => sum + (counts[s] ?? 0), 0) : n(show)}
         tools={onFilter === undefined && tools === undefined ? undefined : <>
           {onFilter === undefined ? null : <ListFilter searchLabel={searchLabel} dates={dates} onChange={(v) => { setFiltered(Object.keys(v).length > 0); onFilter(v); }} />}

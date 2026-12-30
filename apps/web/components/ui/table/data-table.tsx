@@ -78,7 +78,7 @@ type Props<T, K extends string> = {
   /** The screen's search and filters, in the one row of tools above the table (RAD-277). */
   tools?: ReactNode;
   /** How many records the list holds in all, where the server says: the foot then reads "8 of 24 shown". */
-  total?: number | undefined;
+  inAll?: number | undefined;
   /** The screen's own Show choice, saved in a favourite with the grouping. */
   view?: { value: string; name: string; apply: (value: string) => void };
   /** Drawn under the table, for a screen that acts on the ticked rows: only those in view, so never one the search box or a
@@ -87,7 +87,7 @@ type Props<T, K extends string> = {
 };
 
 export function DataTable<T extends RowData, K extends string = string>(
-  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, total, view, withTicked }: Props<T, K>,
+  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, inAll, view, withTicked }: Props<T, K>,
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
@@ -296,7 +296,7 @@ export function DataTable<T extends RowData, K extends string = string>(
         </div>
       )}
       <div className="kit-table-foot">
-        <p role="status">{list.items.length === 0 ? '' : total !== undefined && total > count ? t('kit.table.shownOf', { count: String(count), total: String(total) }) : t('kit.table.shown', { count: String(count) })}
+        <p role="status">{list.items.length === 0 ? '' : inAll !== undefined && inAll > count ? t('kit.table.shownOf', { count: String(count), total: String(inAll) }) : t('kit.table.shown', { count: String(count) })}
           {ticked.length === 0 ? '' : ` · ${t('kit.table.picked', { count: String(ticked.length) })}`}</p>
         {/* aria-disabled while a page loads, not disabled: a disabled button drops focus to the body (e2e-2 on #468). */}
         {list.hasNextPage ? (
