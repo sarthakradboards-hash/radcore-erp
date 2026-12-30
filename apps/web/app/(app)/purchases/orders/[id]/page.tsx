@@ -61,24 +61,27 @@ export default function PurchaseOrderPage() {
   ];
   const toReceive = po.lines.some((l) => dec(l.toReceive).gt(0));
   const toBill = po.lines.some((l) => l.toBill.length > 0);
+  const receiving = !held && po.status === 'placed' && toReceive && permissions.includes('inward:write');
+  const bill = !held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && sees && toBill ? `/purchases/bills/new?orderId=${id}` : null;
   const after = <T,>(r: T, status: (typeof PURCHASE_ORDER_STATUSES)[number], number: string | null = null, awaiting = false): T => { setTook({ from: read.status, status, number, awaiting }); toHeading(); return r; };
   return (
     <>
       <FormView
         actions={(
           <>
-            {!held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && sees && toBill
-              ? <Link className="kit-button" href={`/purchases/bills/new?orderId=${id}`}>{t('purchases.order.createBill')}</Link> : null}
+            {bill !== null && !receiving ? <Link className="kit-button kit-button-primary" href={bill}>{t('purchases.order.createBill')}</Link> : null}
             {mayWrite && editable && !held && sees && po.status === 'draft' ? <Link className="kit-button" href={`/purchases/orders/${id}/edit`}>{t('purchases.edit')}</Link> : null}
             {held ? <Stale refetch={q.refetch} /> : null}
             {po.status === 'draft' || !sees ? null : <PrintButtons contract={printPurchaseOrder} id={id} />}
-            {!held && po.status === 'placed' && toReceive && permissions.includes('inward:write')
+            {receiving
               ? <Link className="kit-button kit-button-primary" href={`/purchases/receipts/new?orderId=${id}`}>{t('purchases.order.receive')}</Link> : null}
             {mayWrite && editable && !held && po.status === 'draft' && !po.awaitingApproval && sees
               ? <button type="button" className="kit-button kit-button-primary" onClick={open('place')}>{t('purchases.place')}</button> : null}
           </>
         )}
         more={[
+          // Two print sizes are the plain buttons, so beside Receive the bill waits under More.
+          bill !== null && receiving ? { label: t('purchases.order.createBill'), href: bill } : null,
           mayWrite && editable && !held && sees && po.status !== 'draft' ? { label: t('purchases.editLines'), href: `/purchases/orders/${id}/edit` } : null,
           mayWrite && editable && !held && po.status === 'draft' ? { label: t('purchases.delete'), onSelect: open('delete') } : null,
           mayWrite && editable && !held && po.status !== 'draft' ? { label: t('purchases.close'), onSelect: open('close') } : null,
