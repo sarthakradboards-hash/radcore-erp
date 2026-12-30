@@ -77,6 +77,8 @@ for (const width of [320, 360, 768]) {
       await page.goto(path);
       await page.locator('h1').first().waitFor();
       await page.waitForLoadState('networkidle');
+      // The grey rows of a list still loading are not its cards yet.
+      await expect(page.locator('.kit-skeleton-row')).toHaveCount(0);
       wrong.push(...(await page.evaluate(faults)).map((f) => `${path}: ${f}`));
       if ((await page.locator('.kit-table tbody tr:not(:has(.kit-empty))').count()) === 0) empty.push(path);
     }

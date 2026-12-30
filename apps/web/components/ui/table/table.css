@@ -78,8 +78,9 @@
   .kit-table-cards thead th:not(.kit-pick):not(:has(.kit-sort)) { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
   /* One rule for every value: two to a line, and a value that doesn't fit in half takes a line of its own. Names wrap;
      an amount, a number or a date never does. */
-  /* The table gives up its columns too, or it is as wide as they would have been and the cards swipe. */
-  .kit-table-cards :is(table, caption, thead, tbody, tfoot) { display: block; inline-size: 100%; }
+  /* The table gives up its columns too, or it is as wide as they would have been and the cards swipe. A caption that is
+     only for speech keeps its 1 px: made as wide as the table it stuck out 11 px past the card. */
+  .kit-table-cards :is(table, caption:not(.visually-hidden), thead, tbody, tfoot) { display: block; inline-size: 100%; }
   .kit-table-cards tbody tr, .kit-table-cards tfoot tr { display: flex; flex-wrap: wrap; column-gap: var(--space-3); position: relative;
     padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
   .kit-table-cards tbody td, .kit-table-cards tfoot td { flex: 1 1 calc(50% - var(--space-3)); max-inline-size: 100%; box-sizing: border-box;
@@ -88,6 +89,8 @@
   /* The tick box stands beside the card; a list without one keeps the whole width. */
   .kit-table-cards tbody tr:has(> td.kit-pick), .kit-table-cards:has(td.kit-pick) tfoot tr { padding-inline-start: calc(1.5rem + var(--space-3)); }
   .kit-table-cards td.kit-pick { position: absolute; inset-block-start: var(--space-2); inset-inline-start: 0; }
+  /* A list of changes or a fold-out, such as the audit trail's, has a line to itself: in half a card its numbers broke. */
+  .kit-table-cards tbody td:has(> :is(dl, details)) { flex-basis: 100%; }
   /* A long status wraps inside its card. */
   .kit-table-cards .kit-badge { white-space: normal; }
   .kit-table-cards td[data-minor], .kit-table-cards tfoot td:empty { display: none; }
