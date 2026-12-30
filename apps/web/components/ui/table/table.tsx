@@ -23,8 +23,10 @@ function fit(el: HTMLElement) {
   // A phone's or a tablet's width needs no measure: cards, left as they are.
   if (el.clientWidth <= 768) { el.classList.add('kit-table-carded'); return; }
   const table = scroll.querySelector('table')!;
-  // Measuring takes the cards away for a moment, and a page that is shorter for it moves its reader up: put them back.
-  const page = document.scrollingElement!, top = page.scrollTop;
+  // Measuring takes the cards away for a moment, and what is shorter for it (the page, or a box that scrolls, as in a
+  // dialog) moves its reader up: put them back.
+  const scrolled: [Element, number][] = [];
+  for (let box = el.parentElement; box; box = box.parentElement) if (box.scrollTop > 0) scrolled.push([box, box.scrollTop]);
   // Drawn as cards, the table is a block as wide as its place: that is the room.
   el.classList.add('kit-table-carded');
   const room = table.offsetWidth;
@@ -33,7 +35,8 @@ function fit(el: HTMLElement) {
   const need = table.offsetWidth;
   el.classList.remove('kit-table-measuring');
   el.classList.toggle('kit-table-carded', need > room);
-  page.scrollTop = top;
+  // Only when it moved: writing it anyway would cut short a smooth scroll that is under way.
+  for (const [box, top] of scrolled) if (box.scrollTop !== top) box.scrollTop = top;
 }
 
 const align = (c: { numeric?: boolean }) => (c.numeric === true ? 'kit-numeric' : undefined);
