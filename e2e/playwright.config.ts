@@ -46,8 +46,8 @@ export default defineConfig({
   // self-checks stay Chromium-only; some check Chromium's own error texts.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : /(kit|form-focus-picker|hr-employees)\.spec\.ts$/ },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : /(kit|form-focus-picker|auth-[a-z-]+)\.spec\.ts$/ },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   // Never reuse a server already on a port: it may be another checkout's code. A busy port fails the run instead.
   webServer: [
