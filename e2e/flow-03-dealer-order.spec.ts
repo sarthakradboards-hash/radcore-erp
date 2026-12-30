@@ -152,7 +152,7 @@ test.describe('sales', () => {
     // While it waits the page offers no Confirm (RAD-277), and the server still refuses one.
     await expect(btn(page, 'Confirm')).toHaveCount(0);
     const id = run.orderUrl.split('/').pop()!;
-    const refused = await page.request.post(`/api/sales/orders/${id}/confirm`, { headers: { 'idempotency-key': randomUUID() }, data: { id } });
+    const refused = await page.request.post(`/api/sales/orders/${id}/confirm`, { headers: { 'idempotency-key': randomUUID(), origin: new URL(page.url()).origin }, data: { id } });
     expect(refused.status()).toBe(422);
     expect(await refused.text()).toContain('needs_override');
   });
