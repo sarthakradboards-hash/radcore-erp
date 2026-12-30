@@ -33,7 +33,6 @@ export default function JobWorkChallanPage() {
   const posted = c.status === 'posted';
   return (
     <>
-      <p><Link href="/stock/job-work">{t('stock.jobWork.back')}</Link></p>
       <h1>{t('stock.jobWork.challan', { number: c.number })}</h1>
       <StatusBar label={t('stock.status.step')} steps={steps(c.status)} current={c.status} />
       {posted && c.pastReturnDays ? <p role="alert" className="kit-form-alert">{t('stock.jobWork.lateNotice', { days: String(c.ageDays) })}</p> : null}

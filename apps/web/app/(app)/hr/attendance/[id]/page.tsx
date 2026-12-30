@@ -3,7 +3,6 @@
 // the person's manager corrects a day with a reason that is kept beside what it was.
 import { formatDate, formatMoment, indiaDate } from '@radcore/lib-common';
 import { attendanceDays, attendanceMonth, correctDay, DAY_STATUSES } from '@radcore/lib-hr/contract';
-import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { z } from 'zod';
@@ -45,7 +44,6 @@ export default function PersonAttendancePage() {
   ];
   return (
     <>
-      <p><Link href="/hr/attendance">{t('hr.att.back')}</Link></p>
       <h1>{q.data?.name ?? t('hr.att.title')} · {month}</h1>
       <DataTable caption={t('hr.att.title')} columns={columns} rowKey={(d) => d.day} empty={t('hr.att.empty')} list={wholeList(q, (d) => d.days)} />
       <FormDialog key={fixing ?? ''} open={fixing !== null} onOpenChange={(o) => { if (!o) setFixing(null); }} title={t('hr.att.correct.title', { day: fixing === null ? '' : formatDate(fixing) })}

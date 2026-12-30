@@ -33,7 +33,6 @@ export const crm = {
   'crm.lead.related': 'Quotations and orders',
   'crm.lead.tabs': 'About the lead',
   'crm.lead.docsFailed': 'This lead’s quotations and orders couldn’t be loaded. Reload the page to try again.',
-  'crm.back': 'Back to leads',
   'crm.missing': 'This lead could not be loaded. It may not exist, or it may not be yours to open.',
   'crm.cancel': 'Cancel',
   'crm.none': 'None',

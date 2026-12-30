@@ -52,7 +52,6 @@ export default function SupplierReturnPage() {
   const dn = r.debitNote;
   return (
     <>
-      {back}
       <h1>{r.number === null ? t('purchases.return.title.draft') : t('purchases.return.title', { number: r.number })}</h1>
       <StatusBar label={t('purchases.status.step')} steps={steps(r.status)} current={r.status} />
       {r.amountsNote === null ? null : <p className="admin-notice">{r.amountsNote}</p>}

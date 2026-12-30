@@ -1,7 +1,6 @@
 'use client';
 // A new stock adjustment (RAD-144): a draft, which posts only when someone else approves it.
 import { createStockAdjustment, listStockAdjustments } from '@radcore/lib-stock/contract';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { later } from '../../../../../components/ui/live-region.tsx';
@@ -15,7 +14,6 @@ export default function NewStockAdjustmentPage() {
   const [initial] = useState(newAdjustment);
   return (
     <>
-      <p><Link href="/stock/adjustments">{t('stock.adjustment.back')}</Link></p>
       <h1 id="new-adjustment">{t('stock.adjustment.new.title')}</h1>
       <AdjustmentForm labelledBy="new-adjustment" initial={initial} submit={t('stock.adjustment.save')}
         onSubmit={async (v) => {
