@@ -113,7 +113,7 @@ async function judge(ctx: Ctx, b: Row, lines: readonly Line[], receipts: readonl
   const [kind, from] = [supplierKind(supplier), creditFrom(ctx)];
   const credits = amounts.lines.map((a, i) => inputCredit({ tax: a.reverseCharge ?? a, kind, creditFrom: from, blocked: blocked[i] ?? false,
     intraState: amounts.intraState, reverseCharge: a.reverseCharge !== null, on: b.businessDate, invoiceDate: b.supplierInvoiceDate }));
-  return { amounts, accruals, over: lineOver || chargesOver, credits, service };
+  return { amounts, accruals, over: lineOver || chargesOver, credits, service, overseas: supplier.overseas };
 }
 
 /** Spreads `total` over `weights` by value, to the paisa, the last taking what's left so the shares add up exactly. */
@@ -244,7 +244,7 @@ async function commit(ctx: Ctx, b: Row, lines: readonly Line[], j: Judged): Prom
     }
   }
   await tx.update(purchaseBills).set({ status: 'posted', number, postedEntryId: entry.id, placeOfSupply: j.amounts.placeOfSupply,
-    taxable: t.taxable, cgst: t.cgst, sgst: t.sgst, igst: t.igst, roundOff: t.roundOff, total: t.total, tds: tds.tds }).where(eq(purchaseBills.id, b.id));
+    taxable: t.taxable, cgst: t.cgst, sgst: t.sgst, igst: t.igst, roundOff: t.roundOff, total: t.total, tds: tds.tds, overseas: j.overseas }).where(eq(purchaseBills.id, b.id));
   return number;
 }
 

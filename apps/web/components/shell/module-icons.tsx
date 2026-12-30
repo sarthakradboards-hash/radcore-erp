@@ -1,6 +1,6 @@
 // The launcher's module icons (RAD-176): flat, overlapping shapes in a few brand colours, drawn for RadCore. Decoration
-// only: each tile is named by its text, so every icon is hidden from screen readers. A module with no icon here shows a
-// plain tile; a new module adds its drawing beside its menu entry.
+// only: each tile is named by its text, so every icon is hidden from screen readers. Every app but Home has a drawing
+// (module-icons.test.ts checks it): a new module adds its drawing beside its menu entry.
 import type { ReactNode } from 'react';
 import type { MessageKey } from '../../lib/i18n/index.ts';
 
@@ -33,6 +33,39 @@ const DRAWINGS: Readonly<Partial<Record<MessageKey, ReactNode>>> = {
       <path d="M26 18h9l9 9v8H26z" fill={TEAL} opacity=".85" />
       <circle cx="14" cy="37" r="5" fill={PURPLE} />
       <circle cx="35" cy="37" r="5" fill={PURPLE} />
+    </>
+  ),
+  // A spanner over a scooter wheel.
+  'nav.workshop': (
+    <>
+      <circle cx="19" cy="29" r="12" fill="none" stroke={TEAL} strokeWidth="7" />
+      <circle cx="19" cy="29" r="5" fill={PURPLE} />
+      <g transform="rotate(45 26 22)" fill={ORANGE}>
+        <path d="M22 2.5V10h8V2.5a9 9 0 1 1-8 0z" />
+        <rect x="22" y="16" width="8" height="28" rx="4" />
+      </g>
+    </>
+  ),
+  // One person beside an ID card, so it doesn't read as CRM's two people.
+  'nav.hr': (
+    <>
+      <circle cx="15" cy="13" r="8" fill={PINK} />
+      <path d="M3 40c0-10 5-16 12-16s12 6 12 16z" fill={PURPLE} />
+      <rect x="20" y="19" width="25" height="23" rx="4" fill={BLUE} opacity=".9" />
+      <rect x="24" y="25" width="8" height="10" rx="2" fill={YELLOW} />
+      <rect x="35" y="26" width="6" height="3" rx="1.5" fill="#fff" />
+      <rect x="35" y="32" width="6" height="3" rx="1.5" fill="#fff" />
+    </>
+  ),
+  // A ticked checklist.
+  'nav.tasks': (
+    <>
+      <rect x="8" y="8" width="32" height="36" rx="5" fill={TEAL} />
+      <rect x="16" y="4" width="16" height="9" rx="4" fill={ORANGE} />
+      <path d="M13 20l3 3 5-6M13 29l3 3 5-6M13 38l3 3 5-6" fill="none" stroke={PURPLE} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="25" y="19" width="11" height="3" rx="1.5" fill="#fff" />
+      <rect x="25" y="28" width="11" height="3" rx="1.5" fill="#fff" />
+      <rect x="25" y="37" width="11" height="3" rx="1.5" fill="#fff" />
     </>
   ),
   'nav.stock': (

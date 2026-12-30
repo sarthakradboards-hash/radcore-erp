@@ -317,13 +317,13 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await pay.getByRole('button', { name: 'Register payment' }).click();
   await expect(pay).toContainText('The date can’t be after today.');
   await pay.getByLabel('Payment date').fill(indiaDate(new Date()));
-  await page.route('**/api/payments/*/allocations', (route) => route.abort());
+  await page.route('**/api/payments/*/allocations', (route) => route.abort('aborted'));
   await pay.getByRole('button', { name: 'Register payment' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'may not have been applied' })).toBeVisible();
   await expect(btn(page, 'Register payment')).toHaveCount(0);
   await page.unroute('**/api/payments/*/allocations');
-  // The three refusals made on purpose above, and nothing else.
-  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/email$/), expect.stringMatching(/^HTTP 422: POST .*\/api\/payments$/), expect.stringContaining('/allocations (net::ERR_FAILED)')]);
+  // The two refusals made on purpose above, and nothing else.
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/email$/), expect.stringMatching(/^HTTP 422: POST .*\/api\/payments$/)]);
   await page.reload();
   await fill();
   await expectAccessible(page);

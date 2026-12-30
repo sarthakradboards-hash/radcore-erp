@@ -1,7 +1,7 @@
 // Proof that the guards in fixtures.ts still catch what they promise to, each for its own reason. Each test checks
 // what the guard recorded, then clears it so the test itself passes.
 import { request } from '@playwright/test';
-import { describeBooksProblems, expect, isCancelledApiGet, isCancelledRscPrefetch, readBooksProblems, seriousA11yIssues, test } from './fixtures.ts';
+import { describeBooksProblems, expect, isCancelledApiGet, isCancelledRscPrefetch, isCutOnPurpose, readBooksProblems, seriousA11yIssues, test } from './fixtures.ts';
 import { BOOKS_ROLE, stateFor } from './people.ts';
 
 test('a page answering 404 is recorded', async ({ page, pageProblems }) => {
@@ -85,6 +85,15 @@ test('a cancelled /api/ GET error is not recorded; the same for a POST, or a URL
   // Only the POST and the never-requested one are problems; waiting for them proves the GET had its turn.
   await expect.poll(() => pageProblems).toEqual([`uncaught: ${text('posted')}`, `uncaught: ${text('never')}`]);
   pageProblems.length = 0;
+});
+
+test('a request cut on purpose is known by each browser’s name for it, and a real failure isn’t', () => {
+  for (const cut of ['net::ERR_ABORTED', 'NS_BINDING_ABORTED', 'NS_ERROR_ABORT', 'Blocked by Web Inspector', 'Load request cancelled']) {
+    expect(isCutOnPurpose(cut), cut).toBe(true);
+  }
+  for (const failure of ['net::ERR_FAILED', 'net::ERR_CONNECTION_REFUSED', 'NS_ERROR_FAILURE', 'NS_ERROR_CONNECTION_REFUSED', 'Could not connect to the server.']) {
+    expect(isCutOnPurpose(failure), failure).toBe(false);
+  }
 });
 
 test('a GET cancelled before any request is seen still counts as sent: its cancel isn\'t recorded, a POST\'s is', async ({ page, pageProblems, baseURL }) => {
