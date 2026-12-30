@@ -2,7 +2,7 @@
 // PF, ESIC, professional tax and LWF rates (RAD-217, ADR-014 §8): dated rows an admin adds, each unchecked until a person
 // confirms it. A new rate is a new row from its date; a month isn't approved on an unchecked row.
 import { addEsicRate, addLwfRate, addPfRate, addPtSlab, confirmStatutory, listStatutory } from '@radcore/lib-payroll/contract';
-import { stateName } from '@radcore/lib-common';
+import { formatDate, stateName } from '@radcore/lib-common';
 import { useState } from 'react';
 import { z } from 'zod';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
@@ -44,7 +44,7 @@ export default function StatutoryPage() {
     pt: useApiMutation(addPtSlab, { invalidates: [listStatutory] }), lwf: useApiMutation(addLwfRate, { invalidates: [listStatutory] }) };
   const section = (table: Table) => {
     const columns: Column<Row>[] = [
-      ...FIELDS[table].map((f) => ({ id: f, header: t(`hr.st.f.${f}` as MessageKey), cell: (r: Row) => String(r[f] ?? '—') })),
+      ...FIELDS[table].map((f) => ({ id: f, header: t(`hr.st.f.${f}` as MessageKey), cell: (r: Row) => (f === 'effectiveFrom' ? formatDate(String(r[f])) : String(r[f] ?? '—')) })),
       { id: 'confirmed', header: t('hr.st.f.confirmed'), cell: (r) => (r.confirmed ? t('hr.st.yes') : (
         <button type="button" className="kit-button" aria-disabled={confirm.isPending} onClick={() => {
           if (confirm.isPending) return;

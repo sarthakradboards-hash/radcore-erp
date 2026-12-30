@@ -13,6 +13,7 @@ import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import '../../../../../components/ui/table/table.css';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
+import { keepWhole } from '../../../../components/ui/table/keep-whole.tsx';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { kindText } from '../../shared.tsx';
 import { documentHref } from '../document-href.ts';
@@ -23,7 +24,7 @@ const range = z.object({ from: dateString(), to: dateString() })
 
 const documentCell = (table: string, id: string, number: string | null) => {
   const href = documentHref(table, id);
-  return number === null ? '' : href === null ? number : <Link href={href}>{number}</Link>;
+  return number === null ? '' : href === null ? keepWhole(number) : <Link href={href}>{keepWhole(number)}</Link>;
 };
 
 export default function PartyStatementPage() {
@@ -117,7 +118,7 @@ export default function PartyStatementPage() {
                 {s.lines.map((l) => (
                   <tr key={`${l.sourceTable}:${l.sourceId}:${l.entryNumber}`}>
                     <td className="kit-date">{formatDate(l.businessDate)}</td>
-                    <td>{l.entryNumber}</td>
+                    <td>{keepWhole(l.entryNumber)}</td>
                     <td>{documentCell(l.sourceTable, l.sourceId, l.documentNumber)}</td>
                     <td>{kindText(l.kind)}</td>
                     <td className="kit-numeric">{formatMoney(l.debit)}</td>
