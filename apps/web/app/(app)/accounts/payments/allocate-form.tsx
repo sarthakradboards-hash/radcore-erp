@@ -41,7 +41,7 @@ function Entered({ amount }: { amount: string }) {
 function Bills({ paymentId, amount, bills, messages, onDone }: Omit<Props, 'partyId'> & { bills: readonly Bill[]; messages: Partial<Record<string, string>> }) {
   const today = indiaDate(new Date());
   const allocate = useApiMutation(allocatePaymentContract, { invalidates: [getPaymentContract, listPaymentsContract, getToPay, listToPay] });
-  // The bills as they were when the form opened: each box goes to its document by position, so a re-read must not move them.
+  // The bills as this opening read them (its parents wait for that read, not the cache's old copy): each box goes to its document by position, so a re-read must not move them.
   const [opened] = useState(bills);
   if (opened.length === 0) return <p>{t('books.pay.allocate.none')}</p>;
   return (
@@ -67,8 +67,9 @@ function CustomerBills({ paymentId, partyId, amount, onDone }: Props) {
   const today = indiaDate(new Date());
   const statement = useApiQuery(getPartyStatement, { id: partyId, from: today, to: today }, { enabled: may });
   if (!may) return <p>{t('books.pay.allocate.hidden')}</p>;
-  if (statement.error !== null) return <p role="alert" className="kit-form-alert">{t('books.pay.allocate.err.read')}</p>;
-  if (statement.data === undefined) return <p>{t('loading')}</p>;
+  // A failed re-read leaves the form, and what's typed in it, as it was.
+  if (statement.data === undefined && statement.error !== null) return <p role="alert" className="kit-form-alert">{t('books.pay.allocate.err.read')}</p>;
+  if (statement.data === undefined || !statement.isFetchedAfterMount) return <p>{t('loading')}</p>;
   const bills = statement.data.openBills.filter((b) => dec(b.open).gt(0)).map((b) => ({
     table: b.table, id: b.id,
     label: `${b.documentNumber ?? b.entryNumber} (${t('books.pay.allocate.due')} ${formatDate(b.due)}, ${t('books.pay.allocate.open')} ${formatMoney(b.open)})`,
@@ -84,8 +85,8 @@ function PurchaseBills({ paymentId, partyId, amount, onDone }: Props) {
   const may = permissions.includes('purchasing:read') && permissions.includes('cost:read');
   const list = useApiList(listPurchaseBills, { filter: { supplierId: partyId, open: true } }, { limit: SUPPLIER_BILLS, enabled: may });
   if (!may) return <p>{t('books.pay.allocate.hidden.pay')}</p>;
-  if (list.error !== null) return <p role="alert" className="kit-form-alert">{t('books.pay.allocate.err.read.pay')}</p>;
-  if (list.isPending) return <p>{t('loading')}</p>;
+  if (list.pages.length === 0 && list.error !== null) return <p role="alert" className="kit-form-alert">{t('books.pay.allocate.err.read.pay')}</p>;
+  if (list.isPending || !list.isFetchedAfterMount) return <p>{t('loading')}</p>;
   const bills = list.items.filter((b) => typeof b.open === 'string' && dec(b.open).gt(0)).map((b) => ({
     table: 'purchase_bills', id: b.id,
     label: `${b.number ?? ''} (${t('books.pay.allocate.theirs', { number: b.supplierInvoiceNumber, date: formatDate(b.supplierInvoiceDate) })}, ${t('books.pay.allocate.open')} ${formatMoney(typeof b.open === 'string' ? b.open : '0')})`,
@@ -108,7 +109,8 @@ function SupplierBills(props: Props) {
 function OwedBills({ paymentId, partyId, amount, onDone }: Props) {
   const owed = useApiQuery(getToPay, { id: partyId });
   // A failed re-read leaves the form, and what's typed in it, as it was.
-  if (owed.data === undefined) return owed.error !== null ? <p role="alert" className="kit-form-alert">{t('books.pay.allocate.err.read.pay')}</p> : <p>{t('loading')}</p>;
+  if (owed.data === undefined && owed.error !== null) return <p role="alert" className="kit-form-alert">{t('books.pay.allocate.err.read.pay')}</p>;
+  if (owed.data === undefined || !owed.isFetchedAfterMount) return <p>{t('loading')}</p>;
   const bills = owed.data.bills.flatMap((b) => (typeof b.open !== 'string' || !dec(b.open).gt(0) ? [] : [{ table: b.table, id: b.id,
     label: `${b.number ?? b.entryNumber} (${t('books.pay.allocate.due')} ${formatDate(b.due)}, ${t('books.pay.allocate.open')} ${formatMoney(b.open)})` }]));
   // shortcut: one save applies to 50 documents at most; the rest once these are paid.
