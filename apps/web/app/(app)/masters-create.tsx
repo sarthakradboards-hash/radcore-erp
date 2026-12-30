@@ -113,7 +113,7 @@ function partyMasters(kind: PartyKind): Masters {
         <FormDialog onOpenChange={close} title={t('admin.parties.add')} schema={newPartySchema}
           {...(open.why === undefined ? {} : { description: open.why })}
           defaultValues={{ ...blankParty, name: open.name, kinds: [kind] }} messages={PARTY_MESSAGES} cancel={t('admin.cancel')}
-          action={t('admin.parties.add')} onSubmit={async (v) => { const { id } = await add.submit(v); close(); added(id, v.name); }}>
+          action={t('admin.parties.save')} onSubmit={async (v) => { const { id } = await add.submit(v); close(); added(id, v.name); }}>
           <PartyFields />
         </FormDialog>
       ),

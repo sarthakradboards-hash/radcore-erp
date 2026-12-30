@@ -9,7 +9,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import readXlsxFile from 'read-excel-file/node';
 import { expect, test } from './fixtures.ts';
-import { apiSession, roleEmail, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSession, changePerson, roleEmail, seedPerson, seedRole, type Person } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
@@ -37,9 +37,8 @@ let withCost: Person;
 let withoutCost: Person;
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  await page.context().clearCookies();
   const a = await apiSession(baseURL, who.email);
-  await page.context().addCookies((await a.storageState()).cookies);
+  await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
 async function send(request: APIRequestContext, path: string, data: unknown): Promise<{ status: number; text: string }> {
@@ -103,7 +102,7 @@ test('an admin creates an item, a party and a price list, and sends the list for
   await party.getByLabel('Name', { exact: true }).fill(PARTY);
   await party.getByRole('checkbox', { name: 'Customer' }).check();
   await party.getByLabel('State', { exact: true }).selectOption('29');
-  await party.getByRole('button', { name: 'New party' }).click();
+  await party.getByRole('button', { name: 'Save party' }).click();
   await page.waitForURL(/\/admin\/parties\/[^/]+$/); // a new party opens on its own page
   await expect(page.getByRole('heading', { name: PARTY })).toBeVisible();
 

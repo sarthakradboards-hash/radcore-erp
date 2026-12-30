@@ -2,7 +2,7 @@
 // Active or Left, with that choice in the address so the menu link, Back and a reload agree with it.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
+import { apiSignIn, changePerson, seedPerson, seedRole, stateFor } from './people.ts';
 
 test.use({ storageState: stateFor('admin') });
 
@@ -41,6 +41,7 @@ test('an employee is added, found by code, and listed under Left once they have 
   await expect(dialog.getByLabel('Employee code')).toHaveAttribute('aria-invalid', 'true');
   await expect(dialog.getByLabel('Employee code')).toHaveAccessibleDescription(/Choose another code/);
   expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/hr\/employees$/)]);
+  page.once('dialog', (d) => void d.accept()); // the refused entry is unsaved, so closing asks (RAD-277)
   await page.keyboard.press('Escape');
 
   const search = page.getByRole('searchbox', { name: 'Search by code or name' });
@@ -127,8 +128,7 @@ test('without personal data the masked phone is never saved back, and without em
   const { id } = await made.json() as { id: string };
   const as = async (role: string) => {
     const api = await apiSignIn(baseURL!, (await seedPerson(role)).email);
-    await page.context().clearCookies();
-    await page.context().addCookies((await api.storageState()).cookies);
+    await changePerson(page, (await api.storageState()).cookies);
     await api.dispose();
     await page.goto(`/hr/employees/${id}`);
     await expect(page.getByRole('heading', { name: new RegExp(`MK-${u}`) })).toBeVisible();
@@ -191,8 +191,7 @@ test('saving after a colleague’s change sends only what this person typed', as
   await saveAfter(true);
   // Someone who sees the phone only masked.
   const api = await apiSignIn(baseURL!, (await seedPerson('hr_edit_no_pii')).email);
-  await page.context().clearCookies();
-  await page.context().addCookies((await api.storageState()).cookies);
+  await changePerson(page, (await api.storageState()).cookies);
   await api.dispose();
   await saveAfter(false);
   await saveAfter(true);

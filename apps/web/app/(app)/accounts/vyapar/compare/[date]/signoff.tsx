@@ -52,7 +52,7 @@ export function ReasonForm({ date, rows, stock, onSaved }: { date: string; rows:
         {needing.length === rows.length ? null : <p>{t('books.compare.give.some', { n: String(needing.length), all: String(rows.length) })}</p>}
         {replaced === 0 ? null : <p>{t('books.compare.give.replaces', { n: String(replaced) })}</p>}
         {ids.length > ROWS_MAX ? <p role="alert" className="kit-form-alert">{t('books.compare.give.tooMany', { n: String(ROWS_MAX) })}</p> : null}
-        <SubmitButton disabled={ids.length === 0 || ids.length > ROWS_MAX}>{t('books.compare.give.save', { n: String(ids.length) })}</SubmitButton>
+        <SubmitButton missing={ids.length === 0 ? t('books.compare.give.none') : ids.length > ROWS_MAX ? t('books.compare.give.tooMany', { n: String(ROWS_MAX) }) : undefined}>{t('books.compare.give.save', { n: String(ids.length) })}</SubmitButton>
       </Form>
     </section>
   );

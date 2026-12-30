@@ -73,7 +73,7 @@ export function PartyPriceList({ partyId, partyName }: { partyId: string; partyN
       </FormDialog>
 
       <ReasonDialog open={clearing} onOpenChange={setClearing} messages={LIST_MESSAGES}
-        title={t('admin.parties.priceList.useDefault.title', { name: partyName })} action={t('admin.parties.priceList.useDefault')}
+        title={t('admin.parties.priceList.useDefault.title', { name: partyName })} action={t('admin.parties.priceList.useDefault')} edit
         done={t('admin.parties.priceList.cleared', { name: partyName })}
         onConfirm={(why) => set.submit({ partyId, priceListId: null, reason: why })} />
     </section>
