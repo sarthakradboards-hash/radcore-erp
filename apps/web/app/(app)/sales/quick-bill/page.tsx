@@ -58,6 +58,7 @@ function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUIC
     return <><h1>{t('sales.quick.title')}</h1><p role="alert" className="kit-form-alert">{t('sales.quick.err.forbidden', { keys: missing.join(', ') })}</p></>;
   }
   const completed = (sold: Sold, mobile = '') => { setPhone(mobile); setDone(sold); later(t('sales.quick.saved', { number: sold.invoice.number })); };
+  const held = <HeldBills onCompleted={(sold) => completed(sold)} onDiscarded={() => heading.current?.focus()} />;
   return (
     <>
       <h1 id="quick-bill" ref={heading} tabIndex={-1}>{t('sales.quick.title')}</h1>
@@ -66,7 +67,7 @@ function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUIC
       {done === null ? (
         <>
           {heldNote ? <p role="status" className="admin-notice">{t('sales.quick.held')}</p> : null}
-          <QuickBillForm key={round} labelledBy="quick-bill" initial={round === 0 ? prefilled : NEW_QUICK_BILL} refused={refused} figures={figures} onFigures={onFigures}
+          <QuickBillForm key={round} labelledBy="quick-bill" initial={round === 0 ? prefilled : NEW_QUICK_BILL} refused={refused} figures={figures} onFigures={onFigures} below={held}
             onSubmit={async (v) => {
               const sold = await submit(v);
               if (sold === 'held') {
@@ -76,8 +77,7 @@ function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUIC
               } else completed(sold, v.phone);
             }} />
         </>
-      ) : <QuickBillDone sold={done} phone={phone} onNext={next} />}
-      <HeldBills onCompleted={(sold) => completed(sold)} onDiscarded={() => heading.current?.focus()} />
+      ) : <><QuickBillDone sold={done} phone={phone} onNext={next} />{held}</>}
     </>
   );
 }

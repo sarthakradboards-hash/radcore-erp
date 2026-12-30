@@ -63,12 +63,18 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 }
 /* The bar lines up with the panel: the page is at most 90rem wide, from the left. */
 @media (min-width: 64.01rem) and (min-height: 34.01rem) {
-  .bill-side { z-index: 5; padding-block-end: 9rem; }
+  /* The panel is as tall as the screen below the header, and the foot covers its last 9rem: joined once the page is scrolled to it. */
+  .bill { grid-template-rows: auto 1fr; }
+  .bill-main { grid-area: 1 / 1; }
+  .bill-below { grid-area: 2 / 1; }
+  .bill-side { grid-area: 1 / 2 / 3; z-index: 5; block-size: calc(100dvh - var(--shell-header-h) - var(--space-3)); padding-block-end: 9rem; border-end-start-radius: 0; border-end-end-radius: 0; }
   .bill-side .kit-save-bar { inset-inline-start: auto; inset-inline-end: max(2.5rem, 100% - 90.5rem); inline-size: 22rem; padding-inline: var(--space-4); border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
   .bill-sum { flex-basis: 100%; }
   .bill-side .kit-save-bar .kit-button-primary { flex: 1; min-block-size: 3rem; }
-  :root:has(.bill) #main { padding-block-end: 10rem; }
+  /* The page ends where the panel does, so the foot never comes away from it. */
+  :root:has(.bill) #main, .admin:has(.bill) { padding-block-end: 0; }
+  .bill-main, .bill-below { margin-block-end: var(--space-4); }
 }
 @media (max-width: 64rem) { .bill { grid-template-columns: minmax(0, 1fr); } }
 /* Narrow or short: the panel is part of the page, and the bar spans the screen. */
@@ -78,6 +84,10 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 }
 /* A very short screen (a phone's keyboard open, or zoomed in): only the buttons are held, so there is room to see what is typed. */
 @media (max-height: 30rem) { .bill-sum { display: none; } }
+
+.bill-below { min-inline-size: 0; }
+.bill-sold { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+.bill-sold li { margin: 0; gap: var(--space-3); }
 
 /* The tiles. */
 .bill-search { display: flex; flex-wrap: wrap; gap: var(--space-3); }

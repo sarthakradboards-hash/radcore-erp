@@ -135,7 +135,7 @@ function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figu
 }
 
 /** The tiles and the running ticket beside them (below them on a phone). A tile adds its item; one already on the ticket gets one more. */
-export function Counter({ figures, before, children, foot }: { figures: Figures | null; before: ReactNode; children: ReactNode; foot: ReactNode }) {
+export function Counter({ figures, before, children, foot, below }: { figures: Figures | null; before: ReactNode; children: ReactNode; foot: ReactNode; below?: ReactNode }) {
   const { control, getValues, setValue } = useFormContext<QuickBillInput>();
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
   const lines = useWatch({ control, name: 'lines' });
@@ -169,6 +169,40 @@ export function Counter({ figures, before, children, foot }: { figures: Figures 
         </div>
         {foot}
       </section>
+      {below}
+    </div>
+  );
+}
+
+/** A ticket line as the payment step shows it: read only. */
+function SoldLine({ index, figures }: { index: number; figures: Figures | null }) {
+  const { control } = useFormContext<QuickBillInput>();
+  const line = useWatch({ control, name: `lines.${index}` });
+  const name = useApiQuery(getItem, { id: line.itemId }).data?.name ?? t('loading');
+  const priced = figures?.lines[index];
+  return (
+    <li className="bill-amount">
+      <span>{name} × {line.qty}</span>
+      <strong>{priced?.itemId === line.itemId ? formatMoney(priced.lineTotal) : ''}</strong>
+    </li>
+  );
+}
+
+function TicketSummary({ figures }: { figures: Figures | null }) {
+  const lines = useWatch({ control: useFormContext<QuickBillInput>().control, name: 'lines' });
+  return (
+    <>
+      <h2>{t('sales.quick.ticket')}</h2>
+      <ul className="bill-sold">{lines.map((l, i) => <SoldLine key={`${i}-${l.itemId}`} index={i} figures={figures} />)}</ul>
+    </>
+  );
+}
+
+/** Below the screen's left column, and inside the form only to sit there: Enter in one of its boxes must not save the bill. */
+function Below({ children }: { children: ReactNode }) {
+  return (
+    <div className="bill-below" onKeyDown={(e) => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && e.currentTarget.contains(e.target)) e.preventDefault(); }}>
+      {children}
     </div>
   );
 }
@@ -252,8 +286,11 @@ function Foot({ figures, sub, children }: { figures: Figures | null; sub: string
 export function SubmitLabel({ figures, save = 'sales.quick.save', cancel }: { figures: Figures | null; save?: 'sales.quick.save' | 'sales.invoice.save'; cancel?: ReactNode }) {
   const { control } = useFormContext<QuickBillInput>();
   const mode = useWatch({ control, name: 'mode' });
-  // An empty ticket has nothing to save: the button says so when pressed.
-  const empty = useWatch({ control, name: 'lines' }).length === 0;
+  const [partyId, locationId] = useWatch({ control, name: ['partyId', 'locationId'] });
+  const lines = useWatch({ control, name: 'lines' });
+  // New invoice says what the total is waiting for.
+  const why = save !== 'sales.invoice.save' ? null : partyId === '' ? 'customer' : locationId === '' ? 'place' : lines.length === 0 ? 'lines'
+    : lines.some((l) => l.rate.trim() === '') ? 'rate' : null;
   // It appears where "Go to payment" was, so it waits a moment: the rest of a double or triple click or tap does nothing.
   const [justShown, setJustShown] = useState(true);
   useEffect(() => {
@@ -261,9 +298,9 @@ export function SubmitLabel({ figures, save = 'sales.quick.save', cancel }: { fi
     return () => clearTimeout(timer);
   }, []);
   return (
-    <Foot figures={figures} sub={figures === null ? '\u00a0' : `${t('sales.quick.done.paid')} ${formatMoney(figures.paid)} · ${t('sales.quick.done.left')} ${formatMoney(figures.left)}`}>
+    <Foot figures={figures} sub={figures === null ? (why === null ? '\u00a0' : t(`sales.invoice.direct.total.${why}`)) : `${t('sales.quick.done.paid')} ${formatMoney(figures.paid)} · ${t('sales.quick.done.left')} ${formatMoney(figures.left)}`}>
       {cancel}
-      <SubmitButton disabled={justShown} missing={empty ? t('sales.quick.line.none') : undefined}>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton>
+      <SubmitButton disabled={justShown} missing={lines.length === 0 ? t('sales.quick.line.none') : undefined}>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton>
     </Foot>
   );
 }
@@ -289,8 +326,8 @@ function ToPayment({ figures, onClick }: { figures: Figures | null; onClick: () 
 
 /** The form, in two steps: the products on the ticket, then payment (the customer, how it is paid, Validate). `refused` is set when a
  * save was refused in a way a hold answers; `figures` are the preview's, kept by the page. */
-export function QuickBillForm({ labelledBy, initial, refused, figures, onFigures, onSubmit }: {
-  labelledBy: string; initial: QuickBillInput; refused: Refusal;
+export function QuickBillForm({ labelledBy, initial, refused, figures, below, onFigures, onSubmit }: {
+  labelledBy: string; initial: QuickBillInput; refused: Refusal; below: ReactNode;
   figures: Figures | null;
   onFigures: (figures: Figures | null) => void;
   onSubmit: (values: QuickBillValues) => Promise<unknown>;
@@ -302,13 +339,14 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, onFigures
   // Focus goes to the step's heading when the step changes (not on the first draw).
   useEffect(() => { if (moved.current) heading.current?.focus(); moved.current = true; }, [step]);
   // A select's chosen value is lost if its options arrive after it, so the form waits for the places.
-  if (!places.ready) return <p>{t('loading')}</p>;
+  if (!places.ready) return <><p>{t('loading')}</p>{below}</>;
   return (
     <Form aria-labelledby={labelledBy} schema={quickBillSchema} saved={false} messages={QUICK_BILL_MESSAGES} defaultValues={initial}
       onSubmit={async (v) => { if (step === 'items') setStep('payment'); else await onSubmit(v); }}>
       <h2 ref={heading} tabIndex={-1}>{t(`sales.quick.step.${step}`)}</h2>
       {step === 'items' ? (
         <Counter figures={figures} foot={<ToPayment figures={figures} onClick={() => setStep('payment')} />}
+          below={<Below>{below}</Below>}
           before={<><TextField name="businessDate" label={t('sales.quick.date')} type="date" /><PlaceBox options={places.options} /></>}>
           <Preview onFigures={onFigures} />
         </Counter>
@@ -323,9 +361,10 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, onFigures
             <BuyerBox />
           </div>
           <div className="bill-card bill-side">
-            <div className="bill-body"><Preview onFigures={onFigures} /></div>
+            <div className="bill-body"><TicketSummary figures={figures} /><Preview onFigures={onFigures} /></div>
             <SubmitLabel figures={figures} />
           </div>
+          <Below>{below}</Below>
         </div>
       )}
     </Form>

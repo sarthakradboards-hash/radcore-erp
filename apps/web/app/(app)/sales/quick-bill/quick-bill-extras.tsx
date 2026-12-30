@@ -4,7 +4,7 @@
 // walk-in who leaves a balance (a name and mobile, and the address a big bill needs), under sales:counter_credit. Nothing is worked
 // out here: the total, the tax, the round-off, what the payments leave and which checks need an approval are the preview's; whether a
 // hold may be made, and a buyer's phone matching a customer already, are the server's refusals, worded.
-import { dec, formatMoney, stateName } from '@radcore/lib-common';
+import { dec, formatMoney, moneyString, stateName } from '@radcore/lib-common';
 import { findParties, getParty } from '@radcore/lib-accounts/contract';
 import { previewQuickBill } from '@radcore/lib-sales/contract';
 import { useEffect, useMemo, useState } from 'react';
@@ -15,7 +15,7 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { issueWords } from '../issue-words.ts';
-import { approvalIssues, holdChoiceState, type newInvoiceSchema, quickBillSchema, type QuickBillInput, type Refusal } from './quick-bill-values.ts';
+import { approvalIssues, blankPayment, holdChoiceState, type newInvoiceSchema, quickBillSchema, type QuickBillInput, type Refusal } from './quick-bill-values.ts';
 import { QUICK_BILL_MESSAGES } from './shared.ts';
 
 /** A value that follows another after it has stood still for `ms`: a bill is previewed when the cashier pauses, not on each key. */
@@ -41,7 +41,13 @@ export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (f
   // Only a bill that is complete enough to send is previewed; the same checks as the save, the contract's own.
   // (The figures don't need a card's approval code, which a save asks for and a hold leaves to the completion, so the bill is read as a hold;
   // the buyer is not part of the figures.)
-  const parsed = useMemo(() => schema.safeParse({ ...values, mode: 'hold', buyer: { name: '', phone: '', addressLine1: '', city: '', pincode: '' } }), [values, schema]);
+  // Only a payment's amount changes what is answered, so one still being filled in counts as soon as it has an amount, and the total
+  // stays on screen while the rest is typed.
+  const parsed = useMemo(() => {
+    const payments = (values.payments ?? []).map((p) => p.amount?.trim() ?? '').filter((a) => moneyString().safeParse(a).success && dec(a).gt(0))
+      .map((amount) => ({ ...blankPayment('cash'), amount }));
+    return schema.safeParse({ ...values, payments, mode: 'hold', buyer: { name: '', phone: '', addressLine1: '', city: '', pincode: '' } });
+  }, [values, schema]);
   const bill = parsed.success ? parsed.data.bill : null;
   const settled = useDebounced(bill === null ? null : JSON.stringify(bill), 600);
   const input = settled === null ? null : (JSON.parse(settled) as NonNullable<typeof bill>);
