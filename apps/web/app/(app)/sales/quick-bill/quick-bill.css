@@ -25,6 +25,8 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 /* A box never pushes into the cell beside it. */
 .bill-top > * { min-inline-size: 0; }
 .bill-top input:not([type="radio"]), .bill-top select { max-inline-size: 100%; min-inline-size: 0; }
+/* A date box, a picker and a list come out at different heights of their own: one height along the row. */
+.bill-top input:not([type="radio"]), .bill-top select { block-size: var(--field-h); padding-block: var(--space-1); }
 .bill-top p { margin: 0; font-size: var(--text-sm); }
 /* The picker says what it searches in its label; its hint is still read. */
 .bill-top .kit-picker + .kit-field-hint, .bill-top .kit-picker .kit-field-hint { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
