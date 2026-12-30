@@ -129,6 +129,10 @@ export function createSubmitKey(make: () => string = () => crypto.randomUUID()) 
   return { get current() { return key; }, renew() { key = make(); } };
 }
 
+let writes = 0;
+/** How many writes have succeeded on this page: a form reads it to tell a save from a step or a lookup (RAD-277). */
+export const savedWrites = () => writes;
+
 export const apiMutationOptions = <C extends Contract>(client: QueryClient, c: C, key: ReturnType<typeof createSubmitKey>,
   invalidates: readonly Contract[] = []) => {
   const saved = async () => {
@@ -137,7 +141,10 @@ export const apiMutationOptions = <C extends Contract>(client: QueryClient, c: C
   };
   return {
     mutationFn: (input: In<C>) => write(c, input, key.current) as Promise<Out<C>>,
-    onSuccess: saved,
+    onSuccess: async () => {
+      if (!c.tx.readOnly) writes += 1;
+      await saved();
+    },
     // The first attempt was saved but its answer was lost, and the form changed since. The error still reaches the
     // form ("already saved"), and the next submit is a new save with a new key, not the same refusal again.
     // answer_not_kept is the same for a write whose answer is never stored: "ask again with a new key" (ADR-001 §7a).
@@ -175,6 +182,7 @@ export function useApiList<C extends Contract>(c: C, params: ListParams<C>,
     hasNextPage: q.hasNextPage,
     isFetchingNextPage: q.isFetchingNextPage,
     isPending: q.isPending,
+    isFetchedAfterMount: q.isFetchedAfterMount,
     error: q.error,
     refetch: () => q.refetch(),
   };

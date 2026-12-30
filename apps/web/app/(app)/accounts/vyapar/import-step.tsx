@@ -147,7 +147,7 @@ export function ImportStep({ step, title, fileLabel, checkLabel, done, children,
     <section aria-labelledby={headingId}>
       <h2 id={headingId}>{title}</h2>
       {children}
-      <Form aria-labelledby={headingId} schema={fileSchema} defaultValues={{ fileId: '' }} saved={false} messages={messages}
+      <Form aria-labelledby={headingId} schema={fileSchema} defaultValues={{ fileId: '' }} saved={false} repeats messages={messages}
         onSubmit={async ({ fileId }) => {
           const { id } = await importWhenChecked(() => check.submit({ fileId, commit: false }));
           setStarted({ id, commit: false, fileId, name });

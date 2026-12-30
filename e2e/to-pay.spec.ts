@@ -3,7 +3,7 @@
 // suite's shared books marks step 5 of the move from Vyapar as done (tools/to-pay.test.ts applies to one instead).
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { indiaDate } from '@radcore/lib-common';
+import { formatDate, indiaDate } from '@radcore/lib-common';
 import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedReadyFile, stateFor } from './people.ts';
@@ -60,6 +60,11 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense', 
   await expect(page).toHaveURL(/\/accounts\/to-pay$/);
   await expect(main(page).getByRole('row').filter({ hasText: SUPPLIER })).toContainText('₹150.00');
   await expectAccessible(page);
+  // A group's heading is its row's only th, and it shows (RAD-274).
+  const group = page.getByLabel('Group by');
+  await group.selectOption({ label: 'Oldest due' });
+  await expect(main(page).locator('tbody th').filter({ hasText: formatDate(yesterday) })).toBeVisible();
+  await group.selectOption({ label: 'Nothing' });
 
   await main(page).getByRole('link', { name: SUPPLIER }).click();
   await expect(card(page, 'Owed')).toHaveText('₹150.00');
@@ -98,9 +103,23 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense', 
   await page.getByRole('button', { name: 'Apply it' }).click();
   await expect(main(page).getByText('Applied to 1 bill(s).')).toBeVisible();
 
+  // Opened again after a save, the form offers what's open now, not the copy it read the first time.
+  const number = (await page.getByRole('heading', { level: 2, name: /^Payment \S+/ }).innerText()).replace('Payment ', '').trim();
+  await page.goto('/accounts/payments');
+  await page.getByRole('link', { name: number }).click();
+  const apply = page.getByRole('button', { name: 'Apply to bills' });
+  const form = page.getByRole('dialog');
+  const box2 = (open: string) => form.getByLabel(new RegExp(`^Apply to ${second} .*${open}`));
+  await apply.click();
+  await box2('60\\.00').fill('5.00');
+  await form.getByRole('button', { name: 'Apply it' }).click();
+  await expect(form).toHaveCount(0);
+  await apply.click();
+  await expect(box2('55\\.00')).toBeVisible();
+
   await page.goto(`/accounts/to-pay/${supplierId}`);
   await expect(card(page, 'Owed')).toHaveText('₹40.00');
-  await expect(bill(page, second)).toContainText('₹60.00');
+  await expect(bill(page, second)).toContainText('₹55.00');
   // At a desk and on the narrowest phone, with a picture of each for the reviewers (e2e.yml keeps e2e/pictures).
   for (const width of [1366, 320]) {
     await page.setViewportSize({ width, height: 800 });
