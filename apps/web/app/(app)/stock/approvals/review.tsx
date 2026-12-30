@@ -15,7 +15,7 @@ export const KINDS = [
   { key: 'transfer', approval: stockTransferApproval, href: (id: string) => `/stock/transfers/${id}`, refresh: [getStockTransfer, listStockTransfers] },
 ] as const;
 export type Kind = (typeof KINDS)[number];
-export type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
+type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
 export const who = (p: Pending['requestedBy']) => p.displayName ?? t('stock.approvals.someone');
 
 export function Review({ kind, request }: { kind: Kind; request: Pending }) {

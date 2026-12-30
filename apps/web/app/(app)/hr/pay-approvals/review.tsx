@@ -7,7 +7,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { ApprovalReview } from '../../approval-review.tsx';
 import { HR_MESSAGES } from '../shared.ts';
 
-export type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
+type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
 export type Approval = typeof salaryApproval;
 export const who = (p: Pending['requestedBy']) => p.displayName ?? '—';
 const text = (v: unknown) => (typeof v === 'string' ? v : '');
