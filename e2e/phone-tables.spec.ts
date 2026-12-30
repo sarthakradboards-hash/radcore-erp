@@ -95,7 +95,7 @@ test('a Vyapar document and a party statement show their rows as named cards at 
   await page.route(`**/api/opening/documents/invoice/${ID}`, (r) => r.fulfill({ json: openDoc }));
   await page.route(`**/api/parties/${ID}/statement*`, (r) => r.fulfill({ json: statement }));
   await page.route(`**/api/parties/${ID}/reminders*`, (r) => r.fulfill({ json: { items: [], next: null } }));
-  for (const [path, value] of [[`/accounts/vyapar/documents/invoice/${ID}`, 'Taxable'], [`/accounts/collect/${ID}`, 'Debit']] as const) {
+  for (const [path, value] of [[`/accounts/vyapar/documents/invoice/${ID}`, 'Taxable'], [`/accounts/collect/${ID}`, 'Debit'], [`/accounts/collect/${ID}`, 'Paid']] as const) {
     await page.goto(path);
     const cell = page.locator(`.kit-table-stack tbody td[data-label*="${value}"]`).filter({ hasText: /\d/ }).first();
     await expect(cell).toBeVisible();
