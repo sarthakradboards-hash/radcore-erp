@@ -492,7 +492,7 @@ test('bills start from what is left: 2 of 4 received and billed, then the other 
   const three = await placedOrder(page, browser, baseURL!, '3.000');
   await arrived(page, three, 3, 1);
   await page.goto(three.path);
-  await inMore(page, 'Create bill'); // the one turned down is still to come
+  await page.getByRole('link', { name: 'Create bill' }).click(); // nothing is left to receive, so it is the main button
   await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
 });
 
