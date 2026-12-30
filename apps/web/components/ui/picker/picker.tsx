@@ -114,7 +114,12 @@ export function Picker<T>({ label, hint, placeholder, value, onChange, query, on
           aria-describedby={[hint !== undefined && hintId, invalid !== undefined && invalidId].filter(Boolean).join(' ') || undefined}
           // While it is open the box holds what was typed, even nothing, so clearing it never puts the picked name back.
           value={open || value === null ? query : optionLabel(value)}
-          onFocus={(e) => { setLeft(null); e.currentTarget.select(); }}
+          onFocus={(e) => {
+            setLeft(null);
+            e.currentTarget.select();
+            // A refusal sends the cursor back to typed text that was never picked: its list comes with it (RAD-277).
+            if (invalid !== undefined && value === null && query.trim() !== '') setOpen(true);
+          }}
           // WebKit drops that selection on the click's mouseup, and typing then added to the old text (RAD-269).
           onMouseDown={(e) => {
             if (document.activeElement === e.currentTarget) return;

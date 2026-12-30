@@ -248,6 +248,7 @@ export const admin = {
   'admin.settings.account.unset': 'Not set (the usual account)',
   'admin.settings.account.off': 'An account that is switched off',
   'admin.settings.account.hidden': 'An account (not shown to you)',
+  'admin.settings.account.cantChange': 'You can’t change this setting here: the accounts aren’t shown to you.',
   'admin.settings.actionsFor': 'Actions for {name}',
   'admin.settings.change': 'Change',
   'admin.settings.change.title': 'Change {name}',

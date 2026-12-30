@@ -138,9 +138,39 @@ test('an account and the price list are picked and shown by name', async ({ page
   await dialog.getByRole('combobox', { name: 'Default price list' }).fill(`Counter ${R}`);
   await reason();
   await press(); // typed, not picked
-  await expect(dialog.getByRole('combobox', { name: 'Default price list' })).toHaveAccessibleDescription(/Pick one from the list/);
-  await pick('Default price list', `Counter ${R}`);
+  const list = dialog.getByRole('combobox', { name: 'Default price list' });
+  await expect(list).toHaveAccessibleDescription(/Pick one from the list/);
+  // The cursor comes back with the list open, to pick from; Escape closes it and it stays closed.
+  await expect(list).toBeFocused();
+  await expect(list).toHaveAttribute('aria-expanded', 'true');
+  await list.press('Escape');
+  await expect(list).toHaveAttribute('aria-expanded', 'false');
+  await dialog.getByRole('textbox', { name: 'Reason' }).focus();
+  await list.focus();
+  await page.getByRole('option', { name: `Counter ${R}` }).click();
+  await expect(list).toBeFocused();
+  await expect(list).toHaveAttribute('aria-expanded', 'false'); // picked
   await asks();
 
   expect(saved).toEqual([{ key: 'sales.card_account', value: second!.id }]);
+});
+
+test('a dropped read of the accounts says so and can be tried again', async ({ page, baseURL }) => {
+  const values: Record<string, string> = {};
+  const { admin } = await open(page, baseURL!, values);
+  const res = await admin.get('/api/money-accounts?input=%7B%7D');
+  const [first] = ((await res.json()) as { items: { id: string; name: string }[] }).items;
+  await admin.dispose();
+  values['sales.card_account'] = first!.id;
+  const accounts = (u: URL) => u.pathname === '/api/money-accounts';
+  await page.route(accounts, (route) => route.abort('aborted'));
+  const { row } = screen(page);
+  await page.goto('/admin/settings');
+  const card = row('Account for card payments');
+  const again = card.getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible();
+  await expect(card).not.toContainText('not shown to you');
+  await page.unroute(accounts);
+  await again.click();
+  await expect(card).toContainText(first!.name);
 });
