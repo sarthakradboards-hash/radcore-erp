@@ -100,11 +100,13 @@ export function Picker<T>({ label, hint, placeholder, value, onChange, query, on
     window.addEventListener('scroll', place, true);
     window.addEventListener('resize', place);
     window.visualViewport?.addEventListener('resize', place);
+    window.visualViewport?.addEventListener('scroll', place);
     return () => {
       watch.disconnect();
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('resize', place);
       window.visualViewport?.removeEventListener('resize', place);
+      window.visualViewport?.removeEventListener('scroll', place);
       options.hidePopover?.();
     };
   }, [shown]);

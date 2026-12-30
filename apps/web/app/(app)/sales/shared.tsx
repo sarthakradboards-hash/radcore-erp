@@ -73,8 +73,6 @@ export function LinesTable({ number, lines, texts = [], status }: { number: stri
 type Amount = string | Masked;
 type Amounts = { placeOfSupply?: string | null; taxable: Amount; cgst: Amount | null; sgst: Amount | null; igst: Amount | null; roundOff: Amount | null; total: Amount | null; note: string | null };
 
-/** The document's totals as the server worked them out (a draft's on read, a sent quote's or confirmed order's as stored), and
- * its note when the tax can't be worked out yet. The screen adds nothing up and holds no GST rule. */
 /** Why a draft's tax can't be worked out; a missing rate also says who can put it right. */
 function Note({ text }: { text: string }) {
   const mayAddRates = useMe().permissions.includes('gst:write');
@@ -98,6 +96,8 @@ export function useNoteStop(note: string | null) {
   };
 }
 
+/** The document's totals as the server worked them out (a draft's on read, a sent quote's or confirmed order's as stored), and
+ * its note when the tax can't be worked out yet. The screen adds nothing up and holds no GST rule. */
 export function AmountsSummary({ number, amounts }: { number: string | null; amounts: Amounts }) {
   const rows: [string, ReactNode | null][] = [
     [t('sales.amounts.taxable'), money(amounts.taxable)], [t('sales.amounts.cgst'), amounts.cgst === null ? null : money(amounts.cgst)],
