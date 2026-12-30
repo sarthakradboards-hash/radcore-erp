@@ -242,9 +242,12 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     // A recorded payment applied to a Vyapar opening bill. The browser journey can't make one: the suite shares one set of
     // books, and any opening document there marks step 5 of the move from Vyapar as done.
     const paid = await payment(named, '2.00');
-    await run((ctx) => allocatePayment(ctx, { id: paid, businessDate: '2026-11-30',
+    const { ids: [allocation] } = await run((ctx) => allocatePayment(ctx, { id: paid, businessDate: '2026-11-30',
       lines: [{ documentTable: 'opening_bills', documentId: one.bills[0]?.id ?? '', amount: m('2.00') }] }));
     expect((await get(getToPay, { id: named })).body).toMatchObject({ outstanding: '73.00',
       bills: [{ table: 'opening_bills', open: '3.00' }, { table: 'expenses', open: '70.00' }] });
+    // Taken back: the other tests read this supplier too, in any order.
+    await run((ctx) => reverseAllocation(ctx, { id: allocation ?? '', businessDate: '2026-11-30', reason: 'Test clean-up' }));
+    await run((ctx) => cancelPayment(ctx, { id: paid, businessDate: '2026-11-30', reason: 'Test clean-up' }));
   });
 });
