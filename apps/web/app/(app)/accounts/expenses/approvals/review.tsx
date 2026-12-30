@@ -5,7 +5,7 @@ import { expenseCashApproval, getExpense, listExpenses } from '@radcore/lib-acco
 import Link from 'next/link';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { ApprovalReview } from '../../../approval-review.tsx';
+import { ApprovalReview, onScreen } from '../../../approval-review.tsx';
 import { useMoneyAccounts } from '../../../sales/money-accounts.ts';
 import { describedLines, EXPENSE_MESSAGES, namingLine, readCashVersion } from '../expense-values.ts';
 import { LinesTable } from '../lines-table.tsx';
@@ -22,7 +22,7 @@ export function Review({ request }: { request: Pending }) {
     <ApprovalReview approval={expenseCashApproval} id={request.id} refresh={[getExpense, listExpenses]} p="books.expense.approvals" who={who}
       messages={EXPENSE_MESSAGES} link={(id) => <Link href={href(id)}>{t('books.expense.approvals.open')}</Link>} focus refused={namingLine}
       // Approve only for figures on screen, with the supplier they're owed to named, and only while they're still current.
-      mayApprove={(a) => readCashVersion(a.version) !== null && expense.data !== undefined}>
+      mayApprove={(a) => readCashVersion(a.version) !== null && onScreen(expense)}>
       {(a) => {
         const v = readCashVersion(a.version);
         const paidFrom = !Array.isArray(accounts) ? undefined : accounts.find((x) => x.value === v?.payFromAccountId)?.label;

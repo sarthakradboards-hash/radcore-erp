@@ -163,6 +163,15 @@ test('cash past the limit is approved by another person, by keyboard at 320 px',
   await expect(facts).toContainText('2,50,000.00');
   expect(await noSideways()).toBe(true);
   await expectAccessible(page);
+  // A re-read of the payment that fails takes the figures, and Approve with them; one that works brings both back.
+  const paymentRead = (u: URL) => u.pathname === `/api/payments/${paymentId}`;
+  await page.route(paymentRead, (route) => route.abort('aborted'));
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('alert').filter({ hasText: 'so it can’t be approved from here' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Approve and post' })).toHaveCount(0);
+  await page.unroute(paymentRead);
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(facts).toContainText('2,50,000.00', { timeout: 20_000 });
   await press(page, 'button', 'Approve and post');
   const confirm = page.getByRole('dialog').getByRole('button', { name: 'Approve and post' });
   await confirm.focus();

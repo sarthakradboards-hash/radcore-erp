@@ -11,7 +11,7 @@ import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
-import { DecidedContext, useDecide } from '../../approval-review.tsx';
+import { DecidedContext, onScreen, useDecide } from '../../approval-review.tsx';
 import { issueWords } from '../issue-words.ts';
 import { SALES_MESSAGES } from '../shared.tsx';
 
@@ -88,8 +88,7 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   // A credit note is approved only with its figures on screen, as the purchase and payment kinds are: one that can't be
   // opened can still be rejected.
   const figures = useApiQuery(getCreditNote, { id: request.recordId }, { enabled: credit });
-  // A failed re-read takes Approve away too: the figures are no longer on screen.
-  const unread = credit && (figures.data === undefined || figures.error !== null);
+  const unread = credit && !onScreen(figures);
   if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
   if (a === undefined) return <p>{t('loading')}</p>;
   return (
