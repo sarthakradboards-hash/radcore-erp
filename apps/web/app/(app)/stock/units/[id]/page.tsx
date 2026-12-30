@@ -30,6 +30,7 @@ export default function StockUnitPage() {
   return (
     <>
       <PageHead title={t('stock.units.unit', { serial: u.serialNo })} />
+      <section className="kit-card">
       <dl className="admin-facts" aria-label={t('stock.facts')}>
         <dt>{t('stock.line.item')}</dt><dd>{u.name} ({u.sku})</dd>
         <dt>{t('stock.units.chassis')}</dt><dd>{u.chassisNo ?? t('stock.units.noChassis')}</dd>
@@ -39,6 +40,7 @@ export default function StockUnitPage() {
         <dt>{t('stock.line.batch')}</dt><dd>{u.batchNo ?? t('stock.batch.none')}</dd>
         {u.promised ? <><dt>{t('stock.units.promised')}</dt><dd>{t('stock.units.promised.yes')}</dd></> : null}
       </dl>
+      </section>
       <UnitService id={id} />
       <Table caption={t('stock.units.trail')} rows={u.events} rowKey={(e) => e.id} columns={[
         { header: t('stock.col.date'), cell: (e) => formatDate(e.businessDate) },

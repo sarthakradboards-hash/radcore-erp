@@ -50,12 +50,17 @@ export function UnitService({ id }: { id: string }) {
           <dt>{t('stock.units.warranty')}</dt><dd>{warrantyText(warranty)}</dd>
         </dl>
       </section>
-      {jobs === null ? null : (
+      {jobs === null ? null : jobs.length === 0 ? (
+        <section className="kit-card" aria-labelledby="unit-jobs">
+          <h2 id="unit-jobs">{t('stock.units.jobs')}</h2>
+          <p>{t('stock.units.jobs.none')}</p>
+        </section>
+      ) : (
         <section aria-labelledby="unit-jobs">
           <h2 id="unit-jobs">{t('stock.units.jobs')}</h2>
-          <DataTable main rowFilter={false} caption={t('stock.units.jobs')} rowKey={(j) => j.id} list={wholeList(q, (u) => u.jobs ?? [])} empty={t('stock.units.jobs.none')} columns={[
+          <DataTable main rowFilter={false} caption={t('stock.units.jobs')} rowKey={(j) => j.id} list={wholeList(q, (u) => u.jobs ?? [])} columns={[
             { id: 'number', header: t('stock.units.jobs.number'), cell: (j) => may('jobs:read', `/workshop/jobs/${j.id}`, j.number ?? '—') },
-            { id: 'stage', header: t('stock.units.jobs.stage'), cell: (j) => t(`jobs.status.${j.status}`) },
+            { id: 'status', header: t('stock.units.jobs.stage'), cell: (j) => t(`jobs.status.${j.status}`) },
             { id: 'issue', header: t('stock.units.jobs.issue'), cell: (j) => j.issue },
             { id: 'received', header: t('stock.units.jobs.received'), cell: (j) => formatMoment(j.receivedAt) },
             { id: 'warranty', header: t('stock.units.jobs.warranty'), cell: (j) => t(`jobs.warranty.${j.warranty}`) },
