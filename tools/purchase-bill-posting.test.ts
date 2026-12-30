@@ -187,7 +187,9 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     const at = await setup();
     const { id } = await draft(at, { lines: [goods(at, '2', '62500')], total: '131250' });
     const number = (await post(at, id)).number ?? '';
-    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    // The day the rows were written, from the database: a test never reads the run date (RC-156).
+    const day = (await su.query<{ day: string }>(`select (occurred_at at time zone 'Asia/Kolkata')::date::text as day
+      from radcore.audit_log where record_id = $1 limit 1`, [id])).rows[0]!.day;
     const trail = async (permissions: string[]) => (await run((ctx) => listAuditTrailPage(ctx, { filter: { occurred: { from: day, to: day }, number }, limit: 50 }),
       { ...at.staff, permissions } as Principal)).items;
     const rows = await trail(['audit:read', 'purchasing:read']);

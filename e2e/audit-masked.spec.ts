@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, changePerson, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSession, changePerson, seedPerson, seedRole, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -19,7 +19,7 @@ let itemId = '';
 const send = (method: 'post' | 'patch', url: string, data: unknown) =>
   api[method](url, { headers: { 'idempotency-key': randomUUID() }, data });
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  const a = await apiSignIn(baseURL, who.email);
+  const a = await apiSession(baseURL, who.email);
   await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
@@ -37,7 +37,7 @@ test.beforeAll(async ({ baseURL }) => {
   await seedRole(ROLE, 'E2E audit, no cost', ['session:read', 'audit:read']);
   admin = await seedPerson('admin', { name: `E2E Admin ${R}` });
   viewer = await seedPerson(ROLE, { name: `E2E Viewer ${R}` });
-  api = await apiSignIn(baseURL!, admin.email);
+  api = await apiSession(baseURL!, admin.email);
   const category = await send('post', '/api/item-categories', { name: `E2E cat ${R}` });
   expect(category.status(), await category.text()).toBe(200);
   const units = ((await (await api.get('/api/units-of-measure?input=%7B%7D')).json()) as { units: { code: string }[] }).units;

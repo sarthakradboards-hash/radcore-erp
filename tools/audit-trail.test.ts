@@ -56,7 +56,8 @@ describe.skipIf(!url)('listAuditTrail and listAuditedTables', () => {
     const listAs = (permissions: string[], limit: number) => runInTransaction(db, read, { ...admin, permissions }, randomUUID(), (ctx) =>
       listAuditTrailPage(ctx, { filter: { occurred: range, tableName: 'items' }, limit }));
     const skus = [randomUUID(), randomUUID(), randomUUID()].map((s) => `AN-${s.slice(0, 8)}`);
-    await as('system:test', skus.map((sku): [string, unknown[]] => [`insert into radcore.items (sku, name, category_id, hsn, unit)
+    // Made by a person, so the one-row page reads users' names too: a long page may hold other tests' people.
+    await as(`user:${randomUUID()}`, skus.map((sku): [string, unknown[]] => [`insert into radcore.items (sku, name, category_id, hsn, unit)
       values ($1, $1, $2, '87116020', 'NOS')`, [sku, category?.id]]));
     const named = (await listAs(['audit:read', 'items:read'], 3)).items[0];
     expect(named?.refs[named.recordId]).toEqual({ table: 'items', label: expect.stringMatching(/^AN-/) as string });
