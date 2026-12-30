@@ -79,11 +79,13 @@ export function PartyFields() {
   }, [watch, setValue]);
   return (
     <>
+      <h3 className="kit-form-head">{t('admin.parties.head.who')}</h3>
       <TextField name="name" label={t('admin.parties.name')} autoComplete="off" />
       <CheckboxesField name="kinds" label={t('admin.parties.kinds')} options={kindOptions()} />
       {/* Offered for a supplier; kept while ticked, so the "supplier only" refusal shows where it can be undone. */}
       {overseas || (kinds?.includes('supplier') ?? false)
         ? <CheckboxField name="overseas" label={t('admin.parties.overseas')} hint={t('admin.parties.overseas.hint')} /> : null}
+      <h3 className="kit-form-head">{t('admin.parties.head.tax')}</h3>
       {overseas ? <p>{t('admin.parties.overseas.state')}</p> : (
         <>
           <TextField name="gstin" label={t('admin.parties.gstin')} hint={t('admin.parties.gstin.hint')} autoComplete="off" spellCheck={false} />
@@ -92,6 +94,7 @@ export function PartyFields() {
           <CheckboxField name="composition" label={t('admin.parties.composition')} hint={t('admin.parties.composition.hint')} />
         </>
       )}
+      <h3 className="kit-form-head">{t('admin.parties.head.contact')}</h3>
       <Contact name="phone" label={t('admin.parties.phone')} type="tel" autoComplete="off" />
       <Contact name="email" label={t('admin.parties.email')} type="email" autoComplete="off" />
       <Contact name="addressLine1" label={t('admin.parties.address1')} autoComplete="off" />
