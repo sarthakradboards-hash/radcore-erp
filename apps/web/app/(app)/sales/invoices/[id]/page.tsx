@@ -31,7 +31,7 @@ import { SendInvoice } from '../../send-invoice.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useInvoicePayment } from '../register-payment.tsx';
 import { JournalButton, PaymentBadge } from '../../../payment-status.tsx';
-import { rowsAmong } from '../../text-rows.tsx';
+import { rowsAmong, textCell } from '../../text-rows.tsx';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelInvoice.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
@@ -62,8 +62,7 @@ function Lines({ i }: { i: Invoice }) {
   const num = (f: (l: Invoice['lines'][number]) => ReactNode) => (r: Row): ReactNode => ('line' in r ? f(r.line) : '');
   return (
     <Table caption={i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })} rows={rows} rowKey={(r) => ('line' in r ? r.line.id : `${r.kind}-${rows.indexOf(r)}`)} stack columns={[
-      { header: t('sales.line.item'), cell: (r) => ('line' in r ? <>{r.line.name} ({r.line.sku})</>
-        : r.kind === 'section' ? <strong>{r.text}</strong> : <span className="record-note">{r.text}</span>) },
+      { header: t('sales.line.item'), cell: (r) => ('line' in r ? <>{r.line.name} ({r.line.sku})</> : textCell(r)) },
       condition && { header: t('sales.invoice.col.condition'), cell: num((l) => l.unitCondition === null ? '' : t(`sales.invoice.condition.${l.unitCondition}`)) },
       { header: t('sales.invoice.hsn'), cell: num((l) => l.hsn ?? '') },
       { header: t('sales.line.qty'), numeric: true, cell: num((l) => asWritten(l.qty)) },

@@ -6,6 +6,7 @@ import { formatMoney, isMasked, type Masked } from '@radcore/lib-common';
 import type { getQuote, listOrders, listQuotes } from '@radcore/lib-sales/contract';
 import { Fragment, type ReactNode } from 'react';
 import type { z } from 'zod';
+import { textCell } from './text-rows.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import { Pii } from '../../../components/ui/masked.tsx';
 import { Table } from '../../../components/ui/table/table.tsx';
@@ -54,8 +55,7 @@ export function LinesTable({ number, lines, texts = [], status }: { number: stri
   const num = (f: (l: TableLine) => ReactNode) => (r: Row): ReactNode => (r.line === undefined ? '' : f(r.line));
   return (
     <Table caption={number === null ? t('sales.lines') : t('sales.lines.of', { number })} rows={rows} rowKey={(r) => r.id} stack columns={[
-      { header: t('sales.line.item'), cell: (r) => (r.text === undefined ? `${item(r)?.name ?? ''} (${item(r)?.sku ?? ''})`
-        : r.text.kind === 'section' ? <strong>{r.text.text}</strong> : <span className="record-note">{r.text.text}</span>) },
+      { header: t('sales.line.item'), cell: (r) => (r.text === undefined ? `${item(r)?.name ?? ''} (${item(r)?.sku ?? ''})` : textCell(r.text)) },
       { header: t('sales.line.qty'), numeric: true, cell: num((l) => asWritten(l.qty)) },
       progress && { header: t('sales.line.delivered'), numeric: true, cell: num((l) => (l.delivered === undefined ? '' : asWritten(l.delivered))) },
       progress && { header: t('sales.line.invoiced'), numeric: true, cell: num((l) => (l.invoiced === undefined ? '' : asWritten(l.invoiced))) },
