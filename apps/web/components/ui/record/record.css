@@ -38,7 +38,7 @@
 .record-lines .record-line { display: grid; position: relative; justify-self: stretch; align-items: start; gap: var(--space-2);
   margin: 0; min-inline-size: 0; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
 .record-lines .record-line[data-cols="2"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
-.record-lines .record-line[data-cols="3"] { grid-template-columns: minmax(0, .85fr) minmax(0, 1.4fr) minmax(0, .9fr); }
+.record-lines .record-line[data-cols="3"] { grid-template-columns: minmax(0, .8fr) minmax(0, 1.5fr) minmax(0, .9fr); }
 .record-line > legend + *, .record-line > .record-name { grid-column: 1 / -1; padding-inline-end: calc(var(--tap) + var(--space-2)); }
 .record-line > * { min-inline-size: 0; }
 /* A line's boxes fill their column, over the kit's cap on number boxes, with little padding so a rate in lakhs shows whole. */
