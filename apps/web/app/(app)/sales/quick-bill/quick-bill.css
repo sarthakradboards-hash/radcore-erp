@@ -47,7 +47,8 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 .bill-chips { justify-content: flex-start; }
 .bill-chips .kit-button { border-radius: var(--radius-pill); }
 
-/* The foot. Narrow, it is the bar at the foot of the screen (.kit-save-bar); beside the tiles it is the foot of the panel. */
+/* The foot is the bar held at the foot of the screen (.kit-save-bar), so its button never moves as the page scrolls or figures arrive
+   (RAD-250). Beside the tiles it is only as wide as the panel, and looks like the panel's foot. */
 .bill-side .kit-save-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--space-2) var(--space-3); }
 .bill-sum { flex: 1; min-inline-size: 0; }
 .bill-sum p { margin: 0; }
@@ -60,16 +61,22 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
   .kit-save-bar:has(.bill-cancel) .bill-sum { flex-basis: 100%; }
   :root:has(.bill-cancel) #main { padding-block-end: calc(9rem + env(safe-area-inset-bottom)); }
 }
-@media (min-width: 64.01rem) {
-  .bill-side .kit-save-bar { position: static; padding: var(--space-3) 0 0; background: none; }
+@media (min-width: 64.01rem) and (min-height: 34.01rem) {
+  .bill-side { z-index: 5; padding-block-end: 9rem; }
+  .bill-side .kit-save-bar { inset-inline-start: auto; inset-inline-end: var(--space-6); inline-size: 22rem; padding-inline: var(--space-4); border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
   .bill-sum { flex-basis: 100%; }
   .bill-side .kit-save-bar .kit-button-primary { flex: 1; min-block-size: 3rem; }
+  :root:has(.bill) #main { padding-block-end: 10rem; }
 }
-@media (max-width: 64rem) {
-  .bill { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 64rem) { .bill { grid-template-columns: minmax(0, 1fr); } }
+/* Narrow or short: the panel is part of the page, and the bar spans the screen. */
+@media (max-width: 64rem), (max-height: 34rem) {
   .bill-side { position: static; block-size: auto; min-block-size: 0; }
   .bill-body { overflow: visible; }
 }
+/* A very short screen (a phone's keyboard open, or zoomed in): only the buttons are held, so there is room to see what is typed. */
+@media (max-height: 30rem) { .bill-sum { display: none; } }
 
 /* The tiles. */
 .bill-search { display: flex; flex-wrap: wrap; gap: var(--space-3); }
@@ -82,6 +89,8 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 .quick-tile[data-picked] { border: 2px solid var(--accent); }
 .quick-tile img { inline-size: 100%; block-size: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-sm); }
 .quick-thumb { display: grid; place-items: center; aspect-ratio: 3 / 2; border-radius: var(--radius-sm); background: var(--tint-1); color: var(--text); font-size: var(--text-lg); font-weight: 700; }
+/* A tile stays short enough for one to fit above the Save bar on a phone. */
+.quick-tile img, .quick-thumb { max-block-size: 8rem; }
 .quick-thumb[data-tint="2"] { background: var(--tint-2); }
 .quick-thumb[data-tint="3"] { background: var(--tint-4); }
 .quick-n { position: absolute; inset-block-start: var(--space-1); inset-inline-end: var(--space-1); min-inline-size: 1.5rem; padding: 0 var(--space-1); border-radius: var(--radius-pill);
