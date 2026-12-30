@@ -278,6 +278,9 @@ test('a payment row without an amount keeps the total, and saving names it inste
   const amount = page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount');
   await amount.fill('');
   await expect(fact(page, 'Total')).toHaveText('₹105.00');
+  await amount.fill('200');
+  await expect(page.getByText('₹95.00 more than the bill', { exact: true })).toBeVisible();
+  await amount.fill('');
   await btn(page, 'Save the invoice').click();
   await expect(amount).toBeFocused();
   await expect(page.getByText('Enter an amount more than zero, with up to 2 decimals')).toBeVisible();

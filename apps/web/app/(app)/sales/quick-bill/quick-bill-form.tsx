@@ -59,8 +59,9 @@ function CustomerBox() {
   useEffect(() => { setValue('customer', partyId === '' ? 'counter' : 'named'); }, [partyId, setValue]);
   return (
     <fieldset>
-      <legend>{t('sales.quick.customer')}</legend>
-      <p className="kit-field-hint">{t('sales.quick.customer.hint')}</p>
+      {/* Said, not shown: each box names itself, and the line under them says who is billed. */}
+      <legend className="visually-hidden">{t('sales.quick.customer')}</legend>
+      <p className="visually-hidden">{t('sales.quick.customer.hint')}</p>
       <div className="bill-two">
       <PickedField name="partyId" label={t('sales.quick.party')} hint={t('sales.quick.party.hint')} initial={chosen} useSearch={useParties}
         optionLabel={(p) => p.name} masters={customerMasters} />
@@ -73,7 +74,7 @@ function CustomerBox() {
       ) : null}
       </div>
       {mayContact ? <PhoneMatch phone={phone.trim()} /> : null}
-      {partyId === '' ? <p>{t('sales.quick.customer.walkin')}</p> : (
+      {partyId === '' ? <p className="kit-field-hint">{t('sales.quick.customer.walkin')}</p> : (
         <>
           <Balance partyId={partyId} />
           <button type="button" className="kit-button" onClick={() => setValue('partyId', '')}>{t('sales.quick.customer.clear')}</button>
@@ -297,7 +298,9 @@ export function SubmitLabel({ figures, save = 'sales.quick.save', cancel }: { fi
     return () => clearTimeout(timer);
   }, []);
   return (
-    <Foot figures={figures} sub={figures === null ? (why === null ? '\u00a0' : t(`sales.invoice.direct.total.${why}`)) : `${t('sales.quick.done.paid')} ${formatMoney(figures.paid)} · ${t('sales.quick.done.left')} ${formatMoney(figures.left)}`}>
+    <Foot figures={figures} sub={figures === null ? (why === null ? '\u00a0' : t(`sales.invoice.direct.total.${why}`))
+      // More than the bill is refused on save, so it is said beside the total first.
+      : dec(figures.paid).gt(figures.total) ? t('sales.quick.foot.over', { amount: formatMoney(dec(figures.paid).minus(figures.total).toString()) }) : `${t('sales.quick.done.paid')} ${formatMoney(figures.paid)} · ${t('sales.quick.done.left')} ${formatMoney(figures.left)}`}>
       {cancel}
       <SubmitButton disabled={justShown} missing={lines.length === 0 ? t('sales.quick.line.none') : undefined}>{t(mode === 'hold' ? 'sales.quick.hold' : save)}</SubmitButton>
     </Foot>

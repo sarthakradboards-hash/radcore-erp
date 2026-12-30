@@ -78,10 +78,11 @@ export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (f
         <dt>{t('sales.quick.done.paid')}</dt><dd>{formatMoney(data.paid)}</dd>
         <dt>{t('sales.quick.done.left')}</dt><dd>{formatMoney(data.left)}</dd>
       </dl>
+      {/* The preview answers each check's code, not the item it is about, so one said for two lines is shown once. */}
       {approvalIssues(data.issues).length === 0 ? null : (
         <>
           <p>{t('sales.quick.preview.issues')}</p>
-          <ul>{approvalIssues(data.issues).map((c) => <li key={c}>{issueWords(c)}</li>)}</ul>
+          <ul>{[...new Set(approvalIssues(data.issues))].map((c) => <li key={c}>{issueWords(c)}</li>)}</ul>
         </>
       )}
       {data.issues.includes('overpaid') ? <p role="alert" className="kit-form-alert">{t('sales.quick.preview.overpaid', { total: formatMoney(data.total) })}</p> : null}

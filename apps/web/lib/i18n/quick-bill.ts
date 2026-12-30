@@ -18,6 +18,7 @@ export const quickBill = {
   'sales.quick.to.payment': 'Go to payment',
   'sales.quick.to.items': 'Back to the items',
   'sales.quick.back': 'Back',
+  'sales.quick.foot.over': '{amount} more than the bill',
   'sales.quick.steps': 'Steps of the bill',
   'sales.quick.tiles.placeholder': 'Search or scan a product',
   'sales.quick.ticket': 'Ticket',
