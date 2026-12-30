@@ -70,7 +70,7 @@ jobs:
         run: npm run typecheck && npm run lint && npx vitest run apps/web tools/test-hygiene.test.ts tools/web-tokens.test.ts
       - name: The apps run as the runtime login
         if: always()
-        run: npm run e2e -- zz- auth- smoke harness workshop- service-flow technicians dashboards crm-leads
+        run: npm run e2e -- zz- auth- smoke harness workshop- service-flow technicians dashboards crm-leads sales-flow purchase-flow flow-02
         env:
           E2E_DATABASE_URL: postgres://radcore_app@postgres:5432/radcore_e2e
           # Only the journeys' seeding writes as the superuser: their people and roles (RAD-58, e2e/people.ts).
