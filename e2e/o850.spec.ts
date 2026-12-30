@@ -61,7 +61,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     Object.assign(old, await chain(r, `S${oldChassis}`, b0, OLD_DAY, true));
   });
   await sql(`update radcore.jobs set status = 'approval' where id = $1`, [jobs[0]!.id], true); // the longest stage name, for the layout only
-  const rows = await sql('select id, serial_no, chassis_no from radcore.stock_units where item_id = $1', [item('scooter').id]);
+  const rows = await sql('select id, serial_no, chassis_no from radcore.units where item_id = $1', [item('scooter').id]);
   const unit = (chassis: string): Unit => { const x = rows.find((y) => y['chassis_no'] === chassis)!; return { id: String(x['id']), serial: String(x['serial_no']), chassis }; };
   Object.assign(units, { sold: unit(CHASSIS[0]!), delivered: unit(CHASSIS[1]!), fresh: unit(CHASSIS[2]!), old: unit(oldChassis) });
 });
