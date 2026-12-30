@@ -51,6 +51,10 @@ for (const [shot, url, add] of [['quote', '/sales/quotes/new', 'Add a line'], ['
     await page.getByRole('button', { name: 'Add a note' }).click();
     await page.keyboard.type('Delivered with the charger');
     await shoot(page, `${shot}-filled`);
+    // Pressed with no party: the refused form. Then with one, so the save goes through to the view page.
+    await page.getByRole('button', { name: /^(Save|Create)/ }).last().click();
+    await shoot(page, `${shot}-refused`);
+    await pick(page, page.getByRole('combobox', { name: shot === 'po' ? 'Supplier' : 'Customer' }), shot === 'po' ? SELLER : BUYER);
     await page.getByRole('button', { name: /^(Save|Create)/ }).last().click();
     await expect(page).toHaveURL(/\/[0-9a-f-]{36}$/, { timeout: 20_000 });
     await shoot(page, `${shot}-view`);
