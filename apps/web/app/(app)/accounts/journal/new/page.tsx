@@ -15,6 +15,7 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { JOURNAL_MESSAGES, type Account } from '../../shared.tsx';
+import { MaySave } from '../../../may-save.tsx';
 
 const isMoney = (s: string) => moneyString().safeParse(s).success;
 const amount = z.string().trim().refine((s) => s === '' || isMoney(s), t('books.new.err.amount'));
@@ -70,7 +71,7 @@ function Lines({ accounts }: { accounts: Account[] }) {
   );
 }
 
-export default function NewJournalPage() {
+function NewJournal() {
   const router = useRouter();
   const q = useApiQuery(listAccounts, {});
   const post = useApiMutation(postJournal, { invalidates: [listJournal] });
@@ -104,5 +105,10 @@ export default function NewJournalPage() {
       )}
     </>
   );
+}
+
+// The gate comes first: its list of accounts is not asked for someone who may not post.
+export default function NewJournalPage() {
+  return <MaySave by={postJournal}><NewJournal /></MaySave>;
 }
 

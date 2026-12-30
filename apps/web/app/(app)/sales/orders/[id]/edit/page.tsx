@@ -13,6 +13,7 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../../admin/decimal.ts';
 import { DocumentForm, rowsOf } from '../../../document-form.tsx';
 import { useCrumb } from '../../../../../../components/shell/crumb.ts';
+import { MaySave } from '../../../../may-save.tsx';
 
 export default function EditOrderPage() {
   const { id } = useParams<{ id: string }>();
@@ -29,7 +30,7 @@ export default function EditOrderPage() {
     return <NotEditable href={`/sales/orders/${id}`} status={order.status} />;
   }
   return (
-    <>
+    <MaySave by={updateOrder}>
       {back}
       <h1 id="edit-order">{t('sales.order.edit.title')}</h1>
       <DocumentForm labelledBy="edit-order" quote={false} shipTo={order.shipTo} submit={t('sales.order.save')} party={{ id: order.partyId, name: order.partyName }}
@@ -40,6 +41,6 @@ export default function EditOrderPage() {
           later(t('sales.order.saved'));
           router.push(`/sales/orders/${id}`);
         }} />
-    </>
+    </MaySave>
   );
 }

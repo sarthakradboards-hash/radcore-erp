@@ -57,6 +57,7 @@ export const core = {
   'state.failed': 'This could not be opened',
   'state.noAccess': 'You can’t open this',
   'state.notEditable': 'This can no longer be edited',
+  'state.noSave': 'Your role can’t save this, so the form isn’t shown. Ask an admin if you need to.',
   'notFound.title': 'Page not found',
   'notFound.body': 'The page may have moved, or the link may be wrong.',
   'notFound.home': 'Go to the home page',

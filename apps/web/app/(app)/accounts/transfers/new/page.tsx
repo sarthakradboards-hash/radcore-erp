@@ -4,7 +4,6 @@
 import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { recordTransferContract, listTransfersContract } from '@radcore/lib-accounts/contract';
 import { useRouter } from 'next/navigation';
-import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
@@ -12,15 +11,14 @@ import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { useMoneyAccounts, useMoneyAccountsFault } from '../../../sales/money-accounts.ts';
 import { newTransfer, TRANSFER_MESSAGES, transferSchema } from '../transfer-values.ts';
+import { MaySave } from '../../../may-save.tsx';
 
-export default function NewTransferPage() {
-  const mayWrite = useMe().permissions.includes('payments:write');
+function NewTransfer() {
   const accounts = useMoneyAccounts();
   const fault = useMoneyAccountsFault();
   const record = useApiMutation(recordTransferContract, { invalidates: [listTransfersContract] });
   const router = useRouter();
-  const body = !mayWrite ? <p role="alert" className="kit-form-alert">{t('books.transfers.noWrite')}</p>
-    : fault !== null ? <FailedNote {...fault} />
+  const body = fault !== null ? <FailedNote {...fault} />
     : accounts === 'hidden' ? <p role="alert" className="kit-form-alert">{t('books.transfers.hidden')}</p>
     : accounts === null ? <p>{t('loading')}</p>
     : (
@@ -46,4 +44,9 @@ export default function NewTransferPage() {
       {body}
     </>
   );
+}
+
+// The gate comes first: the money accounts are not asked for someone who may not record.
+export default function NewTransferPage() {
+  return <MaySave by={recordTransferContract}><NewTransfer /></MaySave>;
 }

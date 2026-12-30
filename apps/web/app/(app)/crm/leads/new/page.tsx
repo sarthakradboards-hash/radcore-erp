@@ -4,7 +4,6 @@
 // nothing of it.
 import { captureLead, listLeads } from '@radcore/lib-crm/contract';
 import { useRouter } from 'next/navigation';
-import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { z } from 'zod';
 import { RadioField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
@@ -12,19 +11,18 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { CRM_MESSAGES, emptyIsLeftOut } from '../../shared.ts';
+import { MaySave } from '../../../may-save.tsx';
 
 const shape = captureLead.input.shape;
 const schema = z.object({ phone: shape.phone, name: emptyIsLeftOut(shape.name), email: emptyIsLeftOut(shape.email), source: shape.source });
 
 export default function NewLeadPage() {
   const router = useRouter();
-  const mayWrite = useMe().permissions.includes('leads:write');
   const capture = useApiMutation(captureLead, { invalidates: [listLeads] });
   return (
-    <>
+    <MaySave by={captureLead}>
       <h1 id="new-lead">{t('crm.capture.title')}</h1>
       <p>{t('crm.capture.intro')}</p>
-      {mayWrite ? null : <p className="admin-notice">{t('crm.capture.cannot')}</p>}
       <Form aria-labelledby="new-lead" schema={schema} saved={false} messages={CRM_MESSAGES}
         defaultValues={{ phone: '', name: '', email: '', source: 'manual' }}
         onSubmit={async (v) => {
@@ -41,6 +39,6 @@ export default function NewLeadPage() {
         ]} />
         <SubmitButton>{t('crm.capture.save')}</SubmitButton>
       </Form>
-    </>
+    </MaySave>
   );
 }

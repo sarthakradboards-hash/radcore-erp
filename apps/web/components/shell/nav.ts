@@ -5,9 +5,10 @@
 import type { PermissionKey } from '@radcore/lib-common';
 import type { MessageKey } from '../../lib/i18n/index.ts';
 
-/** `also`: a second key the page needs, when it reads two kinds of record (the bank page: its lines and the money accounts). */
+/** `also`: the other keys the page needs, when it reads or writes more than one kind of record (the bank page: its lines
+ *  and the money accounts). */
 /** `menu`: the top bar dropdown the page sits under (RAD-220); without one it is a link of its own. */
-export type NavPage = { href: string; label: MessageKey; perm: PermissionKey | null; also?: PermissionKey; menu?: MessageKey };
+export type NavPage = { href: string; label: MessageKey; perm: PermissionKey | null; also?: PermissionKey | readonly PermissionKey[]; menu?: MessageKey };
 /** `section`: a path prefix whose pages all count as this entry (the admin area's pages), unless another entry lists a
  * longer match (Masters within /admin). */
 export type NavItem = { label: MessageKey; pages: readonly NavPage[]; section?: string };
@@ -96,7 +97,7 @@ export const SALES_PAGES = [
   { href: '/sales/delivery-returns', label: 'sales.nav.returns', perm: 'sales:read', menu: 'menu.more' },
   { href: '/sales/invoices', label: 'sales.nav.invoices', perm: 'sales:read' },
   { href: '/sales/credit-notes', label: 'sales.nav.credits', perm: 'sales:read', menu: 'menu.more' },
-  { href: '/sales/quick-bill', label: 'sales.nav.quick', perm: 'invoices:write' },
+  { href: '/sales/quick-bill', label: 'sales.nav.quick', perm: 'invoices:write', also: ['sales:write', 'deliveries:write'] },
   { href: '/sales/test-rides', label: 'sales.nav.rides', perm: 'bookings:read', menu: 'menu.more' },
   { href: '/sales/bookings', label: 'sales.nav.bookings', perm: 'bookings:read', menu: 'menu.more' },
   // Whoever may decide an override, or a credit note: one page, offered under either key (the section menu lists it once).
@@ -196,7 +197,7 @@ export const NAV: readonly NavItem[] = [
 
 /** May this person open the page? */
 export const allowed = (page: NavPage, permissions: readonly string[]): boolean =>
-  (page.perm === null || permissions.includes(page.perm)) && (page.also === undefined || permissions.includes(page.also));
+  (page.perm === null || permissions.includes(page.perm)) && [page.also ?? []].flat().every((k) => permissions.includes(k));
 
 /** The one page of a section's menu that `path` is on: of those it's at or under, the closest, so /accounts/bank isn't
  * marked beside /accounts/bank/reconciliation (e2e-2 on #470). */

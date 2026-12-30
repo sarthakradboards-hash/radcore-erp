@@ -15,12 +15,12 @@ const SQLSTATE: Readonly<Record<string, PlatformErrorCode>> = {
 };
 const MESSAGES: Readonly<Record<PlatformErrorCode, string>> = {
   invalid_input: 'Some of what was sent needs correcting',
-  idempotency_key_required: 'This request needs an idempotency key',
+  idempotency_key_required: 'Something was missing from this request. Reload the page and try again.',
   signed_out: 'Please sign in',
   forbidden: "You don't have permission to do that",
   not_found: 'Not found',
   conflict: 'Someone else changed this at the same time. Please try again',
-  idempotency_mismatch: 'This idempotency key was used for a different request',
+  idempotency_mismatch: 'This page has already sent a different save. Reload the page and check what was saved before trying again.',
   answer_not_kept: 'That answer was shown once and is not kept. Please start again',
   rate_limited: 'Too many requests. Please wait a moment',
   account_locked: 'This account is locked for now',
