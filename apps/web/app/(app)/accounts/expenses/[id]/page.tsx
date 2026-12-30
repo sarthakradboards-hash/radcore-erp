@@ -21,6 +21,7 @@ import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { useMoneyAccounts } from '../../../sales/money-accounts.ts';
 import { afterDelete, EXPENSE_MESSAGES, expenseTitle, namingLine } from '../expense-values.ts';
 import { LinesTable } from '../lines-table.tsx';
+import { assignQuietly } from '../../../../../components/ui/form/leave-guard.ts';
 
 type Dialogs = 'post' | 'delete' | 'cancel' | null;
 const cancelSchema = z.object({ businessDate: dateString(), reason: reasonString() });
@@ -32,7 +33,7 @@ function BillFile({ id }: { id: string }) {
     <>
       <button type="button" className="kit-button" onClick={() => {
         setProblem('');
-        callContract(expenseBillFiles.downloadLink, { id }, { idempotencyKey: crypto.randomUUID() }).then(({ url }) => window.location.assign(url))
+        callContract(expenseBillFiles.downloadLink, { id }, { idempotencyKey: crypto.randomUUID() }).then(({ url }) => assignQuietly(url))
           .catch((e: unknown) => setProblem(e instanceof ApiError ? e.envelope.message : t('books.expense.file.failed')));
       }}>{t('books.expense.file.download')}</button>
       {problem === '' ? null : <span role="alert" className="kit-form-alert">{problem}</span>}
@@ -102,11 +103,11 @@ export default function ExpensePage() {
           return r.status === 'posted' && r.number !== null ? t('books.expense.posted', { number: r.number }) : t('books.expense.sent');
         }} />
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={EXPENSE_MESSAGES} title={t('books.expense.delete.title')}
-        body={t('books.expense.delete.body')} action={t('books.expense.delete')} done={t('books.expense.deleted')}
+        body={t('books.expense.delete.body')} action={t('books.expense.delete')} keep done={t('books.expense.deleted')}
         onConfirm={async () => { await remove.submit({ id }); afterDelete.focusList = true; router.push('/accounts/expenses'); }} />
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('books.expense.cancel.title')} description={t('books.expense.cancel.body')}
         schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={EXPENSE_MESSAGES}
-        cancel={t('books.cancel')} action={t('books.expense.cancel')} onSubmit={async (v) => {
+        keep cancel={t('kit.reason.keep')} action={t('books.expense.cancel')} onSubmit={async (v) => {
           await cancel.submit({ id, ...v });
           setDialog(null);
           setTimeout(() => { heading.current?.focus(); announce(t('books.expense.cancelled')); }, 0);

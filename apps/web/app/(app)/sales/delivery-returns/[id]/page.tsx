@@ -77,12 +77,12 @@ export default function DeliveryReturnPage() {
         onConfirm={async () => t('sales.return.posted', { number: (await post.submit({ id })).number })} />
 
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={SALES_MESSAGES} title={t('sales.return.delete.title')}
-        body={t('sales.return.delete.body')} action={t('sales.delete')} done={t('sales.return.deleted')}
+        body={t('sales.return.delete.body')} action={t('sales.delete')} keep done={t('sales.return.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/delivery-returns'); }} />
 
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.return.cancel.title', { number: ret.number ?? '' })}
         description={t('sales.return.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={RETURN_CANCEL_MESSAGES} cancel={t('sales.cancel')} action={t('sales.return.cancel')}
+        messages={RETURN_CANCEL_MESSAGES} keep cancel={t('kit.reason.keep')} action={t('sales.return.cancel')}
         onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.return.cancelled')); }}>
         <TextField name="businessDate" label={t('sales.delivery.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('sales.reason')} />

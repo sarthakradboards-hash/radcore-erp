@@ -26,7 +26,7 @@ function FollowMonth({ month }: { month: string }) {
 export function MonthForm({ month }: { month: string }) {
   const router = useRouter();
   return (
-    <Form schema={getGstr1.input} saved={false} defaultValues={{ month }}
+    <Form schema={getGstr1.input} saved={false} filter defaultValues={{ month }}
       onSubmit={async (v) => { router.replace(`?month=${v.month}`); }}>
       <FollowMonth month={month} />
       <TextField name="month" label={t('gst.month')} hint={t('gst.month.hint')} type="month" />
