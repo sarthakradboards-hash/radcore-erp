@@ -36,6 +36,7 @@ export const kit = {
   'kit.table.groupNone': 'Nothing',
   'kit.table.groupBlank': 'None',
   'kit.table.pick': 'Select',
+  'kit.table.actions': 'Actions',
   'kit.table.pickAll': 'Select all rows',
   'kit.table.pickAllShort': 'Select all',
   'kit.table.picked': '{count} selected',

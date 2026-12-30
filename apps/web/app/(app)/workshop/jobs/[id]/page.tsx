@@ -2,6 +2,7 @@
 // A job's page (RAD-180, jobs:read at the person's scope; RAD-225 in the form layout): what was taken in and its history on
 // the sheet, the stage on the status bar, the steps and Create invoice in the header. The tabs are the job's sections (the
 // checklist, the parts, the diagnosis, the estimate with its parts and labour lines); later work adds its own to TABS.
+import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { formatDate, formatMoment } from '@radcore/lib-common';
 import { getJob, getJobWork, printJobReceipt } from '@radcore/lib-service/contract';
 import { useParams } from 'next/navigation';
@@ -92,7 +93,7 @@ export default function JobCardPage() {
   const q = useApiQuery(getJob, { id }, { enabled: may, refetchInterval: 60_000 });
   const work = useApiQuery(getJobWork, { id }, { enabled: may && q.data?.status === 'ready' });
   useCrumb(q.data?.number ?? null);
-  if (!may) return <p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p>;
+  if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   // A failed background refresh keeps the job drawn, so what was typed in a tab and the steps already taken stay.
   if (q.data === undefined && q.error !== null) {
     return q.error instanceof ApiError && q.error.code === 'not_found' ? <p className="admin-notice">{t('jobs.card.notFound')}</p>

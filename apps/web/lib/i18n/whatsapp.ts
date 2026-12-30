@@ -3,7 +3,7 @@ export const whatsapp = {
   'whatsapp.nav': 'WhatsApp',
   'whatsapp.title': 'WhatsApp messages',
   'whatsapp.intro': 'The templates the system may send, and the messages it has sent. A template can be sent only once WhatsApp has approved it; its wording is approved in Meta’s business manager, not here.',
-  'whatsapp.cannot': 'You can’t manage WhatsApp: that needs the integrations:manage permission.',
+  'whatsapp.cannot': 'You can’t manage WhatsApp. Ask an admin if you need to.',
   'whatsapp.templates': 'Templates',
   'whatsapp.templates.empty': 'No templates yet.',
   'whatsapp.templates.add': 'Add a template',

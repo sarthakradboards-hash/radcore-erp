@@ -34,7 +34,7 @@ export function Leaving({ e }: { e: Employee }) {
       <section aria-labelledby="exit-title">
         <h2 id="exit-title">{t('hr.exit.title')}</h2>
         <p>{t('hr.exit.intro')}</p>
-        <Form schema={schema} defaultValues={{ kind: '', lastDay: '', reason: '' }} saved={false} messages={HR_MESSAGES} onSubmit={(v) => { setPending(v); return Promise.resolve(); }}>
+        <Form schema={schema} defaultValues={{ kind: '', lastDay: '', reason: '' }} saved={false} messages={HR_MESSAGES} onSubmit={(v) => { setPending(v); return Promise.resolve(false); }}>
           <SelectField name="kind" label={t('hr.exit.kind')} placeholder={t('hr.exit.kind.pick')}
             options={[{ value: 'resignation', label: t('hr.exit.resignation') }, { value: 'termination', label: t('hr.exit.termination') }]} />
           <TextField name="lastDay" label={t('hr.exit.lastDay')} type="date" />

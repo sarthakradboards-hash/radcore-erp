@@ -2,6 +2,7 @@
 // Set aside (RAD-122 on RAD-110's contracts): the enquiries an ignored source kept without making them leads, newest
 // first, so nothing disappears unseen (RC-212). Read-only, under leads:setup. Every phone is the server's last-4 mask,
 // as on every lead list (RC-041), and a message is what the outsider wrote, shown as text (RC-173).
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { formatMoment } from '@radcore/lib-common';
 import { listLeadSources, listSetAside } from '@radcore/lib-crm/contract';
 import { useState } from 'react';
@@ -27,7 +28,7 @@ export default function SetAsidePage() {
     { id: 'phone', header: t('crm.setAside.col.phone'), cell: (r) => <Pii value={r.phone} /> },
     { id: 'message', header: t('crm.setAside.col.message'), cell: (r) => <span className="crm-message">{r.message ?? ''}</span> },
   ];
-  if (!maySetUp) return <><h1>{t('crm.setAside.title')}</h1><p className="admin-notice">{t('crm.setup.cannot')}</p></>;
+  if (!maySetUp) return <PageState title={t('crm.setAside.title')} action={<HomeLink />}><p>{t('crm.setup.cannot')}</p></PageState>;
   return (
     <>
       <h1>{t('crm.setAside.title')}</h1>

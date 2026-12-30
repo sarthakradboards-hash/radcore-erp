@@ -22,6 +22,8 @@
 .admin-matrix input[type="checkbox"] { inline-size: 1.25rem; block-size: 1.25rem; }
 .admin-matrix .admin-changed { background-color: var(--surface-selected); }
 .admin-matrix-head { display: grid; gap: var(--space-1); justify-items: center; }
+/* The table sizes a column by the button's min size, so the tap minimum let it lie over the next role's button. */
+.admin-matrix-head .kit-button { min-inline-size: max-content; }
 .admin-tabs { display: grid; gap: var(--space-4); }
 .admin-tabs [role="tab"][data-state="active"] { background-color: var(--surface-selected); font-weight: 600; }
 .admin-tabs [role="tabpanel"] { display: grid; gap: var(--space-4); }

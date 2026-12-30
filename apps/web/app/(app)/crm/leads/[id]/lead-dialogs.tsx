@@ -2,6 +2,7 @@
 // What can be done to a lead (RAD-122 on RAD-109's contracts), each in its own dialog: a follow-up, a move to a stage,
 // a follow-up plan, a quick reply, its details, and handing it on. The server judges each (claiming an unowned lead,
 // stages, plans, who may hand one on, and to whom); a dialog only words what it says.
+import { readFailure } from '../../../../../lib/api/read-failure.ts';
 import { formatDate, isMasked } from '@radcore/lib-common';
 import {
   assignLead, followUpLead, getLead, getLeadLists, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
@@ -224,7 +225,7 @@ export function AssignDialog({ id, open, onOpenChange }: { id: string } & Open) 
       {holders.error !== null ? (
         <>
           <p role="alert" className="kit-form-alert">
-            {forbidden ? t('crm.assign.forbidden') : t('error.title')}
+            {forbidden ? t('crm.assign.forbidden') : readFailure(holders.error).words}
             {forbidden ? null : <> <button type="button" className="kit-button" onClick={() => void holders.refetch()}>{t('error.retry')}</button></>}
           </p>
           <div className="kit-actions"><CloseButton>{t('crm.cancel')}</CloseButton></div>

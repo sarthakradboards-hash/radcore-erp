@@ -3,6 +3,7 @@
 // on read: spend recorded within the range, divided by enquiries received in it, none when there were none. The spend
 // recorded, newest first. campaigns:write records more, on one campaign or one source; it posts nothing to the books (the
 // ad bill is booked through purchases, so nothing is counted twice: the architect).
+import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { costPerLead, listAdSpend, listCampaigns, listLeadSources, recordAdSpend } from '@radcore/lib-crm/contract';
 import { useId, useState } from 'react';
@@ -97,7 +98,7 @@ export default function AdSpendPage() {
           <SubmitButton>{t('crm.adSpend.show')}</SubmitButton>
         </div>
       </Form>
-      {cost.error !== null ? <p role="alert" className="kit-form-alert">{t('error.title')}</p> : cost.data === undefined ? <p>{t('loading')}</p> : (
+      {cost.error !== null ? <FailedNote error={cost.error} retry={cost.refetch} /> : cost.data === undefined ? <p>{t('loading')}</p> : (
         <>
           <CostTable caption={t('crm.adSpend.campaigns')} rows={cost.data.campaigns} />
           <CostTable caption={t('crm.adSpend.sources')} rows={cost.data.sources} />

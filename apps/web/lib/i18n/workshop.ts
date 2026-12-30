@@ -2,7 +2,7 @@
 export const workshop = {
   'workshop.nav.setup': 'Workshop setup',
   'workshop.nav.parts': 'Spare parts',
-  'workshop.cannot': 'You can’t set up the workshop: that needs the jobs:setup and items:read permissions.',
+  'workshop.cannot': 'You can’t set up the workshop. Ask an admin if you need to.',
   'workshop.inUse': 'In use',
   'workshop.inUse.yes': 'In use',
   'workshop.inUse.no': 'Switched off',
