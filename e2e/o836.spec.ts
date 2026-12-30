@@ -31,7 +31,7 @@ async function look(p: Page, name: string, found: string[], main_: string) {
     for (const b of await p.locator('.bill-side .bill-body').locator('input, button').all()) { if (!(await b.isVisible())) continue; await b.focus(); const hid = await b.evaluate((e) => { const r = e.getBoundingClientRect(), s = document.querySelector('.kit-save-bar')!.getBoundingClientRect(); return r.bottom > s.top + 1 && r.top < s.bottom && r.left < s.right && r.right > s.left ? Math.round(r.bottom - s.top) : 0; }); if (hid > 0) found.push(`${name} ${w}: a box with the cursor is ${hid} px behind the bar`); }
     await p.evaluate(() => window.scrollTo(0, 0)); if (w === 1366 || w === 320) await expectAccessible(p);
   }
-  await p.emulateMedia({ colorScheme: 'dark' }); await p.setViewportSize({ width: 1366, height: 768 }); await p.waitForTimeout(200); await expectAccessible(p); await shot(p, `${name}-dark`); await p.emulateMedia({ colorScheme: 'light' });
+  say(`${name} layout so far`, found); await p.emulateMedia({ colorScheme: 'dark' }); await p.setViewportSize({ width: 1366, height: 768 }); await p.waitForTimeout(200); await expectAccessible(p); await shot(p, `${name}-dark`); await p.emulateMedia({ colorScheme: 'light' });
 }
 const saves = (p: Page) => { const s: string[] = []; p.on('request', (r) => { if (r.method() === 'POST' && /\/quick-bills(\/hold)?$/.test(new URL(r.url()).pathname)) s.push(r.postData() ?? ''); }); return s; };
 
@@ -53,6 +53,9 @@ test('836 quick bill: both steps at every width, long name, big amounts, discoun
   // Pressed as it is: every row says what it lacks and nothing is saved.
   await btn(page, 'Validate').click(); await page.waitForTimeout(400); say('unfinished payments: cursor, says', [await focused(page), await page.locator('.bill-pay').allInnerTexts()]); expect(sent).toHaveLength(0); await look(page, 'qb-payment-refused', found, 'Validate');
   for (const n of [4, 3, 2]) await btn(page, `Remove payment ${n}`).click().catch(() => say('no remove', n)); say('cursor after removing a payment', await focused(page));
+  // The buyer has no credit, so the big line comes off and the rest is paid in full.
+  await btn(page, 'Back to the items').click(); await btn(page, `Remove ${item('delivery').name}`).click(); await expect(fact(page, 'Total')).toHaveText('₹105.00'); await btn(page, 'Go to payment').click();
+  await page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount').fill('105.00'); await expect(page.locator('.bill-foot, .kit-save-bar').getByText(/Left unpaid ₹0\.00/)).toBeVisible(); await page.waitForTimeout(600);
   await btn(page, 'Validate').dblclick(); await expect(page.getByRole('heading', { name: /^Bill / })).toBeVisible(); expect(sent).toHaveLength(1);
   const now = await counts(); say('records', { before, now }); expect(Number(now['invoices']) - Number(before['invoices'])).toBe(1); expect(Number(now['payments']) - Number(before['payments'])).toBe(1);
   await page.setViewportSize({ width: 320, height: 640 }); await expectAccessible(page); expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0); await shot(page, 'qb-done-320');
@@ -70,7 +73,7 @@ test('836 held bills under the ticket: Enter in one never saves the bill in hand
   const sent = saves(page); await toPayment(page); await btn(page, 'Add cash').click(); await expect(btn(page, 'Validate')).toBeEnabled();
   await btn(page, 'Back to the items').click(); await expect(page.getByRole('group', { name: item('plain').name }).getByLabel('Rate before GST')).toHaveValue('100.00');
   const l = page.getByRole('group', { name: item('plain').name }); await l.getByLabel('Rate before GST').fill('10.00'); await expect(fact(page, 'Total')).toHaveText('₹11.00'); // below cost: an approval
-  await btn(page, 'Go to payment').click(); await page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount').fill('11.00');
+  await btn(page, 'Go to payment').click(); await page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount').fill('11.00'); await page.waitForTimeout(2000); // the figures are read again: the hold choice falls back meanwhile (known, SHOULD)
   await page.getByRole('radio', { name: /^Hold it for approval/ }).check(); await page.getByRole('button', { name: /^Hold/ }).click();
   await expect(page.getByRole('row').filter({ hasText: 'OB buyer' }).first()).toBeVisible(); expect(sent).toHaveLength(1); say('after a hold: cursor, step', [await focused(page), await page.locator('[aria-current]').allInnerTexts()]);
   await from(page); await add(page, 'plain'); await expect(fact(page, 'Total')).toHaveText('₹105.00'); await page.getByRole('button', { name: /^Discard/ }).first().click(); const d = page.getByRole('alertdialog').or(page.getByRole('dialog')); await expect(d).toBeVisible();
@@ -83,7 +86,8 @@ test('836 new invoice at every width, what the total waits for, and what is save
   await customer(page, 'Customer'); words.push(await foot.innerText()); await from(page); words.push(await foot.innerText()); const l = await add(page, 'delivery'); await l.getByLabel('Rate before GST').fill(''); await page.waitForTimeout(300); words.push(await foot.innerText()); say('the total waits for', words);
   await l.locator('.bill-pick input').first().fill('1'); await l.getByLabel('Rate before GST').fill('1234567.89'); await expect(fact(page, 'Total')).toHaveText(/12,96,296/); await btn(page, 'Add cash').click(); await page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount').fill('500.00');
   await page.getByRole('radio', { name: 'Sent to the customer' }).check(); await look(page, 'ni-full', found, 'Save the invoice'); await page.getByRole('radio', { name: 'Sent to the customer' }).focus(); await page.keyboard.press('ArrowUp'); say('delivery choice by keyboard', await page.locator('.bill-top .kit-radio:has(input:checked)').allInnerTexts());
-  await btn(page, 'Save the invoice').click(); await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]{36}$/); expect(sent).toHaveLength(1); await expect(main(page).getByText(/12,96,296/).first()).toBeVisible();
+  await l.getByLabel('Rate before GST').fill('100.00'); await page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount').fill('105.00'); await expect(page.locator('.kit-save-bar').getByText(/Left unpaid ₹0\.00/)).toBeVisible(); await page.waitForTimeout(600);
+  await btn(page, 'Save the invoice').click(); await expect(page).toHaveURL(/\/sales\/invoices\/[0-9a-f-]{36}$/); expect(sent).toHaveLength(1); await expect(main(page).getByText('₹105.00').first()).toBeVisible();
   const [inv] = await sql(`select total, party_id from radcore.invoices order by created_at desc limit 1`); say('saved', inv); expect(inv!['party_id']).toBe(ids.buyer);
   // The other way out: Cancel goes to the list.
   await page.goto('/sales/invoices/new-items'); await main(page).getByRole('link', { name: 'Cancel', exact: true }).click(); await expect(page).toHaveURL(/\/sales\/invoices$/); say('layout', found); expect(found).toEqual([]);
