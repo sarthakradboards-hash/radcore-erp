@@ -7,7 +7,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { formatDate, indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { seedReadyFile, stateFor } from './people.ts';
+import { apiSignIn, seedPerson, seedReadyFile, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -31,7 +31,7 @@ const ADVANCE = '15000.50';
 const LEFT = '74,249.50'; // 89,250.00 - 15,000.50
 const today = () => indiaDate(new Date());
 
-const run = { itemId: '', storeId: '', demoId: '', leadPath: '', orderPath: '', bookingPath: '', deliveryPath: '', invoicePath: '', receiptPath: '' };
+const run = { itemId: '', storeId: '', demoId: '', leadPath: '', orderPath: '', bookingPath: '', deliveryPath: '', invoicePath: '', receiptPath: '', unitPath: '' };
 
 async function api<T>(request: APIRequestContext, method: 'get' | 'post' | 'put', path: string, data?: unknown): Promise<T> {
   const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
@@ -406,11 +406,33 @@ test.describe('admin, the figures behind it', () => {
     await page.setViewportSize({ width: 1280, height: 720 });
 
     const unit = page.url();
+    run.unitPath = new URL(unit).pathname;
     await fact(page, 'Invoice').getByRole('link').click();
     await expect(page).toHaveURL(new RegExp(`${run.invoicePath}$`));
     await page.goto(unit);
     await page.getByRole('table', { name: 'Service jobs' }).getByRole('link', { name: job.number }).click();
     await expect(page).toHaveURL(/\/workshop\/jobs\/[0-9a-f-]{36}$/);
+  });
+
+  test('a person without sales access sees no buyer and no way into the sale', async ({ browser, baseURL }) => {
+    await seedRole('unit_stock_only', 'E2E sees stock only', ['session:read', 'stock:read']);
+    const signedIn = await apiSignIn(baseURL!, (await seedPerson('unit_stock_only')).email);
+    const context = await browser.newContext({ storageState: await signedIn.storageState(), baseURL: baseURL! });
+    try {
+      const page = await context.newPage();
+      await page.goto(run.unitPath);
+      await expect(fact(page, 'Owner')).toHaveText('You don’t have the right to see who bought it');
+      const delivered = page.getByRole('table', { name: /^Trail/ }).getByRole('row', { name: /Delivered/ });
+      await expect(delivered).toBeVisible();
+      await expect(delivered.getByRole('link')).toHaveCount(0);
+      await expect(page.getByText(BUYER)).toHaveCount(0);
+      const refused = await context.request.get(`/api${run.deliveryPath}`);
+      expect(refused.status()).toBe(403);
+      expect(await refused.text()).not.toContain(BUYER);
+    } finally {
+      await context.close();
+      await signedIn.dispose();
+    }
   });
 
   test('one customer, one unit moved once, the stock and the serial', async ({ request }) => {
