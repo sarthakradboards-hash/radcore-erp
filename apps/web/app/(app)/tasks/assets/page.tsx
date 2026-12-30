@@ -1,6 +1,7 @@
 'use client';
 // Assets and maintenance (RAD-210): the register, and each asset's maintenance plans. Setting a plan makes its first visit;
 // ticking a visit done in My work makes the next, counted from that day. This page only reads and saves: it never makes a visit.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { addAsset, addPlan, changeAsset, listAssetPeople, listAssets, listPlans, setPlanActive, UNITS } from '@radcore/lib-ops/contract';
 import { useState } from 'react';
@@ -117,7 +118,7 @@ export default function AssetsPage() {
         { label: t(r.active ? 'ops.assets.retire' : 'ops.assets.restore'), onSelect: () => retire(r) }]} />
     ) },
   ];
-  if (!maySetUp) return <><h1>{t('ops.assets.title')}</h1><p className="admin-notice">{t('ops.assets.cannot')}</p></>;
+  if (!maySetUp) return <PageState title={t('ops.assets.title')} action={<HomeLink />}><p>{t('ops.assets.cannot')}</p></PageState>;
   return (
     <>
       <h1>{t('ops.assets.title')}</h1>

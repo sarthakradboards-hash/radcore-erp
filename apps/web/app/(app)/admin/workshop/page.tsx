@@ -1,6 +1,7 @@
 'use client';
 // Workshop setup (RAD-190 on its own contracts, jobs:setup): product types, each with its checklist, and the models the
 // workshop takes in. A checklist is typed one item per line and saved whole; the server holds the limits too.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { createProductType, getServiceSetup, putChecklist, putServiceModel, updateProductType } from '@radcore/lib-service/contract';
 import { listItems } from '@radcore/lib-stock/contract';
 import { useState } from 'react';
@@ -64,7 +65,7 @@ export default function WorkshopSetupPage() {
       <Menu label={t('workshop.actionsFor', { name: m.name })} items={[{ label: t('workshop.edit'), onSelect: () => setEditModel(m) }]} />
     ) },
   ];
-  if (!may) return <><h1>{t('workshop.setup.title')}</h1><p className="admin-notice">{t('workshop.cannot')}</p></>;
+  if (!may) return <PageState title={t('workshop.setup.title')} action={<HomeLink />}><p>{t('workshop.cannot')}</p></PageState>;
   // Active types, and the edited model's own type even if switched off, so the box shows what the form holds.
   const typeOptions = (own: string | null) => [{ value: '', label: t('workshop.models.type.none') },
     ...types.filter((x) => x.active || x.id === own).map((x) => ({ value: x.id, label: x.active ? x.name : t('workshop.types.switchedOff', { name: x.name }) }))];

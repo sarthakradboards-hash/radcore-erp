@@ -2,6 +2,7 @@
 // One approval request under review (RAD-38, RAD-177): who asked and when, the screen's own figures, and Approve (exactly
 // the version shown) or Reject with a reason. The server refuses its own sender, an approver too new, a record changed
 // since it was asked, and anything approving re-checks; the screen only words those refusals.
+import { FailedNote } from '../../components/ui/page-state.tsx';
 import { formatMoment, type Contract } from '@radcore/lib-common';
 import type { approvalContracts } from '@radcore/lib-platform/contract';
 import { useQueryClient } from '@tanstack/react-query';
@@ -80,7 +81,7 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
   const a = q.data;
   const may = a !== undefined && !a.changed && hideActions !== true && (mayApprove?.(a) ?? true);
   useFocusWhenGone(may, heading, focus === true);
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
   const H = h3 === true ? 'h3' : 'h2';
   return (

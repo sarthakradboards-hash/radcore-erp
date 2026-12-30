@@ -109,7 +109,7 @@ describe.skipIf(!adminUrl)('the Vyapar items step', { timeout: 120_000 }, () => 
       { row: 6, column: 'Chassis', message: 'Only a serialised item can have a chassis number' },
       { row: 7, column: 'GST Rate', message: 'RadCore’s GST rate for HSN 9991 is 18%, not 12%' },
       { row: 8, column: 'HSN', message: 'No GST rate covers HSN 1234 on 2026-11-30: add it on the GST rates screen first' },
-      { row: 9, column: 'Purchase Price', message: 'Setting a purchase price needs cost:read: leave it blank, or ask someone who can see costs' },
+      { row: 9, column: 'Purchase Price', message: 'You can’t set a purchase price, as you can’t see costs: leave it blank, or ask someone who can' },
       { row: 10, column: 'Barcode', message: 'An item already has this barcode' },
     ]);
     expect(await itemsBySku(['MU-1', 'MU-2'])).toEqual([]);

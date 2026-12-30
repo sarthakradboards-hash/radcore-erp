@@ -1,6 +1,7 @@
 'use client';
 // What the dashboards share (RAD-211, from RAD-176's page): the card, the failed-card note, the month list and the tabs
 // between the dashboards, each offered only to a role that may open it.
+import { PageState } from '../../../components/ui/page-state.tsx';
 import { addDays, period, type Span } from '@radcore/lib-common';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -35,7 +36,7 @@ export function monthsIn(from: string, to: string): string[] {
 /** A module page's content for a role holding `perm`; a typed link without it says so, rather than failing on every tile. */
 export function Gate({ perm, children }: { perm: string; children: ReactNode }) {
   const { permissions } = useMe();
-  return permissions.includes(perm) ? <>{children}</> : <div className="dash"><h1>{t('dash.title')}</h1><Tabs /><p>{t('dash.noAccess')}</p></div>;
+  return permissions.includes(perm) ? <>{children}</> : <div className="dash"><Tabs /><PageState title={t('dash.title')}><p>{t('dash.noAccess')}</p></PageState></div>;
 }
 
 /** The id of the label of the card around a figure. */

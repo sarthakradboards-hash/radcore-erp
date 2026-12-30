@@ -5,6 +5,7 @@ import { dateString, financialYear, idString, indiaDate } from '@radcore/lib-com
 import { accountLedgerExport, accountLedgerContract, listAccounts } from '@radcore/lib-accounts/contract';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
+import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { SelectField } from '../../../../../components/ui/form/fields.tsx';
 import { useApiList, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
@@ -24,7 +25,7 @@ function AccountLedger() {
   const list = useApiList(accountLedgerContract, { filter: dates }, { enabled: dates.accountId !== '' });
   const chosen = chart.data?.items.find((a) => a.id === dates.accountId);
   if (!mayChart) return <p>{t('reports.ledger.needsChart')}</p>;
-  if (chart.error !== null) return <p role="alert" className="kit-form-alert">{t('reports.ledger.noChart')}</p>;
+  if (chart.data === undefined && chart.error !== null) return <FailedNote error={chart.error} retry={chart.refetch} />;
   // The select takes its value once its options are there.
   if (chart.data === undefined) return <p>{t('loading')}</p>;
   return (

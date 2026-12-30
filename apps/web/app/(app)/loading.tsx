@@ -6,7 +6,7 @@ import { t } from '../../lib/i18n/index.ts';
 
 export default function Loading() {
   return (
-    <div className="page-message" aria-busy="true">
+    <div className="page-state" aria-busy="true">
       <p role="status">{t('loading')}</p>
     </div>
   );

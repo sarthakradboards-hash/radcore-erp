@@ -1,5 +1,6 @@
 'use client';
 // A new delivery (RAD-125): a draft against a confirmed order, which gets its number only when it's posted.
+import { PageState } from '../../../../../components/ui/page-state.tsx';
 import { createDelivery, getOrder, listDeliveries } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -19,9 +20,9 @@ export default function NewDeliveryPage() {
   const orderId = useSearchParams().get('orderId') ?? '';
   const order = useApiQuery(getOrder, { id: orderId }, { enabled: orderId !== '' });
   const initial = order.data === undefined ? NEW_DELIVERY : { ...NEW_DELIVERY, orderId, lines: linesLeft(order.data.lines) };
-  if (!mayWrite) return <><p><Link href="/sales/deliveries">{t('sales.back')}</Link></p><p role="alert" className="kit-form-alert">{t('sales.delivery.err.forbidden')}</p></>;
+  if (!mayWrite) return <PageState title={t('state.noAccess')} action={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>}><p>{t('sales.delivery.err.forbidden')}</p></PageState>;
   // Only when nothing was read: a failed background refresh must not wipe a half-filled delivery.
-  if (order.data === undefined && order.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.delivery.order.failed')} retry={order.refetch} />;
+  if (order.data === undefined && order.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.delivery.order.failed')} error={order.error} retry={order.refetch} />;
   return (
     <>
       <h1 id="new-delivery">{t('sales.delivery.new.title')}</h1>

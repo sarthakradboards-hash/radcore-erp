@@ -4,6 +4,7 @@
 // (statement_files:write), then the import names the account's layout: its columns' headings, kept for the next upload.
 // The worker reads and checks it, all or nothing; the screen polls the import and lists every refused row, and an import
 // can be undone while nothing is matched. Which rows are new, already present or refused is the server's to judge.
+import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { formatMoment } from '@radcore/lib-common';
 import {
   getStatementFormatContract, getStatementImportContract, importStatementContract, listMoneyAccounts, listStatementImportsContract,
@@ -48,7 +49,7 @@ function ImportStatus({ id, mayUndo, undoable = true }: { id: string; mayUndo: b
   const client = useQueryClient();
   useEffect(() => { if (settled) void refreshLines(client); }, [settled, client]);
   const i = q.data;
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (i === undefined) return <p>{t('loading')}</p>;
   return (
     <section aria-labelledby={captionId}>
@@ -102,7 +103,7 @@ function ImportForm({ accountId }: { accountId: string }) {
   const format = useApiQuery(getStatementFormatContract, { id: accountId });
   const start = useApiMutation(importStatementContract, { invalidates: [listStatementLinesContract, listStatementImportsContract] });
   const [imports, setImports] = useState<string[]>([]);
-  if (format.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (format.error !== null) return <FailedNote error={format.error} retry={format.refetch} />;
   if (format.data === undefined) return <p>{t('loading')}</p>;
   const latest = imports.at(-1);
   return (
