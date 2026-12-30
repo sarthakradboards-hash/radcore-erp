@@ -109,7 +109,7 @@ function Decline({ token, version, done, reload }: { token: string; version: num
 function Lines({ q, caption }: { q: { lines: NonNullable<View['quotation']>['lines']; total: string }; caption: string }) {
   return (
     <>
-      <Table caption={caption} rows={q.lines} rowKey={(l) => String(l.lineNo)} columns={[
+      <Table stack caption={caption} rows={q.lines} rowKey={(l) => String(l.lineNo)} columns={[
         { header: t('service.public.col.item'), cell: (l) => l.name },
         { header: t('service.public.col.qty'), numeric: true, cell: (l) => String(l.count) },
         { header: t('service.public.col.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
