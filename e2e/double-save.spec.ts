@@ -66,7 +66,7 @@ async function pressTwice(page: Page, button: string, api: string, next: RegExp,
     await expect.poll(() => sent).toBe(2);
   }
   arrive();
-  await expect(page).toHaveURL(next);
+  await expect(page).toHaveURL((url) => next.test(url.pathname));
   expect(sent).toBe(change === undefined ? 1 : 2);
 }
 
