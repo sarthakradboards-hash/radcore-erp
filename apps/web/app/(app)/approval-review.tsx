@@ -4,11 +4,13 @@
 // since it was asked, and anything approving re-checks; the screen only words those refusals.
 import { formatMoment, type Contract } from '@radcore/lib-common';
 import type { approvalContracts } from '@radcore/lib-platform/contract';
+import { useQueryClient } from '@tanstack/react-query';
 import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { ReasonDialog } from '../../components/ui/dialog/reason-dialog.tsx';
 import { DataTable, type Column } from '../../components/ui/table/data-table.tsx';
-import { useApiList, useApiMutation, useApiQuery } from '../../lib/api/query.ts';
+import { keyOf, useApiList, useApiMutation, useApiQuery } from '../../lib/api/query.ts';
+import { ApiError } from '../../lib/api-client.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { ConfirmDialog } from './admin/shared.tsx';
 
@@ -38,6 +40,12 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
   const q = useApiQuery(approval.getApproval, { id });
   const decided = useApiMutation(approval.decide, { invalidates: [approval.listPending, approval.countPending, approval.getApproval, ...refresh] });
   const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
+  // Someone else got there first: the request is read again, so it leaves its list without a reload (RAD-272).
+  const client = useQueryClient();
+  const reread = (e: unknown) => {
+    if (!(e instanceof ApiError) || e.code !== 'not_pending') return;
+    for (const r of [approval.listPending, approval.countPending, approval.getApproval]) void client.invalidateQueries({ queryKey: keyOf(r) });
+  };
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const approveButton = useRef<HTMLButtonElement>(null);
@@ -80,12 +88,12 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
         body={t(`${ap}.approve.body`)} action={t(`${ap}.approve`)} done={t(`${ap}.approved`)}
         onConfirm={async () => {
           await decided.submit({ id: a.id, decision: 'approve', versionHash: a.versionHash })
-            .catch((e: unknown) => { if (refused === undefined) throw e; void q.refetch(); throw refused(e); });
+            .catch((e: unknown) => { reread(e); if (refused === undefined) throw e; void q.refetch(); throw refused(e); });
           say(t(`${ap}.approved`));
         }} />
       <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={messages} title={t(`${p}.reject.title`)}
         action={t(`${p}.reject`)} done={t(`${p}.rejected`)}
-        onConfirm={async (reason) => { await decided.submit({ id: a.id, decision: 'reject', reason }); say(t(`${p}.rejected`)); }} />
+        onConfirm={async (reason) => { await decided.submit({ id: a.id, decision: 'reject', reason }).catch((e: unknown) => { reread(e); throw e; }); say(t(`${p}.rejected`)); }} />
     </section>
   );
 }
