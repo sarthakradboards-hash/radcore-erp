@@ -152,7 +152,7 @@ test('a phone two customers share asks which; a card moves by keyboard; lost tak
   const leadPath = new URL(page.url()).pathname;
 
   await page.goto('/crm/board');
-  await column(page, 'New').getByRole('button', { name: `Move ${name} to…` }).press('Enter');
+  await column(page, 'New').getByRole('button', { name: `Move to… ${name}` }).press('Enter');
   await page.getByRole('menuitem', { name: 'Move to Lost' }).press('Enter');
   const lost = page.getByRole('dialog');
   await lost.getByLabel('Why it was lost').selectOption({ label: REASON });
