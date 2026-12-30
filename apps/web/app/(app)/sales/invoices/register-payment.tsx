@@ -75,7 +75,7 @@ function PaymentDialog({ target, warnings, onClose, onSubmit }: {
       <TextField name="businessDate" label={t('sales.invoice.pay.date')} type="date" />
       <TextField name="reference" label={t('sales.invoice.pay.reference')} autoComplete="off" />
       {target.others.length === 0 ? null : (
-        <fieldset className="kit-field">
+        <fieldset className="kit-field kit-field-full">
           <legend>{t(receipt ? 'books.pay.split.legend.receipt' : 'books.pay.split.legend.payment')}</legend>
           {target.others.map((d, i) => (
             <TextField key={`${d.table}:${d.id}`} name={`split.${i}`} inputMode="decimal" autoComplete="off"
