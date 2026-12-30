@@ -26,7 +26,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
 
 for (const [width, height, scheme] of [[1366, 768, 'light'], [320, 640, 'light'], [1366, 768, 'dark']] as const) {
   test(`audit ${width} ${scheme}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme: scheme });
+    await page.addInitScript((theme) => localStorage.setItem('radcore-theme', theme), scheme);
     const name = scheme === 'dark' ? `${width}-dark` : `${width}`;
     await page.setViewportSize({ width, height });
     await page.goto('/admin/audit');
