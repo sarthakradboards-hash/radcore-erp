@@ -3,8 +3,8 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 
-test.use({ storageState: stateFor('admin') });
-test.setTimeout(600_000);
+test.use({ storageState: stateFor('admin'), actionTimeout: 20_000 });
+test.describe.configure({ retries: 0, timeout: 90_000 });
 
 const out = (name: string) => new URL(`../shots/${name}.png`, import.meta.url).pathname;
 const SIZES = [['1366', 1366, 900, 'light'], ['320', 320, 700, 'light'], ['320-dark', 320, 700, 'dark']] as const;
@@ -25,12 +25,12 @@ const DIALOGS: [string, (page: Page) => Promise<unknown>][] = [
   }],
   ['send-invoice', async (p) => {
     await p.goto('/sales/invoices');
-    await p.locator('main td a[href^="/sales/invoices/"]').filter({ hasText: /\d/ }).first().click();
+    await p.getByRole('row').filter({ hasText: 'Posted' }).locator('a[href^="/sales/invoices/"]').first().click();
     await p.getByRole('button', { name: 'Send', exact: true }).click();
   }],
   ['stock-cancel', async (p) => {
     await p.goto('/stock/transfers');
-    await p.locator('main td a[href^="/stock/transfers/"]').first().click();
+    await p.getByRole('row').filter({ hasText: 'Posted' }).locator('a[href^="/stock/transfers/"]').first().click();
     await p.getByRole('button', { name: 'Cancel it', exact: true }).click();
   }],
   ['question-session', async (p) => {
@@ -39,33 +39,32 @@ const DIALOGS: [string, (page: Page) => Promise<unknown>][] = [
   }],
 ];
 
-test('dialogs and statutory dates', async ({ page }) => {
-  const missed: string[] = [];
-  for (const [label, width, height, colorScheme] of SIZES) {
+for (const [label, width, height, colorScheme] of SIZES) {
+  const at = async (page: Page, browserName: string) => {
+    test.skip(browserName !== 'chromium');
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ colorScheme });
-    for (const [name, open] of DIALOGS) {
-      try {
-        await open(page);
-        await expect(page.getByRole('dialog')).toBeVisible();
-        await page.waitForTimeout(500);
-        await page.screenshot({ path: out(`${name}-${label}`) });
-      } catch (e) {
-        missed.push(`${name}-${label}: ${String(e).slice(0, 300)}`);
-        await page.screenshot({ path: out(`missed-${name}-${label}`) });
-      }
-    }
+  };
+  for (const [name, open] of DIALOGS) {
+    test(`${name} at ${label}`, async ({ page, browserName }) => {
+      await at(page, browserName);
+      await open(page);
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: out(`${name}-${label}`) });
+    });
+  }
+  test(`statutory dates at ${label}`, async ({ page, browserName }) => {
+    await at(page, browserName);
     await page.goto('/hr/statutory');
     await expect(page.getByRole('table').first()).toBeVisible();
     await page.screenshot({ path: out(`hr-statutory-${label}`), fullPage: true });
-  }
-  expect(missed).toEqual([]);
-});
+  });
+}
 
-test('ledger, day book and statement at 320 in WebKit, numbers on one line', async ({ playwright, baseURL }) => {
-  const browser = await playwright.webkit.launch();
-  const context = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL!, viewport: { width: 320, height: 700 } });
-  const page = await context.newPage();
+test('ledger, day book and statement at 320 in WebKit, numbers on one line', async ({ page, browserName }) => {
+  test.skip(browserName !== 'webkit');
+  await page.setViewportSize({ width: 320, height: 700 });
   const found: Record<string, unknown> = {};
   const measure = async (name: string) => {
     await expect(page.locator('.kit-table td .kit-date').first()).toBeVisible();
@@ -78,7 +77,7 @@ test('ledger, day book and statement at 320 in WebKit, numbers on one line', asy
   await page.goto(`/accounts/reports/day-book?from=${from}&to=${to}`);
   await measure('day-book');
   await page.goto('/accounts/reports/ledger');
-  const account = page.getByLabel('Account');
+  const account = page.getByRole('combobox', { name: 'Account' });
   // The first account with anything posted to it.
   for (let i = 1; i < 60; i++) {
     await account.selectOption({ index: i });
@@ -92,6 +91,5 @@ test('ledger, day book and statement at 320 in WebKit, numbers on one line', asy
   await page.goto('/accounts/collect');
   await page.locator('main td a[href^="/accounts/collect/"]').first().click();
   await measure('statement');
-  await browser.close();
   expect(found).toEqual({ 'day-book': [], ledger: [], statement: [] });
 });

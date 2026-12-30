@@ -35,7 +35,7 @@ const FIREFOX = [
   'kit',
   'list-tools',
 ];
-const WEBKIT = [
+const WEBKIT = ['zz-shots', 
   'auth-[a-z-]+',
   'download',
   'form-focus-picker',
