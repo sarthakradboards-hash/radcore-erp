@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { pageOf, WEB_PAGES } from '@radcore/lib-platform';
 import { isCancelledApiGet, isCancelledRscPrefetch, isCutOnPurpose } from './fixtures.ts';
 import { approve, batchId, behind, CHASSIS, draftDelivery, ids, item, seed, sell } from './o250.ts';
@@ -307,6 +307,7 @@ async function fresh(browser: Browser, baseURL: string, v: Visit, role: string, 
   const context = await browser.newContext({ baseURL, viewport: { width, height: 800 }, storageState: OUTSIDE.includes(v.template) ? { cookies: [], origins: [] } : people[role]! });
   // A look must not write: anything but a read is cut before it leaves (signing in and one-time links aside).
   await context.route('**/api/**', (r) => (r.request().method() === 'GET' || READS.test(new URL(r.request().url()).pathname) || /\/(links?|public|invites?|password-resets?)\b/.test(new URL(r.request().url()).pathname) || OUTSIDE.includes(v.template) ? r.fallback() : r.abort('aborted')));
+  if (MODE === 'dark') await context.addInitScript(() => { try { localStorage.setItem('radcore-theme', 'dark'); } catch { /* about:blank */ } });
   const page = await context.newPage(); page.setDefaultNavigationTimeout(60_000);
   return { context, page, heard: listen(context, new URL(baseURL).origin) };
 }
@@ -595,7 +596,7 @@ test('lines', async ({ browser, baseURL, browserName }) => {
 
 /** The customer's invoice, opened again and again as a buyer would: its words, its button and the browser's own "loaded". */
 test('customer link', async ({ browser, baseURL, browserName }) => {
-  test.skip(MODE !== 'link'); test.setTimeout(20 * 60_000); const slow: string[] = []; const v = { template: '/l/invoice', path: '/l/invoice', note: '' };
+  test.skip(MODE !== 'link'); test.setTimeout(20 * 60_000); expect(links['/l/invoice'], 'a real customer link').toBeTruthy(); const slow: string[] = []; const v = { template: '/l/invoice', path: '/l/invoice', note: '' };
   for (let i = 0; i < 40; i += 1) {
     // Every other time after a page behind the sign-in, and through the sweep's own route, as when it hung.
     if (i % 2 === 1) { const before = await fresh(browser, baseURL!, { template: '/hr/payroll-payments', path: '/hr/payroll-payments', note: '' }, 'admin', 1366); await before.page.goto('/hr/payroll-payments', { timeout: 30_000 }).catch((e) => slow.push(`${i} payroll: ${String(e).slice(0, 80)}`)); await before.context.close(); }
@@ -611,4 +612,60 @@ test('customer link', async ({ browser, baseURL, browserName }) => {
     console.log(`LINK ${browserName} ${i} => ${JSON.stringify(t)}`); await context.close();
   }
   if (slow.length > 0) throw new Error(`the customer's link:\n${slow.join('\n')}`);
+});
+
+/** Dark, chosen as a person's choice is kept: words on their real ground, the edges of boxes, and anything light left standing. Runs in the page. */
+const darkLook = (page: Page) => page.evaluate(() => {
+  const out: { kind: string; what: string }[] = [], said = new Set<string>(), say = (kind: string, what: string) => { const k = kind + what; if (!said.has(k) && out.length < 200) { said.add(k); out.push({ kind, what: what.replace(/\s+/g, ' ').slice(0, 260) }); } };
+  if (document.documentElement.dataset['theme'] !== 'dark') say('NOT DARK', String(document.documentElement.dataset['theme']));
+  type C = [number, number, number, number]; const cx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!; cx.canvas.width = cx.canvas.height = 1; const known = new Map<string, C>();
+  const rgba = (v: string): C => { let c = known.get(v); if (c === undefined) { cx.clearRect(0, 0, 1, 1); cx.fillStyle = v; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; c = [d[0]!, d[1]!, d[2]!, d[3]! / 255]; known.set(v, c); } return c; };
+  const over = (top: C, under: C): C => [0, 1, 2].map((i) => top[i]! * top[3] + under[i]! * (1 - top[3])).concat(1) as C;
+  const lum = (c: C) => { const f = (v: number) => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const ratio = (a: C, b: C) => { const [x, y] = [lum(a), lum(b)]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const hex = (c: C) => `#${c.slice(0, 3).map((v) => Math.round(v!).toString(16).padStart(2, '0')).join('')}`;
+  /** The ground an element's words lie on, with every see-through layer mixed in; null where a picture lies under them. */
+  const ground = (el: Element | null): C | null => { const layers: C[] = []; for (let e = el; e !== null; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage !== 'none' && !e.matches('select')) return null; const c = rgba(s.backgroundColor); if (c[3] > 0) layers.push(c); if (c[3] >= 0.999) break; if (e.matches('dialog')) break; }
+    let g: C = layers.length > 0 && layers[layers.length - 1]![3] >= 0.999 ? layers.pop()! : rgba('Canvas'); while (layers.length > 0) g = over(layers.pop()!, g); return g; };
+  const modal = [...document.querySelectorAll<HTMLElement>('[role="dialog"], [role="alertdialog"], dialog[open]')].filter((d) => d.checkVisibility()).pop(), root = modal ?? document.body;
+  const name = (e: Element) => `${e.tagName.toLowerCase()}${typeof e.className === 'string' && e.className !== '' ? `.${e.className.split(' ').slice(0, 2).join('.')}` : ''} "${(e.getAttribute('aria-label') ?? (e as HTMLInputElement).labels?.[0]?.textContent ?? e.textContent ?? '').trim().slice(0, 40)}"`;
+  const hid = (el: Element | null): boolean => { for (let e = el; e !== null && e !== document.body; e = e.parentElement) { const s = getComputedStyle(e); if (s.clipPath === 'inset(50%)' || (s.position === 'absolute' && (e as HTMLElement).offsetWidth <= 1)) return true; } return false; };
+  const off = (e: Element) => e.closest(':disabled, [aria-disabled="true"], [inert]') !== null || (e.closest('label') as HTMLLabelElement | null)?.control?.matches(':disabled') === true;
+  const faint = (el: Element) => { let o = 1; for (let e: Element | null = el; e !== null; e = e.parentElement) o *= Number(getComputedStyle(e).opacity); return o; };
+  const words = (e: HTMLElement, colour: string, what: string, s: CSSStyleDeclaration) => { const g = ground(e); if (g === null) { say('words on a picture', name(e)); return; } let c = rgba(colour); c = over([c[0], c[1], c[2], c[3] * faint(e)], g); const px = parseFloat(s.fontSize), big = px >= 24 || (px >= 18.66 && Number(s.fontWeight) >= 700), r = ratio(c, g); if (r < (big ? 3 : 4.5) - 0.01) say(what, `${r.toFixed(2)}:1 ${hex(c)} on ${hex(g)} ${name(e)}`); };
+  const all = [...root.querySelectorAll<HTMLElement>('*')].filter((e) => e.closest('svg, script, style, noscript, template') === null && e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && !hid(e));
+  for (const e of all) {
+    const s = getComputedStyle(e), r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) continue;
+    if (!off(e)) {
+      if ([...e.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? '').trim() !== '') && !e.matches('option, optgroup, datalist, select')) words(e, s.color, 'words too faint', s);
+      if (e.matches('input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"]), textarea, select')) { words(e, s.color, 'a box’s words too faint', s); const p = getComputedStyle(e, '::placeholder'); if ((e as HTMLInputElement).placeholder) words(e, p.color, 'a box’s hint too faint', p);
+        const around = ground(e.parentElement), own = ground(e); if (around !== null && own !== null) { const w = parseFloat(s.borderTopWidth), edge = w > 0 && s.borderTopStyle !== 'none' ? ratio(over(rgba(s.borderTopColor), own), around) : 1, fill = ratio(own, around); if (Math.max(edge, fill) < 2.99) say('a box’s edge too faint', `${Math.max(edge, fill).toFixed(2)}:1 on ${hex(around)} ${name(e)}`); } }
+    }
+    const bg = rgba(s.backgroundColor); if (bg[3] > 0.5 && lum(bg) > 0.5 && r.width * r.height > 600 && r.height > 6) say('a light surface', `${hex(bg)} ${Math.round(r.width)}×${Math.round(r.height)} ${name(e)}`);
+    if (e.matches('iframe, img, canvas')) say('a picture or frame', `${name(e)} ${Math.round(r.width)}×${Math.round(r.height)}`);
+  }
+  const page = ground(document.body); if (page !== null && lum(page) > 0.2) say('a light page', hex(page));
+  return out;
+});
+
+/** Every page, and each kind of pop-up once, with Dark kept as the person's choice. */
+test('dark', async ({ browser, baseURL, browserName }) => {
+  test.skip(MODE !== 'dark'); test.setTimeout(80 * 60_000); const put = writer(browserName), done = new Set<string>(), shut = '[role="dialog"], [role="alertdialog"]'; let looked = 0, popups = 0; const count: Record<string, number> = {};
+  const key = (s: string) => s.replace(/[\d₹,.:-]+|(?<=^(?:Review|Remove|Edit|Open|Mark|Change|Cancel|Discard|Stop|Delete|Rename|Approve|Reject|Withdraw|Switch off|Switch on)\b).*/g, '#');
+  for (const v of plan) {
+    const { context, page } = await fresh(browser, baseURL!, v, 'admin', 1366); context.on('page', (p) => { if (p !== page) void p.close().catch(() => undefined); }); page.on('dialog', (d) => { void (d.type() === 'beforeunload' ? d.accept() : d.dismiss()).catch(() => undefined); });
+    const check = async (at: string) => { for (const w of [1366, 390]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(250); const found = await darkLook(page), bad = found.filter((f) => f.kind !== 'a picture or frame' && f.kind !== 'words on a picture'); for (const f of (await axe(page)).filter((x) => x.kind.includes('contrast'))) found.push({ kind: `axe ${f.kind}`, what: f.what }); looked += 1;
+      put(v, `${at} ${w}`.trim(), found); for (const f of found) { count[f.kind] = (count[f.kind] ?? 0) + 1; console.log(`DARK ${browserName} ${v.template} ${at} ${w} => ${f.kind}: ${f.what}`); }
+      if (bad.length > 0 || (at === '' && w === 390)) await page.screenshot({ path: `${SHOTS}/dark-${browserName}-${slug(v)}${at === '' ? '' : `-${at.replace(/[^a-z0-9]+/gi, '_').slice(0, 30)}`}-${w}.jpg`, type: 'jpeg', quality: 55, fullPage: at === '' }); } await page.setViewportSize({ width: 1366, height: 800 }); };
+    try {
+      const open = async () => { await page.goto(address(v)); await settle(page); }; await open(); expect(await page.evaluate(() => document.documentElement.dataset['theme']), `${v.template} is dark`).toBe('dark'); await check('');
+      const where = done.has('header') ? 'main button:not(:disabled):not([type="submit"]), main summary' : 'button:not(:disabled):not([type="submit"]), main summary'; if (!OUTSIDE.includes(v.template)) done.add('header');
+      const list = await page.locator(where).evaluateAll((l) => l.map((e, n) => ({ n, name: (e.getAttribute('aria-label') ?? e.textContent ?? '').replace(/\s+/g, ' ').trim(), on: (e as HTMLElement).checkVisibility({ visibilityProperty: true }) && !e.matches('[aria-disabled="true"], [aria-pressed="true"], [aria-selected="true"]') })));
+      for (const { n, name, on } of list) { const k = key(name); if (!on || k === '' || done.has(k)) continue; done.add(k); const el = page.locator(where).nth(n); if (((await el.getAttribute('aria-label', { timeout: 1500 }).catch(() => null)) ?? (await el.textContent({ timeout: 1500 }).catch(() => '')) ?? '').replace(/\s+/g, ' ').trim() !== name) { await open(); }
+        if (!(await el.click({ timeout: 3000 }).then(() => true, () => false))) { await open(); continue; }
+        const popped = await page.locator(`${shut}, [role="menu"], [role="listbox"]`).filter({ visible: true }).first().waitFor({ timeout: 700 }).then(() => true, () => false); if (popped) { popups += 1; await settle(page); await check(name); } await open(); }
+    } catch (e) { put(v, '', [{ kind: 'THE SWEEP BROKE HERE', what: String(e) }]); console.log('BROKE', v.template, String(e).slice(0, 300)); }
+    await context.close();
+  }
+  console.log(`DARK ${browserName} ${SHARD}/${SHARDS}: ${looked} looks, ${popups} pop-ups => ${JSON.stringify(count)}`);
 });
