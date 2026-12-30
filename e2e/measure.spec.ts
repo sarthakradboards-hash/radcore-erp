@@ -5,7 +5,7 @@ test('836 top row boxes', async ({ page }, info) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   for (const path of ['/sales/quick-bill', '/sales/invoices/new-items']) {
     await page.goto(path);
-    await expect(page.locator('.bill-top input[type="date"]')).toBeVisible();
+    await expect(page.locator('.bill-top input[type="date"]').first()).toBeVisible();
     await page.waitForTimeout(1500);
     const boxes = await page.locator('.bill-top').evaluate((top) => [...top.querySelectorAll<HTMLElement>('input:not([type="radio"]), select')].map((e) => {
       const r = e.getBoundingClientRect(), l = (e.closest('.kit-field')?.querySelector('label') as HTMLElement | null)?.getBoundingClientRect();
