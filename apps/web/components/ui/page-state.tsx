@@ -6,7 +6,7 @@ import './form/form.css';
 
 /** `level` 2 is for a part of a page that has its own heading; `titleId` lets the heading take focus. */
 export function PageState({ title, titleId, level = 1, action, children }: {
-  title: string; titleId?: string; level?: 1 | 2; action?: ReactNode; children: ReactNode;
+  title: string; titleId?: string; level?: 1 | 2 | undefined; action?: ReactNode; children: ReactNode;
 }) {
   const Heading = level === 1 ? 'h1' : 'h2';
   return (
