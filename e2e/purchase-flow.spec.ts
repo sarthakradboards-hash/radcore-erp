@@ -77,13 +77,26 @@ async function narrow(page: Page) {
   await page.setViewportSize(wide);
 }
 
+/** The card names narrower than their own longest word, so a word is split ("Ite/m"). */
+const brokenNames = (page: Page) => page.evaluate(() => {
+  const ink = document.createElement('canvas').getContext('2d')!;
+  return [...document.querySelectorAll('.kit-table-stack [data-label]')].flatMap((cell) => {
+    const name = getComputedStyle(cell, '::before'), width = parseFloat(name.width);
+    if (Number.isNaN(width)) return []; // not a card at this width
+    ink.font = `${name.fontWeight} ${name.fontSize} ${name.fontFamily}`;
+    const word = Math.max(...cell.getAttribute('data-label')!.split(' ').map((w) => ink.measureText(w).width));
+    return width < word - 1 ? [cell.getAttribute('data-label')!] : [];
+  });
+});
+
 /** A document's line tables on a phone and on a tablet: each line is a card there, so nothing is swiped to (RAD-277). */
 async function noSwipe(page: Page) {
   const wide = page.viewportSize()!;
-  for (const width of [320, 768]) {
+  for (const width of [320, 360, 768]) {
     await page.setViewportSize({ width, height: 1024 });
     await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.kit-table-stack .kit-table-scroll, html')]
       .filter((el) => el.scrollWidth > el.clientWidth).length)).toBe(0);
+    if (width < 768) expect(await brokenNames(page), `names broken inside a word at ${width}`).toEqual([]);
   }
   await page.setViewportSize(wide);
 }
