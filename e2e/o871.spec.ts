@@ -164,7 +164,8 @@ test('871 an invoice in two tabs: the second is told, records nothing, and can b
   // The account was chosen, so closing asks "Leave without saving?": no keeps the dialog, yes closes it.
   const asked: string[] = []; let yes = false; two.on('dialog', (d) => { asked.push(d.message()); void (yes ? d.accept() : d.dismiss()); });
   const ways: [string, () => Promise<void>][] = [['Escape', () => two.keyboard.press('Escape')], ['Close', () => dialog(two).locator('.kit-actions').last().locator('button[type="button"]').first().click()], ['×', () => dialog(two).locator('.kit-dialog-close').click()]];
-  for (const [i, [name, way]] of ways.entries()) { await way(); await expect.poll(() => asked.length, { message: `${name} asks` }).toBe(i + 1); await expect(dialog(two), `${name}, then no`).toHaveCount(1); }
+  const held = () => dialog(two).locator('input, select, textarea').evaluateAll((es) => es.map((e) => (e as HTMLInputElement).value)); const was = await held(); say('invoice, form before closing', was); expect(was).toContain('1050.00');
+  for (const [i, [name, way]] of ways.entries()) { await way(); await expect.poll(() => asked.length, { message: `${name} asks` }).toBe(i + 1); await expect(dialog(two), `${name}, then no`).toHaveCount(1); expect(await held(), `${name}, then no: the form as it was`).toEqual(was); await expect(dialog(two)).toContainText('₹0.00 is now owed'); }
   yes = true;
   for (const [i, [name, way]] of ways.entries()) {
     if (i > 0) { await two.goto(url); await expect(main(two)).toContainText(/paid/i); if (await btn(two, 'Register payment').count() === 0) { say('invoice, paid: no button to open it again with', name); break; } }
