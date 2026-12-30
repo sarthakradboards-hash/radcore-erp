@@ -31,6 +31,10 @@ for (const pause of [0, 700]) test(`p3 a longer text after a shorter one, pause 
   // The highlight moved by hand first, then narrowed to a match that wasn't it.
   await box.fill(''); await page.keyboard.type('OB'); await page.waitForTimeout(1200); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); const moved = await state(page); await page.keyboard.type(item('plain').name.slice(2), { delay: 90 }); await page.waitForTimeout(1500); N(`p3 moved ${pause}`, { moved, then: await state(page) });
   await box.fill(''); await page.waitForTimeout(300); await page.keyboard.type(item('plain').name); await page.waitForTimeout(1500); N(`p3 cleared ${pause}`, await state(page));
+});
+test('p4 Escape in a dialog while a picker list is open', async ({ page }) => {
+  await page.goto('/admin/workshop'); await page.getByRole('button', { name: 'Add a model' }).click(); const d = page.getByRole('dialog'); const box = d.getByRole('combobox', { name: 'Item' }); await d.getByLabel(/Warranty/).fill('7');
+  await box.focus(); await page.keyboard.type('OB '); await page.locator('[cmdk-item]:visible').first().waitFor(); await page.keyboard.press('Escape'); await page.waitForTimeout(600); N('p4 Escape with the list open: the dialog is', await d.count() > 0 ? 'open' : 'CLOSED');
 }); void BUYER;
 
 test.describe.configure({ timeout: 180_000 });
