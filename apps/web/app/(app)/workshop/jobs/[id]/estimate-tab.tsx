@@ -3,7 +3,7 @@
 // `quote`, sent to the customer (frozen), revised before an answer, answered for them (phone or in person), or the job found
 // not worth repairing. The card (getJob) refreshes with every save, since a move changes its status.
 import { formatMoney } from '@radcore/lib-common';
-import { answerEstimate, getEstimate, getJob, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '@radcore/lib-service/contract';
+import { answerEstimate, getEstimate, getJob, getJobSupply, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '@radcore/lib-service/contract';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
@@ -17,7 +17,7 @@ import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 
-const refresh = [getJob, getEstimate] as const;
+const refresh = [getJob, getEstimate, getJobSupply] as const; // the Parts tab reads what is approved
 const MESSAGES: Partial<Record<string, string>> = {
   wrong_status: t('estimate.err.wrong_status'), not_a_part: t('service.err.not_a_part'), empty_estimate: t('estimate.err.empty'),
   version_changed: t('estimate.err.version_changed'), not_a_charge: t('estimate.err.not_a_charge'),

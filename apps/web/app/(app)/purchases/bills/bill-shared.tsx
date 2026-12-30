@@ -87,7 +87,7 @@ export function MatchView({ bill }: { bill: Bill }) {
       {bill.texts.length === 0 ? null : (
         // The bill's lines show in three tables by kind, so a text is told by the line it follows (RAD-228).
         <Table caption={t('purchases.bill.texts')} rows={bill.texts.map((x, k) => ({ id: String(k), ...x }))} rowKey={(x) => x.id} stack columns={[
-          { header: t('purchases.bill.texts.after'), numeric: true, cell: (x) => (x.afterLine === 0 ? t('purchases.bill.texts.first') : t('purchases.bill.texts.line', { n: String(x.afterLine), name: lineName(bill.lines[x.afterLine - 1]) })) },
+          { header: t('purchases.bill.texts.after'), cell: (x) => (x.afterLine === 0 ? t('purchases.bill.texts.first') : t('purchases.bill.texts.line', { n: String(x.afterLine), name: lineName(bill.lines[x.afterLine - 1]) })) },
           { header: t('purchases.bill.texts.text'), cell: (x) => textCell(x) },
         ]} />
       )}
