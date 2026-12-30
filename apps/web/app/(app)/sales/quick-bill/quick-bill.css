@@ -82,6 +82,8 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 .quick-tile[data-picked] { border: 2px solid var(--accent); }
 .quick-tile img { inline-size: 100%; block-size: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-sm); }
 .quick-thumb { display: grid; place-items: center; aspect-ratio: 3 / 2; border-radius: var(--radius-sm); background: var(--tint-1); color: var(--text); font-size: var(--text-lg); font-weight: 700; }
+/* A tile stays short enough for one to fit above the Save bar on a phone. */
+.quick-tile img, .quick-thumb { max-block-size: 8rem; }
 .quick-thumb[data-tint="2"] { background: var(--tint-2); }
 .quick-thumb[data-tint="3"] { background: var(--tint-4); }
 .quick-n { position: absolute; inset-block-start: var(--space-1); inset-inline-end: var(--space-1); min-inline-size: 1.5rem; padding: 0 var(--space-1); border-radius: var(--radius-pill);
