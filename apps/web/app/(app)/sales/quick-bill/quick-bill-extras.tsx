@@ -120,7 +120,7 @@ export function HoldChoice({ issues, refused, left }: { issues: number; refused:
 }
 
 /** The customer a bill's buyer already is, by phone (parties:contact, which the lookup needs): offered in place of making them again. */
-export function PhoneMatch({ phone }: { phone: string }) {
+export function PhoneMatch({ phone, onUse }: { phone: string; onUse?: () => void }) {
   const { setValue } = useFormContext<QuickBillInput>();
   const may = useMe().permissions.includes('parties:contact');
   const found = useApiList(findParties, { filter: { phone } }, { enabled: may && phone.replaceAll(/\D/g, '').length >= 10 });
@@ -130,13 +130,13 @@ export function PhoneMatch({ phone }: { phone: string }) {
     <p>
       {t('sales.quick.buyer.exists', { name: party.name })}{' '}
       <button type="button" className="kit-button"
-        onClick={() => { setValue('customer', 'named'); setValue('partyId', party.id); }}>{t('sales.quick.buyer.use')}</button>
+        onClick={() => { setValue('customer', 'named'); setValue('partyId', party.id); onUse?.(); }}>{t('sales.quick.buyer.use')}</button>
     </p>
   );
 }
 
 /** The walk-in who leaves a balance, on a hold (sales:counter_credit). Without a name and mobile the Counter customer pays in full. */
-export function BuyerBox() {
+export function BuyerBox({ onUse }: { onUse: () => void }) {
   const { control } = useFormContext<QuickBillInput>();
   const mode = useWatch({ control, name: 'mode' });
   const customer = useWatch({ control, name: 'customer' });
@@ -149,7 +149,7 @@ export function BuyerBox() {
       <p className="kit-field-hint">{t('sales.quick.buyer.hint')}</p>
       <TextField name="buyer.name" label={t('sales.quick.buyer.name')} autoComplete="off" />
       <TextField name="buyer.phone" label={t('sales.quick.buyer.phone')} inputMode="tel" autoComplete="off" />
-      <PhoneMatch phone={phone.trim()} />
+      <PhoneMatch phone={phone.trim()} onUse={onUse} />
       <TextField name="buyer.addressLine1" label={t('sales.quick.buyer.address')} autoComplete="off" />
       <TextField name="buyer.city" label={t('sales.quick.buyer.city')} autoComplete="off" />
       <TextField name="buyer.pincode" label={t('sales.quick.buyer.pincode')} inputMode="numeric" autoComplete="off" />

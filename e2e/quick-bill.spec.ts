@@ -20,6 +20,7 @@ const PLAIN = `QB part ${u}`;
 const SERIAL = `QB scooter ${u}`;
 const DEALER = `QB dealer ${u}`;
 const BARCODE = `QB${u}0001`;
+const PHONE = `98${String(Date.now()).slice(-8)}`;
 const CHASSIS = [1, 2, 3].map((n) => `MA2${u}${n}`);
 
 let plainId = '';
@@ -83,7 +84,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     const list = await approved(`QB list ${u}`, [[plain.id, '100.00'], [scooter.id, '5000.00']]);
     // A dealer with rates of their own, for choosing a customer after the lines are on the ticket.
     const dealer = await api<{ id: string }>(r, 'post', '/parties', { name: DEALER, kinds: ['dealer'], gstin: null, pan: null, composition: false, stateCode: '27',
-      phone: null, email: null, addressLine1: '12 Sample Road', addressLine2: null, city: 'Pune', pincode: '411001' });
+      phone: PHONE, email: null, addressLine1: '12 Sample Road', addressLine2: null, city: 'Pune', pincode: '411001' });
     const dealers = await approved(`QB dealer list ${u}`, [[plain.id, '80.00'], [scooter.id, '4000.00']]);
     const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
     try {
@@ -249,6 +250,27 @@ test('a customer chosen after a round trip to payment reprices the list rate, an
   await expect(scooter.getByLabel('Rate before GST')).toHaveValue('4500.00');
   await expect.poll(() => sent.some((b) => b.includes('"80.00"'))).toBe(true);
   expect(sent.filter((b) => b.includes('filled'))).toEqual([]);
+});
+
+test.describe('as someone who may leave the Counter customer a balance', () => {
+  test.use({ storageState: stateFor('admin') });
+  test('the payment step says who is billed, and a customer picked by mobile there goes back to the items at their rate', async ({ page }) => {
+    await page.goto('/sales/quick-bill');
+    await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+    await search(page).fill(BARCODE);
+    await search(page).press('Enter');
+    const atList = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
+    await expect(atList).toHaveValue('100.00');
+    await btn(page, 'Go to payment').click();
+    await expect(page.getByText('Billed to the Counter customer')).toBeVisible();
+    await page.getByRole('radio', { name: 'Hold it for approval, then complete' }).check();
+    await page.getByRole('group', { name: 'A walk-in who leaves a balance' }).getByLabel('Mobile number').fill(PHONE);
+    await btn(page, 'Use this customer').click();
+    await expect(page.getByRole('combobox', { name: 'Named customer' })).toHaveValue(DEALER);
+    await expect(atList).toHaveValue('80.00');
+    await btn(page, 'Go to payment').click();
+    await expect(page.getByText(`Billed to ${DEALER}`)).toBeVisible();
+  });
 });
 
 test('scan a tracked unit by its chassis number and split the payment between cash and UPI', async ({ page }) => {

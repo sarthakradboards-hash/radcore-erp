@@ -180,19 +180,26 @@ function SoldLine({ index, figures }: { index: number; figures: Figures | null }
   const line = useWatch({ control, name: `lines.${index}` });
   const name = useApiQuery(getItem, { id: line.itemId }).data?.name ?? t('loading');
   const priced = figures?.lines[index];
+  const discount = line.discountPercent.trim();
+  const off = moneyString().safeParse(discount).success && dec(discount).gt(0) ? asWritten(discount) : null;
   return (
     <li className="bill-amount">
-      <span>{name} · {line.qty} × {formatMoney(line.rate)}</span>
+      <span>{name} · {line.qty} × {formatMoney(line.rate)}{off === null ? '' : ` · ${t('sales.quick.sold.discount', { discount: off })}`}</span>
       <strong>{priced?.itemId === line.itemId ? formatMoney(priced.lineTotal) : ''}</strong>
     </li>
   );
 }
 
 function TicketSummary({ figures }: { figures: Figures | null }) {
-  const lines = useWatch({ control: useFormContext<QuickBillInput>().control, name: 'lines' });
+  const { control } = useFormContext<QuickBillInput>();
+  const lines = useWatch({ control, name: 'lines' });
+  const partyId = useWatch({ control, name: 'partyId' });
+  const party = usePartyName(partyId);
   return (
     <>
       <h2>{t('sales.quick.ticket')}</h2>
+      {/* Who the bill is for, said where the money is taken. */}
+      <p className="bill-to">{partyId === '' ? t('sales.quick.sold.counter') : t('sales.quick.sold.to', { name: party?.name ?? t('loading') })}</p>
       <ul className="bill-sold">{lines.map((l, i) => <SoldLine key={`${i}-${l.itemId}`} index={i} figures={figures} />)}</ul>
     </>
   );
@@ -360,7 +367,8 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
             <Payments left={figures?.left ?? null} />
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
             <HoldChoice issues={approvalIssues(figures?.issues ?? []).length} refused={refused} left={figures?.left ?? null} />
-            <BuyerBox />
+            {/* Their rates are set on the ticket, so a customer picked here goes back to it. */}
+            <BuyerBox onUse={() => setStep('items')} />
           </div>
           <div className="bill-card bill-side">
             <div className="bill-body"><TicketSummary figures={figures} /><Preview onFigures={onFigures} /></div>
