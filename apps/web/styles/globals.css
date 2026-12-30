@@ -160,7 +160,6 @@ a.kit-button { display: inline-flex; align-items: center; justify-content: cente
 
 /* app/(auth): the sign-in, invite and reset pages. */
 .auth-page { max-width: 28rem; margin: var(--space-8) auto; padding: 0 var(--space-4); }
-.auth-page h1 { font-size: var(--text-xl); line-height: 1.25; }
 .auth-page > .shell-wordmark { display: block; margin: 0 auto var(--space-5); }
 .auth-page :is(h1, p) { margin: 0; }
 /* One column in the narrow card; the button takes its width and stays in place, and /password-reset/new offers no Cancel. */

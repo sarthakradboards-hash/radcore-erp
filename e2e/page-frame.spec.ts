@@ -18,7 +18,8 @@ test('the open GST page takes no more rows in the top bar, and its title, button
   const show = (await page.getByRole('button', { name: 'Show', exact: true }).boundingBox())!;
   expect(show.width).toBeLessThan(160);
   expect(show.x).toBeGreaterThan(box.x + box.width);
-  expect(show.y).toBeLessThan(box.y + box.height);
+  // Level with the box, the Firefox hint under it included.
+  expect(Math.abs(show.y + show.height - (box.y + box.height))).toBeLessThanOrEqual(2);
   // The format is said only where the browser draws a plain text box (Firefox, desktop Safari).
   const plain = await month.evaluate((i) => (i as HTMLInputElement).type === 'text');
   await expect(page.getByText('YYYY-MM, for example 2026-10')).toHaveCount(plain ? 1 : 0);
