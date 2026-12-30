@@ -3,7 +3,7 @@
 // a place), and an optional counter refund. The batches and units on offer are the invoice line's own (`goods`): the batches its
 // goods left in and its units still out, each with the batch it left in.
 import type { getOpeningDocument } from '@radcore/lib-accounts/contract';
-import { dec, formatMoney, indiaDate, moneyString, quantityString, sum, type Issue } from '@radcore/lib-common';
+import { asWritten, dec, formatMoney, indiaDate, moneyString, quantityString, sum, type Issue } from '@radcore/lib-common';
 import { createCreditNote, type getInvoice } from '@radcore/lib-sales/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -108,7 +108,7 @@ export const openingLeft = (d: OpeningDocument) => d.lines.flatMap((l) => (d.typ
 
 /** Those lines as the form starts them: no item picked and nothing credited yet. */
 export const openingLines = (d: OpeningDocument): CreditLineInput[] => openingLeft(d).map((l) => ({
-  invoiceLineId: l.id, itemId: '', label: t('sales.credit.opening.line', { rate: l.gstRate, taxable: formatMoney(l.taxable), tax: formatMoney(l.tax) }),
+  invoiceLineId: l.id, itemId: '', label: t('sales.credit.opening.line', { rate: asWritten(l.gstRate), taxable: formatMoney(l.taxable), tax: formatMoney(l.tax) }),
   invoiced: '', taxable: '', qty: '', pick: {}, serials: [],
 }));
 

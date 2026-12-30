@@ -124,7 +124,7 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
   return (
     <>
       <InvoiceWhatsapp key={cancelled} invoice={invoice} total={total} phone="" url={link.url} />
-      <div className="kit-actions">
+      <div className="kit-actions kit-actions-stack">
         <button type="button" className="kit-button" onClick={sendEmail}>{t('sales.send.email')}</button>
         <button ref={copyButton} type="button" className="kit-button" onClick={copy}>{t('sales.send.copy')}</button>
       </div>
