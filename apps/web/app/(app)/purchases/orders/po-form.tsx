@@ -10,7 +10,7 @@ import { getItem, listItems } from '@radcore/lib-stock/contract';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { AddTextButtons, InlineLines } from '../../../../components/ui/record/inline-lines.tsx';
+import { AddTextButtons, InlineLines, LineAmount, RemoveLine } from '../../../../components/ui/record/inline-lines.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -71,7 +71,7 @@ function ItemBox({ index }: { index: number }) {
   const itemId = useWatch({ control, name: `lines.${index}.itemId` });
   const item = useApiQuery(getItem, { id: itemId }, { enabled: itemId !== '' }).data ?? null;
   return (
-    <PickedField name={`lines.${index}.itemId`} label={t('purchases.line.item')} hint={t('purchases.line.item.hint')} initial={item}
+    <PickedField name={`lines.${index}.itemId`} label={t('purchases.line.item')} hint={t('purchases.line.item.hint')} placeholder={t('purchases.line.item.hint')} initial={item}
       useSearch={useItems} optionLabel={(i) => i.name} optionDetail={(i) => i.sku} masters={itemMasters} />
   );
 }
@@ -85,7 +85,7 @@ function Lines() {
   const removeAt = (i: number) => { remove(i); focusSoon(fields.length < 2 ? '[data-add]' : `.record-lines [data-row="${Math.min(i, fields.length - 2)}"]`); };
   const numberOf = (i: number) => String(rows.slice(0, i + 1).filter((r) => r.kind === rows[i]?.kind).length);
   return (
-    <InlineLines lines={items} actions={(
+    <InlineLines lines={items} heads={[t('purchases.line.item'), t('purchases.line.qty'), t('purchases.line.rate')]} note={t('purchases.order.rate.note')} actions={(
       <>
         {fields.length < 250 ? <button type="button" className="kit-button" onClick={() => append(blankLine)}>{t('purchases.line.add')}</button> : null}
         <AddTextButtons onSection={() => append({ kind: 'section', text: '' })} onNote={() => append({ kind: 'note', text: '' })} />
@@ -95,13 +95,14 @@ function Lines() {
         <TextRowFieldset key={f.id} name="lines" i={i} kind={rows[i]?.kind === 'section' ? 'section' : 'note'} n={numberOf(i)} count={fields.length}
           move={move} removeAt={removeAt} />
       ) : (
-        <fieldset key={f.id} data-row={i} tabIndex={-1}>
+        <fieldset key={f.id} className="record-line" data-cols="2" data-row={i} tabIndex={-1}>
           <legend>{t('purchases.line', { n: numberOf(i) })}</legend>
           <ItemBox index={i} />
           <TextField name={`lines.${i}.qty`} label={t('purchases.line.qty')} inputMode="decimal" autoComplete="off" />
           <TextField name={`lines.${i}.rate`} label={t('purchases.line.rate')} inputMode="decimal" autoComplete="off" />
+          <LineAmount line={rows[i] as Extract<Row, { kind: 'item' }>} />
           {items.length > 1 ? (
-            <button type="button" className="kit-button" onClick={() => removeAt(i)}>{t('purchases.line.remove', { n: numberOf(i) })}</button>
+            <RemoveLine label={t('purchases.line.remove', { n: numberOf(i) })} onClick={() => removeAt(i)} />
           ) : null}
         </fieldset>
       ))}
@@ -135,7 +136,6 @@ export function PoForm({ labelledBy, initial, supplier, placed = false, submit, 
       <TextField name="expectedBy" label={t('purchases.order.expectedBy')} hint={t('purchases.order.expectedBy.hint')} type="date" />
       <TextAreaField name="notes" label={t('purchases.order.notes')} />
       <Lines />
-      <p>{t('purchases.order.rate.note')}</p>
       <SubmitButton>{submit}</SubmitButton>
     </Form>
   );
