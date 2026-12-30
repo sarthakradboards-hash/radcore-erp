@@ -71,8 +71,8 @@ export default function PartyStatementPage() {
                   {s.openBills.map((b) => (
                     <tr key={`${b.table}:${b.id}`}>
                       <td data-label={t('books.collect.bills.col.document')}>{documentCell(b.table, b.id, b.documentNumber ?? b.entryNumber)}</td>
-                      <td data-label={t('books.collect.bills.col.date')}>{formatDate(b.date)}</td>
-                      <td data-label={t('books.collect.bills.col.due')}>{formatDate(b.due)}</td>
+                      <td data-label={t('books.collect.bills.col.date')} className="kit-date">{formatDate(b.date)}</td>
+                      <td data-label={t('books.collect.bills.col.due')} className="kit-date">{formatDate(b.due)}</td>
                       <td data-label={t('books.collect.bills.col.amount')} className="kit-numeric">{formatMoney(b.amount)}</td>
                       <td data-label={t('books.collect.bills.col.paid')} className="kit-numeric">{formatMoney(b.paid)}</td>
                       <td data-label={t('books.collect.bills.col.open')} className="kit-numeric">{formatMoney(b.open)}</td>
@@ -116,7 +116,7 @@ export default function PartyStatementPage() {
                 </tr>
                 {s.lines.map((l) => (
                   <tr key={`${l.sourceTable}:${l.sourceId}:${l.entryNumber}`}>
-                    <td data-label={t('books.collect.st.col.date')}>{formatDate(l.businessDate)}</td>
+                    <td data-label={t('books.collect.st.col.date')} className="kit-date">{formatDate(l.businessDate)}</td>
                     <td data-label={t('books.collect.st.col.entry')}>{l.entryNumber}</td>
                     <td data-label={t('books.collect.st.col.document')}>{documentCell(l.sourceTable, l.sourceId, l.documentNumber)}</td>
                     <td data-label={t('books.collect.st.col.kind')}>{kindText(l.kind)}</td>
