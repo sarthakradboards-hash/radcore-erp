@@ -119,7 +119,7 @@
   .kit-table-stack tbody tr:last-child { border-block-end: 0; }
   .kit-table-stack tbody > tr > * { display: flex; justify-content: space-between; gap: var(--space-3); block-size: auto; padding-inline: 0; border: 0; overflow-wrap: anywhere; }
   /* In a card, several amounts in one cell may go on to a second line. */
-  .kit-table-stack tbody > tr > .kit-numeric { white-space: normal; }
+  .kit-table-stack tbody > tr > .kit-numeric { white-space: normal; overflow-wrap: normal; }
   /* A section's or a note's row has no numbers: no empty names under it. */
   .kit-table-stack tbody > tr > :empty { display: none; }
   .kit-table-stack tbody > tr > [data-label]::before { content: attr(data-label); white-space: normal; overflow-wrap: normal; color: var(--text-muted); font-size: var(--text-sm); }
@@ -132,7 +132,7 @@
   .kit-table-stack-wide tbody tr:last-child { border-block-end: 0; }
   .kit-table-stack-wide tbody > tr > * { display: flex; justify-content: space-between; gap: var(--space-3); block-size: auto; padding-inline: 0; border: 0; overflow-wrap: anywhere; }
   /* In a card, several amounts in one cell may go on to a second line. */
-  .kit-table-stack-wide tbody > tr > .kit-numeric { white-space: normal; }
+  .kit-table-stack-wide tbody > tr > .kit-numeric { white-space: normal; overflow-wrap: normal; }
   /* A section's or a note's row has no numbers: no empty names under it. */
   .kit-table-stack-wide tbody > tr > :empty { display: none; }
   .kit-table-stack-wide tbody > tr > [data-label]::before { content: attr(data-label); white-space: normal; overflow-wrap: normal; color: var(--text-muted); font-size: var(--text-sm); }

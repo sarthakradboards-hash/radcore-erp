@@ -89,6 +89,21 @@ const brokenNames = (page: Page) => page.evaluate(() => {
   });
 });
 
+/** The words in number cells that run over two lines, so an amount is split in its digits. */
+const brokenAmounts = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.kit-table-stack td.kit-numeric')].flatMap((cell) => {
+  const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+  const split: string[] = [];
+  for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
+    for (const word of node.textContent!.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) split.push(word[0]);
+    }
+  }
+  return split;
+}));
+
 /** A document's line tables on a phone and on a tablet: each line is a card there, so nothing is swiped to (RAD-277). */
 async function noSwipe(page: Page) {
   const wide = page.viewportSize()!;
@@ -101,6 +116,7 @@ async function noSwipe(page: Page) {
         .filter((c) => c.scrollWidth > c.clientWidth || c.getBoundingClientRect().right > el.getBoundingClientRect().right)
         .map((c) => `${c.getAttribute('data-label')} "${c.textContent}" ${c.scrollWidth} in ${c.clientWidth}`).join(', ')}`)), `sideways at ${width}`).toEqual([]);
     if (width < 768) expect(await brokenNames(page), `names broken inside a word at ${width}`).toEqual([]);
+    expect(await brokenAmounts(page), `amounts broken inside a word at ${width}`).toEqual([]);
   }
   await page.setViewportSize(wide);
 }
