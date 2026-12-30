@@ -145,7 +145,7 @@ test('a group of checkboxes is one labelled group, sends what is ticked, and say
   expect(JSON.parse((await lastSent(page).textContent()) ?? '{}')).toMatchObject({ deals: ['Wholesale'] });
   await deals.getByRole('checkbox', { name: 'Wholesale' }).uncheck();
   await save(page).click();
-  await expect(deals).toHaveAccessibleDescription('Choose at least one');
+  await expect(deals).toHaveAccessibleDescription('Required Choose at least one');
 });
 
 test('a masked value reads "Hidden", or "Hidden, ends …" for a last-4 field; the bullets are hidden from screen readers', async ({ page }) => {
@@ -227,6 +227,7 @@ test.describe('the menu and dialogs', () => {
       await page.getByRole('menuitem', { name: 'Cancel invoice' }).click();
       const dialog = page.getByRole('dialog', { name: 'Cancel invoice INV-0042' });
       await dialog.getByLabel('Reason').fill('Typed but not sent');
+      if (how !== 'Keep it') page.once('dialog', (d) => void d.accept()); // typed and not sent: a slip asks first, "Keep it" doesn't (RAD-277)
       if (how === 'Escape') await page.keyboard.press('Escape');
       else await dialog.getByRole('button', { name: how, exact: true }).click();
       await expect(dialog).toHaveCount(0);
@@ -313,6 +314,8 @@ test.describe('the table', () => {
     await expect(shown(page)).toHaveText('50 shown · 50 selected');
     await all.uncheck();
 
+    // At this width Group by and Favourites open from the one Filters button (RAD-277).
+    await page.getByRole('button', { name: 'Filters' }).click();
     await page.getByLabel('Group by').selectOption({ label: 'City' });
     const group = table(page).getByRole('button', { name: /Pune \(\d+\)/ });
     const inGroup = Number(/Pune \((\d+)\)/.exec(await group.innerText())![1]);

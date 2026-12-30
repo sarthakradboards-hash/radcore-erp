@@ -34,16 +34,30 @@ type Props<T> = {
   /** In a form: the field's ref (so a refused save can focus the box) and its message (marks the box invalid). */
   fieldRef?: (el: HTMLInputElement | null) => void;
   invalid?: string | undefined;
+  /** Must be chosen: a star beside the label, and said to a screen reader. */
+  required?: boolean;
 };
 
 export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, options, optionKey, optionLabel,
-  optionDetail, loading = false, error = null, actions = [], fieldRef, invalid }: Props<T>) {
+  optionDetail, loading = false, error = null, actions = [], fieldRef, invalid, required = false }: Props<T>) {
   const [open, setOpen] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const hintId = useId();
   const invalidId = useId();
   const shown = open && query.trim() !== '';
+  // Once left, the rows stay as they were: cmdk focuses its own box whenever a list changes under any picker's cursor,
+  // so late results took the cursor back (RAD-277).
+  const [left, setLeft] = useState<{ options: readonly T[]; loading: boolean; actions: typeof actions } | null>(null);
+  const rows = left ?? { options, loading, actions };
+  // The highlight is ours: cmdk could keep it on a match that had gone. An arrow or hover holds while the matches are
+  // the same ones, else it is the first row.
+  const matches = rows.options.map(optionKey).join('\n');
+  const [moved, setMoved] = useState({ matches: '', key: '' });
+  const [top] = rows.options;
+  const [action] = rows.loading ? [] : rows.actions;
+  const firstRow = top !== undefined ? optionKey(top) : action === undefined ? '' : `action:${action.key}`;
+  const highlight = moved.matches === matches && moved.key !== '' ? moved.key : firstRow;
   // cmdk always marks its input expanded; say whether the list is really showing.
   useEffect(() => { input.current?.setAttribute('aria-expanded', String(shown)); });
   // cmdk sets aria-activedescendant only after an arrow press, so the option it highlights by itself when results
@@ -77,17 +91,20 @@ export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, 
   };
 
   return (
-    <div className="kit-field kit-picker">
-      <Command label={label} shouldFilter={false}
+    <div className="kit-field kit-picker" data-required={required || undefined}>
+      <Command label={label} shouldFilter={false} value={highlight} onValueChange={(key) => setMoved({ matches, key })}
         onKeyDown={(e) => {
           // Escape closes the list first; a dialog the picker sits in closes on the next Escape.
           if (e.key === 'Escape' && shown) { e.preventDefault(); setOpen(false); }
+          // Until the answer for this text is in, the rows are the last text's: a fast typist or a scanner would pick a
+          // wrong record (RAD-277). cmdk leaves a prevented Enter alone.
+          if (e.key === 'Enter' && query.trim() !== '' && loading) e.preventDefault();
           // cmdk scrolls only when the highlight moves, so with one match, or at an end, an arrow left it off screen.
           if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown) {
             requestAnimationFrame(() => list.current?.querySelector('[cmdk-item][data-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
           }
         }}>
-        <Command.Input aria-invalid={invalid !== undefined || undefined}
+        <Command.Input aria-invalid={invalid !== undefined || undefined} aria-required={required || undefined}
           ref={(el) => {
             input.current = el;
             fieldRef?.(el);
@@ -95,25 +112,25 @@ export function Picker<T>({ label, hint, value, onChange, query, onQueryChange, 
           aria-describedby={[hint !== undefined && hintId, invalid !== undefined && invalidId].filter(Boolean).join(' ') || undefined}
           // While it is open the box holds what was typed, even nothing, so clearing it never puts the picked name back.
           value={open || value === null ? query : optionLabel(value)}
-          onFocus={(e) => e.currentTarget.select()}
+          onFocus={(e) => { setLeft(null); e.currentTarget.select(); }}
           // WebKit drops that selection on the click's mouseup, and typing then added to the old text (RAD-269).
           onMouseDown={(e) => {
             if (document.activeElement === e.currentTarget) return;
             e.preventDefault();
             e.currentTarget.focus();
-          }} onBlur={() => setOpen(false)}
+          }} onBlur={() => { setOpen(false); setLeft(rows); setMoved({ matches: '', key: '' }); }}
           onValueChange={(text) => { setOpen(true); onQueryChange(text); }} />
         {/* Pressing an option would blur the input and close the list before the click lands. */}
         <Command.List ref={list} hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
-          {loading && options.length === 0 ? <Command.Loading>{t('kit.picker.searching')}</Command.Loading> : null}
-          {!loading && error === null && options.length === 0 ? <div cmdk-empty="">{t('kit.picker.none', { query: query.trim() })}</div> : null}
-          {options.map((option) => (
+          {rows.loading && rows.options.length === 0 ? <Command.Loading>{t('kit.picker.searching')}</Command.Loading> : null}
+          {!rows.loading && error === null && rows.options.length === 0 ? <div cmdk-empty="">{t('kit.picker.none', { query: query.trim() })}</div> : null}
+          {rows.options.map((option) => (
             <Command.Item key={optionKey(option)} value={optionKey(option)} onSelect={() => choose(option)}>
               <span>{optionLabel(option)}</span>
               {optionDetail === undefined ? null : <span className="kit-picker-detail">{optionDetail(option)}</span>}
             </Command.Item>
           ))}
-          {loading ? null : actions.map((a) => (
+          {rows.loading ? null : rows.actions.map((a) => (
             <Command.Item key={a.key} value={`action:${a.key}`} onSelect={() => { setOpen(false); a.onSelect(); }}>{a.label}</Command.Item>
           ))}
         </Command.List>

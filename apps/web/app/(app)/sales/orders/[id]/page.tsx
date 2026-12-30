@@ -144,7 +144,7 @@ export default function OrderPage() {
         onAskOverride={async () => { await override.submit({ id }); return t('sales.order.overridden'); }} />
 
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={SALES_MESSAGES} title={t('sales.order.delete.title')}
-        body={t('sales.order.delete.body')} action={t('sales.delete')} done={t('sales.order.deleted')}
+        body={t('sales.order.delete.body')} action={t('sales.delete')} keep done={t('sales.order.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/orders'); }} />
 
       <FormDialog open={dialog === 'close'} onOpenChange={shut} title={t('sales.order.close.title')} description={t('sales.order.close.body')}

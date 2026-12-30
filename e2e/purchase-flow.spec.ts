@@ -129,7 +129,7 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   await expect(created.getByLabel('Name')).toHaveValue(SUPPLIER);
   await created.getByLabel('State', { exact: true }).selectOption('27');
   await created.getByLabel(/^GSTIN/).fill(NEW_GSTIN);
-  await created.getByRole('button', { name: 'New party' }).click();
+  await created.getByRole('button', { name: 'Save party' }).click();
   await expect(created).toHaveCount(0);
   await expect(supplier).toHaveValue(SUPPLIER);
   await line(page).getByRole('combobox', { name: 'Item' }).fill(ITEM);
@@ -175,7 +175,8 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   try {
     const o = await owner.newPage();
     await o.goto('/purchases/approvals');
-    await o.getByRole('button', { name: /^Review the purchase order .* asked about/ }).last().click();
+    // A draft has no number yet, so this journey's request is picked by the link to its order: others may be waiting too.
+    await o.getByRole('row').filter({ has: o.locator(`a[href="${run.po}"]`) }).getByRole('button', { name: /^Review the purchase order/ }).click();
     await expect(o.getByText(SUPPLIER).first()).toBeVisible({ timeout: 15_000 });
     // 3 x 10,000.00 = 30,000.00 taxable, 18% GST: 35,400.00
     await expect(o.getByText('₹35,400.00').first()).toBeVisible();

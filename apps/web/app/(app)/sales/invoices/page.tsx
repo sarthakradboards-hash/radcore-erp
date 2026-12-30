@@ -21,9 +21,9 @@ type Show = (typeof INVOICE_STATUSES)[number] | 'all';
 const columns: Column<InvoiceRow>[] = [
   { id: 'number', header: t('sales.number'), cell: (i) => <Link href={`/sales/invoices/${i.id}`}>{numberText(i.number)}</Link> },
   { id: 'party', header: t('sales.party'), cell: (i) => i.partyName },
-  { id: 'date', header: t('sales.date'), cell: (i) => formatDate(i.businessDate) },
+  { id: 'date', minor: true, header: t('sales.date'), cell: (i) => formatDate(i.businessDate) },
   { id: 'total', header: t('sales.invoice.col.total'), numeric: true, total: (i) => i.total, cell: (i) => formatMoney(i.total) },
-  { id: 'status', header: t('sales.status'), cell: (i) => t(`sales.invoice.status.${i.status}`) },
+  { id: 'status', minor: (i) => i.status === 'posted', header: t('sales.status'), cell: (i) => t(`sales.invoice.status.${i.status}`) },
   { id: 'payment', header: t('books.pay.paid.label'), cell: (i) => (i.paymentStatus === null ? '' : <PaymentBadge status={i.paymentStatus} />) },
 ];
 
@@ -42,9 +42,8 @@ export default function InvoicesPage() {
     <DocList title={t('sales.invoices.title')} intro={t(orderId === undefined ? 'sales.invoices.intro' : 'sales.invoices.intro.order')} label={t('sales.status')}
       show={show} onShow={(s) => chooseInUrl({ status: s })} all={t('sales.all')} statuses={INVOICE_STATUSES} name={(s) => t(`sales.invoice.status.${s}`)}
       add={mayBill ? { may: 'invoices:write', href: '/sales/invoices/new-items', label: t('sales.invoices.new') } : undefined}
-      tools={<PaymentFilter value={paid} onChange={(p) => chooseInUrl({ paid: p })} />} onFilter={onFilter} dates={dates} list={list} columns={columns}
-      empty={paid === 'all' ? t('sales.invoices.empty') : t('kit.filter.none')}>
-      {permissions.includes('invoices:write') ? <p><Link href="/sales/invoices/new">{t('sales.invoice.new.title')}</Link></p> : null}
-    </DocList>
+      tools={<PaymentFilter value={paid} onChange={(p) => chooseInUrl({ paid: p })} />} narrowed={paid !== 'all'} onFilter={onFilter} dates={dates} list={list} columns={columns}
+      empty={paid === 'all' ? t('sales.invoices.empty') : t('kit.filter.none')}
+      actions={permissions.includes('invoices:write') ? <Link className="kit-button" href="/sales/invoices/new">{t('sales.invoice.new.title')}</Link> : null} />
   );
 }

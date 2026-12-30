@@ -155,6 +155,10 @@ test.describe('stores, moving goods', () => {
   });
 });
 
+/** The Review button for one document's request, picked by the link to it: others may be waiting too. */
+const asked = (section: Locator, url: string) =>
+  section.getByRole('row').filter({ has: section.page().locator(`a[href="${url}"]`) }).getByRole('button', { name: /^Review what .* asked$/ });
+
 test.describe('owner, approving the count', () => {
   test.use({ storageState: stateFor('owner') });
 
@@ -162,8 +166,7 @@ test.describe('owner, approving the count', () => {
     await page.goto('/stock/approvals');
     await expect(page.getByRole('heading', { level: 1, name: 'Stock approvals' })).toBeVisible();
     const counts = page.getByRole('region', { name: 'Counts' });
-    // the list runs oldest first, and this journey's request is the newest (a failed earlier run may leave older ones)
-    await counts.getByRole('button', { name: /^Review what .* asked$/ }).last().click();
+    await asked(counts, run.countUrl).click();
     await expect(counts.getByRole('heading', { level: 3, name: /^Asked by / })).toBeVisible({ timeout: 15_000 });
     await expectAccessible(page);
     await counts.getByRole('button', { name: 'Approve and post' }).click();
@@ -202,13 +205,13 @@ test.describe('admin, adjusting', () => {
     // the admin holds the approval key, but this is their own request
     await page.goto('/stock/approvals');
     const adjustments = page.getByRole('region', { name: 'Adjustments' });
-    await adjustments.getByRole('button', { name: /^Review what .* asked$/ }).last().click();
+    await asked(adjustments, run.adjustmentUrl).click();
     await expect(adjustments.getByRole('heading', { level: 3, name: /^Asked by / })).toBeVisible({ timeout: 15_000 });
     await adjustments.getByRole('button', { name: 'Approve and post' }).click();
     await dialog(page).getByRole('button', { name: 'Approve and post' }).click();
     await expect(dialog(page).getByRole('alert')).toContainText('You asked for this yourself, so someone else must decide it.');
     await expectAccessible(page);
-    await dialog(page).getByRole('button', { name: 'Keep it' }).click();
+    await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
     expect(await onHand(request, PLACES.showroom), 'still 5').toBe(5);
   });
 });
@@ -219,7 +222,7 @@ test.describe('owner, rejecting the adjustment', () => {
   test('rejects it with a reason: nothing changes, and the draft is back with its maker', async ({ page, request }) => {
     await page.goto('/stock/approvals');
     const adjustments = page.getByRole('region', { name: 'Adjustments' });
-    await adjustments.getByRole('button', { name: /^Review what .* asked$/ }).last().click();
+    await asked(adjustments, run.adjustmentUrl).click();
     await expect(adjustments.getByRole('heading', { level: 3, name: /^Asked by / })).toBeVisible({ timeout: 15_000 });
     await adjustments.getByRole('button', { name: 'Reject', exact: true }).click();
     await dialog(page).getByLabel('Reason').fill('Count the showroom again first');
@@ -250,7 +253,7 @@ test.describe('owner, approving the adjustment', () => {
   test('approving it posts the loss: 3 in the showroom', async ({ page, request }) => {
     await page.goto('/stock/approvals');
     const adjustments = page.getByRole('region', { name: 'Adjustments' });
-    await adjustments.getByRole('button', { name: /^Review what .* asked$/ }).last().click();
+    await asked(adjustments, run.adjustmentUrl).click();
     await expect(adjustments.getByRole('heading', { level: 3, name: /^Asked by / })).toBeVisible({ timeout: 15_000 });
     await adjustments.getByRole('button', { name: 'Approve and post' }).click();
     await dialog(page).getByRole('button', { name: 'Approve and post' }).click();
