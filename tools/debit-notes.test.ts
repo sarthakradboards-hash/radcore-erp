@@ -5,9 +5,9 @@
 // first at their rates; the debit note is applied to them, and undoing the return opens them again.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, allocatePayment, applyCredit, journalEntryById, journalPage, openFinancialYear, paidOf, recordPayment,
-  reverseCreditApplication } from '@radcore/lib-accounts';
+  reverseCreditApplication, toPayParty } from '@radcore/lib-accounts';
 import { gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { putGstRate } from '@radcore/lib-gst';
+import { putGstRate, unpaidCreditOf } from '@radcore/lib-gst';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
@@ -185,12 +185,23 @@ describe.skipIf(!url || !superUrl)('debit notes', { timeout: 60_000 }, () => {
         lines: [{ documentTable: 'purchase_bills', documentId: debited, amount: moneyString().parse('66150') }] });
     }, at.staff);
     const { id } = await giveBack(at, '1');
+    // Its own bill was already paid, so the whole debit note is credit not used.
+    expect((await run((ctx) => toPayParty(ctx, { id: at.supplierId }), at.staff)).credits)
+      .toMatchObject([{ table: 'supplier_returns', id, amount: '66150.00', left: '66150.00' }]);
+    // RAD-275 (Rule 37's list): a credit applied to a bill counts as paid, until it's undone.
+    const unpaid = async () => (await run((ctx) => unpaidCreditOf(ctx, { asAt: '2027-06-30' }), at.staff))
+      .items.filter((i) => i.documentId === other).map((i) => i.unpaid);
+    const before = await unpaid();
     const { id: applied } = await run((ctx) => applyCredit(ctx, { creditTable: 'supplier_returns', creditId: id, documentTable: 'purchase_bills',
       documentId: other, amount: moneyString().parse('100'), businessDate: DATE }), at.staff);
     const cancel = () => run((ctx) => cancelReturnNow(ctx, { id, businessDate: DATE, reason: 'Entered in error' }), at.staff);
     expect(await code(cancel())).toBe('still_applied');
+    // The return names the bill it was applied to, so the person knows where to undo it.
+    const named = (await run((ctx) => getReturnById(ctx, { id }), at.staff)).applications.find((a) => a.documentId === other);
+    expect([named?.documentTable, named?.documentNumber]).toEqual(['purchase_bills', expect.stringMatching(/./) as unknown]);
+    expect([before, await unpaid()]).toEqual([['130200.00'], ['130100.00']]);
     await run((ctx) => reverseCreditApplication(ctx, { id: applied, businessDate: DATE, reason: 'Applied in error' }), at.staff);
-    expect([await code(cancel()), await paid(at, other)]).toEqual(['ok', '0.00']);
+    expect([await unpaid(), await code(cancel()), await paid(at, other)]).toEqual([before, 'ok', '0.00']);
   });
 
   // §8: unbilled first. 2 accepted and 2 rejected; the bill takes the 2 accepted and 1 reject. Two rejects back: 1 still

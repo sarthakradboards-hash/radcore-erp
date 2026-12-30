@@ -2,7 +2,7 @@
 // note booked from its own number, date and file. Dr Creditors, Cr Cost of Goods Sold, Cr Input GST at the note's rates; its tax
 // lines reverse in gst_inward_lines (sign -1); its number is unique per supplier; it's a payable credit.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addParty, journalEntryById, journalPage, openFinancialYear } from '@radcore/lib-accounts';
+import { addParty, journalEntryById, journalPage, openFinancialYear, toPayParty } from '@radcore/lib-accounts';
 import { gstinCheckChar, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { type Ctx, type Principal } from '@radcore/lib-platform';
@@ -105,6 +105,15 @@ describe.skipIf(!url || !superUrl)('supplier credits', { timeout: 60_000 }, () =
     expect(g).toEqual([{ sign: -1, cgst: '50.00', credit_cgst: '50.00' }]);
     // A payable credit with its supplier, so accounts can apply it to a bill.
     expect((await su.query("select 1 from radcore.allocatable_documents where document_table = 'supplier_credits' and kind = 'credit'")).rowCount).toBe(1);
+  });
+
+  // RAD-275: what hasn't been applied to a bill shows on the supplier's To pay page, under its own number.
+  it('is listed on the supplier’s To pay page as credit not used', async () => {
+    const at = await setup();
+    const number = `CN/${tag()}`;
+    const { id } = await book(at, number);
+    expect((await run((ctx) => toPayParty(ctx, { id: at.supplierId }), at.staff)).credits)
+      .toEqual([{ table: 'supplier_credits', id, entryNumber: expect.any(String) as unknown, number, date: DATE, amount: '2100.00', left: '2100.00' }]);
   });
 
   it('reverses IGST from a supplier in another state, and no GST from one with no GSTIN', async () => {

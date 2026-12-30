@@ -16,6 +16,23 @@ const NUMBER_KEYS: Record<string, 'purchasing:read' | 'expenses:read'> = { purch
 const CREDIT_TABLES = ['supplier_returns', 'supplier_credits', 'opening_payments'] as const;
 const SOURCES = ['purchase_bills', 'expenses', 'opening_bills', ...CREDIT_TABLES];
 
+/** Reads these documents' supplier numbers (the two views, ADR-001 §5): null to someone who may not read every one of its
+ * kind, or where there is none. */
+export async function supplierNumbers(ctx: Ctx, ids: readonly string[]): Promise<(table: string, id: string) => string | null> {
+  const tx = accountsTx(ctx);
+  const refs = ids.length === 0 ? [] : [
+    ...await tx.select({ id: vBuyingDocumentRefs.documentId, number: vBuyingDocumentRefs.number }).from(vBuyingDocumentRefs)
+      .where(inArray(vBuyingDocumentRefs.documentId, [...ids])),
+    ...await tx.select({ id: vOpeningDocuments.documentId, number: vOpeningDocuments.number }).from(vOpeningDocuments)
+      .where(inArray(vOpeningDocuments.documentId, [...ids])),
+  ];
+  const number = new Map(refs.map((r) => [r.id, r.number]));
+  return (table, id) => {
+    const key = NUMBER_KEYS[table];
+    return key === undefined || ctx.can(key, { owner: '' }) ? number.get(id) ?? null : null;
+  };
+}
+
 type Due = { due: string | null; open: string | null };
 type Sums = { outstanding: Decimal; overdue: Decimal; dueThisWeek: Decimal; oldestDue: string | null; notOnABill: Decimal };
 const nil = dec('0');
@@ -78,22 +95,10 @@ export async function toPayParty(ctx: Ctx, { id }: In<typeof getToPay>): Promise
   const unused = credits.map((c) => ({ ...c, left: live.filter((a) => a.creditId === c.id)
     .reduce((t, a) => t.minus(dec(a.amount)), dec(c.debit ?? '0')) })).filter((c) => c.left.gt(0));
   const applied = live.slice(0, 50);
-  // Each document's supplier number through the two views (ADR-001 §5).
-  const ids = [...new Set([...bills.map((b) => b.id ?? ''), ...unused.map((c) => c.id),
-    ...applied.flatMap((a) => [a.creditId, a.documentId])])];
-  const refs = ids.length === 0 ? [] : [
-    ...await tx.select({ id: vBuyingDocumentRefs.documentId, number: vBuyingDocumentRefs.number }).from(vBuyingDocumentRefs)
-      .where(inArray(vBuyingDocumentRefs.documentId, ids)),
-    ...await tx.select({ id: vOpeningDocuments.documentId, number: vOpeningDocuments.number }).from(vOpeningDocuments)
-      .where(inArray(vOpeningDocuments.documentId, ids)),
-  ];
+  const numberOf = await supplierNumbers(ctx, [...new Set([...bills.map((b) => b.id ?? ''), ...unused.map((c) => c.id),
+    ...applied.flatMap((a) => [a.creditId, a.documentId])])]);
   const entry = new Map(entries.map((e) => [e.id, e.number]));
   const entryNumber = (of: string) => entry.get(of) ?? '';
-  const number = new Map(refs.map((r) => [r.id, r.number]));
-  const numberOf = (table: string, of: string) => {
-    const key = NUMBER_KEYS[table];
-    return key === undefined || ctx.can(key, { owner: '' }) ? number.get(of) ?? null : null;
-  };
   const balance = (await balancesByParty(ctx, 'payable', [id])).get(id) ?? nil;
   const creditDays = party.creditDays ?? ctx.settings.get(DEFAULT_CREDIT_DAYS);
   return {

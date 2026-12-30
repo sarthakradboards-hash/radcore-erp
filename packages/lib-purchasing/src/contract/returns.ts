@@ -71,7 +71,7 @@ const supplierReturn = header.extend({
   /** While a draft, why its split can't be worked out yet (its receipt lines refuse it, say); null otherwise. */
   amountsNote: z.string().nullable(),
   /** Where the debit note is applied: to the bills it debits as it posts, and later to others by a person, oldest first. */
-  applications: z.array(z.object({ id: idString(), documentId: idString(), documentNumber: z.string().nullable(), amount: money(),
+  applications: z.array(z.object({ id: idString(), documentTable: z.string(), documentId: idString(), documentNumber: z.string().nullable(), amount: money(),
     businessDate: dateString(), reversed: z.boolean() })),
   cancelReason: z.string().nullable(),
 });
