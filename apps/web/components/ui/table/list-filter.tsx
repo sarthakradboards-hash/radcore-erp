@@ -2,16 +2,18 @@
 // A list's search box and date range (RAD-208), above the table. Applies on Submit, and its fields are uncontrolled for the
 // reason SearchBox's are: what was typed before the scripts loaded is still there, and the fields have no name, so nothing
 // typed reaches the address bar.
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import '../form/form.css';
 import { t } from '../../../lib/i18n/index.ts';
 
 export type ListFilterValue = { search?: string; dates?: { from?: string; to?: string } };
 
-export function ListFilter({ onChange, searchLabel = t('kit.filter.search'), dates }: {
+export function ListFilter({ onChange, searchLabel = t('kit.filter.search'), dates, clearRef }: {
   onChange: (value: ListFilterValue) => void; searchLabel?: string | undefined;
   /** The range the page filters by, where it keeps it in its address: shown in the boxes, and followed. */
   dates?: ListFilterValue['dates'];
+  /** For a "Clear filters" button elsewhere on the page. */
+  clearRef?: Ref<() => void>;
 }) {
   const id = useId();
   const search = useRef<HTMLInputElement>(null);
@@ -29,6 +31,16 @@ export function ListFilter({ onChange, searchLabel = t('kit.filter.search'), dat
     shown.current = range;
     [from.current!.value, to.current!.value] = [start ?? '', end ?? ''];
   }, [start, end]);
+  // One press puts every field back and shows the whole list again; the cursor moves to the search box, as the button that
+  // was pressed goes away with the filter.
+  const clear = () => {
+    search.current!.form!.reset();
+    unmark();
+    setSent(false);
+    onChange({});
+    search.current!.focus();
+  };
+  useImperativeHandle(clearRef, () => clear);
   return (
     <form role="search" className="kit-search" onSubmit={(e) => {
       e.preventDefault();
@@ -47,17 +59,7 @@ export function ListFilter({ onChange, searchLabel = t('kit.filter.search'), dat
       <div className="kit-field"><label htmlFor={`${id}t`}>{t('kit.filter.to.short')}</label>
         <input ref={to} id={`${id}t`} type="date" aria-label={t('kit.filter.to')} onChange={unmark} /></div>
       <button type="submit" className="kit-button">{t('kit.filter.apply')}</button>
-      {/* One click puts every field back and shows the whole list again. */}
-      {!sent && dates === undefined ? null : (
-        <button type="button" className="kit-button" onClick={(e) => {
-          e.currentTarget.form!.reset();
-          unmark();
-          setSent(false);
-          onChange({});
-          // The button goes away with the filter, so the cursor moves to the search box first.
-          search.current!.focus();
-        }}>{t('kit.filter.clear')}</button>
-      )}
+      {!sent && dates === undefined ? null : <button type="button" className="kit-button" onClick={clear}>{t('kit.filter.clear')}</button>}
     </form>
   );
 }

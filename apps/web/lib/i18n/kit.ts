@@ -40,6 +40,8 @@ export const kit = {
   'kit.filter.apply': 'Show',
   'kit.filter.clear': 'Clear',
   'kit.filter.none': 'Nothing matches the search',
+  'kit.filter.noneOf': 'No matching {what}',
+  'kit.filter.clearAll': 'Clear filters',
   'kit.filter.badRange': 'The start date is after the end date',
   'kit.picker.searching': 'Searching…',
   'kit.picker.none': 'Nothing matches “{query}”',

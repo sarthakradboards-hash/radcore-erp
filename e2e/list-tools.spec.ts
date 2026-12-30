@@ -9,7 +9,13 @@ test('the From and To boxes show the whole date, wide and on a phone', async ({ 
   for (const [width, height] of [[1366, 768], [320, 640]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto('/sales/invoices');
-    if (width === 320) await page.getByRole('button', { name: 'Filters' }).click();
+    if (width === 320) {
+      // The button stays where it was when the filters open under it.
+      const filters = page.getByRole('button', { name: 'Filters' });
+      const before = (await filters.boundingBox())!;
+      await filters.click();
+      expect((await filters.boundingBox())!.y).toBe(before.y);
+    }
     for (const label of ['From date', 'To date']) {
       const box = page.getByLabel(label);
       await box.fill('2026-12-30');
