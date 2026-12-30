@@ -1,5 +1,5 @@
 // Every web page, looked at for faults a person would see (coordinator, 30 Dec). It finds; it changes nothing: writes to the api are cut.
-// SWEEP=pages|buttons|narrow|roles, SHARD=1/3. Findings go to shots/findings-*.jsonl, one per line; the test itself fails only if the sweep breaks.
+// SWEEP=pages|buttons|narrow|roles|dialogs|lines, SHARD=1/3. Findings go to shots/findings-*.jsonl, one per line; the test itself fails only if the sweep breaks.
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
@@ -544,4 +544,47 @@ test('numbers', async ({ browser, baseURL, browserName }) => {
     await context.close();
   }
   if (broken.length > 0) throw new Error(`numbers, dates or width:\n${broken.join('\n')}`);
+});
+
+/** Every line table that turns into cards (RAD-277, #910): nothing to swipe to, nothing lost, each number under its name. */
+test('lines', async ({ browser, baseURL, browserName }) => {
+  test.skip(MODE !== 'lines'); test.setTimeout(45 * 60_000);
+  const broken: string[] = [], none: string[] = [];
+  for (const v of plan.filter((x) => /\[id\]$/.test(x.template) && /^\/(sales|purchases|stock|accounts\/expenses)\//.test(x.template))) {
+    const { context, page, heard } = await fresh(browser, baseURL!, v, 'admin', 1366); const at = `${v.template} ${v.note}`.trim();
+    try {
+      await page.goto(address(v)); await settle(page);
+      let wide: string[][] | null = null;
+      for (const w of [1366, 1024, 768, 360, 320]) {
+        await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(250);
+        const r = await page.evaluate(() => { const out: string[] = [], rows: string[][] = [], sizes: string[] = [];
+          const over = document.documentElement.scrollWidth - document.documentElement.clientWidth; if (over > 0) out.push(`page scrolls sideways by ${over}`);
+          for (const t of document.querySelectorAll<HTMLElement>('#main .kit-table-stack')) { if (!t.checkVisibility()) continue;
+            const what = t.querySelector('caption')?.textContent ?? '?', box = t.getBoundingClientRect(), s = t.querySelector<HTMLElement>('.kit-table-scroll')!, one = t.querySelector<HTMLElement>('tbody > tr > *'); if (one === null) continue;
+            const cards = getComputedStyle(t.querySelector('tbody > tr')!).display === 'block'; sizes.push(`${what}: ${Math.round(box.width)} ${cards ? 'cards' : 'table'}`);
+            if (cards !== t.clientWidth <= 768) out.push(`${what}: ${cards ? 'cards' : 'a table'} at ${t.clientWidth} px of its own`);
+            if (s.scrollWidth > s.clientWidth + 1) out.push(`${what}: swiped to, ${s.scrollWidth} in ${s.clientWidth}`);
+            for (const tr of t.querySelectorAll('tbody > tr, tfoot > tr')) { const cells = [...tr.children] as HTMLElement[]; rows.push(cells.map((c) => (c.textContent ?? '').trim()).filter((x) => x !== ''));
+              for (const c of cells) { const text = (c.textContent ?? '').trim(); if (text === '' || !c.checkVisibility()) { if (text !== '') out.push(`${what}: "${text}" is hidden`); continue; }
+                const g = document.createRange(); g.selectNodeContents(c); const q = g.getBoundingClientRect(), lines = new Set([...g.getClientRects()].filter((x) => x.width > 1).map((x) => Math.round(x.top / 8))).size;
+                if (q.left < box.left - 1 || q.right > box.right + 1) out.push(`${what}: "${text.slice(0, 40)}" sticks out`);
+                if (/^-?₹?[\d,.]+%?$/.test(text) && lines > 1) out.push(`${what}: "${text}" is broken over ${lines} lines`);
+                if (cards && c.matches('tbody *') && !c.hasAttribute('data-label') && c.querySelector('button, a, input') === null) out.push(`${what}: "${text.slice(0, 40)}" has no name beside it`);
+                if (cards && c.hasAttribute('data-label')) { const m = document.createElement('canvas').getContext('2d')!; const b = getComputedStyle(c, '::before'); m.font = `${b.fontWeight} ${b.fontSize} ${b.fontFamily}`; const label = c.dataset['label'] ?? '', longest = Math.max(...label.split(' ').map((x) => m.measureText(x).width)); if (q.left - c.getBoundingClientRect().left < longest - 2) out.push(`${what}: "${text.slice(0, 40)}" runs into its name "${label}"`); }
+              } } }
+          return { out: [...new Set(out)], rows, sizes }; });
+        if (r.sizes.length === 0) { none.push(`${at} ${w}`); break; }
+        if (w === 1366) console.log(`LINES ${browserName} ${at} => ${JSON.stringify(r.rows).slice(0, 700)}`);
+        console.log(`LINES ${browserName} ${at} ${w} => ${JSON.stringify(r.sizes)}${r.out.length > 0 ? ` FAULTS ${JSON.stringify(r.out)}` : ''}`);
+        wide ??= r.rows; if (JSON.stringify(wide) !== JSON.stringify(r.rows)) broken.push(`${at} ${w}: the lines read differently`);
+        broken.push(...r.out.map((x) => `${at} ${w}: ${x}`));
+        if (w === 320 || w === 768) broken.push(...(await axe(page)).map((x) => `${at} ${w}: ${x.kind} ${x.what.slice(0, 200)}`));
+        broken.push(...heard.splice(0).filter((h) => !/Refused to apply a stylesheet|style-src/.test(h)).map((h) => `${at} ${w}: ${h}`));
+        if (w !== 360 && w !== 1024) await page.screenshot({ path: `${SHOTS}/${browserName}-lines-${slug(v)}-${w}.jpg`, type: 'jpeg', quality: 55, fullPage: true });
+      }
+    } catch (e) { broken.push(`${at}: THE CHECK BROKE: ${String(e).slice(0, 300)}`); }
+    await context.close();
+  }
+  console.log(`NO LINE TABLE ${browserName} => ${JSON.stringify(none)}`);
+  if (broken.length > 0) throw new Error(`line tables:\n${broken.join('\n')}`);
 });
