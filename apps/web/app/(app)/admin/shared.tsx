@@ -36,13 +36,13 @@ export function ChoiceButtons<V extends string>({ label, value, options, onChang
 const nothing = z.object({});
 
 /** Asks before an action that takes no reason (ending sessions). A refusal shows in the dialog, worded. */
-export function ConfirmDialog({ open, onOpenChange, title, body, action, onConfirm, done, messages = MESSAGES }: {
+export function ConfirmDialog({ open, onOpenChange, title, body, action, onConfirm, done, keep = false, messages = MESSAGES }: {
   open: boolean; onOpenChange: (open: boolean) => void; title: string; body: string; action: string;
-  onConfirm: () => Promise<string | void>; done: string; messages?: Partial<Record<string, string>>;
+  onConfirm: () => Promise<string | void>; done: string; /** The action cancels, deletes or reverses a record, so the way out says "Keep it". */ keep?: boolean; messages?: Partial<Record<string, string>>;
 }) {
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title={title} description={body} schema={nothing} defaultValues={{}}
-      messages={messages} cancel={t('admin.cancel')} action={action} onSubmit={async () => {
+      messages={messages} cancel={t(keep ? 'kit.reason.keep' : 'admin.cancel')} action={action} onSubmit={async () => {
         const said = await onConfirm();
         onOpenChange(false);
         later(said ?? done);

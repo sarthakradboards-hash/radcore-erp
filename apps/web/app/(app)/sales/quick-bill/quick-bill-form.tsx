@@ -64,11 +64,11 @@ function CustomerBox() {
         optionLabel={(p) => p.name} masters={customerMasters} />
       {mayContact ? (
         <>
-          <label>
-            {t('sales.quick.customer.phone')}
-            <input type="tel" inputMode="tel" value={phone} onChange={(e) => setValue('contactPhone', e.target.value)} autoComplete="off"
+          <div className="kit-field">
+            <label htmlFor="quick-phone">{t('sales.quick.customer.phone')}</label>
+            <input id="quick-phone" type="tel" inputMode="tel" value={phone} onChange={(e) => setValue('contactPhone', e.target.value)} autoComplete="off"
               onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} />
-          </label>
+          </div>
           <PhoneMatch phone={phone.trim()} />
         </>
       ) : null}

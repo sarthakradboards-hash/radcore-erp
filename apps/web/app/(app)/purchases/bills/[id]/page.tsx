@@ -110,11 +110,11 @@ export default function PurchaseBillPage() {
           return r.status === 'posted' && r.number !== null ? t('purchases.bill.posted', { number: r.number }) : t('purchases.bill.sentForApproval');
         }} />
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.bill.delete.title')}
-        body={t('purchases.bill.delete.body')} action={t('purchases.delete')} done={t('purchases.deleted')}
+        body={t('purchases.bill.delete.body')} action={t('purchases.delete')} keep done={t('purchases.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/purchases/bills'); }} />
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('purchases.bill.cancel.title')}
         description={t('purchases.bill.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={PURCHASE_MESSAGES} cancel={t('admin.cancel')} action={t('purchases.bill.cancel')}
+        messages={PURCHASE_MESSAGES} cancel={t('kit.reason.keep')} action={t('purchases.bill.cancel')}
         onSubmit={async (v) => { after(await cancel.submit({ id, ...v }), 'cancelled'); setDialog(null); later(t('purchases.bill.cancelled')); }}>
         <TextField name="businessDate" label={t('purchases.bill.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('admin.reason')} />

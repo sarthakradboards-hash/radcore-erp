@@ -21,11 +21,6 @@
 .kit-field > * { min-inline-size: 0; }
 .kit-field label, .kit-field-label { font-weight: 600; }
 .kit-field-value { margin: 0; overflow-wrap: anywhere; }
-.kit-field input, .kit-field textarea, .kit-field select {
-  min-block-size: var(--field-h);
-  padding: var(--space-2);
-  border-radius: var(--radius-sm);
-}
 /* A select sizes itself to its longest option; in a toolbar that runs past a 320 px screen (e2e-3 on #745). */
 .kit-select { max-inline-size: 100%; min-inline-size: 0; }
 .kit-form > *, .kit-form-controls > * { min-inline-size: 0; }
@@ -50,9 +45,11 @@
 .kit-button:disabled, .kit-button[aria-disabled='true'] { cursor: progress; opacity: 0.7; }
 .kit-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
 
-/* A save button held at the foot of the screen, so it doesn't move while what is above it arrives (RAD-250). The page keeps room
+/* A save button held in a bar across the foot of the screen, so it doesn't move while what is above it arrives (RAD-250). The page keeps room
    below its last box, a focused field scrolls clear of it with the line of its error, and a toast sits above it. */
-.kit-save-bar { position: fixed; inset-block-end: calc(var(--space-3) + env(safe-area-inset-bottom)); z-index: 10; padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface-raised); }
+.kit-save-bar { position: fixed; inset-inline: 0; inset-block-end: 0; z-index: 10; padding: var(--space-2) var(--space-6) calc(var(--space-2) + env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--border-subtle); background: var(--surface-raised); }
+@media (max-width: 48rem) { .kit-save-bar { padding-inline: var(--space-4); } }
 :root:has(.kit-save-bar) { scroll-padding-block-end: calc(7rem + env(safe-area-inset-bottom)); }
 :root:has(.kit-save-bar) #main { padding-block-end: calc(5rem + env(safe-area-inset-bottom)); }
 :root:has(.kit-save-bar) .kit-toast { inset-block-end: calc(5.5rem + env(safe-area-inset-bottom)); }

@@ -51,7 +51,7 @@ function RemoveDialog({ row, number, onClose, after }: {
   const removed = useRef(false);
   return (
     <ConfirmDialog open messages={REMOVE_MESSAGES} title={t('gst.adj.remove.title', { n: String(number) })}
-      body={t('gst.adj.remove.body')} action={t('gst.adj.remove')} done={t('gst.adj.removed')}
+      body={t('gst.adj.remove.body')} action={t('gst.adj.remove')} keep done={t('gst.adj.removed')}
       onOpenChange={(open) => {
         if (open) return;
         onClose();

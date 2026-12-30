@@ -82,7 +82,7 @@ export function CancelBooking({ id, number, left, open, onOpenChange }: {
     <FormDialog open={open} onOpenChange={onOpenChange} title={t('sales.booking.cancel.title', { number })}
       description={t('sales.booking.cancel.body')} schema={cancelSchema}
       defaultValues={{ businessDate: indiaDate(new Date()), reason: '', choice: first, amount: '', accountId: '' }} messages={BOOKING_MESSAGES}
-      cancel={t('sales.cancel')} action={t('sales.booking.cancel')} onSubmit={async (v) => {
+      cancel={t('kit.reason.keep')} action={t('sales.booking.cancel')} onSubmit={async (v) => {
         const refund = refundFor(v.choice, left, v.amount, v.accountId);
         const done = await cancel.submit({ id, businessDate: v.businessDate, reason: v.reason, ...(refund === undefined ? {} : { refund }) });
         onOpenChange(false);

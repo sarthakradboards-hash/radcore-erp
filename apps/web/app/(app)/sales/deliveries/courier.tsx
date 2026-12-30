@@ -60,7 +60,7 @@ export function CourierSection({ id, number, courier, status, mayWrite }: {
       </FormDialog>
 
       <ConfirmDialog open={dialog === 'remove'} onOpenChange={shut} messages={SALES_MESSAGES} title={t('sales.courier.remove')}
-        body={t('sales.courier.remove.body')} action={t('sales.courier.remove')} done={t('sales.courier.removed')}
+        body={t('sales.courier.remove.body')} action={t('sales.courier.remove')} keep done={t('sales.courier.removed')}
         onConfirm={async () => {
           await save.submit({ id, courier: null });
           // Its button is gone: after the dialog has let go of focus, to the section's heading.

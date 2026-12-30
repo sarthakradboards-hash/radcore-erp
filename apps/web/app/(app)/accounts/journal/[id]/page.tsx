@@ -87,7 +87,7 @@ export default function EntryPage() {
 
       <FormDialog open={reversing} onOpenChange={setReversing} title={t('books.reverse.title', { number: e.number })}
         description={t('books.reverse.body')} schema={reverseSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={JOURNAL_MESSAGES} cancel={t('books.cancel')} action={t('books.reverse')} onSubmit={async (v) => {
+        messages={JOURNAL_MESSAGES} cancel={t('kit.reason.keep')} action={t('books.reverse')} onSubmit={async (v) => {
           const done = await reverse.submit({ id: e.id, ...v });
           setReversing(false);
           later(t('books.reverse.done', { number: done.number }));

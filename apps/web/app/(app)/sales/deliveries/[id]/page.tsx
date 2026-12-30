@@ -105,12 +105,12 @@ export default function DeliveryPage() {
         onAskOverride={async () => { await override.submit({ id }); return t('sales.delivery.overridden'); }} />
 
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={SALES_MESSAGES} title={t('sales.delivery.delete.title')}
-        body={t('sales.delivery.delete.body')} action={t('sales.delete')} done={t('sales.delivery.deleted')}
+        body={t('sales.delivery.delete.body')} action={t('sales.delete')} keep done={t('sales.delivery.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/deliveries'); }} />
 
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.delivery.cancel.title', { number: delivery.number ?? '' })}
         description={t('sales.delivery.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={DELIVERY_CANCEL_MESSAGES} cancel={t('sales.cancel')} action={t('sales.delivery.cancel')}
+        messages={DELIVERY_CANCEL_MESSAGES} cancel={t('kit.reason.keep')} action={t('sales.delivery.cancel')}
         onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.delivery.cancelled')); }}>
         <TextField name="businessDate" label={t('sales.delivery.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('sales.reason')} />

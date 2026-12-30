@@ -97,7 +97,7 @@ export default function ReceiptPage() {
         ) }]} />
 
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={RECEIPT_MESSAGES} title={t('inward.delete.title')}
-        body={t('inward.delete.body')} action={t('inward.delete')} done={t('inward.deleted')}
+        body={t('inward.delete.body')} action={t('inward.delete')} keep done={t('inward.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/purchases/receipts'); }} />
 
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('inward.cancel.title', { number: receiptNumber(receipt.number) })}

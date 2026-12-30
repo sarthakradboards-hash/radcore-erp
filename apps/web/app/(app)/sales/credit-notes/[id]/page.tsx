@@ -124,12 +124,12 @@ export default function CreditNotePage() {
         onConfirm={async () => { await send.submit({ id }); }} />
 
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={CREDIT_MESSAGES} title={t('sales.credit.delete.title')}
-        body={t('sales.credit.delete.body')} action={t('sales.delete')} done={t('sales.credit.deleted')}
+        body={t('sales.credit.delete.body')} action={t('sales.delete')} keep done={t('sales.credit.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/credit-notes'); }} />
 
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.credit.cancel.title', { number: note.number ?? '' })}
         description={t('sales.credit.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={CREDIT_CANCEL_MESSAGES} cancel={t('sales.cancel')} action={t('sales.credit.cancel')}
+        messages={CREDIT_CANCEL_MESSAGES} cancel={t('kit.reason.keep')} action={t('sales.credit.cancel')}
         onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.credit.cancelled')); }}>
         <TextField name="businessDate" label={t('sales.credit.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('sales.reason')} />
