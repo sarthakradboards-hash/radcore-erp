@@ -33,7 +33,7 @@
 .kit-dialog { display: flex; flex-direction: column; }
 .kit-dialog > * { flex-shrink: 0; }
 /* WebKit scrolls a focused box into view past the container's scroll-padding, so the room over the foot is on the box. */
-.kit-dialog > .kit-form :is(input, select, textarea, button, a) { scroll-margin-block-end: 5rem; }
+.kit-dialog > .kit-form :is(input, select, textarea, button, a) { scroll-margin-block-end: 7rem; }
 /* The title, the × and the buttons stay; the form scrolls between them, and on a very short screen the whole dialog does.
    The form reaches the dialog's edges, so no focus ring is clipped; a field scrolled to for focus stops clear of the foot. */
 .kit-dialog > .kit-form { flex-shrink: 1; min-block-size: 10rem; overflow-y: auto;

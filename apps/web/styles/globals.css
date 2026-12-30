@@ -189,8 +189,8 @@ button, input, select, textarea {
 :where(fieldset:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-inline-size: 0; margin: 0; padding: var(--space-3) 0 0;
   border: 0; border-block-start: 1px solid var(--border-subtle); }
 /* Floated, so the heading sits under the rule as every group's does, not on it. No inline-size of 100%: the grid stretches it,
-   and WebKit keeps a legend's old percentage width when the window narrows (auditor-web on #826). */
-:where(fieldset > legend) { padding: 0; font-weight: 700; float: inline-start; grid-column: 1 / -1; }
+   and WebKit keeps a legend's old percentage width when the window narrows (auditor-web on #826). The 100vw makes WebKit work a long heading out again. */
+:where(fieldset > legend) { padding: 0; font-weight: 700; float: inline-start; grid-column: 1 / -1; max-inline-size: min(100%, 100vw); }
 :where(fieldset > button) { justify-self: start; }
 /* A group inside a group is a light panel. A form's own wrapper (.kit-form-controls) doesn't count as a group. */
 :where(fieldset:not(.kit-form-controls) fieldset:not(.kit-radios)) { padding: var(--space-3); border: 0; border-radius: var(--radius-md); background: var(--surface); }
