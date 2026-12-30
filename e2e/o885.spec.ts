@@ -160,7 +160,7 @@ for (const [name, f] of Object.entries(FORMS)) test(name, async ({ page, browser
     y.release(); x.release();
     await settled(page, all, '0,0,1');
   });
-  await part('6 pressed, then the read fails: said, nothing comes in; Try again, then a press, brings it once', async () => {
+  await part('6 pressed, then the read fails: said, nothing comes in; Try again alone brings it once', async () => {
     const s = await slow(page, f, a);
     s.cut(true);
     await f.pick(page, a);
@@ -178,8 +178,28 @@ for (const [name, f] of Object.entries(FORMS)) test(name, async ({ page, browser
     await btn(page, 'Try again').click();
     await expect(said).toHaveCount(0);
     console.log('AFTER TRY AGAIN', name, await lines(page, all), 'focus on', await page.evaluate(() => (document.activeElement === document.body ? 'BODY' : (document.activeElement?.textContent ?? '').slice(0, 40))));
-    if (await lines(page, all) === '0,0,0') await add.click();
     await settled(page, all, '1,1,0');
+    console.log('FOCUS AFTER THE LINES', name, await page.evaluate(() => (document.activeElement === document.body ? 'BODY' : `${document.activeElement?.tagName} ${(document.activeElement?.textContent ?? '').slice(0, 40)}`)));
+  });
+  await part('6b fails twice, then another is picked: only the other comes in', async () => {
+    const s = await slow(page, f, a);
+    s.cut(true);
+    await f.pick(page, a);
+    await add.click();
+    const said = page.getByRole('alert').filter({ hasText: 'It could not be read.' });
+    await expect(said).toBeVisible({ timeout: 30_000 });
+    const before = s.seen();
+    await btn(page, 'Try again').click();
+    await expect.poll(s.seen).toBeGreaterThan(before);
+    await expect(said).toBeVisible({ timeout: 30_000 });
+    expect(await lines(page, all)).toBe('0,0,0');
+    s.cut(false);
+    await f.pick(page, b);
+    await expect(said).toHaveCount(0);
+    await page.waitForTimeout(700);
+    expect(await lines(page, all)).toBe('0,0,0');
+    await add.click();
+    await settled(page, all, '0,0,1');
   });
   if (name === 'receipt') await part('7 opened from its order, and pressed while it loads', async () => {
     const s = await slow(page, f, a);
