@@ -140,7 +140,7 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     await run((ctx) => reverseAllocation(ctx, { id: allocation ?? '', businessDate: '2026-11-30', reason: 'Applied in error' }));
     await run((ctx) => cancelPayment(ctx, { id: undone, businessDate: '2026-11-30', reason: 'Never left the bank' }));
     // The approval engine reads the asker's account, so this one is a person who exists.
-    const role = `t_to_pay_${randomUUID().slice(0, 8)}`;
+    const role = 't_to_pay_asker';
     await owner("insert into radcore.roles (key, name, description, second_factor_required) values ($1, $1, 'Test', false)", [role]);
     const userId = (await owner<{ id: string }>("insert into radcore.users (email, display_name, role) values ($1, 'Test person', $2) returning id",
       [`to-pay-${randomUUID()}@example.test`, role]))[0]?.id ?? '';
