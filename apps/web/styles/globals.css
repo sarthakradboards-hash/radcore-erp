@@ -128,6 +128,8 @@ a.kit-button { display: inline-flex; align-items: center; justify-content: cente
 }
 #main { display: block; flex: 1; inline-size: 100%; min-inline-size: 0; max-inline-size: var(--content-w); margin-inline: auto; padding: var(--space-2) var(--space-6) var(--space-7); }
 @media (max-width: 48rem) { #main { padding: var(--space-4); } .page-head h1 { font-size: var(--text-lg); } }
+/* On a phone the main button takes a row of its own, above the plain ones. */
+@media (max-width: 48rem) { .page-head-actions > .kit-button-primary { flex: 1 1 100%; order: -1; } }
 /* One left edge: the breadcrumb and a screen's content line up. */
 #main > .admin { padding-inline: 0; }
 #main:focus { outline: none; }
