@@ -1,6 +1,7 @@
 'use client';
 // A board of columns by stage (RAD-122 leads, RAD-225 jobs): the column's heading and its four states (failed, loading,
 // empty, the cards, "show more"), and the List / Board switch. The cards, and any drag between columns, are the screen's.
+import { FailedNote } from '../page-state.tsx';
 import Link from 'next/link';
 import { useId, type HTMLAttributes, type ReactNode } from 'react';
 import '../form/form.css'; // .kit-button
@@ -19,7 +20,7 @@ export function ViewSwitch({ on, list, board }: { on: 'list' | 'board'; list: st
 export const Board = ({ children }: { children: ReactNode }) => <div className="board">{children}</div>;
 
 export function BoardColumn({ stage, title, failed, pending, count, empty, more, head, over, section, children }: {
-  stage: string; title: string; failed: boolean; pending: boolean; count: number; empty: string;
+  stage: string; title: string; failed: unknown; pending: boolean; count: number; empty: string;
   /** "Show more" for a column with a next page. */
   more?: { label: string; busy: boolean; onClick: () => void } | undefined;
   /** Under the heading, such as a quick add. */
@@ -30,7 +31,7 @@ export function BoardColumn({ stage, title, failed, pending, count, empty, more,
     <section aria-labelledby={headingId} className="board-column" data-stage={stage} data-over={over || undefined} {...section}>
       <h2 id={headingId} tabIndex={-1}>{title}</h2>
       {head}
-      {failed ? <p role="alert" className="kit-form-alert">{t('error.title')}</p>
+      {failed !== null ? <FailedNote error={failed} />
         : pending ? <p>{t('loading')}</p>
         : count === 0 ? <p>{empty}</p> : <ol className="board-list">{children}</ol>}
       {more === undefined ? null : <button type="button" className="kit-button" disabled={more.busy} onClick={more.onClick}>{more.label}</button>}

@@ -2,6 +2,7 @@
 // The bank reconciliation statement (RAD-168 on RAD-165's #464; ADR-009 §12, GL-132): for a bank account and a date, the
 // balance in the books, the lines each side doesn't show the other by then, what they leave unexplained, and the bank's
 // balance. Every figure is the server's; the screen only lays them out. bank:read, and money_accounts:read for the accounts.
+import { readFailure } from '../../../../../lib/api/read-failure.ts';
 import { dateString, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { listMoneyAccounts, reconciliationContract } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
@@ -48,7 +49,7 @@ function Reconciliation({ accountId, asAt }: { accountId: string; asAt: string }
   if (q.error !== null) {
     return (
       <div role="alert" className="kit-form-alert">
-        {q.error instanceof ApiError && q.error.code === 'not_a_bank_account' ? t('books.bank.err.not_a_bank_account') : t('error.title')}{' '}
+        {q.error instanceof ApiError && q.error.code === 'not_a_bank_account' ? t('books.bank.err.not_a_bank_account') : readFailure(q.error).words}{' '}
         <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
       </div>
     );

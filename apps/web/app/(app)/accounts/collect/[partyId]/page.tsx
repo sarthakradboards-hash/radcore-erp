@@ -34,7 +34,7 @@ export default function PartyStatementPage() {
   const entriesId = useId();
   const billsId = useId();
   const back = <p><Link href="/accounts/collect">{t('books.collect.st.back')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('books.collect.st.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={back} text={t('books.collect.st.missing')} error={q.error} retry={q.refetch} />;
   const s = q.data;
   if (s === undefined) return <>{back}<p>{t('loading')}</p></>;
   const owed = s.toCollect;

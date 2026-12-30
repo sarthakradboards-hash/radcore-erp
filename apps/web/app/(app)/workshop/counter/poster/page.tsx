@@ -1,6 +1,7 @@
 'use client';
 // The counter poster (RAD-181): a QR code to the customer's form, to print and stand on the counter. Drawn in the browser by
 // qrcode, shown as an <img> data: URL (as the enrolment QR is); the link is this site's own /counter.
+import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import Image from 'next/image';
 import { useEffect, useState } from 'react';
 import { qrDataUrl } from '../../../../../components/auth/enrolment-qr.tsx';
@@ -17,7 +18,7 @@ export default function CounterPosterPage() {
     void qrDataUrl(link).then((src) => { if (current) setPoster({ link, src }); });
     return () => { current = false; };
   }, []);
-  if (!may) return <><h1>{t('counter.poster.title')}</h1><p className="admin-notice">{t('counter.staff.cannot')}</p></>;
+  if (!may) return <PageState title={t('counter.poster.title')} action={<HomeLink />}><p>{t('counter.staff.cannot')}</p></PageState>;
   return (
     <>
       <div className="poster-chrome">

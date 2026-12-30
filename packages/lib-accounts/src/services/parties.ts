@@ -55,7 +55,7 @@ export async function listPartiesPage(ctx: Ctx, input: In<typeof findParties>): 
   const { search, kind, active, sellsTo, buysFrom, phone } = input.filter;
   // A phone is pii(): someone who sees it masked can't find people by it (RAD-103).
   if (phone !== undefined && !ctx.shows('whole', 'parties:contact')) {
-    throw new AppError('forbidden', 'Finding parties by phone needs parties:contact');
+    throw new AppError('forbidden', 'You can’t find a party by phone number. Ask an admin if you need to.');
   }
   const byPhone = phone === undefined ? undefined : normalisePhone(phone) ?? null;
   // A phone that isn't one matches no party.
@@ -192,7 +192,7 @@ export async function setCreditTerms(ctx: Ctx, { id, creditDays, creditLimit, ac
   Promise<Out<typeof setPartyCredit>> {
   // The route checks this key; a caller from another library is checked here too, so credit terms need it either way.
   // So does the account manager, who then sees what the party owes at `own` (the architect on RAD-119).
-  if (!ctx.can('parties:manage')) throw new AppError('forbidden', 'Setting credit terms needs parties:manage');
+  if (!ctx.can('parties:manage')) throw new AppError('forbidden', 'You can’t set credit terms. Ask an admin if you need to.');
   // A system party is refused before anything is written (backend on #304).
   const now = await found(accountsTx(ctx).select({ systemKey: parties.systemKey }).from(parties).where(eq(parties.id, id)).limit(1)
     .for('no key update'), 'There is no such party');

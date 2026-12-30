@@ -30,7 +30,7 @@ export default function JobWorkReceiptPage() {
   const cancel = useApiMutation(cancelJobWorkReceipt, { invalidates: [getJobWorkReceipt, listJobWorkReceipts, getJobWorkChallan, listJobWorkChallans] });
   const [cancelling, setCancelling] = useState(false);
   const r = q.data;
-  if (q.error !== null) return <Missing back={<p><Link href="/stock/job-work/receipts">{t('stock.jobWork.receipt.back')}</Link></p>} text={t('stock.jobWork.receipt.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/stock/job-work/receipts">{t('stock.jobWork.receipt.back')}</Link></p>} text={t('stock.jobWork.receipt.missing')} error={q.error} retry={q.refetch} />;
   if (r === undefined) return <p>{t('loading')}</p>;
   return (
     <>

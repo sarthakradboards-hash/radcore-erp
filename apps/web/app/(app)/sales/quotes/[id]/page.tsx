@@ -50,7 +50,7 @@ export default function QuotePage() {
   const quote = q.data;
   const order = useApiQuery(getOrder, { id: quote?.orderId ?? '' }, { enabled: typeof quote?.orderId === 'string' }).data;
 
-  if (q.error !== null) return <Missing back={<p><Link href="/sales/quotes">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/sales/quotes">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (quote === undefined) return <p>{t('loading')}</p>;
   const links = [
     ...(quote.leadId !== null && permissions.includes('leads:read') ? [{ label: t('sales.quote.lead'), href: `/crm/leads/${quote.leadId}` }] : []),

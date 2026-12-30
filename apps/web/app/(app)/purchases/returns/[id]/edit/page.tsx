@@ -1,5 +1,6 @@
 'use client';
 // A draft supplier return rewritten whole (RAD-143 on RAD-140's updateSupplierReturn). Its supplier is fixed once saved.
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getSupplierReturn, listSupplierReturns, updateSupplierReturn } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -16,7 +17,8 @@ export default function EditSupplierReturnPage() {
   const update = useApiMutation(updateSupplierReturn, { invalidates: [getSupplierReturn, listSupplierReturns] });
   const r = q.data;
   const back = <p><Link href={`/purchases/returns/${id}`}>{t('purchases.return.backToReturn')}</Link></p>;
-  if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('purchases.return.missing')}</p></>;
+  // A failed re-read keeps the form and what was typed in it: only a first read that fails replaces it.
+  if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('purchases.return.missing')} error={q.error} retry={q.refetch} />;
   if (r === undefined) return <p>{t('loading')}</p>;
   if (r.status !== 'draft') return <>{back}<p>{t('purchases.return.notDraft')}</p></>;
   return (

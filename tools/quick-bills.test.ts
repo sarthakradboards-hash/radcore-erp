@@ -363,12 +363,12 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
     expect(out).toEqual([null, null, null, 'string']);
   });
 
-  it('names every missing stage key at once, before anything is written', async () => {
+  it('refuses a counter without every stage’s permission, before anything is written', async () => {
     const at = await setup({ rate: '345' });
     const clerk = await counter();
     const without = { ...clerk, permissions: clerk.permissions.filter((p) => p !== 'deliveries:write' && p !== 'sales:write') };
     expect(await atCounter(at, (ctx) => failure(bill(ctx, at, '1', [cash('362')])), { as: without }))
-      .toBe('forbidden: A quick bill needs sales:write, deliveries:write');
+      .toBe('forbidden: A quick bill needs permission to write sales, deliveries and invoices. Ask an admin if you need to.');
   });
 
   // Through the API: the counter's receipts are the quick bill's, so its own grants record no free-standing payment and

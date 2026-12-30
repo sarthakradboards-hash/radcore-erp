@@ -25,7 +25,7 @@ export default function NewPurchaseBillPage() {
   const order = useApiQuery(getPurchaseOrder, { id: orderId }, { enabled: orderId !== '' });
   const po = order.data;
   const back = <p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>;
-  if (orderId !== '' && po === undefined && order.error !== null) return <Missing back={back} text={t('purchases.bill.fromOrder.failed')} retry={order.refetch} />;
+  if (orderId !== '' && po === undefined && order.error !== null) return <Missing back={back} text={t('purchases.bill.fromOrder.failed')} error={order.error} retry={order.refetch} />;
   // The form reads its start once, so it waits for the order.
   if (orderId !== '' && po === undefined) return <>{back}<p>{t('loading')}</p></>;
   const goods = po === undefined ? [] : po.lines.flatMap((l) => l.toBill
