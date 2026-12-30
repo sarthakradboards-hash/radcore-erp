@@ -148,16 +148,16 @@ function PersonFilter({ person, onChange }: { person: AdminUser | null; onChange
   );
 }
 
-/** A refusal the screen can word (range_too_long) is said in words in place of the table; anything else is the
- * table's own alert. */
-function Refused({ error, children }: { error: Error | null; children: ReactNode }) {
+/** A refusal the screen can word (range_too_long), said in the table's place with the filters still up; anything else
+ * is the table's own alert. */
+function refused(error: Error | null): ReactNode {
   const said = error instanceof ApiError ? MESSAGES[error.code] : undefined;
-  return said === undefined ? children : <p role="alert" className="kit-form-alert">{said}</p>;
+  return said === undefined ? undefined : <p role="alert" className="kit-form-alert">{said}</p>;
 }
 
 function Filters({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="admin-toolbar admin-audit-bar">
+    <section aria-labelledby={id} className="admin-audit-bar">
       <h2 id={id} className="visually-hidden">{t('admin.audit.filters')}</h2>
       {children}
     </section>
@@ -178,26 +178,26 @@ function ChangesTab({ active }: { active: boolean }) {
     ...(applied.op === '' ? {} : { op: applied.op }),
   } }, { enabled: active });
   return (
-    <>
+    <DataTable main caption={t('admin.audit.caption')} columns={changeColumns} rowKey={(r) => r.id} list={list} empty={t('admin.audit.empty')}
+      instead={refused(list.error)}
+      filtersOn={person !== null || applied.op !== '' || applied.tableName !== '' || applied.recordId.trim() !== '' || applied.number.trim() !== '' || applied.from !== month.from || applied.to !== month.to}
+      tools={
       <Filters id="changes-filters">
         <PersonFilter person={person} onChange={setPerson} />
-        <Form aria-labelledby="changes-filters" schema={changeFilters} defaultValues={applied} saved={false}
+        <Form aria-labelledby="changes-filters" schema={changeFilters} filter defaultValues={applied} saved={false}
           onSubmit={async (f) => { setApplied(f); }}>
-            <SelectField name="op" label={t('admin.audit.op')} placeholder={t('admin.audit.op.all')}
-              options={(['insert', 'update', 'delete'] as const).map((o) => ({ value: o, label: t(`admin.audit.op.${o}`) }))} />
-            <SelectField name="tableName" label={t('admin.audit.table')} placeholder={t('admin.audit.table.any')}
-              options={tables.map((name) => ({ value: name, label: tableName(name) })).sort((x, y) => x.label.localeCompare(y.label))} />
-            <TextField name="recordId" label={t('admin.audit.record')} autoComplete="off" />
-            <TextField name="number" label={t('admin.audit.number')} autoComplete="off" />
-            <TextField name="from" label={t('admin.audit.from')} type="date" />
-            <TextField name="to" label={t('admin.audit.to')} type="date" />
+          <SelectField name="op" label={t('admin.audit.op')} placeholder={t('admin.audit.op.all')}
+            options={(['insert', 'update', 'delete'] as const).map((o) => ({ value: o, label: t(`admin.audit.op.${o}`) }))} />
+          <SelectField name="tableName" label={t('admin.audit.table')} placeholder={t('admin.audit.table.any')}
+            options={tables.map((name) => ({ value: name, label: tableName(name) })).sort((x, y) => x.label.localeCompare(y.label))} />
+          <TextField name="recordId" label={t('admin.audit.record')} autoComplete="off" />
+          <TextField name="number" label={t('admin.audit.number')} autoComplete="off" />
+          <TextField name="from" label={t('admin.audit.from')} type="date" />
+          <TextField name="to" label={t('admin.audit.to')} type="date" />
           <SubmitButton>{t('admin.audit.apply')}</SubmitButton>
         </Form>
       </Filters>
-      <Refused error={list.error}>
-        <DataTable main caption={t('admin.audit.caption')} columns={changeColumns} rowKey={(r) => r.id} list={list} empty={t('admin.audit.empty')} />
-      </Refused>
-    </>
+      } />
   );
 }
 
@@ -211,22 +211,22 @@ function EventsTab({ active }: { active: boolean }) {
     ...(applied.kind === '' ? {} : { kind: applied.kind }),
   } }, { enabled: active });
   return (
-    <>
+    <DataTable main caption={t('admin.events.caption')} columns={eventColumns} rowKey={(e) => e.id} list={list} empty={t('admin.audit.empty')}
+      instead={refused(list.error)}
+      filtersOn={person !== null || applied.kind !== '' || applied.from !== month.from || applied.to !== month.to}
+      tools={
       <Filters id="events-filters">
         <PersonFilter person={person} onChange={setPerson} />
-        <Form aria-labelledby="events-filters" schema={eventFilters} defaultValues={applied} saved={false}
+        <Form aria-labelledby="events-filters" schema={eventFilters} filter defaultValues={applied} saved={false}
           onSubmit={async (f) => { setApplied(f); }}>
-            <SelectField name="kind" label={t('admin.events.col.kind')} placeholder={t('admin.audit.op.all')}
-              options={KINDS.map((k) => ({ value: k, label: t(`admin.events.kind.${k}`) }))} />
-            <TextField name="from" label={t('admin.audit.from')} type="date" />
-            <TextField name="to" label={t('admin.audit.to')} type="date" />
+          <SelectField name="kind" label={t('admin.events.col.kind')} placeholder={t('admin.audit.op.all')}
+            options={KINDS.map((k) => ({ value: k, label: t(`admin.events.kind.${k}`) }))} />
+          <TextField name="from" label={t('admin.audit.from')} type="date" />
+          <TextField name="to" label={t('admin.audit.to')} type="date" />
           <SubmitButton>{t('admin.audit.apply')}</SubmitButton>
         </Form>
       </Filters>
-      <Refused error={list.error}>
-        <DataTable main caption={t('admin.events.caption')} columns={eventColumns} rowKey={(e) => e.id} list={list} empty={t('admin.audit.empty')} />
-      </Refused>
-    </>
+      } />
   );
 }
 

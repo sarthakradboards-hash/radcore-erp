@@ -28,7 +28,7 @@ describe('the audit trail\u2019s words', () => {
 });
 
 it('says a redacted value as "Hidden", not the stored word (RAD-277)', () => {
-  expect(auditValue('parties', 'phone', '[redacted]')).toBe('Hidden');
+  expect([auditValue('parties', 'phone', '[redacted]'), columnName('ship_address_line1')]).toEqual(['Hidden', 'Shipping address']);
 });
 
 it('says the kind of a record it may not name, and links only the kinds with a page (RAD-277)', () => {

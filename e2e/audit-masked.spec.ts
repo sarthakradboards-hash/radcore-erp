@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSignIn, changePerson, seedPerson, seedRole, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -19,9 +19,8 @@ let itemId = '';
 const send = (method: 'post' | 'patch', url: string, data: unknown) =>
   api[method](url, { headers: { 'idempotency-key': randomUUID() }, data });
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  await page.context().clearCookies();
   const a = await apiSignIn(baseURL, who.email);
-  await page.context().addCookies((await a.storageState()).cookies);
+  await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
 async function itemRows(page: Page) {
@@ -72,4 +71,21 @@ test('with cost:read the same rows show the values', async ({ page, baseURL }) =
   const change = (await itemRows(page)).filter({ hasText: 'Changed' });
   await expect(change).toContainText(/1,250\.50\s*→\s*₹1,300\.00/);
   await expect(change).not.toContainText('Hidden');
+});
+
+test('at 320 px the filters fold behind "Filters", and still filter once opened', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await signedIn(page, baseURL!, admin);
+  await page.goto('/admin/audit');
+  await page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((k) => k.startsWith('__reactFiber')));
+  const kind = page.getByRole('form').getByLabel('Kind of record');
+  await expect(kind).toBeHidden();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await kind.selectOption('items');
+  await page.getByRole('form').getByLabel('Record id').fill(itemId);
+  await page.getByRole('form').getByRole('button', { name: 'Show' }).click();
+  await expect(page.locator('tr[data-row]')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Filters (on)' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await expectAccessible(page);
 });

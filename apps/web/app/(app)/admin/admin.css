@@ -10,9 +10,11 @@
 .admin-changes dd { margin: 0; overflow-wrap: anywhere; }
 .admin-more summary { cursor: pointer; padding-block: var(--space-1); }
 /* The audit trail's filters in one row, and its rows read from the top (RAD-277). */
+.admin-audit-bar { display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: var(--space-3); align-items: end; }
 .admin-audit-bar form { flex: 1 1 40rem; min-inline-size: 0; }
 .admin-audit-bar fieldset { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
 .admin-audit-bar fieldset > :not(button) { flex: 0 1 10rem; }
+@media (max-width: 48rem) { .admin-audit-bar, .admin-audit-bar fieldset { display: grid; grid-template-columns: minmax(0, 1fr); } }
 .admin-matrix th[scope="row"] { font-weight: 400; }
 .admin-matrix tbody th[scope="rowgroup"] { background-color: var(--surface); text-align: start; }
 .admin-matrix td { text-align: center; }
