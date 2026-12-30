@@ -14,8 +14,9 @@ export type TableColumn<T> = {
   rowHeader?: boolean;
 };
 
-/** Turns a stacking table into cards where it has a phone's or a tablet's width, or where its columns don't fit with a little
- * to spare: judged on what they need in this browser with these figures, so no page or breakpoint is named. */
+/** Turns a stacking table into cards where it has a phone's or a tablet's width, or where its columns don't fit: judged on
+ * what they need in this browser with these figures, so no page or breakpoint is named. Both widths are read with the table
+ * set one fixed way, so the answer doesn't depend on how it is drawn now and can't flip back and forth. */
 function fit(el: HTMLElement) {
   const scroll = el.querySelector<HTMLElement>('.kit-table-scroll')!;
   if (el.clientWidth === 0) return; // not shown; the observer calls again when it is
@@ -27,8 +28,7 @@ function fit(el: HTMLElement) {
   el.classList.add('kit-table-measuring');
   const need = table.offsetWidth;
   el.classList.remove('kit-table-measuring');
-  // Cards under 8% to spare too: another browser's text is a little wider, and the next amount may be in lakhs.
-  el.classList.toggle('kit-table-carded', el.clientWidth <= 768 || need > room * 0.92);
+  el.classList.toggle('kit-table-carded', el.clientWidth <= 768 || need > room);
 }
 
 const align = (c: { numeric?: boolean }) => (c.numeric === true ? 'kit-numeric' : undefined);
