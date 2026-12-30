@@ -77,15 +77,15 @@ function Editor({ id, version, start, warranty, charges }: { id: string; version
           <li key={n} className="record-line" data-cols="2">
             <span className="record-name">{r.name}</span>
             <div className="kit-field">
-              <label htmlFor={`count-${String(n)}`}>{t('estimate.count', { name: r.name })}</label>
-              <input id={`count-${String(n)}`} type="number" min={1} max={99} value={r.count === 0 ? '' : r.count} aria-invalid={bad[`${String(n)}.count`] !== undefined}
+              <label htmlFor={`count-${String(n)}`}>{t('sales.line.qty')}</label>
+              <input id={`count-${String(n)}`} aria-label={t('estimate.count', { name: r.name })} type="number" min={1} max={99} value={r.count === 0 ? '' : r.count} aria-invalid={bad[`${String(n)}.count`] !== undefined}
                 aria-describedby={bad[`${String(n)}.count`] === undefined ? undefined : `count-${String(n)}-error`}
                 onChange={(e) => set(n, { count: Math.max(0, Math.min(99, Math.trunc(Number(e.target.value)))) })} />
               {bad[`${String(n)}.count`] === undefined ? null : <p id={`count-${String(n)}-error`} className="kit-field-error">{bad[`${String(n)}.count`]}</p>}
             </div>
             <div className="kit-field">
-              <label htmlFor={`rate-${String(n)}`}>{t('estimate.rate', { name: r.name })}</label>
-              <input id={`rate-${String(n)}`} type="text" inputMode="decimal" value={warranty ? '0' : r.rate} readOnly={warranty} aria-invalid={bad[`${String(n)}.rate`] !== undefined}
+              <label htmlFor={`rate-${String(n)}`}>{t('sales.line.rate')}</label>
+              <input id={`rate-${String(n)}`} aria-label={t('estimate.rate', { name: r.name })} type="text" inputMode="decimal" value={warranty ? '0' : r.rate} readOnly={warranty} aria-invalid={bad[`${String(n)}.rate`] !== undefined}
                 aria-describedby={bad[`${String(n)}.rate`] === undefined ? undefined : `rate-${String(n)}-error`}
                 onChange={(e) => set(n, { rate: e.target.value })} />
               {bad[`${String(n)}.rate`] === undefined ? null : <p id={`rate-${String(n)}-error`} className="kit-field-error">{bad[`${String(n)}.rate`]}</p>}
