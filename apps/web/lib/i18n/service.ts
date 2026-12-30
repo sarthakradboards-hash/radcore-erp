@@ -83,6 +83,7 @@ export const service = {
   'service.checklist.empty': 'This product type has no checklist yet.',
   'service.checklist.removed': '(no longer on the checklist)',
   'service.checklist.save': 'Save checklist',
+  'service.checklist.none': 'Mark at least one line OK or Not OK, then save.',
   'service.ok': 'OK',
   'service.notOk': 'Not OK',
   'service.parts.picked': 'Parts picked',

@@ -46,7 +46,7 @@ function StockValuation() {
       {whole === undefined ? null : (
         <p>{t('reports.valuation.total', { date: formatDate(whole.asAt) })} <strong><Value x={whole.totals.value} /></strong></p>
       )}
-      <DataTable caption={t('reports.valuation.caption')} columns={columns} rowKey={(r) => `${r.itemId}:${r.locationId}`} list={list}
+      <DataTable cards={false} caption={t('reports.valuation.caption')} columns={columns} rowKey={(r) => `${r.itemId}:${r.locationId}`} list={list}
         empty={t('reports.none')} />
     </>
   );

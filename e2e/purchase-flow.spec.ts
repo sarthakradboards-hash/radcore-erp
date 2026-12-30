@@ -9,6 +9,7 @@ import { indiaDate } from '@radcore/lib-common';
 import pg from 'pg';
 import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { inMore, more, notOffered } from './more.ts';
 import { stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
@@ -203,7 +204,7 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   await expect(btn(page, 'Confirm order')).toHaveCount(0);
   // Nothing a draft that has gone for approval no longer allows comes back, and the page says where it is.
   await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
-  for (const gone of ['Delete', 'Cancel order']) await expect(btn(page, gone)).toHaveCount(0);
+  await notOffered(page, 'Delete', 'Cancel the PO');
   await expect(page.getByText('This purchase order is above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
   await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
   await expect(heading1(page)).toBeFocused();
@@ -285,8 +286,7 @@ async function receive(page: Page, o: { fills: string; units: string[]; first: b
     await expect(heading(page)).toHaveText(/^Goods receipt \S+/);
     await expect(bar(page)).toHaveText(['Waiting for QC (done)', 'Posted (now)']);
     for (const gone of ['Validate…', 'Change the arrival', 'Create bill']) await expect(page.getByRole('link', { name: gone, exact: true })).toHaveCount(0);
-    await expect(btn(page, 'Delete')).toHaveCount(0);
-    await expect(btn(page, 'Cancel')).toHaveCount(0);
+    await notOffered(page, 'Delete', 'Cancel', 'Cancel the receipt');
     await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
     await restore();
     await btn(page, 'Try again').click();
@@ -369,7 +369,7 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   await expect(heading(page)).toHaveText(/^Purchase bill \S+/);
   await expect(bar(page)).toHaveText(['Draft (done)', 'Posted (now)']);
   await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
-  for (const gone of ['Delete', 'Cancel']) await expect(btn(page, gone)).toHaveCount(0);
+  await notOffered(page, 'Delete', 'Cancel', 'Cancel it');
   await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
   await expect(heading1(page)).toBeFocused();
   await restore();
@@ -470,7 +470,7 @@ test('bills start from what is left: 2 of 4 received and billed, then the other 
   const four = await placedOrder(page, browser, baseURL!, '4.000');
   await arrived(page, four, 2, 0);
   await page.goto(four.path);
-  await page.getByRole('link', { name: 'Create bill' }).click();
+  await inMore(page, 'Create bill'); // two are still to come
   await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
   await theirBill(page, 'F1', '23600.00', GSTIN);
   await btn(page, 'Save the draft').click();
@@ -492,7 +492,7 @@ test('bills start from what is left: 2 of 4 received and billed, then the other 
   const three = await placedOrder(page, browser, baseURL!, '3.000');
   await arrived(page, three, 3, 1);
   await page.goto(three.path);
-  await page.getByRole('link', { name: 'Create bill' }).click();
+  await page.getByRole('link', { name: 'Create bill' }).click(); // nothing is left to receive, so it is the main button
   await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
 });
 
@@ -527,14 +527,14 @@ test('a receipt trusts its address only when the refresh failed; a cancel whose 
 
   const posted = await arrived(page, order, 1, 0);
   await page.goto(`/purchases/receipts/${posted}`);
-  await expect(btn(page, 'Cancel the receipt')).toBeVisible();
+  await expect(more(page)).toBeVisible();
   const restore = await dropReads(page, `/purchases/receipts/${posted}`, 'receipts');
-  await btn(page, 'Cancel the receipt').click();
+  await inMore(page, 'Cancel the receipt');
   await dialog(page).getByLabel('Reason').fill('E2E: sent back');
   await dialog(page).getByRole('button', { name: 'Cancel the receipt' }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(bar(page)).toHaveText(['Waiting for QC (done)', 'Posted (done)', 'Cancelled (now)']);
-  await expect(btn(page, 'Cancel the receipt')).toHaveCount(0);
+  await notOffered(page, 'Cancel the receipt');
   await expect(page.getByRole('link', { name: 'Create bill' })).toHaveCount(0);
   await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
   await expect(heading1(page)).toBeFocused();

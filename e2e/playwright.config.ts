@@ -32,11 +32,12 @@ const FIREFOX = [
   'form-focus-picker',
   'form-narrowing',
   'half-date',
+  'jobs-cards',
   'hr-employees',
   'kit',
   'leave-guard',
-  'new-row-focus',
   'list-tools',
+  'phone-tables',
   'table-fit',
 ];
 const WEBKIT = [
@@ -46,10 +47,11 @@ const WEBKIT = [
   'form-focus-picker',
   'form-narrowing',
   'half-date',
+  'jobs-cards',
   'kit',
   'leave-guard',
-  'new-row-focus',
   'list-tools',
+  'phone-tables',
   'table-fit',
 ];
 const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${specs.join('|')})\\.spec\\.ts$`);

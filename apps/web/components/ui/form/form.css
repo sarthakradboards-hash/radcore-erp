@@ -13,6 +13,13 @@
 @media (max-width: 48rem) { .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) { padding: var(--space-4); border-radius: var(--radius-md); } }
 /* What must be filled. The star is drawn only, with no words of its own; the control says it is required. */
 div.kit-field[data-required] > label::after, .kit-field[data-required] > legend::after, .kit-picker[data-required] label::after { content: ' *' / ''; color: var(--danger); }
+/* A group of a page form's fields, two to a row as the form itself (RAD-277). */
+.kit-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.kit-fields > * { min-inline-size: 0; grid-column: 1 / -1; }
+.kit-fields > .kit-field:not(:has(textarea, input[type="radio"])) { grid-column: auto; }
+@media (max-width: 48rem) { .kit-fields { grid-template-columns: minmax(0, 1fr); } }
+/* A button drawn as a link, for the lesser of two actions. */
+.kit-button.kit-button-link { padding: 0; border: 0; background: none; box-shadow: none; color: var(--accent); text-decoration: underline; }
 /* A heading over a group of a form's fields: a rule above it, never a box. */
 .kit-form-head { margin: 0; font-size: var(--text-md); font-weight: 700; }
 .kit-form-head:not(:first-child) { padding-block-start: var(--space-3); border-block-start: 1px solid var(--border-subtle); }
@@ -96,7 +103,7 @@ a.kit-button-primary { border-color: var(--accent); }
 .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) .kit-form-foot { margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding-inline: var(--space-5); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 @media (max-width: 48rem) {
   .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) .kit-form-foot { margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
-  .kit-form-foot > .kit-button-primary { flex: 1 1 0; min-inline-size: 0; white-space: normal; }
+  .kit-form-foot > .kit-button-primary { flex: 1 1 auto; min-inline-size: 0; white-space: normal; }
 }
 .kit-form-cancel { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
 .kit-dialog .kit-form-cancel, .kit-actions .kit-form-cancel, .kit-save-bar .kit-form-cancel { display: none; }

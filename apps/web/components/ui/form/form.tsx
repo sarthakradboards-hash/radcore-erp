@@ -294,17 +294,20 @@ export function ActButton({ children, missing, read, primary = false, onClick }:
 /** The submit button. While the save is in flight it's marked aria-disabled, not disabled, which would drop its focus
  * to the body (e2e-2 on #494); the form ignores a second press. `disabled` is the screen's: busy, not ready. `missing` is what
  * is still needed before there is anything to send: the button stays on and says it when pressed (RAD-277). */
-export function SubmitButton({ children, disabled = false, missing }: { children: ReactNode; disabled?: boolean; missing?: string | undefined }) {
+export function SubmitButton({ children, disabled = false, missing, cancel }: { children: ReactNode; disabled?: boolean; missing?: string | undefined;
+  /** Where Cancel goes on a page that makes something new at another address than …/new. */
+  cancel?: string }) {
   const { formState: { isSubmitting } } = useFormContext();
   const [pressed, setPressed] = useState(false);
   if (pressed && missing === undefined) setPressed(false);
   useTabClear();
   // A page that makes something new (…/new) goes back to its list by Cancel, left of the save; a dialog has its own.
   const path = usePathname();
+  const back = cancel ?? (path?.endsWith('/new') ? path.slice(0, -'/new'.length) : undefined);
   return (
     <div className="kit-form-foot">
       {pressed && missing !== undefined ? <p role="alert" className="kit-form-alert">{missing}</p> : null}
-      {path?.endsWith('/new') ? <Link className="kit-button kit-form-cancel" href={path.slice(0, -'/new'.length)}>{t('kit.cancel')}</Link> : null}
+      {back === undefined ? null : <Link className="kit-button kit-form-cancel" href={back}>{t('kit.cancel')}</Link>}
       <button type="submit" className="kit-button kit-button-primary" disabled={disabled} aria-disabled={isSubmitting || undefined}
         aria-busy={isSubmitting} onClick={(e) => { if (missing !== undefined) { e.preventDefault(); setPressed(true); } }}>
         {children}
