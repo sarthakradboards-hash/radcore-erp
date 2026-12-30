@@ -88,7 +88,7 @@ for (const width of [320, 390]) test(`at ${width} px the filters fold behind "Fi
   await expect(page.getByRole('button', { name: 'Filters (on)' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   // The opened filters have the whole bar, not one of its two columns.
-  expect((await page.getByRole('form').getByLabel('From').boundingBox())!.width).toBeGreaterThan(width * 0.6);
+  expect((await kind.boundingBox())!.width).toBeGreaterThan(width * 0.6);
   await expectAccessible(page);
 });
 
