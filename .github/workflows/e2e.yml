@@ -24,9 +24,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: o981-chromium, args: "o981 -g 'pop-ups|GST' --workers=1 --project=chromium", only: "" }
-          - { name: o981-firefox, args: "o981 -g every --workers=1 --project=firefox", only: "" }
-          - { name: o981-webkit, args: "o981 -g every --workers=1 --project=webkit", only: "" }
+          - { name: o981-chromium, args: "o981 -g 'trace|GST' --workers=1 --project=chromium", only: "" }
+          - { name: o981-webkit, args: "o981 -g 'trace|pop-ups' --workers=1 --project=webkit", only: "" }
+          - { name: o981-firefox, args: "o981 -g 'pop-ups|GST' --workers=1 --project=firefox", only: "" }
     timeout-minutes: 90
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
