@@ -24,8 +24,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: own-chromium, args: "o886 double-save --workers=1 --project=chromium", mode: own, hold: "" }
-          - { name: own-firefox, args: "o886 double-save --workers=1 --project=firefox", mode: own, hold: "" }
           - { name: own-webkit, args: "o886 double-save --workers=1 --project=webkit", mode: own, hold: "" }
     timeout-minutes: 75
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS

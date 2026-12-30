@@ -226,7 +226,7 @@ for (const [name, f] of Object.entries(FORMS)) test(`${name}: refused, then unan
   await page.route((x) => x.pathname === `/api${f.path}`, async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     turn += 1;
-    if (turn === 1) return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: { code: 'validation_failed', message: 'E2E refused', issues: [] } }) });
+    if (turn === 1) return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ code: 'e2e_refused', message: 'E2E refused', issues: [], requestId: 'e2e' }) });
     if (turn === 2) return route.abort('connectionrefused');
     if (turn === 3) { await route.fetch(); return route.abort('connectionreset'); }
     return route.fallback();
