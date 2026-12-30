@@ -42,6 +42,15 @@ for (const [url, partyLabel, kind, save] of [
     await page.getByRole('button', { name: 'Add a note' }).click();
     await page.keyboard.type(`With the charger ${u}`);
     await expect(page.getByLabel('Note', { exact: true })).toHaveValue(`With the charger ${u}`);
+    // A text moved above an item line, then removed from there, leaves the line and its amount as they were.
+    const amount = page.locator('#main .record-amount').first();
+    await page.getByRole('button', { name: 'Move note 1 up' }).click();
+    await page.getByRole('button', { name: 'Move note 1 up' }).click();
+    await expect(amount).toContainText('₹100.00');
+    await page.getByRole('button', { name: 'Remove note 1' }).click();
+    await expect(amount).toContainText('₹100.00');
+    await page.getByRole('button', { name: 'Add a note' }).click();
+    await page.keyboard.type(`With the charger ${u}`);
     await page.getByRole('button', { name: save }).click();
     await expect(page).toHaveURL(new RegExp(`${url.replace('/new', '')}/[0-9a-f-]{36}$`));
     await expect(page.locator('#main')).toContainText(`Accessories ${u}`);

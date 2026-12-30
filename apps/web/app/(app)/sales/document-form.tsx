@@ -129,7 +129,8 @@ function Lines() {
             <TextField name={`lines.${i}.qty`} label={t('sales.line.qty')} inputMode="decimal" autoComplete="off" />
             <TextField name={`lines.${i}.rate`} label={t('sales.line.rate')} inputMode="decimal" autoComplete="off" />
             <TextField name={`lines.${i}.discountPercent`} label={t('sales.line.discount')} inputMode="decimal" autoComplete="off" />
-            <LineAmount line={rows[i] as Extract<Row, { kind: 'item' }>} />
+            {/* The watched row can still be the one that was here before a move or a removal: no amount for that draw. */}
+            <LineAmount line={rows[i]?.kind === 'item' ? rows[i] : undefined} />
             {items.length > 1 ? (
               <RemoveLine label={t('sales.line.remove', { n })} onClick={() => removeAt(i)} />
             ) : null}
