@@ -303,6 +303,8 @@ test('in WebKit a ticket line’s remove button covers no other control, and a l
   await search(page).fill(`QS-${u}`);
   await search(page).press('Enter');
   await expect(page.getByRole('group', { name: SERIAL })).toBeVisible();
+  // Payment is reached only once the tracked line names its unit.
+  await page.getByRole('group', { name: SERIAL }).getByRole('checkbox').first().check();
   for (const box of await page.locator('.bill-body').locator('input, button').all()) {
     if (!(await box.isVisible())) continue;
     await box.focus();
