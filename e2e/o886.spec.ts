@@ -91,7 +91,7 @@ for (const [name, f] of Object.entries(FORMS)) {
     await expect.poll(() => sent.length, { timeout: 15_000 }).toBeGreaterThan(0);
     await page.waitForTimeout(1_800);
     console.log(name, 'HELD', JSON.stringify(await pressed(page)), 'sent', sent.length, sent.map((s) => s.status).join(), 'alert', JSON.stringify(await page.getByRole('alert').allInnerTexts()));
-    await page.screenshot({ path: `e2e/shots/886-${test.info().project.name}-${name.replace(/ /g, '-')}.png`, fullPage: true });
+    if (test.info().project.name !== 'webkit') await page.screenshot({ path: `e2e/shots/886-${test.info().project.name}-${name.replace(/ /g, '-')}.png`, fullPage: true });
     expect(sent.filter((s) => s.status === 200)).toHaveLength(1);
     expect(await f.count()).toBe(before + 1);
     await expect(page.getByRole('alert').filter({ hasText: SAID })).toBeVisible();
@@ -188,7 +188,7 @@ test('a box changed while the save is still running is not called saved, and can
   await btn(page, 'Save item').click();
   await page.waitForTimeout(1_000);
   console.log('THEN SAVED: record', await named(), '| box', await name.inputValue(), '| said', JSON.stringify(await page.getByRole('alert').allInnerTexts()));
-  await page.screenshot({ path: `e2e/shots/886-${test.info().project.name}-typed-while-saving.png`, fullPage: true });
+  if (test.info().project.name !== 'webkit') await page.screenshot({ path: `e2e/shots/886-${test.info().project.name}-typed-while-saving.png`, fullPage: true });
 });
 
 test('typed while the save runs, on a page that is left: the words held back are told', async ({ page }) => {
