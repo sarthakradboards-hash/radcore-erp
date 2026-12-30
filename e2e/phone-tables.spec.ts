@@ -97,7 +97,7 @@ test('a Vyapar document and a party statement show their rows as named cards at 
   await page.route(`**/api/parties/${ID}/reminders*`, (r) => r.fulfill({ json: { items: [], next: null } }));
   for (const [path, value] of [[`/accounts/vyapar/documents/invoice/${ID}`, 'Taxable'], [`/accounts/collect/${ID}`, 'Debit']] as const) {
     await page.goto(path);
-    const cell = page.locator(`.kit-table-stack tbody td[data-label*="${value}"]`).first();
+    const cell = page.locator(`.kit-table-stack tbody td[data-label*="${value}"]`).filter({ hasText: /\d/ }).first();
     await expect(cell).toBeVisible();
     expect(await cell.evaluate((td) => getComputedStyle(td, '::before').content)).toContain(value);
     expect(await page.evaluate(faults)).toEqual([]);
