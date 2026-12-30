@@ -127,7 +127,7 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense an
   await page.getByLabel(new RegExp(`^Apply to VY2-${u}`)).fill('20.00');
   await page.getByLabel(new RegExp(`^Apply to ${expenseNumber}`)).fill('10.00');
   await page.getByRole('button', { name: 'Apply it' }).click();
-  await expect(main(page).getByRole('status').filter({ hasText: '2' })).toBeVisible();
+  await expect(main(page).getByText('Applied to 2 bill(s).')).toBeVisible();
 
   await page.goto(`/accounts/to-pay/${supplierId}`);
   await expect(card(page, 'Owed')).toHaveText('₹80.00');
