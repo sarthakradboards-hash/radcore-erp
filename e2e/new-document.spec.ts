@@ -2,13 +2,16 @@
 // (the item reads are answered in place, with made-up records). A draft missing a GST rate says so at the first press.
 import { randomUUID } from 'node:crypto';
 import { indiaDate } from '@radcore/lib-common';
+import { listItems } from '@radcore/lib-stock/contract';
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 
 test.use({ storageState: stateFor('admin') });
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const ITEMS = Array.from({ length: 12 }, (_, n) => ({ id: id(n + 1), name: `Made-up battery ${n + 1}`, sku: `MADE-UP-${n + 1}` }));
+// Read through the contract, so a made-up item can't lack a field the pages read.
+const ITEMS = listItems.output.parse({ next: null, items: Array.from({ length: 12 }, (_, n) => ({ id: id(n + 1), name: `Made-up battery ${n + 1}`, sku: `MADE-UP-${n + 1}`,
+  categoryId: id(900), hsn: '85076000', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, active: true, purchasePrice: null, pictures: [] })) }).items;
 
 test.beforeEach(async ({ page }) => {
   await page.route(/\/api\/(items(\/[^/?]+)?)(\?|$)/, (route) => {
@@ -26,11 +29,15 @@ test('the item list lies over the page, on the screen and clear of the Save bar'
     const save = page.getByRole('button', { name: 'Save the quote' });
     const below = page.getByRole('button', { name: 'Add a note' });
     await box.focus();
-    const before = await below.evaluate((e) => e.offsetTop);
+    const before = await below.evaluate((e) => (e as HTMLElement).offsetTop);
     await box.pressSequentially('made');
     const list = page.getByRole('listbox').filter({ visible: true });
     await expect(list.getByRole('option', { name: /^Made-up/ })).toHaveCount(12);
+<<<<<<< HEAD
     expect(await below.evaluate((e) => e.offsetTop), `${width}: nothing below moves`).toBe(before);
+=======
+    expect(await below.evaluate((e) => (e as HTMLElement).offsetTop), `${width}: nothing below moves`).toBe(before);
+>>>>>>> rad-277-new-document-walk
     const [l, b, s] = [(await list.boundingBox())!, (await box.boundingBox())!, (await save.boundingBox())!];
     expect(l.x, `${width}`).toBeGreaterThanOrEqual(0);
     expect(l.x + l.width, `${width}`).toBeLessThanOrEqual(width);
@@ -64,8 +71,13 @@ test('the list stays clear of the Save bar held at the foot of the screen', asyn
 
 test('choosing an item does not mark the empty rate', async ({ page }) => {
   await page.goto('/sales/quotes/new');
-  await page.getByRole('combobox', { name: 'Item' }).pressSequentially('made');
-  await page.getByRole('option', { name: /Made-up battery 12 ?MADE-UP-12$/ }).click();
+  const option = page.getByRole('option', { name: /Made-up battery 12 ?MADE-UP-12$/ });
+  // Text typed before the page is ready is lost, so type until the list answers.
+  await expect(async () => {
+    await page.getByRole('combobox', { name: 'Item' }).fill('made');
+    await expect(option).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  await option.click();
   const rate = page.getByRole('textbox', { name: 'Rate' });
   await expect(rate).toHaveValue('');
   await expect(rate).not.toHaveAttribute('aria-invalid', 'true');
