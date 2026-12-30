@@ -22,8 +22,10 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 // A fixed past day, so no test reads the run date (RC-156).
 const DATE = '2026-11-15';
 const KEYS = ['purchasing:read', 'purchasing:write', 'parties:write', 'parties:manage', 'items:write', 'cost:read', 'gst:write'];
+// A GSTIN belongs to one party and the test database is shared: each file counts under letters of its own.
+let registered = 0;
 const gstin = () => {
-  const first14 = `27AAAAA${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}A1Z`;
+  const first14 = `27QPOTA${String(registered += 1).padStart(4, '0')}A1Z`;
   return `${first14}${gstinCheckChar(first14)}`;
 };
 const tag = () => randomBytes(6).toString('hex').toUpperCase();

@@ -96,7 +96,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
 
     const supplier = (name: string, gstin: string | null = null) => run((ctx) => addParty(ctx, { name, kinds: ['supplier'], gstin, pan: null, composition: false,
       stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).then((p) => p.id);
-    const framesGstin = `27AAAAA0001A1Z${gstinCheckChar('27AAAAA0001A1Z')}`; // made up: only a registered supplier charges GST
+    const framesGstin = `27QDCTA0001A1Z${gstinCheckChar('27QDCTA0001A1Z')}`; // made up: only a registered supplier charges GST
     const goods = await supplier('Made-up Frames', framesGstin);
     const spender = await supplier('Made-up Couriers');
     const file = (kind: string) => {

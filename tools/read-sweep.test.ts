@@ -46,8 +46,7 @@ import { postedDelivery } from './delivered-fixture.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
-const gstinStem = `27AAAAA${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}A1Z`;
-const supplierGstin = `${gstinStem}${gstinCheckChar(gstinStem)}`; // made up: only a registered supplier charges GST
+const supplierGstin = `27QRSTA0001A1Z${gstinCheckChar('27QRSTA0001A1Z')}`; // made up, under letters of this file's own
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;

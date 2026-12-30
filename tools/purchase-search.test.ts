@@ -53,7 +53,7 @@ describe.skipIf(!url || !superUrl)('searching the purchase lists', { timeout: 12
   async function bought(staff: Principal) {
     const name = `Supplier ${letters(12)}`;
     const billNo = `SB/${letters(8)}`;
-    const registered = `27AAAAA0001A1Z${gstinCheckChar('27AAAAA0001A1Z')}`; // made up: only a registered supplier charges GST
+    const registered = `27QSETA0001A1Z${gstinCheckChar('27QSETA0001A1Z')}`; // made up: only a registered supplier charges GST
     const made = await run(async (ctx) => {
       await openFinancialYear(ctx, DATE);
       const { id: supplierId } = await addParty(ctx, { name, kinds: ['supplier'], gstin: registered, pan: null, composition: false,

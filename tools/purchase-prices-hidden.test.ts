@@ -19,8 +19,10 @@ import { createApp, listen } from '../apps/api/src/app.ts';
 import purchasingRoutes from '../apps/api/src/routes/purchasing.ts';
 import { listAuditTrailPage } from '../packages/lib-platform/src/audit-trail.ts';
 
+// A GSTIN belongs to one party and the test database is shared: each file counts under letters of its own.
+let registered = 0;
 const gstin = () => {
-  const first14 = `27AAAAA${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}A1Z`;
+  const first14 = `27QPHTA${String(registered += 1).padStart(4, '0')}A1Z`;
   return `${first14}${gstinCheckChar(first14)}`;
 };
 const url = process.env['TEST_DATABASE_URL'];
