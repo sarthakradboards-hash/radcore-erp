@@ -14,11 +14,9 @@ type Props = {
   /** Called with the trimmed text. */
   onSearch: (text: string) => void;
   maxLength?: number;
-  /** In a list's tool row: the label shows as the box's placeholder. */
-  compact?: boolean;
 };
 
-export function SearchBox({ label, action, onSearch, maxLength = 100, compact = false }: Props) {
+export function SearchBox({ label, action, onSearch, maxLength = 100 }: Props) {
   const id = useId();
   const field = useRef<HTMLInputElement>(null);
   return (
@@ -29,8 +27,8 @@ export function SearchBox({ label, action, onSearch, maxLength = 100, compact = 
       onSearch((field.current?.value ?? '').trim());
     }}>
       <div className="kit-field">
-        <label className={compact ? 'visually-hidden' : undefined} htmlFor={id}>{label}</label>
-        <input ref={field} id={id} type="search" maxLength={maxLength} autoComplete="off" placeholder={compact ? label : undefined} />
+        <label htmlFor={id}>{label}</label>
+        <input ref={field} id={id} type="search" maxLength={maxLength} autoComplete="off" />
       </div>
       <button type="submit" className="kit-button">{action}</button>
     </form>

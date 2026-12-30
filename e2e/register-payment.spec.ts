@@ -121,9 +121,9 @@ test('one receipt against two invoices, with warnings for money that has not rea
   await page.goto('/sales/invoices');
   const row = (n: string) => main(page).getByRole('row').filter({ hasText: n });
   await expect(row(first.number)).toContainText('Partially paid');
-  await main(page).getByRole('combobox', { name: 'Payment', exact: true }).selectOption({ label: 'Not paid' });
+  await main(page).getByRole('group', { name: 'Payment status' }).getByRole('button', { name: 'Not paid' }).click();
   await expect(row(first.number)).toHaveCount(0);
-  await main(page).getByRole('combobox', { name: 'Payment', exact: true }).selectOption({ label: 'Partially paid' });
+  await main(page).getByRole('group', { name: 'Payment status' }).getByRole('button', { name: 'Partially paid' }).click();
   await expect(row(second.number)).toContainText('Partially paid');
   await expectAccessible(page);
   await page.goto(`/sales/invoices/${second.id}`);

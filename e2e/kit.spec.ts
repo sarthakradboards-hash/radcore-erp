@@ -313,8 +313,6 @@ test.describe('the table', () => {
     await expect(shown(page)).toHaveText('50 shown · 50 selected');
     await all.uncheck();
 
-    // At this width Group by and Favourites open from the one Filters button (RAD-277).
-    await page.getByRole('button', { name: 'Filters' }).click();
     await page.getByLabel('Group by').selectOption({ label: 'City' });
     const group = table(page).getByRole('button', { name: /Pune \(\d+\)/ });
     const inGroup = Number(/Pune \((\d+)\)/.exec(await group.innerText())![1]);

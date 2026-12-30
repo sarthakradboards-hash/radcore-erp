@@ -69,7 +69,7 @@ export default function OrdersPage() {
       </>}
       counts={counts} onFilter={setFilter} list={list} columns={columns} narrowed={Object.keys(progress).length > 0}
       empty={Object.keys(progress).length > 0 ? t('sales.orders.empty.filtered') : t('sales.orders.empty')}>
-      <p className="kit-field-hint">{t('sales.order.stock.hint')}</p>
+      <p>{t('sales.order.stock.hint')}</p>
     </DocList>
   );
 }

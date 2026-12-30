@@ -95,7 +95,6 @@ test('a delivery past the first page is found by its party’s name', async ({ p
   await expectAccessible(page);
 
   // Cleared, the status stays and the newer drafts are back.
-  await page.getByRole('button', { name: 'Filters' }).click();
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await expect(table.getByRole('cell', { name: NEW }).first()).toBeVisible();
   await expect(page.getByRole('searchbox', { name: 'Search by number or party' })).toHaveValue('');

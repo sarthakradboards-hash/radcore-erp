@@ -1,5 +1,4 @@
 'use client';
-import { useId } from 'react';
 // Pieces the admin screens share (RAD-57). The server decides who may do what (M1-14 to M1-18): the screens only
 // grey out what its flags say and word its error codes; they hold no permission rule of their own.
 import { AUDIT_RANGE_MAX_DAYS } from '@radcore/lib-platform/contract';
@@ -30,22 +29,6 @@ export function ChoiceButtons<V extends string>({ label, value, options, onChang
         <button key={o.value} type="button" className="kit-button" aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}>{o.label}{o.count === undefined ? null : <span className="kit-tab-n"> {o.count}</span>}</button>
       ))}
-    </div>
-  );
-}
-
-/** A list filter as a labelled dropdown, in the tool row (RAD-277). The label stands beside the box, not round it, so the
- * options' words stay out of its name. */
-export function ChoiceSelect<V extends string>({ label, value, options, onChange }: {
-  label: string; value: V; options: readonly { value: V; label: string }[]; onChange: (value: V) => void;
-}) {
-  const id = useId();
-  return (
-    <div className="kit-list-group">
-      <label htmlFor={id}>{label}</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value as V)}>
-        {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-      </select>
     </div>
   );
 }
