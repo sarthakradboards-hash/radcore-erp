@@ -59,5 +59,8 @@ test('at 320 px a two-digit bell count leaves every top-bar button a big enough 
   await page.route('**/api/me/notifications/unread*', (r) => r.fulfill({ json: { unread: 12 } }));
   await open(page, baseURL!, 320);
   await expect(page.locator('.bell-count')).toHaveText('12');
+  const edges = await page.locator('.shell-header button:visible').evaluateAll((all) => all.map((b) => b.getBoundingClientRect()).map((r) => [r.left, r.right] as const));
+  edges.slice(1).forEach(([left], i) => expect(left - edges[i]![1]).toBeGreaterThanOrEqual(8));
+  expect(edges.at(-1)![1]).toBeLessThanOrEqual(320);
   await expectAccessible(page);
 });
