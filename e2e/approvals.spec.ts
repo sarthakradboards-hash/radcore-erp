@@ -122,6 +122,14 @@ test.describe('a price change that the approver may not open', () => {
     await expect(page.getByRole('alert').filter({ hasText: 'so it can’t be approved from here' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Reject', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+    // Closing Reject leaves the keyboard on Reject: still there after the moment in which it used to jump to the heading.
+    const reject = page.getByRole('button', { name: 'Reject', exact: true });
+    await reject.focus();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 200)));
+    await expect(reject).toBeFocused();
   });
 });
 
