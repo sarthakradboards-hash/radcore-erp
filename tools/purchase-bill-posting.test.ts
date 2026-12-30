@@ -181,6 +181,24 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     expect([b.status, b.total, b.amounts.cgst]).toEqual(['posted', '131250.00', '3125.00']);
   });
 
+  const inward = async (billId: string) => (await pool.query<Record<string, unknown>>(
+    'select * from radcore.gst_inward_lines where document_id = $1 order by line_id, sign', [billId])).rows;
+
+  // RAD-268 (ADR-010 §6): 3B reads what the bill stored, so the supplier's later kind and state change nothing, both ways.
+  it('leaves a posted bill’s 3B rows as they were when its supplier turns composition or regular, or moves state', async () => {
+    for (const supplier of [undefined, 'composition'] as const) {
+      const at = await setup({ ordered: '2', received: { accepted: '2', rejected: '0' }, ...(supplier === undefined ? {} : { supplier }) });
+      const { id } = await draft(at, { lines: [goods(at, '2', '62000')], total: supplier === undefined ? '130200' : '124000' });
+      expect((await post(at, id)).status).toBe('posted');
+      const before = await inward(id);
+      expect(before.map((r) => [r['registered'], r['intra_state'], r['credit_reason']]))
+        .toEqual([[true, true, supplier === undefined ? null : 'supplier_kind']]);
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true)) update radcore.parties set composition = not composition,
+        state_code = '29', gstin = '29' || substr(gstin, 3) from p where id = $1`, [at.supplierId]);
+      expect(await inward(id)).toEqual(before);
+    }
+  });
+
   // RAD-228: sections and notes on a bill change nothing the bill counts, posts or waits for.
   it('posts the same entry, input GST and GRNB, and waits for the same approval, with sections and notes on the bill as without (RAD-228)', async () => {
     const [a, b] = [await setup(), await setup()];
@@ -853,9 +871,25 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
         notes: null, lines }), at.staff);
       expect(await code_(bill([goods(at, '1', '62000')]))).toBe('overseas_services_only');
       // No rule covers its SAC: an import of services is reverse charge whatever the rules say, and always IGST.
-      const { id } = await bill([{ ...transport(code), charge: 'other' as const, description: 'Advertising' }]);
+      // A bill of charges only names each charge's category and account.
+      const account = (await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.accounts (name, type) select $1, 'expense' from p returning id`, [`Ads ${tag()}`])).rows[0]?.id ?? '';
+      const { id: category } = await run((ctx) => addExpenseCategory(ctx, { name: `Ads ${tag()}`, credit: 'allowed', blockedClause: null,
+        accountIds: [account] }), at.staff);
+      const { id } = await bill([{ ...transport(code), charge: 'other' as const, description: 'Advertising', expenseCategoryId: category,
+        expenseAccountId: account }]);
       const read = await run((ctx) => getBillById(ctx, { id }), at.staff);
       expect([read.amounts.total, read.lines[0]?.amounts.reverseCharge]).toEqual(['2000.00', { cgst: '0.00', sgst: '0.00', igst: '360.00' }]);
+      // RAD-268: posted, it keeps that the supplier was overseas, whatever the party is edited into.
+      const ready = await file();
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true)) update radcore.purchase_bills set file_id = $2 from p where id = $1`,
+        [id, ready]);
+      expect((await post(at, id)).status).toBe('posted');
+      const before = await inward(id);
+      expect(before.map((r) => [r['overseas'], r['rcm_igst']])).toEqual([[true, '360.00']]);
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true)) update radcore.parties set overseas = false, state_code = '29' from p
+        where id = $1`, [made.id]);
+      expect(await inward(id)).toEqual(before);
     });
   });
 });

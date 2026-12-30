@@ -72,6 +72,11 @@ export function isCancelledApiGet(message: string, origin: string, gets: Readonl
   return m !== null && gets.has(new URL(m[1]!, site.origin).href);
 }
 
+/** A failed request's name, per browser, when it was cut on purpose: by the page (Next's prefetches, a superseded read)
+ * or by a test's `route.abort`. WebKit names every cut a test makes "Blocked by Web Inspector"; Firefox's
+ * NS_ERROR_FAILURE, a plain `route.abort()`, is also a real failure's name, so it isn't here. */
+export const isCutOnPurpose = (error: string): boolean => /ERR_ABORTED|NS_BINDING_ABORTED|NS_ERROR_ABORT|cancelled|^Blocked by Web Inspector$/i.test(error);
+
 export const test = base.extend<Options & Fixtures>({
   expectedStatuses: [[], { option: true }],
   pageProblems: [
@@ -81,7 +86,7 @@ export const test = base.extend<Options & Fixtures>({
       // Watched on the whole browser context, so a popup or new tab a journey opens is checked like its first page.
       context.on('console', (m) => {
         // The browser logs every 4xx/5xx as a console error too; those are judged by status below.
-        if (m.type() === 'error' && !m.text().startsWith('Failed to load resource:')) problems.push(`console error: ${m.text()}`);
+        if (m.type() === 'error' && !/^(Failed to load resource:|Web Inspector blocked )/.test(m.text())) problems.push(`console error: ${m.text()}`);
       });
       const gets = new Set<string>(); // what the pages asked for by GET, for isCancelledApiGet
       context.on('request', (r) => { if (r.method() === 'GET') gets.add(r.url()); });
@@ -117,8 +122,7 @@ export const test = base.extend<Options & Fixtures>({
       }`);
       context.on('requestfailed', (r) => {
         const error = r.failure()?.errorText ?? '';
-        // Aborted on purpose: Next cancels prefetches and superseded requests when the page navigates.
-        if (!/ERR_ABORTED|NS_BINDING_ABORTED|cancelled/i.test(error)) problems.push(`request failed: ${r.method()} ${r.url()} (${error})`);
+        if (!isCutOnPurpose(error)) problems.push(`request failed: ${r.method()} ${r.url()} (${error})`);
       });
       context.on('response', (r) => {
         if (r.status() >= 400 && !expected(r.status())) problems.push(`HTTP ${r.status()}: ${r.request().method()} ${r.url()}`);

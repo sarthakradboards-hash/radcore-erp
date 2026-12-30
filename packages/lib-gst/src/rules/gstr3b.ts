@@ -10,7 +10,7 @@ import { eachHead, setOff, type ByHead } from './set-off.ts';
 /** A purchase line as gst_inward_lines answers it: its sign (1, or -1 for a return or a cancel) and month by date. */
 export type InwardLine = {
   documentTable: 'purchase_bills' | 'expenses' | 'supplier_returns' | 'supplier_credits'; documentId: string; lineId: string; documentDate: string; sign: number;
-  supplierInvoiceDate: string; registered: boolean; composition: boolean; overseas: boolean; intraState: boolean; gstRate: string;
+  supplierInvoiceDate: string; registered: boolean; overseas: boolean; intraState: boolean; gstRate: string;
   taxable: string; cgst: string; sgst: string; igst: string; rcmCgst: string | null; rcmSgst: string | null; rcmIgst: string | null;
   creditCgst: string | null; creditSgst: string | null; creditIgst: string | null; creditReason: string | null;
 };
@@ -69,8 +69,8 @@ export function buildGstr3b(outward: readonly OutwardLine[], inward: readonly In
   const counted = (l: InwardLine) => l.creditReason === null || l.creditReason === 'blocked';
   const a2 = box(rcm.filter((l) => l.overseas && counted(l)), claimedOrBlocked);
   const a3 = box(rcm.filter((l) => !l.overseas && counted(l)), claimedOrBlocked);
-  // A regular supplier's lines: a composition or unregistered supplier's (supplier_kind) aren't credit at all.
-  const a5 = box(inward.filter((l) => l.rcmCgst === null && l.registered && !l.composition && counted(l)), claimedOrBlocked);
+  // A registered supplier's lines; a composition one's, as it was at posting, has supplier_kind and isn't counted.
+  const a5 = box(inward.filter((l) => l.rcmCgst === null && l.registered && counted(l)), claimedOrBlocked);
   const b1 = box(inward.filter((l) => l.creditReason === 'blocked'), ownTax);
   const d2 = box(inward.filter((l) => l.creditReason === 'state' || l.creditReason === 'time_barred'), ownTax);
   const available = sum([a2, a3, a5]);
@@ -79,11 +79,11 @@ export function buildGstr3b(outward: readonly OutwardLine[], inward: readonly In
   const d1 = asWork(o.reclaimed);
   const reversed = sum([b1, b2]);
   const net: Work = { taxable: dec('0'), ...eachHead((h) => available[h].minus(reversed[h])) };
-  // Table 5: a composition supplier's lines and every 0% line bought from a registered one, by inter- or intra-state.
-  // An unregistered supplier's goes nowhere (ADR-010 §6).
+  // Table 5: a composition supplier's lines (supplier_kind, as posted) and every 0% line bought from a registered one, by
+  // inter- or intra-state. An unregistered supplier's goes nowhere (ADR-010 §6).
   const t5Value = (intra: boolean) => {
     const w = zero();
-    for (const l of inward.filter((x) => x.rcmCgst === null && x.registered && x.intraState === intra && (x.composition || dec(x.gstRate).isZero()))) {
+    for (const l of inward.filter((x) => x.rcmCgst === null && x.registered && x.intraState === intra && (x.creditReason === 'supplier_kind' || dec(x.gstRate).isZero()))) {
       w.taxable = w.taxable.plus(dec(l.taxable).times(l.sign));
     }
     return roundMoney(w.taxable);

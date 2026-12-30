@@ -5,7 +5,7 @@
 import { formatDate } from '@radcore/lib-common';
 import { useState } from 'react';
 import { useController } from 'react-hook-form';
-import { useFieldName } from '../../../components/ui/form/form.tsx';
+import { useFieldName, useRequired } from '../../../components/ui/form/form.tsx';
 import { Picker } from '../../../components/ui/picker/picker.tsx';
 import type { Masters } from '../masters-create.tsx';
 
@@ -31,6 +31,7 @@ export function PickedField<T extends { id: string }>({ name, label, hint, initi
   masters?: Masters;
 }) {
   useFieldName(name);
+  const required = useRequired(name);
   const { field, fieldState } = useController({ name });
   const [picked, setPicked] = useState<T | null>(null);
   const [query, setQuery] = useState('');
@@ -39,7 +40,7 @@ export function PickedField<T extends { id: string }>({ name, label, hint, initi
   // Only the id is kept in the form and the box only needs the name, so a new or searched record is just those two.
   const extra = masters(label, query.trim(), (record) => { setPicked(record as unknown as T); field.onChange(record.id); setQuery(''); });
   return (
-    <div>
+    <div data-required={required || undefined}>
       <Picker label={label} {...(hint === undefined ? {} : { hint })} query={query} onQueryChange={setQuery} options={found.items}
         loading={found.isFetching} error={found.error} value={shownOption(picked, initial, field.value)} optionKey={(o) => o.id} optionLabel={optionLabel}
         {...(optionDetail === undefined ? {} : { optionDetail })}

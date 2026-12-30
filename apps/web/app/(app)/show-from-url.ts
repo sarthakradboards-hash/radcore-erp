@@ -28,7 +28,9 @@ export function useListFilter() {
     const v = params.get(k);
     return v !== null && dateString().safeParse(v).success ? [[k, v]] : [];
   }));
-  const dates: ListFilterValue['dates'] = Object.keys(found).length === 0 ? undefined : found;
+  // A range typed backwards in the address is no range: the server would refuse it, and the boxes can't send one.
+  const backwards = found['from'] !== undefined && found['to'] !== undefined && found['from'] > found['to'];
+  const dates: ListFilterValue['dates'] = backwards || Object.keys(found).length === 0 ? undefined : found;
   const filter: ListFilterValue = { ...(search === undefined ? {} : { search }), ...(dates === undefined ? {} : { dates }) };
   const onFilter = (value: ListFilterValue) => { setSearch(value.search); chooseInUrl({ from: value.dates?.from, to: value.dates?.to }); };
   return { filter, dates, onFilter };

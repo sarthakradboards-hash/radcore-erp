@@ -3,6 +3,8 @@
 // refuse the same things (RC-186). A refused save puts each issue of the error envelope on its field (ADR-001 §7a).
 // The Idempotency-Key belongs to the caller's mutation (lib/api/query.ts useApiMutation), which keeps it across retries.
 import { zodResolver } from '@hookform/resolvers/zod';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { FormProvider, useForm, useFormContext, type DefaultValues, type FieldErrors, type FieldValues } from 'react-hook-form';
 import type { z } from 'zod';
@@ -14,18 +16,30 @@ import './form.css';
 import { t } from '../../../lib/i18n/index.ts';
 import { useLeaveGuard } from './leave-guard.ts';
 
-type Names = { mounted: Set<string>; masked: Set<string> };
+type Names = { mounted: Set<string>; masked: Set<string>; required: ReadonlySet<string> };
 const NamesContext = createContext<Names | null>(null);
 const noSubscribe = () => () => {};
 
 /** Tells the form a field is on screen (so a server issue for it lands there) or masked (so it is never sent). */
-export function useFieldName(name: string, kind: keyof Names = 'mounted') {
+export function useFieldName(name: string, kind: 'mounted' | 'masked' = 'mounted') {
   const names = useContext(NamesContext);
   if (names === null) throw new Error(`The field "${name}" must be inside a <Form>`);
   useEffect(() => {
     names[kind].add(name);
     return () => { names[kind].delete(name); };
   }, [names, kind, name]);
+}
+
+/** The fields the contract refuses both empty (null) and left out: the ones marked with a star (RAD-277). Top-level names only,
+ * so a box inside a line of a list carries none. */
+function requiredNames(schema: z.ZodType, keys: readonly string[]): ReadonlySet<string> {
+  const failed = (value: object) => new Set((schema.safeParse(value).error?.issues ?? []).map((i) => i.path.join('.')));
+  const empty = failed(Object.fromEntries(keys.map((key) => [key, null])));
+  return new Set([...failed({})].filter((name) => empty.has(name)));
+}
+
+export function useRequired(name: string): boolean {
+  return useContext(NamesContext)?.required.has(name) ?? false;
 }
 
 /** A box the kit doesn't draw (a list of tick boxes, a file box): spread `invalid` on its control and show `error`, so a
@@ -68,7 +82,7 @@ type FormProps<I extends FieldValues, O extends FieldValues> = {
 export function Form<I extends FieldValues, O extends FieldValues>(
   { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, children, ...aria }: FormProps<I, O>,
 ) {
-  const [names] = useState<Names>(() => ({ mounted: new Set(), masked: new Set() }));
+  const [names] = useState<Names>(() => ({ mounted: new Set(), masked: new Set(), required: requiredNames(schema, Object.keys(defaultValues)) }));
   const check = zodResolver(schema);
   const form = useForm<I, unknown, O>({
     defaultValues,
@@ -201,9 +215,12 @@ export function SubmitButton({ children, disabled = false, missing }: { children
   const { formState: { isSubmitting } } = useFormContext();
   const [pressed, setPressed] = useState(false);
   useTabClear();
+  // A page that makes something new (…/new) goes back to its list by Cancel, left of the save; a dialog has its own.
+  const path = usePathname();
   return (
     <div className="kit-form-foot">
       {pressed && missing !== undefined ? <p role="alert" className="kit-form-alert">{missing}</p> : null}
+      {path?.endsWith('/new') ? <Link className="kit-button kit-form-cancel" href={path.slice(0, -'/new'.length)}>{t('kit.cancel')}</Link> : null}
       <button type="submit" className="kit-button kit-button-primary" disabled={disabled} aria-disabled={isSubmitting || undefined}
         aria-busy={isSubmitting} onClick={(e) => { if (missing !== undefined) { e.preventDefault(); setPressed(true); } }}>
         {children}

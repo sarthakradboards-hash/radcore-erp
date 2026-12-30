@@ -311,6 +311,10 @@ test.describe('accounts, billing', () => {
     await box.fill(run.receiptNumber);
     await page.getByRole('option', { name: /-X, / }).click();
     await expect(line.getByText('That receipt could not be read.')).toBeVisible({ timeout: 15_000 });
+    // Trying again keeps the keyboard on this line's receipt box (RAD-269).
+    await line.getByRole('button', { name: 'Try again' }).click();
+    await expect(box).toBeFocused();
+    await expect(line.getByText('That receipt could not be read.')).toBeVisible({ timeout: 15_000 });
     await btn(page, 'Save the draft').click();
     await expect(line.getByText(/^That receipt’s line for these goods isn’t known/)).toBeVisible();
     await expect(page).toHaveURL(/\/purchases\/bills\/new$/);
