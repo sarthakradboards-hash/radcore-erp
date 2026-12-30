@@ -40,6 +40,11 @@
   margin: 0 calc(-1 * var(--space-6)) calc(-1 * var(--space-6)); padding: var(--space-3) var(--space-6);
   border-block-start: 1px solid var(--border-subtle); background: var(--surface-raised); }
 .kit-actions-note { margin: 0; margin-inline-end: auto; flex: 1 1 14rem; color: var(--text-muted); font-size: var(--text-sm); }
+/* On a phone the note ends the body instead, so the foot holds only the buttons. display: none, so it is read once. */
+.kit-note-body { display: none; margin: 0; color: var(--text-muted); font-size: var(--text-sm); }
+@media (max-width: 48rem) { .kit-note-body { display: block; } .kit-actions-note { display: none; } }
+/* "Same as billing" governs the shipping boxes, so it has its own row and they pair as the billing address does. */
+.kit-dialog fieldset > .kit-field:has(select[name="shipStateCode"]) { grid-column: 1 / -1; }
 .kit-dialog-title { margin: 0 0 var(--space-4); padding-inline-end: var(--tap); font-size: var(--text-lg); }
 .kit-dialog-close {
   position: absolute;

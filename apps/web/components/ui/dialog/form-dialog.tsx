@@ -10,11 +10,14 @@ import { CloseButton, Dialog } from './dialog.tsx';
 /** A form's last row: a button that closes the dialog, then the submit. */
 export function FormActions({ cancel, submit, note }: { cancel: ReactNode; submit: ReactNode; note?: string | undefined }) {
   return (
-    <div className="kit-actions">
-      {note === undefined ? null : <p className="kit-actions-note">{note}</p>}
-      <CloseButton>{cancel}</CloseButton>
-      <SubmitButton>{submit}</SubmitButton>
-    </div>
+    <>
+      {note === undefined ? null : <p className="kit-note-body">{note}</p>}
+      <div className="kit-actions">
+        {note === undefined ? null : <p className="kit-actions-note">{note}</p>}
+        <CloseButton>{cancel}</CloseButton>
+        <SubmitButton>{submit}</SubmitButton>
+      </div>
+    </>
   );
 }
 
