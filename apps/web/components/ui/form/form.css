@@ -1,5 +1,21 @@
 /* Forms (M1-43). Tokens only, from styles/tokens.css. */
-.kit-form { display: grid; gap: var(--space-4); max-inline-size: 40rem; }
+.kit-form { display: grid; gap: var(--space-4) var(--space-5); max-inline-size: var(--form-w, 64rem); align-items: start;
+  /* Two columns, one on a phone (RAD-277). minmax(0, …), no auto-fill: a form never widens what holds it. */
+  grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 48rem) { .kit-form { grid-template-columns: minmax(0, 1fr); } }
+/* A page's form at its full width holds three short fields a row (customer, date, valid until); a dialog keeps two. */
+@media (min-width: 64rem) { .kit-form:not(.kit-dialog *, .admin-toolbar *, .kit-card *, .auth-page *) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* A form in a row of filters stays one narrow column. */
+.admin-toolbar .kit-form { grid-template-columns: minmax(0, 1fr); max-inline-size: 40rem; min-inline-size: 0; }
+/* A page's form is a white card (RAD-277); one in a dialog, another card or the sign-in page is already on white. */
+.kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) { padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface-raised);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--shadow) 7%, transparent); }
+@media (max-width: 48rem) { .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) { padding: var(--space-4); border-radius: var(--radius-md); } }
+/* What must be filled. The star is drawn only, with no words of its own; the control says it is required. */
+div.kit-field[data-required] > label::after, .kit-field[data-required] > legend::after, .kit-picker[data-required] label::after { content: ' *' / ''; color: var(--danger); }
+/* A heading over a group of a form's fields: a rule above it, never a box. */
+.kit-form-head { margin: 0; font-size: var(--text-md); font-weight: 700; }
+.kit-form-head:not(:first-child) { padding-block-start: var(--space-3); border-block-start: 1px solid var(--border-subtle); }
 /* The form's controls, disabled until it's ready; no box of its own, so they're laid out as the form's children. */
 .kit-form-controls { display: contents; }
 .kit-form-controls > .kit-button { justify-self: start; }
@@ -21,14 +37,18 @@
 .kit-field > * { min-inline-size: 0; }
 .kit-field label, .kit-field-label { font-weight: 600; }
 .kit-field-value { margin: 0; overflow-wrap: anywhere; }
-.kit-field input, .kit-field textarea, .kit-field select {
-  min-block-size: var(--field-h);
-  padding: var(--space-2);
-  border-radius: var(--radius-sm);
-}
 /* A select sizes itself to its longest option; in a toolbar that runs past a 320 px screen (e2e-3 on #745). */
 .kit-select { max-inline-size: 100%; min-inline-size: 0; }
-.kit-form > *, .kit-form-controls > * { min-inline-size: 0; }
+.kit-form > *, .kit-form-controls > * { min-inline-size: 0; grid-column: 1 / -1; }
+/* A field takes one column; long text and lists of choices take the row. */
+.kit-form-controls > .kit-field:not(:has(textarea, input[type="radio"])), .kit-form-controls > div:has(> .kit-picker) { grid-column: auto; }
+/* Any-of choices are chips in a row (RAD-277): the ticked one is filled and ringed. */
+.kit-radios:has(input[type="checkbox"]) { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.kit-radios:has(input[type="checkbox"]) > :is(legend, p) { flex-basis: 100%; }
+.kit-radio:has(input[type="checkbox"]) { align-items: center; min-block-size: var(--btn-h); padding: 0 var(--space-3); border: 1px solid var(--border-field); border-radius: var(--radius-pill); }
+.kit-radio:has(input[type="checkbox"]:checked) { border-color: var(--accent); background: var(--surface-selected); box-shadow: inset 0 0 0 1px var(--accent); }
+/* A box is as wide as what goes in it. */
+.kit-field :where(input[type="date"], input[type="month"], input[type="time"], input[inputmode="decimal"], input[inputmode="numeric"]) { max-inline-size: 12rem; }
 .kit-field input[readonly] { background-color: var(--surface); }
 .kit-field [aria-invalid="true"] { border-color: var(--danger); border-width: 2px; }
 .kit-field-hint, .kit-field-error { margin: 0; font-size: var(--text-sm); }
@@ -50,15 +70,34 @@
 .kit-button:disabled, .kit-button[aria-disabled='true'] { cursor: progress; opacity: 0.7; }
 .kit-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
 
-/* A save button held at the foot of the screen, so it doesn't move while what is above it arrives (RAD-250). The page keeps room
+/* A save button held in a bar across the foot of the screen, so it doesn't move while what is above it arrives (RAD-250). The page keeps room
    below its last box, a focused field scrolls clear of it with the line of its error, and a toast sits above it. */
-.kit-save-bar { position: fixed; inset-block-end: calc(var(--space-3) + env(safe-area-inset-bottom)); z-index: 10; padding: var(--space-1); border-radius: var(--radius-md); background: var(--surface-raised); }
+.kit-save-bar { position: fixed; inset-inline: 0; inset-block-end: 0; z-index: 10; padding: var(--space-2) var(--space-6) calc(var(--space-2) + env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--border-subtle); background: var(--surface-raised); }
+@media (max-width: 48rem) { .kit-save-bar { padding-inline: var(--space-4); } }
 :root:has(.kit-save-bar) { scroll-padding-block-end: calc(7rem + env(safe-area-inset-bottom)); }
 :root:has(.kit-save-bar) #main { padding-block-end: calc(5rem + env(safe-area-inset-bottom)); }
 :root:has(.kit-save-bar) .kit-toast { inset-block-end: calc(5.5rem + env(safe-area-inset-bottom)); }
 
 /* A press on a button that is still waiting goes to the bar, which leaves focus where it is. */
 .kit-save-bar :disabled { pointer-events: none; }
+
+/* The foot of a page's form (RAD-277): the save button at the right, held at the bottom of the screen while the form is taller
+   than it. A dialog, a row of actions and the save bar already place their button, so there it is no box at all. */
+.kit-form-foot { position: sticky; inset-block-end: 0; z-index: 4; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center;
+  gap: var(--space-2) var(--space-3); padding-block: var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--border-subtle); background: var(--surface-raised); }
+.kit-form-foot > .kit-form-alert { flex: 1 1 100%; }
+.kit-dialog .kit-form-foot, .kit-actions .kit-form-foot, .kit-save-bar .kit-form-foot { display: contents; }
+/* In a card the foot reaches the card's edges; on a phone the save takes the width beside Cancel. */
+.kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) .kit-form-foot { margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding-inline: var(--space-5); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
+@media (max-width: 48rem) {
+  .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) .kit-form-foot { margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
+  .kit-form-foot > .kit-button-primary { flex: 1 1 0; min-inline-size: 0; white-space: normal; }
+}
+.kit-form-cancel { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.kit-dialog .kit-form-cancel, .kit-actions .kit-form-cancel, .kit-save-bar .kit-form-cancel { display: none; }
+:root:has(.kit-form-foot) { scroll-padding-block-end: calc(5rem + env(safe-area-inset-bottom)); }
 
 .kit-radios { border: 0; padding: 0; margin: 0; }
 .kit-radios legend { font-weight: 600; padding: 0; }
@@ -73,3 +112,5 @@
 .kit-check-row label { font-weight: 400; }
 /* The workshop desk's signature pad (RAD-180): a canvas the finger or pen draws on, so it must not scroll the page. */
 .signature-pad { border: 1px solid var(--border-field); border-radius: var(--radius-md); touch-action: none; max-inline-size: 100%; background: #fff; }
+/* On a very short screen nothing is stuck over the form: the foot would leave no room to type in. */
+@media (max-height: 30rem) { .kit-form-foot, .kit-dialog .kit-form-controls > .kit-actions { position: static; } }

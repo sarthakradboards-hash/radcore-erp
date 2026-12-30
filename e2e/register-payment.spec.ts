@@ -342,7 +342,7 @@ test('cancelling while the second read is out records nothing', async ({ page })
   const asked = page.waitForRequest(statementRead);
   await submit(page);
   await asked;
-  await pay(page).getByRole('button', { name: 'Keep it' }).click();
+  await pay(page).getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(pay(page)).toHaveCount(0);
   const answered = page.waitForResponse(statementRead);
   release();

@@ -67,7 +67,7 @@ test('a signed order for an unmapped variant is held, then mapped on the item sc
   await row(page, order.name).getByRole('button', { name: 'Release' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Release', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('It can’t be released yet');
-  await page.getByRole('dialog').getByRole('button', { name: 'Keep it' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
   await expectAccessible(page);
   // Mapped by a person: the SKU match is proposed, never taken (RC-141).
   await page.goto('/stock/online-items');

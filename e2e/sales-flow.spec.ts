@@ -141,12 +141,12 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   };
   await byEmail();
   await expect(dialog(page)).toContainText('This customer has no email address.');
-  await dialog(page).getByRole('button', { name: 'Keep it' }).click();
+  await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
   await api(page.request, 'patch', `/parties/${dealerId}`, { id: dealerId, email: `flow-${u.toLowerCase()}@example.test` });
   await byEmail();
   // CI has no mail account: the request is refused in words, and the quote never claims to have been emailed.
   await expect(dialog(page)).toContainText('No mail account is set up');
-  await dialog(page).getByRole('button', { name: 'Keep it' }).click();
+  await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
   const refused = expect.stringMatching(/^HTTP \d{3}: POST .*\/email$/);
   expect(pageProblems.splice(0)).toEqual([refused, refused]);
   await page.reload();

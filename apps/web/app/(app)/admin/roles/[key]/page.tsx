@@ -160,7 +160,7 @@ export default function RolePage() {
         <TextAreaField name="reason" label={t('admin.reason')} />
       </FormDialog>
       <ReasonDialog open={acting === 'save'} onOpenChange={close} messages={MESSAGES}
-        title={t('admin.roles.perms.reason.title', named)} action={t('admin.roles.perms.save')} done={t('admin.roles.perms.saved', named)}
+        title={t('admin.roles.perms.reason.title', named)} action={t('admin.roles.perms.save')} edit done={t('admin.roles.perms.saved', named)}
         onConfirm={async (reason) => {
           await save.submit({ key: role.key, grants: [...shown].sort(), version: m.version, reason }).catch(reloadIfStale);
           setEdits(new Map());

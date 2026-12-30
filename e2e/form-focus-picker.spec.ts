@@ -23,6 +23,10 @@ test.beforeAll(async ({ browser, baseURL }) => {
   const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
   try {
     const r = admin.request;
+    // The quote and invoice here are priced with GST, so the rate is this file's own, not one another file happens to make.
+    const rate = await r.put('/api/gst/rates', { headers: { 'idempotency-key': randomUUID(), origin: baseURL! },
+      data: { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' } });
+    expect(rate.status(), await rate.text()).toBe(200);
     const { id: categoryId } = await post<{ id: string }>(r, baseURL!, '/item-categories', { name: `Focus goods ${u}` });
     const { id: itemId } = await post<{ id: string }>(r, baseURL!, '/items', { sku: `FP-${u}`, name: ITEM, categoryId, hsn: '9503', unit: 'NOS', barcode: null,
       serialised: false, hasChassis: false, purchasePrice: '100' });

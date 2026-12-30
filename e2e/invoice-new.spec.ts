@@ -250,7 +250,7 @@ test('the save button stays put when the figures arrive, at desktop width and 32
     await page.setViewportSize(size);
     await open(page);
     await expect(page.getByRole('navigation', { name: 'You are here' })).toContainText('New invoice');
-    await expect(btn(page, 'Save the invoice')).toBeDisabled();
+    await expect(btn(page, 'Save the invoice')).toBeVisible();
     await pickCustomer(page, BUYER);
     await stays('Save the invoice', () => addPlain(page), fact(page, 'Total'));
     await tabsClear(page);

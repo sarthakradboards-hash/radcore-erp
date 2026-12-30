@@ -43,6 +43,7 @@ export const testRides = {
   'sales.ride.form.item.none': 'Choose a model',
   'sales.ride.form.item.hint': 'Only a demo unit of ours can go on a test ride.',
   'sales.ride.form.serial': 'Serial number of the demo unit',
+  'sales.ride.form.serial.none': 'Enter the serial number',
   'sales.ride.form.serial.hint': 'Type it, or pick one of the demo units at a place below.',
   'sales.ride.form.place': 'See the demo units at',
   'sales.ride.form.place.none': 'Choose a place',
