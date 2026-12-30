@@ -107,7 +107,8 @@ the document it comes from (`date_before_source`):
   state must be one of lib-common's Indian state codes, and imports and foreign currency (M4-08, M4-09) wait for M9.
   When they come, the party gains a country, and a PO from a foreign party becomes an import then.
 - **Lines** are an item, a quantity and a rate before tax. The tax figures are worked out by lib-gst as a sale's are
-  (place of supply from the supplier's state against ours), computed on read while a draft and stored when placed.
+  (place of supply from the supplier's state against ours), computed on read while a draft and stored when placed. A supplier with no GSTIN, or on
+  composition, charges no GST, so its lines are at 0% (§7a).
 - **Placing.** The PO's total with GST, the figure it shows and what will be paid, is compared with the placer's role
   limit (Sarthak, 22 Nov, "Total with GST"):
   - **within it,** the PO is placed at once and takes its number;
@@ -208,7 +209,7 @@ Flow 5: goods arrive and are counted, but aren't in stock until QC has split the
   Charges above the same tolerance, as a share of the bill's goods value, need the same approval. A transporter's own
   bill is a service bill (§1).
 - **Tax is the bill's own,** never recomputed at the PO's rate (RC-056). lib-gst works it out from the bill's lines at
-  the rates in force on the supplier's invoice date. The person enters the bill's stated total, and a difference of
+  the rates in force on the supplier's invoice date, or at 0% from a supplier that can't charge GST (§7a). The person enters the bill's stated total, and a difference of
   more than the round-off is refused (`total_mismatch`), to be put right with the supplier.
 - **What posts** is ADR-006 §6's row:
   - Goods Received Not Billed is cleared by exactly what the billed quantities accrued at receipt, so nothing is left
@@ -227,11 +228,11 @@ Flow 5: goods arrive and are counted, but aren't in stock until QC has split the
 
 ### 7a. Input credit (M4-04, RC-014, CA-04)
 
-Until CA-04 is answered, the stricter reading: a bill's input GST is claimed only when the supplier is a regular
-registered person whose GSTIN is on the bill. A bill from an unregistered or composition supplier carries no input
-GST: any tax on it is part of the cost, through the price difference. Foreign suppliers can't exist yet (§5). M4-04
-builds this and changes only the rule, not the shape, when CA-04 answers.
-[ADR-009](009-accounts.md) §2 replaces this rule (RAD-139, moved into M5).
+A supplier charges GST only when it's `regular`: it has a GSTIN and isn't on composition (RC-014, RAD-267). Any other
+supplier's order, bill and credit note lines are at 0%, by one shared rule, judged as the supplier stands when the
+document is worked out; what's placed or posted keeps its figures. A bill from one that states GST is refused
+(`total_mismatch`), to be put right with the supplier. A reverse-charge line isn't affected: its tax is ours (ADR-010
+§4). What a regular supplier's bill claims is [ADR-009](009-accounts.md) §2's.
 
 ### 8. Supplier returns and debit notes (M4-05, RC-129)
 

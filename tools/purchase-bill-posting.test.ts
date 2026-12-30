@@ -7,7 +7,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addExpenseCategory, addParty, allocatePayment, JOURNAL_SERIES, journalEntryById, journalPage, openFinancialYear, recordPayment, reverseAllocation } from '@radcore/lib-accounts';
 import { gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { CREDIT_FROM, putGstRate, putRcmRule } from '@radcore/lib-gst';
+import { putGstRate, putRcmRule } from '@radcore/lib-gst';
 import { AppError, decideApproval, loadConfig, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
@@ -473,27 +473,28 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     expect((await run((ctx) => getBillById(ctx, { id: over }), at.staff)).status).toBe('posted');
   });
 
-  // RAD-139 (ADR-009 §2, §10): F3's bill from a composition or an unregistered supplier claims nothing, so its 6,250.00 of
-  // GST joins the price difference, all to stock; with composition in gst.credit_from, the same bill claims it, as F3.
-  it('claims no input GST from a composition or unregistered supplier, until gst.credit_from names the kind', async () => {
-    const credit = async (id: string) => (await pool.query(`select credit_cgst, credit_sgst, credit_igst, credit_reason
-      from radcore.purchase_bill_lines where bill_id = $1`, [id])).rows;
-    const bill = async (supplier: 'composition' | 'unregistered', settings?: Settings) => {
-      const at = await setup({ ordered: '3', received: { accepted: '2', rejected: '1' }, supplier });
-      const { id } = await draft(at, { lines: [goods(at, '2', '62500')], total: '131250' });
-      expect((await post(at, id, at.staff, settings)).status).toBe('posted');
-      return { at, id, entry: await entryOf(at, id), stores: await position(at.itemId, at.places.stores), credit: await credit(id) };
-    };
+  // RAD-267 (ADR-008 §7a): a composition or unregistered supplier can't charge GST, so F3's bill is stated without it, all of
+  // the 1,000.00 difference goes to stock, and there's nothing to claim.
+  it('works out a composition or unregistered supplier’s bill at 0% GST, claiming nothing', async () => {
     for (const kind of ['composition', 'unregistered'] as const) {
-      const b = await bill(kind);
-      expect(b.entry).toEqual([`Creditors 0.00 131250.00`, `Goods Received Not Billed 124000.00 0.00`, `Stock in Hand 7250.00 0.00`].sort());
-      expect(b.stores).toEqual({ qty: '4', value: '251250.00' });
-      expect(b.credit).toEqual([{ credit_cgst: '0.00', credit_sgst: '0.00', credit_igst: '0.00', credit_reason: 'supplier_kind' }]);
+      const at = await setup({ ordered: '3', received: { accepted: '2', rejected: '1' }, supplier: kind });
+      const { id } = await draft(at, { lines: [goods(at, '2', '62500')], total: '125000' });
+      expect((await post(at, id)).status).toBe('posted');
+      expect(await entryOf(at, id)).toEqual([`Creditors 0.00 125000.00`, `Goods Received Not Billed 124000.00 0.00`, `Stock in Hand 1000.00 0.00`].sort());
+      expect(await position(at.itemId, at.places.stores)).toEqual({ qty: '4', value: '245000.00' });
+      expect((await pool.query(`select credit_cgst, credit_sgst, credit_igst, credit_reason from radcore.purchase_bill_lines where bill_id = $1`, [id])).rows)
+        .toEqual([{ credit_cgst: '0.00', credit_sgst: '0.00', credit_igst: '0.00', credit_reason: 'supplier_kind' }]);
     }
-    const widened = await bill('composition', new Settings([{ key: CREDIT_FROM.key, value: 'regular,composition' }]));
-    expect(widened.entry).toEqual([`Creditors 0.00 131250.00`, `Goods Received Not Billed 124000.00 0.00`, `Input CGST 3125.00 0.00`,
-      `Input SGST 3125.00 0.00`, `Stock in Hand 1000.00 0.00`].sort());
-    expect(widened.credit).toEqual([{ credit_cgst: '3125.00', credit_sgst: '3125.00', credit_igst: '0.00', credit_reason: null }]);
+  });
+
+  // An order placed with GST doesn't hold its bill to it: the bill takes the supplier as it stands (RAD-267).
+  it('bills an order stored with GST at 0% once its supplier can’t charge it', async () => {
+    const at = await setup();
+    await su.query(`with p as (select set_config('app.principal', 'system:test', true)) update radcore.parties set gstin = null from p where id = $1`,
+      [at.supplierId]);
+    const { id } = await draft({ ...at, supplierGstin: null }, { lines: [goods(at, '2', '62000')], total: '124000' });
+    expect((await post(at, id)).status).toBe('posted');
+    expect((await run((ctx) => getBillById(ctx, { id }), at.staff)).amounts.cgst).toBe('0.00');
   });
 
   // RAD-152 (ADR-009 §2): a transporter's bill, of charges only, posts each to its expense category's account, its credit
@@ -810,6 +811,24 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       expect(await code_(post(at, id))).toBe('rcm_bill_has_tax');
       const other = await draft(at, { lines: [goods(at, '2', '62000'), transport(code)], total: '132600' });
       expect(await code_(post(at, other.id))).toBe('total_mismatch');
+    });
+
+    // RAD-267: an ordinary charge of theirs is at 0, a reverse-charge one still owes our tax at the real rate.
+    it('charges no GST on a composition or unregistered supplier’s ordinary charge, and still owes it under reverse charge', async () => {
+      for (const supplier of ['composition', 'unregistered'] as const) {
+        const at = await setup({ ordered: '2', received: { accepted: '2', rejected: '0' }, supplier });
+        const plain = await sac();
+        await run((ctx) => putGstRate(ctx, { hsn: plain, effectiveFrom: '2026-04-01', rate: percentString().parse('18'), source: 'Test', note: null, reason: 'Test' }), at.staff);
+        const hundred = { ...transport(plain), amount: moneyString().parse('100') };
+        const wrong = await draft(at, { lines: [goods(at, '2', '62000'), hundred], total: '124118' });
+        expect(await code_(post(at, wrong.id))).toBe('total_mismatch');
+        const { id } = await draft(at, { lines: [goods(at, '2', '62000'), hundred], total: '124100' });
+        expect(await code_(post(at, id))).toBe('ok');
+        expect(await rcmOf(id)).toEqual({ cgst: '0.00', sgst: '0.00', igst: '0.00', rcm: null, credit: '0.00/0.00/0.00' });
+        const owed = await draft(at, { lines: [transport(await ruled(at, DATE))], total: '2000' });
+        const amounts = (await run((ctx) => getBillById(ctx, { id: owed.id }), at.staff)).amounts;
+        expect([amounts.cgst, amounts.reverseCharge]).toEqual(['0.00', { cgst: '50.00', sgst: '50.00', igst: '0.00' }]);
+      }
     });
 
     it('follows the rule’s supplier: an unregistered-only rule passes over a registered supplier', async () => {

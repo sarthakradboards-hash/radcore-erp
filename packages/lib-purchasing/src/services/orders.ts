@@ -6,7 +6,7 @@
 import { after, purchaseOrderLines, purchaseOrderTexts, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
 import { listFilterOf, getCompanyProfile, getPartyById, holdPeriod, lockPeriod } from '@radcore/lib-accounts';
 import { dec, type In, type Money, type Out } from '@radcore/lib-common';
-import { gstRateFor, lineTax, placeOfSupply, totalsOf, type LineTax, type Totals } from '@radcore/lib-gst';
+import { lineTax, placeOfSupply, totalsOf, type LineTax, type Totals } from '@radcore/lib-gst';
 import {
   AppError, awaitingApproval, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, rejectionOf, requestApproval, rowOf, today,
   withdrawPending, wrongStatus, type ApprovalSpec, type Ctx,
@@ -22,7 +22,7 @@ import { orderLimitOf } from './order-limits.ts';
 import { toBillOf } from './to-bill.ts';
 import { linesBilled, linesReceived, receivedOf } from './received.ts';
 import { at, labelOf, needCost, pageKey, sumOf, taxOrNote } from './shared.ts';
-import { buyingFrom, supplierNames } from './suppliers.ts';
+import { buyingFrom, supplierNames, supplierRateFor } from './suppliers.ts';
 
 type Status = 'draft' | 'placed' | 'closed' | 'cancelled';
 type LineIn = { itemId: string; qty: string; rate: string };
@@ -66,17 +66,17 @@ type Priced = LineTax & { gstRate: string; gstRateSource: string };
 /** A PO's tax, worked out by lib-gst as a sale's is (ADR-008 §5): the supplier sells, we buy, so the place of supply is
  * ours and the tax is CGST and SGST when the supplier is in our state, IGST otherwise. Refused while our profile isn't set
  * (`company_profile_incomplete`) or an item has no GST rate on the date (`no_gst_rate`). */
-async function amountsOf(ctx: Ctx, supplierState: string, on: string, lines: readonly LineIn[]):
+async function amountsOf(ctx: Ctx, supplier: { stateCode: string; gstin: string | null; composition: boolean }, on: string, lines: readonly LineIn[]):
   Promise<{ placeOfSupply: string; lines: Priced[]; totals: Totals }> {
   const { company } = await getCompanyProfile(ctx);
   if (company === null) {
     throw new AppError('company_profile_incomplete', 'Set the company’s GSTIN, address and state before placing a purchase order');
   }
-  const place = placeOfSupply(supplierState, company.stateCode, null);
+  const place = placeOfSupply(supplier.stateCode, company.stateCode, null);
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
   const priced: Priced[] = [];
   for (const [n, l] of lines.entries()) {
-    const rate = await gstRateFor(ctx, labels.get(l.itemId)?.hsn ?? '', on).catch(at(['lines', n, 'itemId']));
+    const rate = await supplierRateFor(ctx, supplier, labels.get(l.itemId)?.hsn ?? '', on).catch(at(['lines', n, 'itemId']));
     priced.push({ ...lineTax({ ...l, discountPercent: '0', gstPercent: rate.rate }, place.intraState), gstRate: rate.rate, gstRateSource: rate.source });
   }
   return { placeOfSupply: place.state, lines: priced, totals: totalsOf(priced) };
@@ -135,7 +135,7 @@ export const orderApproval: ApprovalSpec<Version> = {
     // It refuses nothing: the approver's queue reads it for every request, and approving re-checks (approved()). A total
     // that can't be worked out now hashes as null, so approving answers version_changed.
     const supplier = await getPartyById(ctx, { id: o.partyId });
-    const amounts = await amountsOf(ctx, supplier.stateCode, o.businessDate, lines).catch(() => null);
+    const amounts = await amountsOf(ctx, supplier, o.businessDate, lines).catch(() => null);
     return { supplierId: o.partyId, businessDate: o.businessDate, lines, total: amounts?.totals.total ?? null };
   },
   // The period's locks first, before the engine locks the PO (ADR-006 §1, the auditor on #340), refusing nothing: a
@@ -157,7 +157,7 @@ async function place(ctx: Ctx, o: Row, approved: boolean): Promise<string> {
   const supplier = await buyingFrom(ctx, o.partyId, { goods: true });
   const lines = await linesOf(ctx, o.id);
   await checkLines(ctx, lines);
-  const amounts = await amountsOf(ctx, supplier.stateCode, o.businessDate, lines);
+  const amounts = await amountsOf(ctx, supplier, o.businessDate, lines);
   // Each line keeps its id; its tax is stored beside it (the lines are numbered from 1 in order, as linesOf reads them).
   for (const [i, l] of amounts.lines.entries()) {
     await purchasingTx(ctx).update(purchaseOrderLines).set(frozenLine(l))
@@ -202,7 +202,7 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getPurchaseOrder>
   let header: Out<typeof getPurchaseOrder>['amounts'];
   let lineAmounts: LineAmounts[];
   if (o.status === 'draft') {
-    const worked = await taxOrNote(amountsOf(ctx, supplier.stateCode, o.businessDate, lines));
+    const worked = await taxOrNote(amountsOf(ctx, supplier, o.businessDate, lines));
     if ('note' in worked) {
       const taxed = lines.map((l) => lineTax({ ...l, discountPercent: '0', gstPercent: '0' }, true).taxable);
       header = { placeOfSupply: null, taxable: sumOf(taxed).toFixed(2), ...none, roundOff: null, total: null, note: worked.note };
@@ -270,7 +270,7 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updatePu
   // No line below what has come in against it, nor a line receipts name removed or turned into another item (po_received).
   await checkReceived(ctx, id, input.lines);
   const supplier = await buyingFrom(ctx, o.partyId, { goods: true });
-  const amounts = await amountsOf(ctx, supplier.stateCode, o.businessDate, input.lines);
+  const amounts = await amountsOf(ctx, supplier, o.businessDate, input.lines);
   const now = dec(o.total ?? '0');
   const next = dec(amounts.totals.total);
   // A raise commits spend now, so it's the editor's call: it's bounded by whichever is higher, the editor's limit or what
@@ -348,7 +348,7 @@ export async function placeOrder(ctx: Ctx, { id }: In<typeof placePurchaseOrder>
   const supplier = await buyingFrom(ctx, o.partyId, { goods: true });
   const lines = await linesOf(ctx, id);
   await checkLines(ctx, lines);
-  const amounts = await amountsOf(ctx, supplier.stateCode, o.businessDate, lines);
+  const amounts = await amountsOf(ctx, supplier, o.businessDate, lines);
   if (dec(amounts.totals.total).lte(dec(await orderLimitOf(ctx)))) {
     return { status: 'placed', number: await place(ctx, o, false), approvalId: null, versionHash: null };
   }

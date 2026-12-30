@@ -50,7 +50,8 @@ the line's own account for a service bill's charge or an expense.
   (no GSTIN), read from the columns parties already have. The setting `gst.credit_from` lists the kinds whose bills
   carry credit, by default `['regular']`. A bill's GSTIN as printed must be the party's (ADR-008 §7). An `overseas`
   supplier of services in rupees is reverse charge ([ADR-010](010-gst.md) §4); SEZ, and foreign suppliers of goods, come
-  with D-10 in M9.
+  with D-10 in M9. A bill from a composition or unregistered supplier has no GST to claim (ADR-008 §7a), so for these
+  kinds the setting matters only to expenses, whose tax is entered as printed.
 - **Blocked credit (CA-05).** Each expense category (§3) says `credit: allowed | blocked`, and a blocked one names its
   section 17(5) clause. A new category starts blocked. On a service bill (a bill with no `goods` lines), each `charge`
   line names an expense category too (M5-02 adds the column), so the same rule covers it. `goods` lines aren't blocked,
@@ -340,8 +341,8 @@ paid in cash. Category "Staff welfare", blocked under 17(5)(b).
 - Migration numbers come from the coordinator. The shared registries stay append-only (ADR-008 §14).
 
 **Tests**, beyond each document's happy path:
-- **M4-04:** a composition and an unregistered supplier's bill claim nothing, and the tax lands in the price
-  difference; adding `composition` to `gst.credit_from` changes that with no other change.
+- **M4-04:** a composition and an unregistered supplier's bill is worked out with no GST and claims nothing (RAD-267);
+  an expense's printed tax from either is part of its cost, unless `gst.credit_from` names the kind.
 - **M5-02:** F12 (without TDS until M5-10), F27, F28 and its variant; a line on an account not in its category, and a
   category pointed at Bank or Debtors, are refused by the database; `bill_file_required`, `tax_mismatch`,
   `gstin_mismatch`; a cash expense over the limit; cancel restores the payable.

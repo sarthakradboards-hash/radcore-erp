@@ -113,12 +113,12 @@ describe.skipIf(!url || !superUrl)('debit notes', { timeout: 60_000 }, () => {
     return { ...made, ...bought, staff, batchId };
   }
   type At = Awaited<ReturnType<typeof setup>>;
-  /** A posted bill of `qty` of the receipt line at `rate` plus 5%, stated to the rupee. */
+  /** A posted bill of `qty` of the receipt line at `rate` plus 5%, stated to the rupee; without it from an unregistered supplier. */
   const bill = async (at: At, qty: string, rate: string) => {
     const taxable = Number(qty) * Number(rate);
     const fileId = await file();
     const { id } = await run((ctx) => addBill(ctx, { supplierId: at.supplierId, businessDate: DATE, supplierInvoiceNumber: `INV/${tag()}`,
-      supplierInvoiceDate: DATE, supplierGstin: at.supplierGstin, statedTotal: moneyString().parse(String(Math.round(taxable * 1.05))), fileId,
+      supplierInvoiceDate: DATE, supplierGstin: at.supplierGstin, statedTotal: moneyString().parse(String(Math.round(taxable * (at.supplierGstin === null ? 1 : 1.05)))), fileId,
       notes: null, lines: [{ kind: 'goods', poLineId: at.poLineId, receiptLineId: at.receiptLineId, qty: q(qty), rate: unitPriceString().parse(rate) }] }),
     at.staff);
     expect((await run((ctx) => postBillNow(ctx, { id }), at.staff)).status).toBe('posted');
@@ -199,8 +199,8 @@ describe.skipIf(!url || !superUrl)('debit notes', { timeout: 60_000 }, () => {
   });
 
   // auditor-2 on #396: the reversal follows what the bill claimed, as its entry posted it. A supplier that turns composition
-  // after the bill still has the bill's GST reversed; an unregistered supplier's bill claimed none, so none is reversed
-  // (its GST was part of the reject's cost, F3's rule, and leaves with it).
+  // after the bill still has the bill's GST reversed; an unregistered supplier's bill has no GST (RAD-267), so its note has
+  // none.
   it('reverses input GST as the bill claimed it: after the supplier turns composition, and none for an unregistered one', async () => {
     const at = await setup('2', '1');
     await bill(at, '3', '62000');
@@ -211,7 +211,7 @@ describe.skipIf(!url || !superUrl)('debit notes', { timeout: 60_000 }, () => {
     const { id: other } = await giveBack(plain, '1');
     expect([await entryOf(at, id), await entryOf(plain, other)]).toEqual([
       ['Creditors 65100.00 0.00', 'Input CGST 0.00 1550.00', 'Input SGST 0.00 1550.00', 'Stock in Hand 0.00 62000.00'].sort(),
-      ['Creditors 65100.00 0.00', 'Stock in Hand 0.00 65100.00'].sort()]);
+      ['Creditors 62000.00 0.00', 'Stock in Hand 0.00 62000.00'].sort()]);
   });
 
   // §8: applied only while the bill has anything open. Paid 150,000.00 of its 195,300.00, the bill takes 45,300.00 of the

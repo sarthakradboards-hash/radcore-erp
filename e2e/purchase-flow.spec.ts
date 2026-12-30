@@ -7,6 +7,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import pg from 'pg';
+import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
@@ -15,6 +16,9 @@ test.describe.configure({ mode: 'serial', timeout: 240_000 });
 test.use({ storageState: stateFor('admin') });
 
 const u = randomUUID().slice(0, 6).toUpperCase();
+// A made-up GSTIN: only a registered supplier's bill carries GST (RAD-267).
+const first14 = `27AAAAA${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}A1Z`;
+const GSTIN = `${first14}${gstinCheckChar(first14)}`;
 const SUPPLIER = `Flow supplier ${u}`;
 const ITEM = `Flow motor ${u}`;
 const STORE = `Flow store ${u}`;
@@ -50,7 +54,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     await api(r, '/items', { sku: `FM-${u}`, name: ITEM, categoryId, hsn, unit: 'NOS', barcode: null, serialised: true, hasChassis: true, purchasePrice: null });
     made.store = (await api<{ id: string }>(r, '/stock/locations', { code: `FS${u}`, name: STORE, kind: 'store' })).id;
     made.rejects = (await api<{ id: string }>(r, '/stock/locations', { code: `FR${u}`, name: REJECTS, kind: 'rejected' })).id;
-    made.supplier = (await api<{ id: string }>(r, '/parties', { name: `Flow plain supplier ${u}`, kinds: ['supplier'], gstin: null, pan: null, composition: false,
+    made.supplier = (await api<{ id: string }>(r, '/parties', { name: `Flow plain supplier ${u}`, kinds: ['supplier'], gstin: GSTIN, pan: null, composition: false,
       stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id;
   } finally { await admin.close(); }
 });
@@ -261,6 +265,7 @@ async function theirBill(page: Page, n: number | string, total: string) {
   await answerAttach(page);
   await page.getByLabel('Supplier’s invoice number').fill(`INV-${u}-${n}`);
   await page.getByLabel('Supplier’s invoice date').fill(today());
+  await page.getByLabel('Supplier’s GSTIN').fill(GSTIN);
   await page.getByLabel('Total on the supplier’s bill').fill(total);
   await page.getByLabel('Supplier’s bill', { exact: true }).setInputFiles({ name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 e2e') });
   await expect(page.getByText('Their bill is attached. Choose another file to replace it.')).toBeVisible();

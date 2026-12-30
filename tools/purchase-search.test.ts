@@ -53,9 +53,10 @@ describe.skipIf(!url || !superUrl)('searching the purchase lists', { timeout: 12
   async function bought(staff: Principal) {
     const name = `Supplier ${letters(12)}`;
     const billNo = `SB/${letters(8)}`;
+    const registered = `27AAAAA0001A1Z${gstinCheckChar('27AAAAA0001A1Z')}`; // made up: only a registered supplier charges GST
     const made = await run(async (ctx) => {
       await openFinancialYear(ctx, DATE);
-      const { id: supplierId } = await addParty(ctx, { name, kinds: ['supplier'], gstin: null, pan: null, composition: false,
+      const { id: supplierId } = await addParty(ctx, { name, kinds: ['supplier'], gstin: registered, pan: null, composition: false,
         stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${letters(12)}` });
       const hsn = `8507${digits(4)}`;
@@ -79,7 +80,7 @@ describe.skipIf(!url || !superUrl)('searching the purchase lists', { timeout: 12
     const { id: returnId } = await run((ctx) => addReturn(ctx, { supplierId: made.supplierId, businessDate: DATE, locationId: made.rejects,
       reason: 'Dented', notes: null, lines: [{ receiptLineId: lineId, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] }), staff);
     const { id: billId } = await run((ctx) => addBill(ctx, { supplierId: made.supplierId, businessDate: DATE, supplierInvoiceNumber: billNo,
-      supplierInvoiceDate: DATE, supplierGstin: null, statedTotal: moneyString().parse('105'), fileId: null, notes: null,
+      supplierInvoiceDate: DATE, supplierGstin: registered, statedTotal: moneyString().parse('105'), fileId: null, notes: null,
       lines: [{ kind: 'goods', poLineId: made.poLineId, receiptLineId: null, qty: q('1'), rate: unitPriceString().parse('100') }] }), staff);
     // What a search must never match, set after the documents so none of their checks see it.
     const first14 = `27${letters(3)}P${letters(1)}${digits(4)}${letters(1)}1Z`;

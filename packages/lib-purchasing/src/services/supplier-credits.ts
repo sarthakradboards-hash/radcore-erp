@@ -6,12 +6,12 @@
 import { purchasingTx, supplierCreditLines, supplierCredits } from '@radcore/db/purchasing';
 import { getCompanyProfile, holdPeriod, JOURNAL_SERIES, postEntry } from '@radcore/lib-accounts';
 import { dec, type Decimal, type Money, type Quantity } from '@radcore/lib-common';
-import { gstRateFor, lineTax, placeOfSupply, totalsOf, type LineTax } from '@radcore/lib-gst';
+import { lineTax, placeOfSupply, totalsOf, type LineTax } from '@radcore/lib-gst';
 import { AppError, holdSeries, readyFile, type Ctx } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
 import { eq, inArray } from 'drizzle-orm';
 import { at, signed } from './shared.ts';
-import { buyingFrom } from './suppliers.ts';
+import { buyingFrom, supplierRateFor } from './suppliers.ts';
 
 export type CreditNote = { supplierId: string; businessDate: string; noteNumber: string; noteDate: string; fileId: string;
   lines: readonly { itemId: string; qty: Quantity; rate: string }[] };
@@ -27,11 +27,10 @@ export async function postSupplierCredit(ctx: Ctx, note: CreditNote): Promise<{ 
   const labels = await itemLabels(ctx, note.lines.map((l) => l.itemId));
   const gone = note.lines.findIndex((l) => !labels.has(l.itemId));
   if (gone >= 0) throw new AppError('unknown_item', 'One of these items doesn’t exist', [{ path: ['lines', gone, 'itemId'], code: 'unknown', message: 'Choose an item' }]);
-  // A supplier with no GSTIN, or a composition dealer, charged no GST, so there's none to reverse.
-  const charges = supplier.gstin !== null && !supplier.composition;
   const taxed: (LineTax & { gstRate: string; gstRateSource: string })[] = [];
   for (const [n, l] of note.lines.entries()) {
-    const found = charges ? await gstRateFor(ctx, labels.get(l.itemId)?.hsn ?? '', note.noteDate).catch(at(['lines', n])) : { rate: '0', source: 'No GST charged' };
+    // A supplier that can't charge GST leaves none to reverse.
+    const found = await supplierRateFor(ctx, supplier, labels.get(l.itemId)?.hsn ?? '', note.noteDate).catch(at(['lines', n]));
     taxed.push({ ...lineTax({ qty: l.qty, rate: l.rate, discountPercent: '0', gstPercent: found.rate }, place.intraState), gstRate: found.rate, gstRateSource: found.source });
   }
   const t = totalsOf(taxed);
