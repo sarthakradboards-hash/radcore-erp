@@ -52,7 +52,7 @@ function SeveralTotals({ statement, book }: { statement: readonly Line[]; book: 
         <dt>{t('books.bank.several.difference')}</dt><dd>{formatMoney(totals.difference)}</dd>
       </dl>
       {totals.balanced ? null : <p className="kit-hint">{t('books.bank.several.unbalanced')}</p>}
-      <SubmitButton disabled={!totals.balanced}>{t('books.bank.match.save')}</SubmitButton>
+      <SubmitButton missing={totals.balanced ? undefined : t('books.bank.several.unbalanced')}>{t('books.bank.match.save')}</SubmitButton>
     </>
   );
 }

@@ -19,6 +19,7 @@ import { keyOf } from '../../../../../lib/api/query.ts';
 import { BucketRefused, postToBucket } from '../../../../../lib/files/post-to-bucket.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { BOOKING_MESSAGES } from '../shared.ts';
+import { assignQuietly } from '../../../../../components/ui/form/leave-guard.ts';
 
 const CHECK_TRIES = 30;
 const CHECK_EVERY_MS = 2000;
@@ -48,7 +49,7 @@ function DownloadButton({ kind, id, label }: { kind: Kind; id: string; label: st
       <button type="button" className="kit-button" aria-label={`${t('sales.booking.checklist.file.download')}: ${label}`}
         onClick={() => {
           setProblem('');
-          callContract(kind.downloadLink, { id }, { idempotencyKey: crypto.randomUUID() }).then(({ url }) => window.location.assign(url)).catch((e: unknown) => {
+          callContract(kind.downloadLink, { id }, { idempotencyKey: crypto.randomUUID() }).then(({ url }) => assignQuietly(url)).catch((e: unknown) => {
             setProblem(e instanceof ApiError ? (DOWNLOAD_MESSAGES[e.code] ?? e.envelope.message) : t('sales.booking.checklist.err.offline'));
           });
         }}>

@@ -75,7 +75,7 @@ export function Leaving({ e }: { e: Employee }) {
         <p><button type="button" className="kit-button" onClick={() => setAsking(true)}>{t('hr.exit.withdraw')}</button></p>
       ) : null}
       <ConfirmDialog open={asking} onOpenChange={setAsking} messages={HR_MESSAGES} title={t('hr.exit.withdraw.title', { name: e.name })}
-        body={t('hr.exit.withdraw.body')} action={t('hr.exit.withdraw')} done={t('hr.exit.withdrawn')}
+        body={t('hr.exit.withdraw.body')} action={t('hr.exit.withdraw')} keep done={t('hr.exit.withdrawn')}
         onConfirm={async () => { await back.submit({ id: e.id }); }} />
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
     </section>

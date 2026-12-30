@@ -96,12 +96,12 @@ export default function ReceiptPage() {
         ) }]} />
 
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={RECEIPT_MESSAGES} title={t('inward.delete.title')}
-        body={t('inward.delete.body')} action={t('inward.delete')} done={t('inward.deleted')}
+        body={t('inward.delete.body')} action={t('inward.delete')} keep done={t('inward.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/purchases/receipts'); }} />
 
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('inward.cancel.title', { number: receiptNumber(receipt.number) })}
         description={t('inward.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={RECEIPT_MESSAGES} cancel={t('inward.cancel.keep')} action={t('inward.cancel')}
+        messages={RECEIPT_MESSAGES} keep cancel={t('inward.cancel.keep')} action={t('inward.cancel')}
         onSubmit={async (v) => { await cancel.submit({ id, ...v }); setCancelledFrom(read.status); toHeading(); setDialog(null); later(t('inward.cancelled')); }}>
         <TextField name="businessDate" label={t('inward.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('inward.cancel.reason')} />

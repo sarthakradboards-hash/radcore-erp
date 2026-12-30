@@ -134,7 +134,7 @@ function ChangesTab({ active }: { active: boolean }) {
   return (
     <>
       <Filters id="changes-filters">
-        <Form aria-labelledby="changes-filters" schema={changeFilters} defaultValues={applied} saved={false}
+        <Form aria-labelledby="changes-filters" schema={changeFilters} filter defaultValues={applied} saved={false}
           onSubmit={async (f) => { setApplied(f); }}>
           <div className="admin-filters">
             <TextField name="from" label={t('admin.audit.from')} type="date" />
@@ -173,7 +173,7 @@ function EventsTab({ active }: { active: boolean }) {
   return (
     <>
       <Filters id="events-filters">
-        <Form aria-labelledby="events-filters" schema={eventFilters} defaultValues={applied} saved={false}
+        <Form aria-labelledby="events-filters" schema={eventFilters} filter defaultValues={applied} saved={false}
           onSubmit={async (f) => { setApplied(f); }}>
           <div className="admin-filters">
             <TextField name="from" label={t('admin.audit.from')} type="date" />

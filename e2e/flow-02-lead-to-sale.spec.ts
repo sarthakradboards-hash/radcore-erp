@@ -9,6 +9,7 @@ import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
+import { unitPageTests } from './unit-page.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -380,6 +381,8 @@ test.describe('the sale as it stands', () => {
 
 test.describe('admin, the figures behind it', () => {
   test.use({ storageState: stateFor('admin') });
+
+  unitPageTests({ run, u, BUYER, SOLD, CHASSIS, api, fact, heading, today });
 
   test('one customer, one unit moved once, the stock and the serial', async ({ request }) => {
     const parties = await api<{ items: { id: string; name: string }[] }>(request, 'post', '/parties/find', { filter: { search: BUYER }, limit: 50 });
