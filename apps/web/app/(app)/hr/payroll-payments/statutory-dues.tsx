@@ -93,7 +93,7 @@ export function StatutoryDues() {
       </FormDialog>
       <FormDialog key={cancelling?.id ?? ''} open={cancelling !== null} onOpenChange={(o) => { if (!o) setCancelling(null); }}
         title={t('hr.sp.cancelTitle', { number: cancelling?.number ?? '' })} description={t('hr.sp.cancelBody')}
-        schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={MESSAGES} cancel={t('hr.sp.keep')} action={t('hr.sp.cancelSubmit')}
+        schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={MESSAGES} keep cancel={t('hr.sp.keep')} action={t('hr.sp.cancelSubmit')}
         onSubmit={async (v) => {
           if (cancelling === null) return;
           await cancel.submit({ id: cancelling.id, ...v });

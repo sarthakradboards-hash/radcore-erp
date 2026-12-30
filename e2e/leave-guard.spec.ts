@@ -59,6 +59,17 @@ test('Back asks, staying keeps the typing, and leaving goes back', async ({ page
   await expect(page).toHaveURL(/\/sales\/quotes$/);
 });
 
+test('an outside click on a dialog with typing asks', async ({ page }) => {
+  const asked = answers(page, false);
+  await page.goto('/admin/parties');
+  await page.getByRole('button', { name: 'New party' }).click();
+  const name = page.getByRole('dialog', { name: 'New party' }).getByLabel('Name');
+  await name.fill('Half typed');
+  await page.mouse.click(5, 5);
+  expect(asked).toEqual(['confirm']);
+  await expect(name).toHaveValue('Half typed');
+});
+
 test('closing a dialog with typing in it asks, by Escape, × and Cancel', async ({ page }) => {
   await page.goto('/admin/parties');
   await page.getByRole('button', { name: 'New party' }).click();

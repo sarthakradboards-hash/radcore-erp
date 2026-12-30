@@ -65,7 +65,8 @@ type FormProps<I extends FieldValues, O extends FieldValues> = {
    * leave it out (`.omit(...)`) or make it `.optional()`; a schema that requires one cannot save (the alert says so). */
   schema: z.ZodType<O, I>;
   defaultValues: DefaultValues<I>;
-  /** Sends the save, usually `useApiMutation(contract).submit`. Throwing an ApiError puts its issues on the fields. */
+  /** Sends the save, usually `useApiMutation(contract).submit`. Throwing an ApiError puts its issues on the fields.
+   * Resolving `false` says nothing was saved (it only asked to confirm, or moved a step), so leaving still asks. */
   onSubmit: (values: O) => Promise<unknown>;
   /** Said to screen readers once the save succeeds, or false to say nothing. */
   saved?: string | false;
@@ -129,7 +130,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   const submit = form.handleSubmit(async (values) => {
     const refusedSave = guard.saving(form.getValues());
     try {
-      await onSubmit(values);
+      if ((await onSubmit(values)) === false) { refusedSave(); return; }
     } catch (e) {
       refusedSave();
       if (!(e instanceof ApiError)) {
