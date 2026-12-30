@@ -14,6 +14,7 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import pg from 'pg';
+import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { seedCompany, stateFor } from './people.ts';
 
@@ -27,6 +28,9 @@ const u = randomBytes(3).toString('hex').toUpperCase();
 // What the journey buys: two items from a supplier in the company's own state (Maharashtra, 27, so CGST and SGST), received into a store, with
 // a place of the rejects kind beside it.
 const SUPPLIER = { name: `Supplier ${u} Traders`, id: '' };
+// A made-up GSTIN: only a registered supplier's bill carries GST (RAD-267).
+const first14 = `27AAAAA${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}A1Z`;
+const GSTIN = `${first14}${gstinCheckChar(first14)}`;
 const ITEMS = [
   { name: `Buy charger ${u}`, sku: `BC-${u}`, qty: 10, rate: '500.00', id: '' },
   { name: `Buy battery ${u}`, sku: `BB-${u}`, qty: 4, rate: '1000.00', id: '' },
@@ -63,7 +67,7 @@ test.beforeAll(async () => {
       permissions: ['parties:write', 'parties:manage', 'parties:contact', 'items:write', 'locations:write', 'gst:write', 'cost:read'] };
     await runInTransaction(createDatabase(pool), { readOnly: false, isolation: 'read committed' }, staff, randomUUID(), async (ctx: Ctx) => {
       await openFinancialYear(ctx, today());
-      const { id } = await addParty(ctx, { name: SUPPLIER.name, kinds: ['supplier'], gstin: null, pan: null, composition: false, stateCode: '27',
+      const { id } = await addParty(ctx, { name: SUPPLIER.name, kinds: ['supplier'], gstin: GSTIN, pan: null, composition: false, stateCode: '27',
         phone: '9876501234', email: `buy.${u.toLowerCase()}@example.test`, addressLine1: '3 Mill Road', addressLine2: 'Camp', city: 'Pune', pincode: '411001' });
       SUPPLIER.id = id;
       const { id: categoryId } = await addCategory(ctx, { name: `Buy cat ${u}` });
@@ -238,6 +242,7 @@ async function enterBill(page: Page, bill: { n: number; item: number; qty: strin
   await pick(page, /^Supplier/, SUPPLIER.name);
   await page.getByLabel('Supplier’s invoice number').fill(`INV-${u}-${bill.n}`);
   await page.getByLabel('Supplier’s invoice date').fill(today());
+  await page.getByLabel('Supplier’s GSTIN').fill(GSTIN);
   await page.getByLabel('Total on the supplier’s bill').fill(bill.total);
   await page.getByLabel('Supplier’s bill', { exact: true }).setInputFiles({ name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 e2e') });
   await expect(page.getByText('Their bill is attached. Choose another file to replace it.')).toBeVisible();

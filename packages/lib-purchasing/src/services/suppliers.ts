@@ -1,6 +1,7 @@
 // The supplier a purchasing document is for (ADR-008 §5, §7): a party we buy from (lib-accounts' BUYS_FROM_KINDS), and
 // switched on. Shared by purchase orders and bills.
 import { BUYS_FROM_KINDS, getPartyById } from '@radcore/lib-accounts';
+import { gstRateFor, supplierKind } from '@radcore/lib-gst';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 
 type Supplier = { name: string; stateCode: string; gstin: string | null; pan: string | null; composition: boolean; overseas: boolean };
@@ -8,6 +9,13 @@ type Supplier = { name: string; stateCode: string; gstin: string | null; pan: st
 /** An overseas supplier sells us services in rupees only, never goods (ADR-010 §4, RAD-153). */
 export const servicesOnly = (name: string) => new AppError('overseas_services_only', `${name} is an overseas supplier of services: it takes no goods`,
   [{ path: ['supplierId'], code: 'overseas_services_only', message: 'An overseas supplier bills services only' }]);
+
+/** The rate a supplier's line is taxed at (RC-014, ADR-008 §7a): only a regular supplier charges GST.
+ * shortcut: judged by the party's kind today (parties keep no history), so a late bill dated before a change takes the new one. */
+export async function supplierRateFor(ctx: Ctx, supplier: { gstin: string | null; composition: boolean }, hsn: string, on: string):
+  Promise<{ rate: string; source: string }> {
+  return supplierKind(supplier) === 'regular' ? gstRateFor(ctx, hsn, on) : { rate: '0', source: 'No GST charged' };
+}
 
 /** Each supplier's name, by id, for a page of documents. shortcut: one read per distinct supplier, as lib-sales'
  * partyNames; a batched reader joins lib-accounts if pages grow. */

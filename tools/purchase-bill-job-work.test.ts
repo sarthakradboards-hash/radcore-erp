@@ -81,7 +81,7 @@ describe.skipIf(!url || !superUrl)('a job worker’s bill', { timeout: 60_000 },
   };
 
   /** F16: 4 KIT at 1,000.00 sent to the job worker; 3 FRAME made from 3 at 150.00 a frame, 1 kit lost; job work at 18%. */
-  async function setup() {
+  async function setup(o: { registered?: boolean } = {}) {
     const staff = await person();
     const made = await run(async (ctx) => {
       await openFinancialYear(ctx, DATE);
@@ -91,7 +91,7 @@ describe.skipIf(!url || !superUrl)('a job worker’s bill', { timeout: 60_000 },
       const item = (name: string) => addItem(ctx, { sku: `${name}-${tag()}`, name, categoryId, hsn: '8714', unit: 'NOS', barcode: null,
         serialised: false, hasChassis: false, purchasePrice: unitPriceString().parse('1') });
       const [kit, frame] = [(await item('KIT')).id, (await item('FRAME')).id];
-      const supplierGstin = gstin();
+      const supplierGstin = o.registered === false ? null : gstin();
       const { id: partyId } = await addParty(ctx, { name: `Job worker ${tag()}`, kinds: ['supplier'], gstin: supplierGstin, pan: null,
         composition: false, stateCode: '27', phone: null, email: null, addressLine1: '1 Works Road', addressLine2: null, city: 'Pune', pincode: '411019' });
       const place = async (kind: 'stores' | 'job_work', party: string | null = null) =>
@@ -142,6 +142,14 @@ describe.skipIf(!url || !superUrl)('a job worker’s bill', { timeout: 60_000 },
     const blind: Principal = { ...at.staff, permissions: ['purchasing:read'] };
     expect((await run((ctx) => getBillById(ctx, { id }), blind)).lines[0]).toMatchObject({ chargeRate: null, receiptNumber: null,
       overChargeRate: null, overTolerance: null });
+  });
+
+  // RAD-267: a job worker with no GSTIN charges no GST.
+  it('works out an unregistered job worker’s charge at 0% GST', async () => {
+    const at = await setup({ registered: false });
+    const { id } = await draft(at, [charge(at, '3', '150')], '450');
+    expect((await post(at, id)).status).toBe('posted');
+    expect(await entryOf(at, id)).toEqual(['Creditors 0.00 450.00', 'Job Work Charges to be Billed 450.00 0.00'].sort());
   });
 
   it('bills a line no further than it made, and puts a difference within the tolerance on the frames still held', async () => {

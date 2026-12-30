@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { addExpense, addExpenseCategory, addParty, compareDayNow, dayByDate, daysPage, figuresPage, recordPayment,
   postExpenseNow } from '@radcore/lib-accounts';
 import { createExpense, RECONCILIATION_FILES } from '@radcore/lib-accounts/contract';
-import { moneyString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { gstinCheckChar, moneyString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { runInTransaction } from '@radcore/lib-platform/runtime';
 import { addOrder, addReceipt, addReturn, addBill, getOrderById, getReceiptById, getReturnById, placeOrder, postBillNow, postReceipt,
@@ -94,9 +94,10 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
       from radcore.invoices i join radcore.parties p on p.id = i.party_id where i.id = $1`, [dropped]);
     expect(cancelled.round_off).not.toBe('0.00');
 
-    const supplier = (name: string) => run((ctx) => addParty(ctx, { name, kinds: ['supplier'], gstin: null, pan: null, composition: false,
+    const supplier = (name: string, gstin: string | null = null) => run((ctx) => addParty(ctx, { name, kinds: ['supplier'], gstin, pan: null, composition: false,
       stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).then((p) => p.id);
-    const goods = await supplier('Made-up Frames');
+    const framesGstin = `27QDCTA0001A1Z${gstinCheckChar('27QDCTA0001A1Z')}`; // made up: only a registered supplier charges GST
+    const goods = await supplier('Made-up Frames', framesGstin);
     const spender = await supplier('Made-up Couriers');
     const file = (kind: string) => {
       const fileId = randomUUID();
@@ -128,7 +129,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
     const billFile = await file('purchase_bill');
     await run(async (ctx) => {
       const { id: billId } = await addBill(ctx, { supplierId: goods, businessDate: DATE, supplierInvoiceNumber: 'BILL-1', supplierInvoiceDate: DATE,
-        supplierGstin: null, statedTotal: moneyString().parse('195300'), fileId: billFile, notes: null,
+        supplierGstin: framesGstin, statedTotal: moneyString().parse('195300'), fileId: billFile, notes: null,
         lines: [{ kind: 'goods', poLineId: bought.poLineId, receiptLineId: bought.receiptLineId, qty: q('3'), rate: price('62000') }] });
       await postBillNow(ctx, { id: billId });
     });

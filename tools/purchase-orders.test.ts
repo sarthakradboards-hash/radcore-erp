@@ -4,7 +4,7 @@
 // or its placer's limit. Each test makes its own supplier, item and role, so the shuffled order doesn't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear } from '@radcore/lib-accounts';
-import { moneyString, percentString, PURCHASE_ORDER_STATUSES, quantityString, STATE_TRANSITIONS, unitPriceString } from '@radcore/lib-common';
+import { PURCHASE_ORDER_STATUSES, STATE_TRANSITIONS, gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -22,6 +22,12 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 // A fixed past day, so no test reads the run date (RC-156).
 const DATE = '2026-11-15';
 const KEYS = ['purchasing:read', 'purchasing:write', 'parties:write', 'parties:manage', 'items:write', 'cost:read', 'gst:write'];
+// A GSTIN belongs to one party and the test database is shared, so the letters are random too: no counter (RC-222).
+const letters = (n: number) => [...randomBytes(n)].map((b) => String.fromCharCode(65 + (b % 26))).join('');
+const gstin = () => {
+  const first14 = `27${letters(3)}C${letters(1)}${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}${letters(1)}1Z`;
+  return `${first14}${gstinCheckChar(first14)}`;
+};
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 // 2 × 50,000.00 at 5% GST: 1,05,000.00 with tax.
 const line = (itemId: string, qty = '2') => ({ itemId, qty: quantityString().parse(qty), rate: unitPriceString().parse('50000') });
@@ -64,14 +70,14 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
   const approver = async () => newUser(['purchasing:read', 'purchasing:approve', 'cost:read'], await role());
 
   // A supplier (or, with `kinds`, another party) and an item with a GST rate of its own from the test's day.
-  async function setup(kinds: string[] = ['supplier']) {
+  async function setup(kinds: string[] = ['supplier'], o: { supplier?: 'composition' | 'unregistered'; unrated?: boolean } = {}) {
     return run(async (ctx) => {
       await openFinancialYear(ctx, DATE);
-      const { id: supplierId } = await addParty(ctx, { name: `Supplier ${tag()}`, kinds: kinds as never, gstin: null, pan: null,
-        composition: false, stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
+      const { id: supplierId } = await addParty(ctx, { name: `Supplier ${tag()}`, kinds: kinds as never, gstin: o.supplier === 'unregistered' ? null : gstin(), pan: null,
+        composition: o.supplier === 'composition', stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
       const hsn = `8507${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
-      await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
+      if (o.unrated !== true) await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
       const { id: itemId } = await addItem(ctx, { sku: `P-${tag()}`, name: 'Battery pack', categoryId, hsn, unit: 'NOS', barcode: null,
         serialised: false, hasChassis: false, purchasePrice: unitPriceString().parse('50000') });
       return { supplierId, itemId };
@@ -104,6 +110,27 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect([o.status, o.total, o.amounts.taxable, o.approvedTotal, o.awaitingApproval]).toEqual(['placed', '105000.00', '100000.00', null, false]);
     expect(o.lines.map((l) => [l.qty, l.received, l.amounts.lineTotal, l.name])).toEqual([['2.000', '0.000', '105000.00', 'Battery pack']]);
     expect(await code(run((ctx) => placeOrder(ctx, { id }), maker))).toBe('wrong_status');
+  });
+
+  // RAD-267: a supplier that can't charge GST has its order at the goods' own value, on the draft, against the placer's
+  // limit and once placed; a regular one's 105,000.00 (above) is over that limit. With no rate to look up, its item needs none.
+  it('works out a composition or unregistered supplier’s PO at 0% GST', async () => {
+    for (const supplier of ['composition', 'unregistered'] as const) {
+      const at = await setup(['supplier'], { supplier });
+      const maker = await placer('100000');
+      const { id } = await draft(at, maker);
+      const read = () => run((ctx) => getOrderById(ctx, { id }), maker);
+      expect([(await read()).amounts.total, (await read()).amounts.taxable]).toEqual(['100000.00', '100000.00']);
+      expect((await run((ctx) => placeOrder(ctx, { id }), maker)).status).toBe('placed');
+      expect([(await read()).total, (await read()).amounts.cgst]).toEqual(['100000.00', '0.00']);
+    }
+    const maker = await placer('500000');
+    const free = await setup(['supplier'], { supplier: 'unregistered', unrated: true });
+    const { id } = await draft(free, maker);
+    expect((await run((ctx) => placeOrder(ctx, { id }), maker)).status).toBe('placed');
+    const taxed = await setup(['supplier'], { unrated: true });
+    const refused = await draft(taxed, maker);
+    expect(await code(run((ctx) => placeOrder(ctx, { id: refused.id }), maker))).toBe('no_gst_rate');
   });
 
   it('sends a PO above its placer’s limit for someone else’s approval under purchasing:approve, which places it', async () => {

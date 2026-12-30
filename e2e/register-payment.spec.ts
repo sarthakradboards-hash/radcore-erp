@@ -1,8 +1,9 @@
 // Register payment (RAD-223; BRD AC-03): one receipt recorded from an invoice is applied to it and to the dealer's other open
 // invoice, to the paisa. The dialog and the page warn of a receipt waiting for approval and of money not yet applied.
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
+import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedReadyFile, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
@@ -11,6 +12,9 @@ test.use({ storageState: stateFor('admin') });
 
 const u = randomUUID().slice(0, 6).toUpperCase();
 const today = indiaDate(new Date());
+// A made-up GSTIN: only a registered supplier's bill carries GST (RAD-267).
+const first14 = `27AAAAA${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}A1Z`;
+const GSTIN = `${first14}${gstinCheckChar(first14)}`;
 const enc = (o: unknown) => encodeURIComponent(JSON.stringify(o));
 const invoices: { id: string; number: string }[] = [];
 let dealerId = '';
@@ -278,7 +282,7 @@ test('on an invoice, a balance that drops while the form is open is told before 
 test('on a bill, the balance is read anew, on the press and again before money is recorded', async ({ page, browser, baseURL }) => {
   test.setTimeout(120_000);
   const r = setup;
-  const supplierId = (await api<{ id: string }>(r, 'post', '/parties', { name: `Pay supplier ${u}`, kinds: ['supplier'], gstin: null, pan: null, composition: false,
+  const supplierId = (await api<{ id: string }>(r, 'post', '/parties', { name: `Pay supplier ${u}`, kinds: ['supplier'], gstin: GSTIN, pan: null, composition: false,
     stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id;
   const rejects = (await api<{ id: string }>(r, 'post', '/stock/locations', { code: `PAYR-${u}`, name: `Pay rejects ${u}`, kind: 'rejected' })).id;
   const order = await api<{ id: string }>(r, 'post', '/purchasing/orders', { supplierId, businessDate: today, expectedBy: null, notes: null,
@@ -296,7 +300,7 @@ test('on a bill, the balance is read anew, on the press and again before money i
   await api(r, 'post', `/purchasing/receipts/${receipt.id}/post`, { lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: '1.000', rejected: '0.000' }],
     rejectReason: null, serials: [] }] });
   const bill = await api<{ id: string }>(r, 'post', '/purchasing/bills', { supplierId, businessDate: today, supplierInvoiceNumber: `PB-${u}`, supplierInvoiceDate: today,
-    supplierGstin: null, statedTotal: '1050.00', fileId: await seedReadyFile('purchase_bill'), notes: null,
+    supplierGstin: GSTIN, statedTotal: '1050.00', fileId: await seedReadyFile('purchase_bill'), notes: null,
     lines: [{ kind: 'goods', poLineId, receiptLineId, qty: '1.000', rate: '1000.00' }] });
   await api(r, 'post', `/purchasing/bills/${bill.id}/post`, {});
   const doc: Doc = { partyId: supplierId, kind: 'payment', table: 'purchase_bills', id: bill.id };

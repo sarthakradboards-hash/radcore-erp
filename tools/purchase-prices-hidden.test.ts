@@ -3,7 +3,7 @@
 // no rate, value, tax or total, and still receives, inspects and posts a receipt by quantity alone.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear } from '@radcore/lib-accounts';
-import { percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
+import { gstinCheckChar, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, loadConfig, showApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -19,6 +19,12 @@ import { createApp, listen } from '../apps/api/src/app.ts';
 import purchasingRoutes from '../apps/api/src/routes/purchasing.ts';
 import { listAuditTrailPage } from '../packages/lib-platform/src/audit-trail.ts';
 
+// A GSTIN belongs to one party and the test database is shared, so the letters are random too: no counter (RC-222).
+const letters = (n: number) => [...randomBytes(n)].map((b) => String.fromCharCode(65 + (b % 26))).join('');
+const gstin = () => {
+  const first14 = `27${letters(3)}C${letters(1)}${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}${letters(1)}1Z`;
+  return `${first14}${gstinCheckChar(first14)}`;
+};
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -60,13 +66,14 @@ describe.skipIf(!url || !superUrl)('purchase prices are costs', { timeout: 30_00
     return { kind: 'user', userId: rows[0]?.id ?? '', permissions, role: roleKey };
   };
 
+  // The supplier's GSTIN is made up: only a registered supplier charges GST.
   /** A buyer, a storekeeper without cost:read, a supplier, an item, two places and a placed order of 2 at 50,000. */
   async function setup() {
     const buyer = await person(BUYER, '100000000');
     const keeper = await person(STORES);
     const made = await run(async (ctx) => {
       await openFinancialYear(ctx, DATE);
-      const { id: supplierId } = await addParty(ctx, { name: `Supplier ${tag()}`, kinds: ['supplier'], gstin: null, pan: null, composition: false,
+      const { id: supplierId } = await addParty(ctx, { name: `Supplier ${tag()}`, kinds: ['supplier'], gstin: gstin(), pan: null, composition: false,
         stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
       const hsn = `8507${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;

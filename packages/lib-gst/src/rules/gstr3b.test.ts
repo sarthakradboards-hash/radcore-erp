@@ -54,6 +54,14 @@ describe('buildGstr3b', () => {
     expect(g.t5).toEqual({ inter: '0.00', intra: '1000.00' });
   });
 
+  // RAD-267: an unregistered supplier's bill carries no GST, so its 0% mustn't put it in Table 5.
+  it('puts 0% lines from registered suppliers in 5, an unregistered supplier’s nowhere', () => {
+    const zero = { gstRate: '0.000000', cgst: '0.00', sgst: '0.00', creditCgst: '0.00', creditSgst: '0.00' };
+    const g = build([], [bought(zero), bought({ ...zero, composition: true }), bought({ ...zero, registered: false }),
+      bought({ ...zero, registered: false, intraState: false })]);
+    expect(g.t5).toEqual({ inter: '0.00', intra: '2000.00' });
+  });
+
   it('lowers 4(A)(5) by a supplier return in its own month, and by an earlier bill cancelled this month', () => {
     const g = build([], [bought(), bought({ documentTable: 'supplier_returns', sign: -1, taxable: '200.00', cgst: '18.00', sgst: '18.00', creditCgst: '18.00',
       creditSgst: '18.00' }), bought({ sign: -1, documentDate: '2026-11-20', supplierInvoiceDate: '2026-10-02' })]);

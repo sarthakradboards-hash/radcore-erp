@@ -3,6 +3,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
+import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedRole, stateFor, type Person } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
@@ -11,6 +12,9 @@ test.describe.configure({ mode: 'serial', timeout: 120_000 });
 
 const ROLE = 'stores_no_cost';
 const u = randomUUID().slice(0, 6).toUpperCase();
+// A made-up GSTIN: only a registered supplier's bill carries GST (RAD-267).
+const first14 = `27AAAAA${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}A1Z`;
+const GSTIN = `${first14}${gstinCheckChar(first14)}`;
 // 2 × 12,345.00 at 18%: 24,690.00, tax 4,444.20, total 29,134 after round-off. None of them may show to the storekeeper.
 const PRICES = /12,?345|24,?690|4,?444|29,?134/;
 const today = () => indiaDate(new Date());
@@ -55,7 +59,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
       serialised: false, hasChassis: false, purchasePrice: null });
     const store = (await post<{ id: string }>(r, '/stock/locations', { code: `HS${u}`, name: `Hidden store ${u}`, kind: 'store' })).id;
     const rejects = (await post<{ id: string }>(r, '/stock/locations', { code: `HR${u}`, name: `Hidden rejects ${u}`, kind: 'rejected' })).id;
-    const supplierId = (await post<{ id: string }>(r, '/parties', { name: `Hidden supplier ${u}`, kinds: ['supplier'], gstin: null, pan: null, composition: false,
+    const supplierId = (await post<{ id: string }>(r, '/parties', { name: `Hidden supplier ${u}`, kinds: ['supplier'], gstin: GSTIN, pan: null, composition: false,
       stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id;
     ids.order = (await post<{ id: string }>(r, '/purchasing/orders', { supplierId, businessDate: today(), expectedBy: null, notes: null,
       lines: [{ itemId, qty: '2.000', rate: '12345.00' }] })).id;

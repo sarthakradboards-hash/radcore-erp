@@ -10,7 +10,7 @@
 // reached or listed (the ratchet). Its known limit: it catches only the shapes the seed holds.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addAccount, addExpense, addExpenseCategory, addParty, openFinancialYear, postExpenseNow, postManual, recordPayment, recordTransfer, setCreditTerms, systemAccountId, vyaparOpenDocuments, vyaparParties, vyaparTds } from '@radcore/lib-accounts';
-import { moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
+import { gstinCheckChar, moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
 import { hire, newApplicant, newOpening } from '@radcore/lib-hr';
 import { newBank, newSalary } from '@radcore/lib-payroll';
 import { assetAdd, newProject, planAdd } from '@radcore/lib-ops';
@@ -46,6 +46,7 @@ import { postedDelivery } from './delivered-fixture.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
+const supplierGstin = `27QRSTA0001A1Z${gstinCheckChar('27QRSTA0001A1Z')}`; // made up, under letters of this file's own
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -163,10 +164,10 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     // The base: parties, an item of each kind, places, and stock on hand.
     const base = await run(async (ctx) => {
       await openFinancialYear(ctx, DATE);
-      const party = async (name: string, kinds: string[]) => (await addParty(ctx, { name: `${name} ${tag()}`, kinds: kinds as never, gstin: null,
+      const party = async (name: string, kinds: string[], gstin: string | null = null) => (await addParty(ctx, { name: `${name} ${tag()}`, kinds: kinds as never, gstin,
         pan: null, composition: false, stateCode: '27', phone: null, email: null, addressLine1: '1 Test Road', addressLine2: null, city: 'Pune',
         pincode: '411001' })).id;
-      const [customer, supplier, jobWorker] = [await party('Customer', ['customer']), await party('Supplier', ['supplier']),
+      const [customer, supplier, jobWorker] = [await party('Customer', ['customer']), await party('Supplier', ['supplier'], supplierGstin),
         await party('Job worker', ['supplier'])];
       const { id: categoryId } = await addCategory(ctx, { name: `Sweep ${tag()}` });
       const hsn = `8711${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
@@ -263,7 +264,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
           (id, kind, store_key, filename, content_type, size, status) select $1, 'expense_bill', $2, 'bill.pdf', 'application/pdf', 2048, 'ready'
           from p`, [fileId, `expense_bill/${fileId}`]);
         const expense = async (amount: string, payFromAccountId: string | null) => (await addExpense(ctx, { businessDate: DATE, supplierId: base.supplier,
-          supplierInvoiceNumber: `EXP/${tag()}`, supplierInvoiceDate: DATE, supplierGstin: null, payFromAccountId, statedTotal: m(amount), fileId, notes: null,
+          supplierInvoiceNumber: `EXP/${tag()}`, supplierInvoiceDate: DATE, supplierGstin, payFromAccountId, statedTotal: m(amount), fileId, notes: null,
           lines: [{ categoryId, accountId: accountIds[0] ?? '', description: 'Sweep', taxable: m(amount), gstRate: percentString().parse('0'), cgst: m('0'),
             sgst: m('0'), igst: m('0') }] })).id;
         const draft = await expense('100', null);
@@ -331,7 +332,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       add(['GET /purchasing/receipts/:id'], posted.id, undone.id, draft.id);
       // A draft bill on the PO line (a bill names its receipt line from RAD-138's posting PR).
       const bill = await run((ctx) => addBill(ctx, { supplierId: base.supplier, businessDate: DATE, supplierInvoiceNumber: `INV/${tag()}`,
-        supplierInvoiceDate: DATE, supplierGstin: null, statedTotal: m('210'), fileId: null, notes: null,
+        supplierInvoiceDate: DATE, supplierGstin, statedTotal: m('210'), fileId: null, notes: null,
         lines: [{ kind: 'goods', poLineId: lineId, receiptLineId: null, qty: q('2'), rate: r('100') }] }));
       // A bill 3% over the PO rate on the accepted goods, past the 2% tolerance, waits for bills:approve. Posting needs the
       // supplier's file, so one is recorded as uploaded and ready.
@@ -342,7 +343,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const acceptedLine = (await run((ctx) => getReceiptById(ctx, { id: posted.id }))).lines[0]?.id ?? null;
       const over = await run(async (ctx) => {
         const { id } = await addBill(ctx, { supplierId: base.supplier, businessDate: DATE, supplierInvoiceNumber: `INV/${tag()}`,
-          supplierInvoiceDate: DATE, supplierGstin: null, statedTotal: m('108.15'), fileId, notes: null,
+          supplierInvoiceDate: DATE, supplierGstin, statedTotal: m('108.15'), fileId, notes: null,
           lines: [{ kind: 'goods', poLineId: lineId, receiptLineId: acceptedLine, qty: q('1'), rate: r('103') }] });
         return { id, asked: await postBillNow(ctx, { id }) };
       });

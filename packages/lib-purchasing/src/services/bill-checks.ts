@@ -11,7 +11,7 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { createPurchaseBill, getPurchaseBill } from '../contract.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
 import { at, type Unmasked } from './shared.ts';
-import { buyingFrom, servicesOnly } from './suppliers.ts';
+import { buyingFrom, servicesOnly, supplierRateFor } from './suppliers.ts';
 
 export type Status = 'draft' | 'posted' | 'cancelled';
 export type BillIn = In<typeof createPurchaseBill>;
@@ -176,8 +176,8 @@ type Taxed = LineTax & { gstRate: string; gstRateSource: string; reverseCharge: 
 /** The bill's tax from its own lines (RC-056): each at the rate in force on the supplier's invoice date for its item's HSN,
  * or its charge's HSN or SAC; the supplier sells, we buy, so the place of supply is ours (§7, as a PO's). A charge under
  * reverse charge on that date (ADR-010 §4) carries no tax of the supplier's: its tax is ours, by the same heads, and an
- * overseas supplier's (state 96) is always IGST. */
-export async function amountsOf(ctx: Ctx, supplier: RcmParty & { stateCode: string }, on: string, lines: readonly (typeof purchaseBillLines.$inferSelect)[]) {
+ * overseas supplier's (state 96) is always IGST. Any other line of a supplier that isn't regular is at 0 (§7a). */
+export async function amountsOf(ctx: Ctx, supplier: RcmParty & { stateCode: string; composition: boolean }, on: string, lines: readonly (typeof purchaseBillLines.$inferSelect)[]) {
   const { company } = await getCompanyProfile(ctx);
   if (company === null) throw new AppError('company_profile_incomplete', 'Set the company’s GSTIN, address and state to work out the GST');
   const place = placeOfSupply(supplier.stateCode, company.stateCode, null);
@@ -187,10 +187,12 @@ export async function amountsOf(ctx: Ctx, supplier: RcmParty & { stateCode: stri
   for (const [n, l] of lines.entries()) {
     // A job worker's charge is a service, taxed at its own SAC, not its made item's HSN.
     const hsn = l.kind === 'goods' ? labels.get(l.itemId ?? '')?.hsn ?? '' : l.hsn ?? '';
-    const rate = await gstRateFor(ctx, hsn, on).catch(at(['lines', n]));
+    // Reverse charge first: our tax is owed at the real rate, whatever the supplier can charge.
+    const ours = l.kind === 'charge' && isReverseCharge(hsn, supplier, on, rules);
+    const rate = await (ours ? gstRateFor(ctx, hsn, on) : supplierRateFor(ctx, supplier, hsn, on)).catch(at(['lines', n]));
     const t = l.kind === 'charge' ? lineTax({ qty: '1', rate: l.amount ?? '0', discountPercent: '0', gstPercent: rate.rate }, place.intraState)
       : lineTax({ qty: l.qty ?? '0', rate: l.rate ?? '0', discountPercent: '0', gstPercent: rate.rate }, place.intraState);
-    if (l.kind === 'charge' && isReverseCharge(hsn, supplier, on, rules)) {
+    if (ours) {
       const nil = roundMoney('0');
       taxed.push({ taxable: t.taxable, cgst: nil, sgst: nil, igst: nil, lineTotal: t.taxable, gstRate: rate.rate, gstRateSource: rate.source,
         reverseCharge: { cgst: t.cgst, sgst: t.sgst, igst: t.igst } });

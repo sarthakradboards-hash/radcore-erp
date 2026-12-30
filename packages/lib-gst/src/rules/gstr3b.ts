@@ -79,10 +79,11 @@ export function buildGstr3b(outward: readonly OutwardLine[], inward: readonly In
   const d1 = asWork(o.reclaimed);
   const reversed = sum([b1, b2]);
   const net: Work = { taxable: dec('0'), ...eachHead((h) => available[h].minus(reversed[h])) };
-  // Table 5: a composition supplier's lines and every 0% line bought, by inter- or intra-state.
+  // Table 5: a composition supplier's lines and every 0% line bought from a registered one, by inter- or intra-state.
+  // An unregistered supplier's goes nowhere (ADR-010 §6).
   const t5Value = (intra: boolean) => {
     const w = zero();
-    for (const l of inward.filter((x) => x.rcmCgst === null && x.intraState === intra && (x.composition || dec(x.gstRate).isZero()))) {
+    for (const l of inward.filter((x) => x.rcmCgst === null && x.registered && x.intraState === intra && (x.composition || dec(x.gstRate).isZero()))) {
       w.taxable = w.taxable.plus(dec(l.taxable).times(l.sign));
     }
     return roundMoney(w.taxable);
