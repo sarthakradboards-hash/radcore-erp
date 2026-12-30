@@ -72,13 +72,15 @@ const LABEL_READS: Readonly<Record<string, readonly string[]>> = {
   'tds:read': ['tds_deposits'],
   'journal:read': ['journal_entries', 'accounts'],
   'jobs:read': ['jobs'],
-  'stock:read': ['stock_transfers', 'stock_counts', 'stock_adjustments', 'job_work_challans', 'job_work_receipts', 'opening_balances'],
+  'stock:read': ['stock_transfers', 'stock_counts', 'stock_adjustments', 'job_work_challans', 'job_work_receipts'],
+  'reports:read': ['opening_balances'],
   'parties:read': ['parties'],
   'items:read': ['items', 'item_categories'],
   'locations:read': ['locations'],
   'prices:read': ['price_lists'],
   'leads:read': ['leads'],
-  'campaigns:read': ['lead_sources', 'campaigns'],
+  'leads:setup': ['lead_sources'],
+  'campaigns:read': ['campaigns'],
   'employees:read': ['employees'],
   'users:read': ['users'],
 };
@@ -100,10 +102,10 @@ async function labelsOf(ctx: Ctx, ids: readonly string[]): Promise<Map<string, {
 }
 
 /** The documents with exactly this number that this viewer may see. */
-async function numberedIds(ctx: Ctx, number: string): Promise<string[]> {
+async function numberedRecords(ctx: Ctx, number: string): Promise<{ table: string; id: string }[]> {
   const rows = await platformTx(ctx).select({ table: vAuditLabels.tableName, id: vAuditLabels.id }).from(vAuditLabels)
     .where(and(eq(vAuditLabels.numbered, true), eq(vAuditLabels.label, number)));
-  return rows.filter((r) => mayName(ctx, r.table ?? '')).map((r) => r.id ?? '');
+  return rows.map((r) => ({ table: r.table ?? '', id: r.id ?? '' })).filter((r) => mayName(ctx, r.table));
 }
 
 /** listAuditTrail (audit:read): newest first. */
@@ -112,7 +114,7 @@ export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output
   const key = auditPageStart(occurred, input.after);
   const tx = platformTx(ctx);
   // A document's rows and its lines' rows.
-  const numbered = number === undefined ? undefined : await numberedIds(ctx, number);
+  const numbered = number === undefined ? undefined : await numberedRecords(ctx, number);
   const rows = await tx.select({
     id: auditLog.id, occurredAt: auditLog.occurredAt, seq: auditLog.seq, tableName: auditLog.tableName,
     recordId: auditLog.recordId, op: auditLog.op, changed: auditLog.changed, createdBy: auditLog.createdBy,
@@ -124,8 +126,10 @@ export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output
       recordId === undefined ? undefined : eq(auditLog.recordId, recordId),
       principal === undefined ? undefined : eq(auditLog.createdBy, principalKey(principal)),
       op === undefined ? undefined : eq(auditLog.op, op),
-      // No document by that number: inArray of nothing matches nothing.
-      numbered === undefined ? undefined : or(inArray(auditLog.recordId, numbered), inArray(auditLog.ownerId, numbered)),
+      // Table and id together, as ix_audit_log_table_record has them; with no document, inArray of nothing matches nothing.
+      numbered === undefined ? undefined : or(
+        ...numbered.map((d) => and(eq(auditLog.tableName, d.table), eq(auditLog.recordId, d.id))),
+        inArray(auditLog.ownerId, numbered.map((d) => d.id))),
       after([auditLog.occurredAt, auditLog.seq], key && [key.occurredAt, key.seq], 'desc'),
     ))
     .orderBy(desc(auditLog.occurredAt), desc(auditLog.seq))
