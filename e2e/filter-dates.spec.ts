@@ -36,11 +36,15 @@ test('a list filter refuses a half-typed date and a reversed range, and one pres
   await clear.click();
   await expect(from).toHaveValue('');
   await expect(to).toHaveValue('');
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  // Not Next's page announcer, a permanent empty alert.
+  await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toHaveCount(0);
 });
 
 test('the job register refuses a half-typed date and keeps its list', async ({ page }) => {
+  // The page's own first read is over before reads are counted: WebKit can send it after the table shows.
+  const first = page.waitForResponse((r) => r.url().includes('/api/jobs/register'));
   await page.goto('/workshop/register');
+  await first;
   const from = page.getByLabel('In from');
   await expect(page.getByRole('table', { name: 'Job register' })).toBeVisible();
   let asked = 0;
