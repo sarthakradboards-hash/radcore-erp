@@ -61,6 +61,12 @@ test('a quote’s lines in lakhs: a table where it fits, cards where it doesn’
   const named = (text: string) => page.locator('#main .kit-table-stack tbody tr > :first-child', { hasText: text }).evaluate((cell) => getComputedStyle(cell, '::before').content);
   expect(await named(ITEM)).toBe('"Item"');
   expect(await named('Accessories')).toBe('none');
+  // The tab says "Lines", so the caption is for screen readers; a phone's card leaves out a zero IGST, not the CGST.
+  await expect(page.locator('#main .kit-table-stack caption')).toHaveClass('visually-hidden');
+  const cell = (label: string) => page.locator(`#main .kit-table-stack tbody tr:first-child [data-label="${label}"]`);
+  await expect(cell('IGST')).toBeHidden();
+  await expect(cell('CGST')).toBeVisible();
+  await expect(cell('Rate')).toHaveText('₹12,34,567.89');
 
   // At the edge it holds still.
   await page.setViewportSize({ width: edge, height: 900 });
