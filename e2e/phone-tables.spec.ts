@@ -6,7 +6,7 @@ import { stateFor } from './people.ts';
 test.use({ storageState: stateFor('admin') });
 
 const LISTS = [
-  '/accounts/bank', '/accounts/bank/reconciliation', '/accounts/collect', '/accounts/expense-categories', '/approvals', '/accounts/expenses', '/accounts/gst/filings',
+  '/accounts/bank', '/accounts/bank/reconciliation', '/accounts/collect', '/accounts/to-pay', '/accounts/expense-categories', '/approvals', '/accounts/expenses', '/accounts/gst/filings',
   '/accounts/gst/payments', '/accounts/journal', '/accounts/payments', '/accounts/payments/approvals', '/accounts/transfers',
   '/accounts/vyapar/documents', '/accounts/vyapar/opening', '/admin/locations', '/admin/price-approvals', '/admin/price-lists',
   '/admin/users', '/crm/leads', '/crm/lists', '/crm/sources', '/hr/hiring', '/hr/leave', '/hr/payroll', '/hr/payroll-payments',
@@ -120,13 +120,33 @@ for (const width of [320, 360]) {
       return route.fulfill({ response, json: longest(await response.json()) });
     });
     const wrong: string[] = [];
-    for (const path of ['/accounts/collect', '/accounts/journal', '/accounts/transfers', '/accounts/gst/payments']) {
+    for (const path of ['/accounts/collect', '/accounts/to-pay', '/accounts/journal', '/accounts/transfers', '/accounts/gst/payments']) {
       await page.goto(path);
       await page.locator('h1').first().waitFor();
       await page.waitForLoadState('networkidle');
       wrong.push(...(await page.evaluate(faults)).map((f) => `${path}: ${f}`));
     }
     expect(wrong).toEqual([]);
+  });
+}
+
+// The supplier's page draws its own cards (to-pay.css): made-up bills of twelve lakh, faked in the browser.
+const money = '1234567.89';
+const supplier = { party: { id: ID, name: 'Made-up Ravi', creditDays: 30 }, outstanding: money, overdue: money, dueThisWeek: money, oldestDue: '2026-03-17', notOnABill: money,
+  bills: [{ table: 'purchase_bills', id: ID, entryNumber: 'JV/26-27/0000277', number: 'BILL/26-27/0000277', date: '2026-02-15', due: '2026-03-17', overdue: true,
+    amount: money, paid: money, open: money }] };
+
+for (const width of [320, 360]) {
+  test(`a supplier's open bills fit a ${width} px screen`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.route(`**/api/to-pay/${ID}`, (r) => r.fulfill({ json: supplier }));
+    await page.goto(`/accounts/to-pay/${ID}`);
+    const bills = page.locator('.to-pay-bills');
+    await expect(bills.getByRole('link', { name: 'BILL/26-27/0000277' })).toBeVisible();
+    expect(await bills.evaluate((table) => {
+      const box = table.closest('.kit-table-scroll')!;
+      return box.scrollWidth - box.clientWidth;
+    })).toBeLessThanOrEqual(0);
   });
 }
 
