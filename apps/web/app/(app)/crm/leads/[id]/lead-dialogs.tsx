@@ -150,20 +150,21 @@ export function ReplyDialog({ id, lists, open, onOpenChange }: { id: string; lis
           onSubmit={async (v) => { setText((await reply.submit({ id, ...v })).text); }}>
           <SelectField name="replyId" label={t('crm.reply.pick')} placeholder={t('crm.reply.pick')}
             options={active.map((r) => ({ value: r.id, label: r.title }))} />
-          <div className="kit-actions"><SubmitButton>{t('crm.reply.get')}</SubmitButton></div>
+          {text === null ? null : (
+            <section aria-label={t('crm.reply.text')}>
+              {/* The server's text, shown as text: a reply's body is never markup. */}
+              <p className="crm-reply-text">{text}</p>
+              <button type="button" className="kit-button"
+                onClick={() => void navigator.clipboard.writeText(text).then(() => announce(t('crm.reply.copied')), () => announce(t('crm.reply.copyFailed')))}>
+                {t('crm.reply.copy')}
+              </button>
+            </section>
+          )}
+          {/* Both in the form's own foot, which stays in view: a second row under it was hidden (RAD-277). */}
+          <div className="kit-actions"><CloseButton>{t('crm.cancel')}</CloseButton><SubmitButton>{t('crm.reply.get')}</SubmitButton></div>
         </Form>
       )}
-      {text === null ? null : (
-        <section aria-label={t('crm.reply.text')}>
-          {/* The server's text, shown as text: a reply's body is never markup. */}
-          <p className="crm-reply-text">{text}</p>
-          <button type="button" className="kit-button"
-            onClick={() => void navigator.clipboard.writeText(text).then(() => announce(t('crm.reply.copied')), () => announce(t('crm.reply.copyFailed')))}>
-            {t('crm.reply.copy')}
-          </button>
-        </section>
-      )}
-      <div className="kit-actions"><CloseButton>{t('crm.cancel')}</CloseButton></div>
+      {active.length > 0 ? null : <div className="kit-actions"><CloseButton>{t('crm.cancel')}</CloseButton></div>}
     </Dialog>
   );
 }
