@@ -2,13 +2,16 @@
 // (the item reads are answered in place, with made-up records). A draft missing a GST rate says so at the first press.
 import { randomUUID } from 'node:crypto';
 import { indiaDate } from '@radcore/lib-common';
+import { listItems } from '@radcore/lib-stock/contract';
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 
 test.use({ storageState: stateFor('admin') });
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const ITEMS = Array.from({ length: 12 }, (_, n) => ({ id: id(n + 1), name: `Made-up battery ${n + 1}`, sku: `MADE-UP-${n + 1}` }));
+// Read through the contract, so a made-up item can't lack a field the pages read.
+const ITEMS = listItems.output.parse({ next: null, items: Array.from({ length: 12 }, (_, n) => ({ id: id(n + 1), name: `Made-up battery ${n + 1}`, sku: `MADE-UP-${n + 1}`,
+  categoryId: id(900), hsn: '85076000', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, active: true, purchasePrice: null, pictures: [] })) }).items;
 
 test.beforeEach(async ({ page }) => {
   await page.route(/\/api\/(items(\/[^/?]+)?)(\?|$)/, (route) => {
@@ -64,8 +67,13 @@ test('the list stays clear of the Save bar held at the foot of the screen', asyn
 
 test('choosing an item does not mark the empty rate', async ({ page }) => {
   await page.goto('/sales/quotes/new');
-  await page.getByRole('combobox', { name: 'Item' }).pressSequentially('made');
-  await page.getByRole('option', { name: /Made-up battery 12 ?MADE-UP-12$/ }).click();
+  const option = page.getByRole('option', { name: /Made-up battery 12 ?MADE-UP-12$/ });
+  // Text typed before the page is ready is lost, so type until the list answers.
+  await expect(async () => {
+    await page.getByRole('combobox', { name: 'Item' }).fill('made');
+    await expect(option).toBeVisible({ timeout: 2000 });
+  }).toPass();
+  await option.click();
   const rate = page.getByRole('textbox', { name: 'Rate' });
   await expect(rate).toHaveValue('');
   await expect(rate).not.toHaveAttribute('aria-invalid', 'true');
