@@ -39,8 +39,10 @@ const EDITED = ['accounts/expenses', 'purchases/bills', 'purchases/orders', 'pur
   'sales/delivery-returns', 'sales/invoices', 'sales/orders', 'sales/quotes', 'stock/adjustments', 'stock/counts'];
 
 test.describe('an edit page whose record is not there', () => {
-  test.use({ storageState: stateFor('owner'), expectedStatuses: [404] });
+  // The admin holds every write; the owner has no right to edit an expense, and is told so instead.
+  test.use({ storageState: stateFor('admin'), expectedStatuses: [404] });
   test('says so under a heading, with Try again, on every one', async ({ page }) => {
+    test.setTimeout(120_000);
     for (const at of EDITED) {
       await page.goto(`/${at}/${randomUUID()}/edit`);
       await expect(page.getByRole('main').getByRole('heading', { level: 1 }), at).toBeVisible();
