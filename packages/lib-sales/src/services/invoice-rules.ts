@@ -25,7 +25,7 @@ export function checkInvoiceDate(date: string, deliveryDates: readonly string[],
   const latest = sorted.at(-1) ?? date;
   if (date < latest) {
     throw new AppError('date_before_source', 'An invoice can’t be dated before a delivery it bills',
-      [{ path: ['businessDate'], code: 'before_source', message: `A delivery on it is dated ${latest}` }]);
+      [{ path: ['businessDate'], code: 'before_source', message: `A delivery on it is dated ${formatDate(latest)}` }]);
   }
   if (earliest !== undefined && date > addDays(earliest, lagDays)) {
     throw new AppError('invoice_too_late', 'This invoice is too long after the goods left',

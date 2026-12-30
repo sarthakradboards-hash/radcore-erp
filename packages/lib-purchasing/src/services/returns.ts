@@ -253,7 +253,7 @@ export async function cancelReturnNow(ctx: Ctx, { id, businessDate, reason }: In
   if (r.status !== 'posted') throw wrongStatus('return', r.status, 'cancelled');
   await lockDebitedBills(ctx, id);
   if (businessDate > today()) throw refuse('date_in_future', 'A cancellation can’t be dated after today', ['businessDate']);
-  if (businessDate < r.businessDate) throw refuse('date_before_source', `The return is dated ${r.businessDate}`, ['businessDate']);
+  if (businessDate < r.businessDate) throw refuse('date_before_source', `The return is dated ${formatDate(r.businessDate)}`, ['businessDate']);
   const back = new Map<string, ReturnType<typeof dec>>();
   for (const l of first) {
     const orderLineId = sources.get(l.receiptLineId)?.orderLineId;
