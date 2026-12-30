@@ -161,7 +161,10 @@ a.kit-button { display: inline-flex; align-items: center; justify-content: cente
 .auth-page .enrolment-qr { display: grid; justify-items: center; margin: 0; text-align: center; overflow-wrap: anywhere; }
 .enrolment-qr { margin: var(--space-4) 0; }
 .enrolment-qr-placeholder { inline-size: 192px; block-size: 192px; }
-.recovery-codes ol { columns: 2; font-family: var(--font-mono); }
+/* Two columns only where both hold a whole code; the card's one track never grows past the card. */
+.auth-page .kit-card { grid-template-columns: minmax(0, 1fr); }
+.recovery-codes ol { columns: 10.5rem 2; font-family: var(--font-mono); }
+.recovery-codes code { white-space: nowrap; }
 .recovery-codes > button { display: block; margin-inline-start: auto; }
 
 /* components/auth: the sessions list and sign-out. Buttons get the full tap size (WCAG 2.5.8). */
