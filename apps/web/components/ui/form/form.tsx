@@ -67,7 +67,8 @@ type FormProps<I extends FieldValues, O extends FieldValues> = {
    * leave it out (`.omit(...)`) or make it `.optional()`; a schema that requires one cannot save (the alert says so). */
   schema: z.ZodType<O, I>;
   defaultValues: DefaultValues<I>;
-  /** Sends the save, usually `useApiMutation(contract).submit`. Throwing an ApiError puts its issues on the fields. */
+  /** Sends the save, usually `useApiMutation(contract).submit`. Throwing an ApiError puts its issues on the fields.
+   * Resolving `false` says nothing was saved (it only asked to confirm, or moved a step), so leaving still asks. */
   onSubmit: (values: O) => Promise<unknown>;
   /** Said to screen readers once the save succeeds, or false to say nothing. */
   saved?: string | false;
@@ -99,7 +100,8 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       const sent = omitFields(values, names.masked);
       const result = await check(sent, context, options);
       // A half-typed date reaches the schema as empty, so it is refused here, whatever the schema said of it.
-      const half = halfDates(element.current).map((name) => [name, { type: 'date', message: t('kit.form.partialDate') }] as const);
+      const half = halfDates(element.current).map((box) =>
+        [box.name, { type: 'date', message: t(box.type === 'datetime-local' ? 'kit.form.partialDateTime' : 'kit.form.partialDate') }] as const);
       if (half.length > 0) return { values: {}, errors: { ...result.errors, ...Object.fromEntries(half) } as FieldErrors<I> };
       const unshown = unshownErrors(result.errors, names.mounted);
       if (unshown.length === 0) return result;
@@ -158,7 +160,8 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     const refusedSave = guard.saving(form.getValues());
     try {
       running = onSubmit(values);
-      await running;
+      // Nothing was saved (it asked to confirm, or moved a step): the form is neither spent nor taken as clean.
+      if ((await running) === false) { refusedSave(); return; }
     } catch (e) {
       refusedSave();
       if (!(e instanceof ApiError)) {

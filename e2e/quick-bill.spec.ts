@@ -327,6 +327,15 @@ test('a quantity of 0 or none is said on its line, and the bill stays on the ite
   await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
 });
 
+test('a press that only moves to payment saves nothing, so it can be made again', async ({ page }) => {
+  await startBill(page, '100', '1');
+  await btn(page, 'Go to payment').click();
+  await btn(page, 'Back to the items').click();
+  await btn(page, 'Go to payment').click();
+  await expect(btn(page, 'Back to the items')).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'already saved' })).toHaveCount(0);
+});
+
 test('paying more than the bill is said, and Validate is refused', async ({ page }) => {
   await startBill(page, '100.00', '1');
   await expect(fact(page, 'Total')).toHaveText('₹105.00');

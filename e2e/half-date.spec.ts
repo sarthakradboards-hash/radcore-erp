@@ -155,3 +155,13 @@ test('the Journal filter says which date isn’t finished and leaves the list, a
   await expect(page.getByLabel('To', { exact: true })).toHaveAccessibleDescription('');
   expect(dated).toEqual([]);
 });
+
+test('a new test ride says a half-typed time is unfinished, not missing', async ({ page }) => {
+  await page.goto('/sales/test-rides/new');
+  const box = page.getByLabel('When', { exact: true });
+  await expect(box).toBeEnabled();
+  await box.pressSequentially('1');
+  await page.keyboard.press('Enter');
+  // The lead above it is at fault too and takes the cursor, so only the box's own words are asked for.
+  await expect(box).toHaveAccessibleDescription(/Type the whole date and time\./);
+});
