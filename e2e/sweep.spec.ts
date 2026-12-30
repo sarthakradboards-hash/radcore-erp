@@ -555,14 +555,14 @@ test('lines', async ({ browser, baseURL, browserName }) => {
     try {
       await page.goto(address(v)); await settle(page);
       let wide: string[][] | null = null;
-      for (const w of [1366, 1024, 768, 360, 320]) {
+      for (const w of [1366, 1280, 1024, 768, 360, 320]) {
         await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(250);
         const r = await page.evaluate(() => { const out: string[] = [], rows: string[][] = [], sizes: string[] = [];
           const over = document.documentElement.scrollWidth - document.documentElement.clientWidth; if (over > 0) out.push(`page scrolls sideways by ${over}`);
           for (const t of document.querySelectorAll<HTMLElement>('#main .kit-table-stack')) { if (!t.checkVisibility()) continue;
             const what = t.querySelector('caption')?.textContent ?? '?', box = t.getBoundingClientRect(), s = t.querySelector<HTMLElement>('.kit-table-scroll')!, one = t.querySelector<HTMLElement>('tbody > tr > *'); if (one === null) continue;
             const cards = getComputedStyle(t.querySelector('tbody > tr')!).display === 'block'; sizes.push(`${what}: ${Math.round(box.width)} ${cards ? 'cards' : 'table'}`);
-            if (cards !== t.clientWidth <= 768) out.push(`${what}: ${cards ? 'cards' : 'a table'} at ${t.clientWidth} px of its own`);
+            if (cards !== t.clientWidth <= (t.closest('.kit-table-stack-wide') === null ? 768 : 1152)) out.push(`${what}: ${cards ? 'cards' : 'a table'} at ${t.clientWidth} px of its own`);
             if (s.scrollWidth > s.clientWidth + 1) out.push(`${what}: swiped to, ${s.scrollWidth} in ${s.clientWidth}`);
             for (const tr of t.querySelectorAll('tbody > tr, tfoot > tr')) { const cells = [...tr.children] as HTMLElement[]; rows.push(cells.map((c) => (c.textContent ?? '').trim()).filter((x) => x !== ''));
               for (const c of cells) { const text = (c.textContent ?? '').trim(); if (text === '' || !c.checkVisibility()) { if (text !== '') out.push(`${what}: "${text}" is hidden`); continue; }
