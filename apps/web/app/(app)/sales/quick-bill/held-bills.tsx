@@ -86,7 +86,7 @@ export function HeldBills({ onCompleted, onDiscarded }: { onCompleted: (sold: So
       <DataTable caption={t('sales.held.title')} columns={columns} rowKey={(h) => h.orderId} list={list} empty={t('sales.held.empty')} />
       {completing === null ? null : <Complete held={completing} onClose={() => setCompleting(null)} onDone={onCompleted} />}
       <ConfirmDialog open={discarding !== null} onOpenChange={(open) => { if (!open) setDiscarding(null); }} messages={MESSAGES}
-        title={t('sales.held.discard.title', { party: discarding?.partyName ?? '' })} body={t('sales.held.discard.body')} action={t('sales.held.discard')}
+        title={t('sales.held.discard.title', { party: discarding?.partyName ?? '' })} body={t('sales.held.discard.body')} action={t('sales.held.discard')} keep
         done={t('sales.held.discarded')}
         onConfirm={async () => { if (discarding !== null) { await discard.submit({ id: discarding.orderId }); discarded.current = true; } }} />
     </section>

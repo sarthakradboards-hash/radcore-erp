@@ -3,7 +3,7 @@
 export const sales = {
   'sales.nav.quotes': 'Quotes',
   'sales.nav.orders': 'Orders',
-  'sales.cancel': 'Keep it',
+  'sales.cancel': 'Cancel',
   'sales.reason': 'Reason',
   'sales.party': 'Customer',
   'sales.party.hint': 'Search by name or GSTIN.',
