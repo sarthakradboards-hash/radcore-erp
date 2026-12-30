@@ -1,10 +1,11 @@
 // Throwaway (RAD-277): pictures of the screens, for the scratch PR only. Never merged.
 import { writeFileSync, mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { test } from '@playwright/test';
 import pg from 'pg';
 import { apiSignIn, seedPerson, seedRole } from './people.ts';
 
-const OUT = 'test-results/shots';
+const OUT = fileURLToPath(new URL('./test-results/shots', import.meta.url));
 
 test('pictures', async ({ browser, baseURL }) => {
   test.setTimeout(300_000);
