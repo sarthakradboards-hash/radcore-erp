@@ -64,7 +64,7 @@ export const addBookingAdvance = sessionContract('POST', '/sales/bookings/:id/ad
 /**
  * Cancels a booked (not yet delivered) booking, with a reason: its unit is released, its lead goes back to interested
  * if it has no other live booking, and `refund`, if given, pays back that much of what's left. All of what's left needs
- * bookings:refund_full, less needs bookings:refund_part (refused `forbidden` naming the key). What isn't refunded stays
+ * bookings:refund_full, less needs bookings:refund_part (refused `forbidden`, saying which). What isn't refunded stays
  * the customer's credit (`credit`). A cash refund past the day's limit waits for an owner (`pending_approval`); the
  * cancellation is done either way.
  */

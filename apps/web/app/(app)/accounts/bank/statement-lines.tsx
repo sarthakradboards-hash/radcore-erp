@@ -3,6 +3,7 @@
 // lines with whether each is matched, and under bank:reconcile, Match (one of the server's suggestions, or several lines
 // on either side whose totals agree, or a charge or interest booked from it) and Unmatch with a reason.
 // Out of page.tsx so each file stays under E2's cap.
+import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { addDays, formatDate, formatMoney } from '@radcore/lib-common';
 import {
   listBookLinesContract, listMatchCandidatesContract, listStatementImportsContract, listStatementLinesContract, matchLinesContract,
@@ -66,7 +67,7 @@ function MatchSeveral({ line, accountId, unmatched, older, headingId, onDone }: 
     to: addDays(line.valueDate, 10) } });
   const match = useApiMutation(matchLinesContract, { invalidates: [listStatementLinesContract, listMatchCandidatesContract, listStatementImportsContract,
     listBookLinesContract] });
-  if (book.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (book.error !== null) return <FailedNote error={book.error} retry={book.refetch} />;
   if (book.isPending) return <p>{t('loading')}</p>;
   return (
     <Form aria-labelledby={headingId} schema={severalSchema} defaultValues={{ statementLineIds: [line.id], journalLineIds: [] }} saved={false}
@@ -110,7 +111,7 @@ function MatchPanel({ line, accountId, unmatched, older, onClose }: {
     : `books.bank.charge.intro.${line.direction}` as const;
   const body = mode === 'several' ? <MatchSeveral line={line} accountId={accountId} unmatched={unmatched} older={older} headingId={headingId} onDone={onClose} />
     : mode === 'charge' ? <BookCharge line={line} headingId={headingId} onDone={onClose} />
-    : q.error !== null ? <p role="alert" className="kit-form-alert">{t('error.title')}</p>
+    : q.error !== null ? <FailedNote error={q.error} retry={q.refetch} />
     : q.data === undefined ? <p>{t('loading')}</p>
     : q.data.candidates.length === 0 ? <p>{t('books.bank.match.none')}</p>
     : (

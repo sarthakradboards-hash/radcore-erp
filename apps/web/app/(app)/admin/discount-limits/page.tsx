@@ -2,6 +2,7 @@
 // Discount limits (RAD-99 on RAD-98's contracts): the most each role may take off a list price without a discount
 // approval (M3), and the default for roles without their own. prices:read sees them. Raising one lets a role discount
 // without approval, so only prices:approve (which the server grants only with the second factor) sets one, with a reason.
+import { ReadFailure } from '../../../../components/ui/page-state.tsx';
 import { listRoles } from '@radcore/lib-platform/contract';
 import { listDiscountLimits, setDiscountLimit } from '@radcore/lib-sales/contract';
 import { useState } from 'react';
@@ -40,7 +41,7 @@ export default function DiscountLimitsPage() {
   const nameOf = (key: string) => roles.find((r) => r.key === key)?.name ?? key;
   const l = q.data;
 
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (q.error !== null) return <ReadFailure error={q.error} retry={q.refetch} />;
   if (l === undefined) return <p>{t('loading')}</p>;
   const unset = roles.filter((r) => !l.roles.some((x) => x.role === r.key));
   const rows: Editing[] = [

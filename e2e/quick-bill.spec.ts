@@ -455,7 +455,7 @@ test.describe('without deliveries:write', () => {
     await page.context().addCookies((await api.storageState()).cookies);
     await api.dispose();
     await page.goto('/sales/quick-bill');
-    await expect(page.getByRole('alert').filter({ hasText: 'deliveries:write' })).toBeVisible();
+    await expect(page.getByText('A quick bill needs permission to write sales, deliveries and invoices.')).toBeVisible();
     await expect(btn(page, 'Go to payment')).toHaveCount(0);
     await expectAccessible(page);
   });

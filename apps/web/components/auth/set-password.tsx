@@ -10,6 +10,7 @@ import { useApiMutation } from '../../lib/api/query.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { Form, SubmitButton } from '../ui/form/form.tsx';
 import { TextField } from '../ui/form/fields.tsx';
+import { FocusFirst } from './focus-first.tsx';
 import { takeLinkToken } from './link-token.ts';
 
 const LINKS = { invite: acceptInvite, reset: resetPassword } as const;
@@ -29,13 +30,13 @@ export function SetPassword({ kind }: { kind: keyof typeof LINKS }) {
   if (token === undefined) return <p role="status">{t('loading')}</p>;
   if (token === null) {
     return (
-      <p role="alert">
+      <p role="alert" className="auth-notice">
         {t(kind === 'invite' ? 'link.badInvite' : 'link.badReset')}{' '}
         {kind === 'reset' ? <Link href="/password-reset">{t('reset.again')}</Link> : null}
       </p>
     );
   }
-  if (done) return <p role="status">{t('link.done')} <Link href="/sign-in">{t('signIn.title')}</Link></p>;
+  if (done) return <p role="status" className="auth-notice">{t('link.done')} <Link href="/sign-in">{t('signIn.title')}</Link></p>;
   return (
     <Form schema={LINKS[kind].input.pick({ password: true })} defaultValues={{ password: '' }} saved={t('link.done')}
       aria-labelledby="auth-title"
@@ -43,6 +44,7 @@ export function SetPassword({ kind }: { kind: keyof typeof LINKS }) {
       <TextField name="password" label={t('password.new')} type="password" autoComplete="new-password"
         hint={t('password.rule', { min: String(PASSWORD_MIN_LENGTH) })} maxLength={PASSWORD_MAX_LENGTH} />
       <SubmitButton>{t('password.set')}</SubmitButton>
+      <FocusFirst />
     </Form>
   );
 }
@@ -51,12 +53,13 @@ export function SetPassword({ kind }: { kind: keyof typeof LINKS }) {
 export function RequestReset() {
   const [sent, setSent] = useState(false);
   const request = useApiMutation(requestPasswordReset);
-  if (sent) return <p role="status">{t('reset.sent')}</p>;
+  if (sent) return <p role="status" className="auth-notice">{t('reset.sent')}</p>;
   return (
     <Form schema={requestPasswordReset.input} defaultValues={{ email: '' }} saved={t('reset.sent')} aria-labelledby="auth-title"
       onSubmit={async (values) => { await request.submit(values); setSent(true); }}>
       <TextField name="email" label={t('signIn.email')} type="email" autoComplete="username" />
       <SubmitButton>{t('reset.send')}</SubmitButton>
+      <FocusFirst />
     </Form>
   );
 }

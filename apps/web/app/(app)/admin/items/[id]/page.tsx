@@ -31,7 +31,7 @@ export default function ItemPage() {
   const [toggling, setToggling] = useState(false);
   const item = q.data;
 
-  if (q.error !== null) return <Missing back={<p><Link href="/admin/items">{t('admin.items.back')}</Link></p>} text={t('admin.items.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/admin/items">{t('admin.items.back')}</Link></p>} text={t('admin.items.missing')} error={q.error} retry={q.refetch} />;
   if (item === undefined) return <p>{t('loading')}</p>;
   const unit = units.find((u) => u.code === item.unit);
   const cost = costField(permissions.includes('cost:read'), item.purchasePrice);

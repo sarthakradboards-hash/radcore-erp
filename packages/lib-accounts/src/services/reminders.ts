@@ -19,7 +19,7 @@ export type ReminderLinkFor = (ctx: Ctx, bills: readonly { table: string; id: st
 
 /** POST /parties/:id/reminders. A reminder answers with the amounts, so it needs receivables:read too (RC-042). */
 export async function remind(ctx: Ctx, { id, channel, note }: In<typeof recordReminder>, linkFor: ReminderLinkFor): Promise<Out<typeof recordReminder>> {
-  if (!ctx.can('receivables:read')) throw new AppError('forbidden', 'A reminder shows what the party owes: it needs receivables:read');
+  if (!ctx.can('receivables:read')) throw new AppError('forbidden', 'A reminder shows what the party owes, which you can’t see. Ask an admin if you need to.');
   const { party, owed, bills } = await partyOwed(ctx, id, 'receivables:remind');
   if (!dec(owed.outstanding).gt(0)) throw new AppError('nothing_owed', 'This party owes nothing to remind them of');
   const { link, noLink } = await linkFor(ctx, [...bills].sort((a, b) => a.due.localeCompare(b.due) || a.date.localeCompare(b.date)));

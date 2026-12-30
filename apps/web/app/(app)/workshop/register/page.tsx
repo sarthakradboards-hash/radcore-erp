@@ -3,11 +3,13 @@
 // Filters: search, open or closed, technician, the dates it came in, warranty and days open. Received, stage and warranty
 // sort. Service No and Stage are always shown; the other columns are the person's to choose. No price or contact is
 // here: the API sends none (a technician reads the same list, at their own jobs).
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { formatMoment } from '@radcore/lib-common';
 import { DAYS_OPEN_BANDS, jobRegisterExport, listJobRegister, WARRANTIES, getTechnicians } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useId, useState, useSyncExternalStore } from 'react';
 import type { z } from 'zod';
+import { isHalf } from '../../../../components/ui/form/whole-date.ts';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
 import { DataTable, type Column, type SortOf } from '../../../../components/ui/table/data-table.tsx';
@@ -55,12 +57,21 @@ function Pick({ label, value, onChange, options }: { label: string; value: strin
   );
 }
 
-function DateBox({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+/** Left to the browser, so a half-typed date stays in the box; only a whole or an empty one reaches the list. */
+function DateBox({ label, onChange }: { label: string; onChange: (v: string) => void }) {
   const id = useId();
+  const [half, setHalf] = useState(false);
+  const read = (box: HTMLInputElement) => {
+    setHalf(isHalf(box));
+    if (!isHalf(box)) onChange(box.value);
+  };
   return (
     <div className="kit-field">
       <label htmlFor={id}>{label}</label>
-      <input id={id} type="date" value={value} onChange={(e) => onChange(e.currentTarget.value)} />
+      {/* Blur too: a date half-typed from empty changes no value, and Firefox marks it only once the box is left. */}
+      <input id={id} type="date" onChange={(e) => read(e.currentTarget)} onBlur={(e) => read(e.currentTarget)}
+        {...(half ? { 'aria-invalid': true, 'aria-describedby': `${id}e` } : {})} />
+      {half ? <p id={`${id}e`} role="alert" className="kit-field-error">{t('kit.form.partialDate')}</p> : null}
     </div>
   );
 }
@@ -74,14 +85,19 @@ export default function JobRegisterPage() {
   const [payment, setPayment] = useState('');
   const [band, setBand] = useState('');
   const [technician, setTechnician] = useState('');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
+  const [typed, setTyped] = useState({ from: '', to: '' });
+  // The range the list asks for: a reversed one is refused, and the list stays as it was.
+  const [{ from, to }, setRange] = useState(typed);
+  const setDates = (next: typeof typed) => {
+    setTyped(next);
+    if (next.from === '' || next.to === '' || next.from <= next.to) setRange(next);
+  };
   const [sort, setSort] = useState<Sort>({ column: 'receivedAt', desc: true });
   const shown = columnsOf(useSyncExternalStore(watch, saved, () => null));
   const choose = (next: ReadonlySet<Optional>) => {
     keep(JSON.stringify([...next]));
   };
-  const reversed = from !== '' && to !== '' && from > to;
+  const reversed = typed.from !== '' && typed.to !== '' && typed.from > typed.to;
   const people = useApiQuery(getTechnicians, {}, { enabled: perms.includes('jobs:assign') }).data?.technicians ?? [];
   const filter = {
     ...(search === '' ? {} : { search }), ...(show === 'all' ? {} : { state: show }), ...(warranty === '' ? {} : { warranty: warranty as (typeof WARRANTIES)[number] }),
@@ -106,7 +122,7 @@ export default function JobRegisterPage() {
     { id: 'status', header: t('jobs.queue.col.status'), sortable: true, cell: (j) => status(j.status) },
     ...OPTIONAL.filter((c) => shown.has(c)).map((c) => all[c]),
   ];
-  if (!may) return <><h1>{t('jobs.register.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p></>;
+  if (!may) return <PageState title={t('jobs.register.title')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   return (
     <>
       <h1>{t('jobs.register.title')}</h1>
@@ -124,8 +140,8 @@ export default function JobRegisterPage() {
           options={DAYS_OPEN_BANDS.map((b) => ({ value: b, label: t(`jobs.register.band.${b}` as MessageKey) }))} />
         {perms.includes('jobs:assign') ? <Pick label={t('jobs.register.col.technician')} value={technician} onChange={setTechnician}
           options={people.map((p) => ({ value: p.userId, label: p.name }))} /> : null}
-        <DateBox label={t('jobs.register.from')} value={from} onChange={setFrom} />
-        <DateBox label={t('jobs.register.to')} value={to} onChange={setTo} />
+        <DateBox label={t('jobs.register.from')} onChange={(v) => setDates({ ...typed, from: v })} />
+        <DateBox label={t('jobs.register.to')} onChange={(v) => setDates({ ...typed, to: v })} />
       </div>
       {reversed ? <p role="alert" className="kit-form-alert">{t('jobs.register.reversed')}</p> : null}
       <details>

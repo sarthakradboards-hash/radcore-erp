@@ -3,6 +3,7 @@
 // without someone else's approval, and the default for roles without their own (0 until set, so every PO is approved:
 // Sarthak, 22 Nov). Kept beside the discount limits, as Sarthak wants per-role limits there. purchasing:read sees them;
 // purchasing:approve sets one, with a reason. A role's empty box removes its own, so it follows the default again.
+import { ReadFailure } from '../../../../components/ui/page-state.tsx';
 import { formatMoney } from '@radcore/lib-common';
 import { listRoles } from '@radcore/lib-platform/contract';
 import { listPurchaseOrderLimits, setPurchaseOrderLimit } from '@radcore/lib-purchasing/contract';
@@ -39,7 +40,7 @@ export default function PurchaseOrderLimitsPage() {
   const nameOf = (key: string) => roles.find((r) => r.key === key)?.name ?? key;
   const l = q.data;
 
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (q.error !== null) return <ReadFailure error={q.error} retry={q.refetch} />;
   if (l === undefined) return <p>{t('loading')}</p>;
   const unset = roles.filter((r) => !l.roles.some((x) => x.role === r.key));
   const rows: Editing[] = [
