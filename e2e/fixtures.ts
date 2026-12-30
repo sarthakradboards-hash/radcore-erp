@@ -77,6 +77,11 @@ export function isCancelledApiGet(message: string, origin: string, gets: Readonl
  * NS_ERROR_FAILURE, a plain `route.abort()`, is also a real failure's name, so it isn't here. */
 export const isCutOnPurpose = (error: string): boolean => /ERR_ABORTED|NS_BINDING_ABORTED|NS_ERROR_ABORT|cancelled|^Blocked by Web Inspector$/i.test(error);
 
+/** WebKit reports a navigation that becomes a download as a failed request. Only its exact text, and only for a link
+ * that asks to be saved: a refused link still answers 4xx, and any other cancel is still a problem (RAD-277). */
+export const isDownload = (error: string, url: string): boolean => error === 'Provisional navigation canceled.'
+  && (new URL(url).searchParams.get('response-content-disposition') ?? '').startsWith('attachment');
+
 export const test = base.extend<Options & Fixtures>({
   expectedStatuses: [[], { option: true }],
   pageProblems: [
@@ -146,7 +151,7 @@ export const test = base.extend<Options & Fixtures>({
       }`);
       context.on('requestfailed', (r) => {
         const error = r.failure()?.errorText ?? '';
-        if (!isCutOnPurpose(error)) problems.push(`request failed: ${r.method()} ${r.url()} (${error})`);
+        if (!isCutOnPurpose(error) && !isDownload(error, r.url())) problems.push(`request failed: ${r.method()} ${r.url()} (${error})`);
       });
       context.on('response', (r) => {
         if (r.status() >= 400 && !expected(r.status())) problems.push(`HTTP ${r.status()}: ${r.request().method()} ${r.url()}`);

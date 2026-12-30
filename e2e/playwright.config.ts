@@ -25,6 +25,27 @@ const DATABASE_URL = process.env['E2E_DATABASE_URL'] ?? 'postgres://radcore_app@
 const serverEnv = { DATABASE_URL, API_PORT: String(API_PORT), APP_ENV: 'ci', PUBLIC_ORIGIN: `http://127.0.0.1:${WEB_PORT}`,
   S3_ENDPOINT: FILES_ORIGIN, RADCORE_FAKE_OUTSIDE: '1' };
 
+// The specs Firefox and WebKit run besides Chromium, one a line so two changes don't clash.
+const FIREFOX = [
+  'download',
+  'form-focus-picker',
+  'form-narrowing',
+  'half-date',
+  'hr-employees',
+  'kit',
+  'list-tools',
+];
+const WEBKIT = [
+  'auth-[a-z-]+',
+  'download',
+  'form-focus-picker',
+  'form-narrowing',
+  'half-date',
+  'kit',
+  'list-tools',
+];
+const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${specs.join('|')})\\.spec\\.ts$`);
+
 export default defineConfig({
   testDir: '.',
   outputDir: 'test-results',

@@ -1,4 +1,4 @@
-// NOT COMMITTED to dev: PR 886 (RAD-277). A second press after a save's answer never saves again, and nothing honest is held back.
+// NOT COMMITTED to dev: PR 892 (RAD-277), after 886. A second press after a save's answer never saves again, and nothing honest is held back.
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { behind, BUYER, item, seed, STORE, u } from './o250.ts';
@@ -95,10 +95,17 @@ for (const [name, f] of Object.entries(FORMS)) {
     expect(sent.filter((s) => s.status === 200)).toHaveLength(1);
     expect(await f.count()).toBe(before + 1);
     await expect(page.getByRole('alert').filter({ hasText: SAID })).toBeVisible();
-    // A box changed and changed back: what happens then is written down, not judged here.
+    // A box changed and changed back, then really changed: still the one record while the next page is on its way (#892).
     await f.touch(page);
     await btn(page, f.save).click();
     await page.waitForTimeout(1_500);
+    const box = page.getByLabel(name === 'money transfer' ? 'Amount (₹)' : 'Reason').first(), other = name === 'money transfer' ? '11.00' : 'E2E another reason';
+    await box.fill(other); await expect(box).toHaveValue(other, { timeout: 1_000 });
+    for (let i = 0; i < 3; i += 1) { await btn(page, f.save).click(); await page.waitForTimeout(150); }
+    await page.waitForTimeout(1_200);
+    await expect(page.getByRole('alert').filter({ hasText: SAID })).toBeVisible();
+    expect(sent).toHaveLength(1);
+    expect(await f.count()).toBe(before + 1);
     console.log(name, 'CHANGED AND CHANGED BACK', 'sent', sent.length, 'same body', new Set(sent.map((s) => s.body)).size === 1, 'records', (await f.count()) - before);
     go();
     await expect(page).toHaveURL(f.next, { timeout: 20_000 });
@@ -211,4 +218,36 @@ test('typed while the save runs, on a page that is left: the words held back are
   expect(sent).toHaveLength(1);
   next();
   await expect(page).toHaveURL(f.next, { timeout: 20_000 });
+});
+
+for (const [name, f] of Object.entries(FORMS)) test(`${name}: refused, then unanswered, then answered but the answer lost: each can be pressed again, one record`, async ({ page, pageProblems }) => {
+  await page.goto(f.url); await f.fill(page);
+  const before = await f.count(); let turn = 0;
+  await page.route((x) => x.pathname === `/api${f.path}`, async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    turn += 1;
+    if (turn === 1) return route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: { code: 'validation_failed', message: 'E2E refused', issues: [] } }) });
+    if (turn === 2) return route.abort('connectionrefused');
+    if (turn === 3) { await route.fetch(); return route.abort('connectionreset'); }
+    return route.fallback();
+  });
+  for (const n of [1, 2, 3]) {
+    await btn(page, f.save).click(); await expect.poll(() => turn, { timeout: 10_000 }).toBeGreaterThanOrEqual(n); await expect(btn(page, f.save)).toHaveAttribute('aria-busy', 'false', { timeout: 15_000 });
+    const said = await page.locator('main').getByRole('alert').allInnerTexts(); console.log(name, 'TURN', n, turn, 'records', (await f.count()) - before, JSON.stringify(said));
+    expect(said.join()).not.toContain('already saved'); if (await btn(page, f.save).count() === 0) break;
+  }
+  if (await btn(page, f.save).count() > 0) await btn(page, f.save).click();
+  await expect(page).toHaveURL(f.next, { timeout: 20_000 });
+  expect(await f.count()).toBe(before + 1);
+  pageProblems.length = 0; // the cuts are this test's own
+});
+
+test('Show pressed twice with the same dates, and at once with others, is never called saved', async ({ page }) => {
+  for (const url of ['/accounts/reports/profit-and-loss', '/accounts/reports/trial-balance']) {
+    await page.goto(url); const show = page.getByRole('button', { name: 'Show', exact: true }).first();
+    if (await show.count() === 0) { console.log('NO SHOW', url); continue; }
+    await show.click(); await show.click(); await show.click();
+    const to = page.getByLabel(/^(To|As on|On|Up to)$/).first(); if (await to.count() > 0) { await to.fill('2026-05-31'); await show.click(); await to.fill('2026-04-30'); await show.click(); await expect(page).toHaveURL(/2026-04-30/); }
+    await expect(page.getByRole('alert').filter({ hasText: 'already saved' })).toHaveCount(0); console.log('SHOW', url, page.url().split('?')[1]);
+  }
 });
