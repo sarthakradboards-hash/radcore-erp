@@ -19,8 +19,8 @@ export function Review({ request }: { request: Pending }) {
   const shown = onScreen(useApiQuery(getPriceListChanges, { id: request.recordId }));
   return (
     <ApprovalReview approval={priceListApproval} id={request.id} refresh={[listPriceLists, getPriceList]} p="admin.approvals" who={who}
-      messages={APPROVAL_MESSAGES} mayApprove={() => shown}>
-      {(a) => <PriceChanges versionId={a.recordId} />}
+      messages={APPROVAL_MESSAGES} focus mayApprove={() => shown}>
+      {(a) => <PriceChanges versionId={a.recordId} failed={t('admin.approvals.unreadable')} />}
     </ApprovalReview>
   );
 }
