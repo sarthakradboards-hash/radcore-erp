@@ -173,7 +173,8 @@ describe.skipIf(!url || !superUrl)('debit notes', { timeout: 60_000 }, () => {
 
   // RAD-275: what a return couldn't use on its own bill goes to another; while it's there the return can't be cancelled,
   // since that would reopen a bill the cancel never locked.
-  it('refuses to cancel a return while its credit is on a bill it didn’t debit, and cancels once that’s undone', async () => {
+  /** A return whose own bill was already paid, so all of its debit note is credit, and another open bill to put it on. */
+  const unusedReturn = async () => {
     const at = await setup('2', '1');
     const other = await bill(at, '2', '62000');
     const debited = await bill(at, '1', '63000');
@@ -185,16 +186,26 @@ describe.skipIf(!url || !superUrl)('debit notes', { timeout: 60_000 }, () => {
         lines: [{ documentTable: 'purchase_bills', documentId: debited, amount: moneyString().parse('66150') }] });
     }, at.staff);
     const { id } = await giveBack(at, '1');
-    // Its own bill was already paid, so the whole debit note is credit not used.
+    const apply = () => run((ctx) => applyCredit(ctx, { creditTable: 'supplier_returns', creditId: id, documentTable: 'purchase_bills',
+      documentId: other, amount: moneyString().parse('100'), businessDate: DATE }), at.staff);
+    const cancel = () => run((ctx) => cancelReturnNow(ctx, { id, businessDate: DATE, reason: 'Entered in error' }), at.staff);
+    return { at, id, other, apply, cancel };
+  };
+  it('lets only one of an apply and a cancel of one return through, when both are pressed at once', async () => {
+    const { at, other, apply, cancel } = await unusedReturn();
+    const [applied, cancelled] = await Promise.all([code(apply()), code(cancel())]);
+    expect([applied, cancelled].filter((c) => c === 'ok')).toHaveLength(1);
+    expect(await paid(at, other)).toBe(applied === 'ok' ? '100.00' : '0.00');
+  });
+  it('refuses to cancel a return while its credit is on a bill it didn’t debit, and cancels once that’s undone', async () => {
+    const { at, id, other, apply, cancel } = await unusedReturn();
     expect((await run((ctx) => toPayParty(ctx, { id: at.supplierId }), at.staff)).credits)
       .toMatchObject([{ table: 'supplier_returns', id, amount: '66150.00', left: '66150.00' }]);
     // RAD-275 (Rule 37's list): a credit applied to a bill counts as paid, until it's undone.
     const unpaid = async () => (await run((ctx) => unpaidCreditOf(ctx, { asAt: '2027-06-30' }), at.staff))
       .items.filter((i) => i.documentId === other).map((i) => i.unpaid);
     const before = await unpaid();
-    const { id: applied } = await run((ctx) => applyCredit(ctx, { creditTable: 'supplier_returns', creditId: id, documentTable: 'purchase_bills',
-      documentId: other, amount: moneyString().parse('100'), businessDate: DATE }), at.staff);
-    const cancel = () => run((ctx) => cancelReturnNow(ctx, { id, businessDate: DATE, reason: 'Entered in error' }), at.staff);
+    const { id: applied } = await apply();
     expect(await code(cancel())).toBe('still_applied');
     // The return names the bill it was applied to, so the person knows where to undo it.
     const named = (await run((ctx) => getReturnById(ctx, { id }), at.staff)).applications.find((a) => a.documentId === other);
