@@ -5,9 +5,10 @@ import { batches, items, locations, stockMovementBatches, stockMovements, stockT
 import { partyNames } from '@radcore/lib-accounts';
 import { dec, type In, LOCATION_KIND_CODES, LOCATION_KINDS, type Out, type Quantity, roundQty, UNIT_CONDITIONS } from '@radcore/lib-common';
 import { type Ctx, cursorOf, found, pageRows } from '@radcore/lib-platform';
-import { and, asc, count, eq, gt, inArray, isNull, like, or, sum as total } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray, isNull, like, min, or, sum as total } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getOnHand } from '../contract.ts';
+import { NEGATIVE_STOCK } from '../engine/stock.ts';
 import { chassisKey, SELL_DAMAGED_UNITS, serialKey } from '../engine/units.ts';
 import { batchQuantities, netQty } from '../rules/on-hand.ts';
 
@@ -24,7 +25,8 @@ export const prefix = (key: string) => `${[...key].map((c) => ('%_'.includes(c) 
 /** GET /stock/on-hand. */
 export async function onHand(ctx: Ctx, input: In<typeof getOnHand>): Promise<Out<typeof getOnHand>> {
   const tx = stockTx(ctx);
-  const item = await found(tx.select({ serialised: items.serialised }).from(items).where(eq(items.id, input.itemId)).limit(1), 'There is no such item');
+  const item = await found(tx.select({ serialised: items.serialised, stocked: items.stocked }).from(items).where(eq(items.id, input.itemId)).limit(1), 'There is no such item');
+  const [place] = await tx.select({ name: locations.name }).from(locations).where(eq(locations.id, input.locationId)).limit(1);
   const here = and(eq(stockMovements.itemId, input.itemId), eq(stockMovements.locationId, input.locationId));
   // Each direction's total, here and by batch: rules/on-hand.ts nets them.
   const moved = await tx.select({ direction: stockMovements.direction, qty: total(stockMovements.qty) }).from(stockMovements)
@@ -36,13 +38,22 @@ export async function onHand(ctx: Ctx, input: In<typeof getOnHand>): Promise<Out
   const known = held.flatMap((b) => (b.batchId === null ? [] : [b.batchId]));
   const named = known.length === 0 ? [] : await tx.select({ id: batches.id, batchNo: batches.batchNo, supplierId: batches.supplierId })
     .from(batches).where(inArray(batches.id, known));
+  // When each batch first came in, wherever that was (a transfer moves it but doesn't make it newer): the oldest is listed first.
+  const came = known.length === 0 ? [] : await tx.select({ batchId: stockMovementBatches.batchId, on: min(stockMovements.businessDate) })
+    .from(stockMovementBatches).innerJoin(stockMovements, eq(stockMovements.id, stockMovementBatches.movementId))
+    .where(and(eq(stockMovements.itemId, input.itemId), eq(stockMovements.direction, 'in'), inArray(stockMovementBatches.batchId, known)))
+    .groupBy(stockMovementBatches.batchId);
+  const age = new Map(came.map((x) => [x.batchId, x.on ?? '']));
+  // Batch unknown is last: it came in on no day.
+  const sortKey = (id: string | null, batchNo: string | null) => `${id === null ? '9' : age.get(id) ?? '9'} ${batchNo ?? ''}`;
   const suppliers = await partyNames(ctx, named.flatMap((b) => (b.supplierId === null ? [] : [b.supplierId])));
   const batchRows = held.map((b) => {
     const n = named.find((x) => x.id === b.batchId);
     return { batchId: b.batchId, batchNo: n?.batchNo ?? null, supplierName: n?.supplierId == null ? null : suppliers.get(n.supplierId) ?? null,
       qty: b.qty };
-  }).toSorted((a, b) => (a.batchNo ?? '').localeCompare(b.batchNo ?? ''));
-  return { position: netQty(moved), batches: batchRows, units: item.serialised ? await pickable(ctx, input) : null };
+  }).toSorted((a, b) => sortKey(a.batchId, a.batchNo).localeCompare(sortKey(b.batchId, b.batchNo)));
+  return { position: netQty(moved), batches: batchRows, units: item.serialised ? await pickable(ctx, input) : null,
+    locationName: place?.name ?? '', stocked: item.stocked, mayGoNegative: ctx.settings.get(NEGATIVE_STOCK) };
 }
 
 /** Each stocked item's free stock at the places an order sells from (not the service bay), many items in one read (RAD-256, ADR-007 §1); an item that isn't stocked

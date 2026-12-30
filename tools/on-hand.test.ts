@@ -73,6 +73,18 @@ describe.skipIf(!url || !superUrl)('stock on hand', { timeout: 30_000 }, () => {
     // that allows one is another file's to switch (stock-negative.test.ts).
   });
 
+  it('lists the batches by the day each first came in, wherever that was, not by number', async () => {
+    const at = await setup({ serialised: false });
+    const receive = (businessDate: string, locationId: string, batchNo: string) => run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE,
+      sourceId: randomUUID(), businessDate, ins: [{ itemId: at.itemId, locationId, qty: q('1'), rate: r('100'), batches: [{ batchNo, qty: q('1') }] }] }));
+    await receive('2026-11-01', at.stores, 'Z-9');
+    await receive('2026-11-10', at.showroom, 'A-1');
+    await receive(DATE, at.showroom, 'Z-9');
+    const seen = await read(at.itemId, at.showroom);
+    expect(seen.batches.map((b) => b.batchNo)).toEqual(['Z-9', 'A-1']);
+    expect([seen.stocked, seen.mayGoNegative]).toEqual([true, false]);
+  });
+
   it('offers the units free to pick here: not another line’s, not sold, not damaged, not elsewhere; its own line’s marked', async () => {
     const at = await setup({ serialised: true, chassis: true });
     const [free, mine, theirs, sold, damaged, away] = Array.from({ length: 6 }, () => `S-${tag()}`);
