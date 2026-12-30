@@ -41,14 +41,15 @@
   margin: 0; min-inline-size: 0; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
 .record-lines .record-line[data-cols="2"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
 .record-lines .record-line[data-cols="3"] { grid-template-columns: minmax(0, .8fr) minmax(0, 1.5fr) minmax(0, .9fr); }
-.record-line > legend + *, .record-line > .record-name { grid-column: 1 / -1; padding-inline-end: calc(var(--tap) + var(--space-2)); }
+.record-line > legend + *, .record-line > .record-name { grid-row: 1; grid-column: 1 / -1; padding-inline-end: calc(var(--tap) + var(--space-2)); }
 .record-line > * { min-inline-size: 0; }
 /* A line's boxes fill their column, over the kit's cap on number boxes, with little padding so a rate in lakhs shows whole. */
 .record-line input { inline-size: 100%; max-inline-size: none; padding-inline: var(--space-1); }
 .record-line input[inputmode="decimal"], .record-line input[type="number"] { text-align: end; font-variant-numeric: tabular-nums; }
 /* Every label two lines tall, so the boxes line up and an error under one moves none. */
 .record-line .kit-field > label { display: grid; align-content: end; min-block-size: 2lh; font-size: var(--text-sm); }
-.record-line .record-x { position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-2); }
+/* In the grid, not position: absolute, which WebKit has drawn wrongly inside a fieldset. */
+.record-line .record-x { grid-row: 1; grid-column: -2 / -1; justify-self: end; }
 .record-x, .record-text .record-add .kit-button { min-block-size: var(--field-h); min-inline-size: var(--tap); padding: 0; border-color: transparent; background: none; font-size: var(--text-lg); }
 .record-amount { display: flex; grid-column: 1 / -1; justify-content: flex-end; gap: var(--space-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .record-name { display: grid; align-content: center; min-block-size: var(--field-h); overflow-wrap: anywhere; }
@@ -63,7 +64,6 @@
   .record-line > legend + *, .record-line > .record-name { grid-column: 1; padding-inline-end: 0; }
   .record-lines .record-heads { display: grid; color: var(--text-muted); font-size: var(--text-sm); font-weight: 600; }
   .record-heads > :not(:first-child) { text-align: end; }
-  .record-line .record-x { position: static; }
   .record-amount { grid-column: auto; align-items: center; min-block-size: var(--field-h); }
   .record-amount > [aria-hidden] { display: none; }
   .record-line .kit-field > label { position: absolute; min-block-size: 0; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -78,6 +78,8 @@
 fieldset.record-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); position: relative;
   justify-self: stretch; margin: 0; min-inline-size: 0; padding: 0 0 var(--space-2); border: 0; border-block-end: 1px solid var(--border-subtle); }
 .record-text .record-add { justify-content: flex-end; }
+/* On a phone a line is a boxed card: a section's and a note's crosses come in by its padding and border. */
+@media (max-width: 48rem) { .record-text .record-add { padding-inline-end: calc(var(--space-2) + 1px); } }
 @media (min-width: 48rem) {
   fieldset.record-text { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
   .record-text .kit-field > label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
