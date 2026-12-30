@@ -9,7 +9,7 @@ import { openingBalancesApproval, stockAdjustmentApproval, stockCountApproval, s
 
 export type ApprovalKind = {
   key: string; perm: string; also?: string;
-  approval: Pick<ReturnType<typeof approvalContracts<string>>, 'listPending' | 'countPending'>;
+  approval: Pick<ReturnType<typeof approvalContracts<string>>, 'listPending' | 'countPending' | 'getApproval'>;
   /** The page it is decided on; `record` when that is the record's own page. */
   href: string; record?: (recordId: string) => string;
 };

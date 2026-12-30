@@ -3,11 +3,12 @@
 // Each row says what is being approved, and Review opens here the same panel, with the same checks, as the kind's own page.
 import { formatMoney } from '@radcore/lib-common';
 import Link from 'next/link';
-import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useMe } from '../../../components/shell/session-provider.tsx';
+import { announce } from '../../../components/ui/live-region.tsx';
 import { PageHead } from '../../../components/ui/page/page-head.tsx';
 import { Table } from '../../../components/ui/table/table.tsx';
-import { useApiList } from '../../../lib/api/query.ts';
+import { useApiList, useApiQuery } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
 import { kindsFor, type ApprovalKind } from '../approval-kinds.ts';
 import { DecidedContext } from '../approval-review.tsx';
@@ -18,8 +19,33 @@ const name = (kind: ApprovalKind) => t(`home.waiting.${kind.key}` as 'home.waiti
 type Open = { kind: string; row: Row } | null;
 type Outcome = { said: string; what: string; href: string | undefined };
 
+/** The open request left the list. This person's own decision closes its card; anyone else's is said, and the card stays,
+ *  with whatever was typed, until they close it. */
+function Gone({ approval, id, card, close }: { approval: ApprovalKind['approval']; id: string; card: RefObject<HTMLDivElement | null>; close: () => void }) {
+  const { user } = useMe();
+  const q = useApiQuery(approval.getApproval, { id });
+  const notice = useRef<HTMLDivElement>(null);
+  const own = !q.isFetching && q.data?.decidedBy?.id === user.id;
+  const status = q.data?.status;
+  const said = q.isFetching || own ? null : t(status === 'approved' || status === 'rejected' ? `approvals.elsewhere.${status}` : 'approvals.elsewhere.gone');
+  useEffect(() => { if (own) close(); }, [own, close]);
+  useEffect(() => {
+    if (said === null) return;
+    announce(said);
+    // An open dialog keeps the keyboard, and so does anything outside this card.
+    if (document.activeElement === document.body || card.current?.contains(document.activeElement) === true) notice.current?.focus();
+  }, [said, card]);
+  if (said === null) return null;
+  return (
+    <div ref={notice} tabIndex={-1} className="admin-notice">
+      <p>{said}</p>
+      <button type="button" className="kit-button" onClick={close}>{t('approvals.close')}</button>
+    </div>
+  );
+}
+
 /** The opened request on a card headed by whose it is, what it is and how much; the keyboard goes to it. */
-function Panel({ kind, row, children }: { kind: string; row: Row; children: ReactNode }) {
+function Panel({ kind, row, gone, children }: { kind: string; row: Row; gone: (card: RefObject<HTMLDivElement | null>) => ReactNode; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   // It can open far below its button (a phone, a long queue), so it is brought into view.
@@ -32,6 +58,7 @@ function Panel({ kind, row, children }: { kind: string; row: Row; children: Reac
       <p id={titleId} className="approvals-panel-title">
         <strong>{about(kind, row).title}</strong>{row.about?.amount == null ? null : <strong>{formatMoney(row.about.amount)}</strong>}
       </p>
+      {gone(panel)}
       {children}
     </div>
   );
@@ -45,22 +72,23 @@ function Kind({ kind, open, setOpen, setOutcome, heading }: {
   const review = reviewFor(kind.key, useMe().permissions);
   const table = useRef<HTMLDivElement>(null);
   const mine = open?.kind === kind.key ? open.row : null;
-  // A decided request leaves the list: its panel closes and the keyboard goes to the table, or the heading if that went too.
+  // A decided request leaves the list.
   const gone = mine !== null && !list.isPending && list.error === null && !list.items.some((r) => r.id === mine.id);
   const left = list.items.length;
-  useEffect(() => {
-    if (!gone) return;
+  // Its card closes and the keyboard goes to the table, or the heading if that went too.
+  const close = useCallback(() => {
     setOpen(null);
     // After the decision's dialog has closed and given focus back.
-    setTimeout(() => (left === 0 ? heading.current : table.current?.querySelector<HTMLElement>('.kit-table-scroll'))?.focus(), 50);
-  }, [gone, left, setOpen, heading]);
+    setTimeout(() => (table.current?.querySelector<HTMLElement>('.kit-table-scroll') ?? heading.current)?.focus(), 50);
+  }, [setOpen, heading]);
   if (list.error !== null && left === 0) return <p role="alert" className="kit-form-alert">{t('approvals.failed', { kind: name(kind) })}</p>;
   if (list.isPending) return <p>{t('loading')}</p>;
-  if (left === 0) return null;
+  if (left === 0 && mine === null) return null;
   const label = (r: Row, words: 'approvals.open.for' | 'approvals.review.for' | 'approvals.close.for') =>
     t(words, { kind: name(kind), n: String(list.items.findIndex((x) => x.id === r.id) + 1), who: who(r) });
   return (
     <div ref={table}>
+      {left === 0 ? null : (<>
       <h2>{t(`approvals.section.${kind.key}` as 'approvals.section.cashLimit', { count: String(left) })}</h2>
       {/* A plain table: each request is decided by itself, so there is nothing to tick. The queue is one page. */}
       <Table caption={name(kind)} rows={list.items} rowKey={(r) => r.id} columns={[
@@ -78,11 +106,14 @@ function Kind({ kind, open, setOpen, setOutcome, heading }: {
             }}>{t(mine?.id === r.id ? 'approvals.close' : 'approvals.review')}</button>
         )) },
       ]} />
+      </>)}
       {mine === null || review === undefined ? null : (
         // The record is linked only for a person who may read it, which is when the server says what it is about.
         <DecidedContext.Provider key={mine.id}
           value={(said) => setOutcome({ said, what: about(kind.key, mine).title, href: mine.about === null ? undefined : recordPath(kind.key, mine.recordId) })}>
-          <Panel kind={kind.key} row={mine}>{review(mine)}</Panel>
+          <Panel kind={kind.key} row={mine} gone={(card) => (gone ? <Gone approval={kind.approval} id={mine.id} card={card} close={close} /> : null)}>
+            {review(mine)}
+          </Panel>
         </DecidedContext.Provider>
       )}
     </div>
