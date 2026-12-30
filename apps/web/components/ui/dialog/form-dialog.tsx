@@ -8,9 +8,10 @@ import { Form, SubmitButton } from '../form/form.tsx';
 import { CloseButton, Dialog } from './dialog.tsx';
 
 /** A form's last row: a button that closes the dialog, then the submit. */
-export function FormActions({ cancel, submit }: { cancel: ReactNode; submit: ReactNode }) {
+export function FormActions({ cancel, submit, note }: { cancel: ReactNode; submit: ReactNode; note?: string | undefined }) {
   return (
     <div className="kit-actions">
+      {note === undefined ? null : <p className="kit-actions-note">{note}</p>}
       <CloseButton>{cancel}</CloseButton>
       <SubmitButton>{submit}</SubmitButton>
     </div>
@@ -23,6 +24,8 @@ type FormDialogProps<I extends FieldValues, O extends FieldValues> = {
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
+  /** A short line at the foot, beside the buttons. */
+  note?: string;
   schema: z.ZodType<O, I>;
   defaultValues: DefaultValues<I>;
   onSubmit: (values: O) => Promise<unknown>;
@@ -34,13 +37,13 @@ type FormDialogProps<I extends FieldValues, O extends FieldValues> = {
 };
 
 export function FormDialog<I extends FieldValues, O extends FieldValues>(
-  { open = true, onOpenChange, title, description, schema, defaultValues, onSubmit, messages, cancel, action, children }: FormDialogProps<I, O>,
+  { open = true, onOpenChange, title, description, note, schema, defaultValues, onSubmit, messages, cancel, action, children }: FormDialogProps<I, O>,
 ) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={title} {...(description === undefined ? {} : { description })}>
       <Form schema={schema} defaultValues={defaultValues} saved={false} onSubmit={onSubmit} {...(messages === undefined ? {} : { messages })}>
         {children}
-        <FormActions cancel={cancel} submit={action} />
+        <FormActions cancel={cancel} submit={action} note={note} />
       </Form>
     </Dialog>
   );
