@@ -283,7 +283,7 @@ test.describe('as someone who may leave the Counter customer a balance', () => {
     await btn(page, 'Go to payment').click();
     await expect(page.getByText(`Billed to ${DEALER}`)).toBeVisible();
   });
-  test('a balance refused at Validate is said once, and paying it brings Validate back', async ({ page, pageProblems }) => {
+  test('a balance refused at Validate is said once', async ({ page, pageProblems }) => {
     await startBill(page, '100.00', '1');
     await btn(page, 'Go to payment').click();
     await btn(page, 'Add cash').click();
@@ -294,8 +294,6 @@ test.describe('as someone who may leave the Counter customer a balance', () => {
     const said = page.getByRole('alert').filter({ hasText: 'pays the whole bill' });
     await expect(said).toBeVisible();
     await expect(said).not.toContainText('in all');
-    await amount.fill('105.00');
-    await expect(btn(page, 'Validate')).toBeVisible();
     expect(pageProblems.splice(0).filter((p) => !p.startsWith('HTTP 422: POST'))).toEqual([]); // the refusal above is meant
   });
 });

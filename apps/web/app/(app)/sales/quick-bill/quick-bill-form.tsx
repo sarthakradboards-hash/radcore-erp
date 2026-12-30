@@ -8,7 +8,7 @@ import { dec, formatMoney, indiaDate, moneyString, quantityString, sum } from '@
 import { getPartyStatement, listMoneyAccounts, findParties } from '@radcore/lib-accounts/contract';
 import { getSalePrice } from '@radcore/lib-sales/contract';
 import { getItem, getOnHand } from '@radcore/lib-stock/contract';
-import { type FocusEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
@@ -153,7 +153,7 @@ export function Counter({ figures, before, children, foot, below }: { figures: F
     }
   };
   return (
-    <div className="bill" onFocus={clearOfBar}>
+    <div className="bill" ref={keepClearOfBar}>
       <div className="bill-main">
         <div className="bill-card bill-top">{before}</div>
         <div className="bill-card"><Tiles onPick={add} picked={picked} /></div>
@@ -343,11 +343,22 @@ function removeThen(from: Element, remove: () => void, next: string[]) {
   next.map((s) => form?.querySelector<HTMLElement>(s)).find((e) => e)?.focus();
 }
 
-/** WebKit doesn't scroll a box that is on screen but behind the bar at the foot: one reached by keyboard or script is brought clear of it
- * (its scroll-margin is in quick-bill.css). Not a clicked button, which would move from under the pointer. */
-const clearOfBar = ({ target }: FocusEvent) => {
-  if (target.matches(':focus-visible') && target.closest('.kit-save-bar') === null) target.scrollIntoView({ block: 'nearest' });
-};
+/** Keeps the box with the cursor above the bar at the foot (its scroll-margin is in quick-bill.css). WebKit doesn't scroll one that is on
+ * screen but behind the bar, and the page can change height after any browser's own scroll (a row added, the figures arriving). Only a box
+ * reached by keyboard or script, or typed in: a clicked button would move from under the pointer. */
+function keepClearOfBar(bill: HTMLElement | null) {
+  if (bill === null) return undefined;
+  const clear = () => {
+    const box = document.activeElement;
+    if (box !== null && bill.contains(box) && box.matches(':focus-visible') && box.closest('.kit-save-bar') === null) box.scrollIntoView({ block: 'nearest' });
+  };
+  const watch = new ResizeObserver(clear);
+  watch.observe(bill);
+  const bar = bill.querySelector('.kit-save-bar');
+  if (bar !== null) watch.observe(bar);
+  bill.addEventListener('focusin', clear);
+  return () => { watch.disconnect(); bill.removeEventListener('focusin', clear); };
+}
 
 /** The form, in two steps: the products on the ticket, then payment (how it is paid, Validate). `refused` is set when a
  * save was refused in a way a hold answers; `figures` are the preview's, kept by the page. */
@@ -381,7 +392,7 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
           <Preview onFigures={onFigures} />
         </Counter>
       ) : (
-        <div className="bill" onFocus={clearOfBar}>
+        <div className="bill" ref={keepClearOfBar}>
           <div className="bill-main bill-card">
             <Payments left={figures?.left ?? null} />
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
