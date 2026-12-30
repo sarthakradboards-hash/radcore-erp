@@ -106,4 +106,11 @@ test('half a due date then Enter is refused on the box, not posted on the defaul
   await expect(page.getByText('Type the whole date, or leave the box empty.')).toBeVisible();
   await expect(page.getByLabel('Due date')).toBeFocused();
   expect(saves).toBe(0);
+  // A save refused with only the form's message leaves the cursor where Enter was pressed.
+  await page.route('**/api/sales/quick-bills', (route) => route.fulfill({ status: 422, contentType: 'application/json',
+    body: JSON.stringify({ code: 'validation_failed', message: 'Refused', requestId: 'r1', issues: [] }) }));
+  await page.getByLabel('Due date').fill(indiaDate(new Date()));
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: 'Refused' })).toBeVisible();
+  await expect(page.getByLabel('Due date')).toBeFocused();
 });

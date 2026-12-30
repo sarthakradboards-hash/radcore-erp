@@ -37,6 +37,8 @@ export function Sending({ filledRef }: { filledRef: RefObject<ShipBoxes> }) {
           e.preventDefault();
           const box = e.currentTarget;
           box.blur();
+          // Back at once: a refusal that marks no box would otherwise leave the keyboard nowhere. A marked one still takes it.
+          box.focus();
           box.form?.querySelector<HTMLButtonElement>('button[type="submit"]')?.click();
         }}
         hint={[due === null ? t('sales.invoice.dueDate.hint') : t('sales.invoice.dueDate.hint.date', { date: formatDate(due) }),
