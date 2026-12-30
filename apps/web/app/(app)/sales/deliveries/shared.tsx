@@ -54,7 +54,7 @@ const batchesText = (l: Line) => (l.batches.some((b) => b.batchId === null)
 /** The lines: item, quantity, where from, serials, and what posting wrote. */
 export function DocumentLines({ caption, lines }: { caption: string; lines: readonly Line[] }) {
   return (
-    <Table caption={caption} rows={lines} rowKey={(l) => l.id} columns={[
+    <Table caption={caption} rows={lines} rowKey={(l) => l.id} stack columns={[
       { header: t('sales.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
       { header: t('sales.line.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
       { header: t('sales.delivery.col.batches'), cell: (l) => batchesText(l) },

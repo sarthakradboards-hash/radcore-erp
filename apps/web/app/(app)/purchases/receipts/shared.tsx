@@ -54,7 +54,7 @@ export function ReceiptLines({ caption, lines }: { caption: string; lines: reado
   // A masked value (no cost:read) leaves the quantity alone.
   const done = (qty: string | null, value: string | Masked | null) => (qty === null ? '' : typeof value !== 'string' ? asWritten(qty) : `${asWritten(qty)} (${formatMoney(value)})`);
   return (
-    <Table caption={caption} rows={lines} rowKey={(l) => l.id} columns={[
+    <Table caption={caption} rows={lines} rowKey={(l) => l.id} stack columns={[
       { header: t('inward.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
       { header: t('inward.line.ordered'), numeric: true, cell: (l) => asWritten(l.ordered) },
       { header: t('inward.line.received'), numeric: true, cell: (l) => asWritten(l.received) },

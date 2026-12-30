@@ -51,7 +51,7 @@ export function Applications({ applications, opening, mayRead }: { applications:
   if (applications.length === 0) return <p>{t('sales.credit.apps.none')}</p>;
   return (
     <>
-      <Table caption={t('sales.credit.apps.title')} rows={applications} rowKey={(a) => a.id} columns={[
+      <Table caption={t('sales.credit.apps.title')} rows={applications} rowKey={(a) => a.id} stack columns={[
         { header: t('sales.credit.apps.invoice'), cell: (a) => (opening && !mayRead ? a.documentNumber ?? ''
           : <Link href={opening ? `/accounts/vyapar/documents/invoice/${a.documentId}` : `/sales/invoices/${a.documentId}`}>{a.documentNumber ?? t('sales.draft')}</Link>) },
         { header: t('sales.credit.apps.amount'), numeric: true, cell: (a) => formatMoney(a.amount) },
