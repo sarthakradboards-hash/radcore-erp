@@ -25,6 +25,29 @@ const DATABASE_URL = process.env['E2E_DATABASE_URL'] ?? 'postgres://radcore_app@
 const serverEnv = { DATABASE_URL, API_PORT: String(API_PORT), APP_ENV: 'ci', PUBLIC_ORIGIN: `http://127.0.0.1:${WEB_PORT}`,
   S3_ENDPOINT: FILES_ORIGIN, RADCORE_FAKE_OUTSIDE: '1' };
 
+// The specs Firefox and WebKit run besides Chromium, one a line so two changes don't clash.
+const FIREFOX = [
+  'download',
+  'filter-dates',
+  'form-focus-picker',
+  'form-narrowing',
+  'half-date',
+  'hr-employees',
+  'kit',
+  'list-tools',
+];
+const WEBKIT = [
+  'auth-[a-z-]+',
+  'download',
+  'filter-dates',
+  'form-focus-picker',
+  'form-narrowing',
+  'half-date',
+  'kit',
+  'list-tools',
+];
+const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${specs.join('|')})\\.spec\\.ts$`);
+
 export default defineConfig({
   testDir: '.',
   outputDir: 'test-results',
@@ -46,8 +69,8 @@ export default defineConfig({
   // self-checks stay Chromium-only; some check Chromium's own error texts.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : /(kit|filter-dates|form-focus-picker|half-date|hr-employees|list-tools|form-narrowing)\.spec\.ts$/ },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : /(kit|filter-dates|form-focus-picker|half-date|list-tools|form-narrowing|auth-[a-z-]+)\.spec\.ts$/ },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: inEngine(FIREFOX) },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: inEngine(WEBKIT) },
   ],
   // Never reuse a server already on a port: it may be another checkout's code. A busy port fails the run instead.
   webServer: [
