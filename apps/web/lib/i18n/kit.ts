@@ -6,6 +6,7 @@ export const kit = {
   'kit.form.saved': 'Saved',
   'kit.cancel': 'Cancel',
   'kit.form.pickFirst': 'Choose from “{what}” first.',
+  'kit.form.required': 'Required',
   'kit.form.leave': 'Leave without saving? What you typed will be lost.',
   'kit.dialog.close': 'Close',
   'kit.masked': 'Hidden',

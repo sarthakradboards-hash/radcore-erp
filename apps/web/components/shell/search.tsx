@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { useApiQuery } from '../../lib/api/query.ts';
 import { t, wordedStatus } from '../../lib/i18n/index.ts';
 import { Dialog } from '../ui/dialog/dialog.tsx';
+import '../ui/form/form.css';
 
 const STATUS: Record<string, string> = { invoice: 'sales.invoice.status', quote: 'sales.quote.status', order: 'sales.order.status',
   delivery: 'sales.delivery.status', purchaseOrder: 'purchases.status', bill: 'purchases.bill.status', lead: 'crm.stage', job: 'jobs.status' };
@@ -40,9 +41,10 @@ export function Search() {
     <>
       <button type="button" className="kit-button shell-search" onClick={() => setOpen(true)} aria-keyshortcuts="Control+K">{t('find.open')}</button>
       <Dialog open={open} onOpenChange={close} title={t('find.title')} description={t('find.hint')}>
-        <label>{t('find.label')}
-          <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" maxLength={100} />
-        </label>
+        <div className="kit-field">
+          <label htmlFor="find-q">{t('find.label')}</label>
+          <input id="find-q" type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" maxLength={100} />
+        </div>
         <ul className="find-hits" role="list">
           {hits.map((h) => (
             <li key={`${h.kind}-${h.id}`}>

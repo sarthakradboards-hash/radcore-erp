@@ -8,6 +8,7 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { failureText, refusalText } from './export-values.ts';
+import { assignQuietly } from '../../../../components/ui/form/leave-guard.ts';
 
 type Props = { contract: ExportContract; filter: Record<string, string> };
 
@@ -30,7 +31,7 @@ function Run({ id, onSettled }: { id: string; onSettled: () => void }) {
     setProblem('');
     try {
       const { url } = await download.submit({ id });
-      window.location.assign(url); // the link answers as an attachment, so the page stays
+      assignQuietly(url); // the link answers as an attachment, so the page stays
     } catch (e) {
       setProblem(refusalText(e));
     }
