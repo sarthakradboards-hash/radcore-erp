@@ -373,8 +373,8 @@ test('a lost answer on Validate never makes two bills, and a failed refresh keep
   // A refresh that fails afterwards never brings the form or its button back.
   let dropped = 0;
   await page.route('**/api/sales/quick-bills/held**', (route) => { dropped += 1; return route.abort('aborted'); });
-  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
-  await expect.poll(() => dropped, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  // Sent again until it counts: one that lands while the list is still being read starts no new request.
+  await expect.poll(async () => { await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange'))); return dropped; }, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
   await expect(page.getByRole('heading', { name: `Bill ${first}` })).toBeVisible();
   await expect(btn(page, 'Validate')).toHaveCount(0);
   await page.unroute('**/api/sales/quick-bills/held**');
