@@ -110,17 +110,20 @@ test('the admin sees every price on the same pages', async ({ page, baseURL }) =
   await expect(page.locator('main')).toContainText(/24,690\.00/);
 });
 
-test('an approver without cost:read gets a link, not Review, and no amounts on Approvals', async ({ page, baseURL }) => {
+test('an approver without cost:read gets a link, not Review, and no amounts on Approvals', async ({ page, browser, baseURL }) => {
   await seedRole('appr_no_cost', 'E2E approves purchases, no cost', ['session:read', 'purchasing:read', 'purchasing:approve', 'bills:approve']);
   const approver = await seedPerson('appr_no_cost', { name: `E2E Blind ${u}` });
   const admin = await apiSignIn(baseURL!, (await seedPerson('admin', { name: `E2E Buyer ${u}` })).email);
+  let bigRequest = '';
   try {
     const get = async <T>(path: string) => (await (await admin.get(`/api${path}`)).json()) as T;
     const order = await get<{ supplierId: string; lines: { id: string; itemId: string }[] }>(`/purchasing/orders/${ids.order}`);
     // One order above the placer's limit, and one bill above the price tolerance: both wait.
     const big = (await post<{ id: string }>(admin, '/purchasing/orders', { supplierId: order.supplierId, businessDate: today(), expectedBy: null, notes: null,
       lines: [{ itemId: order.lines[0]!.itemId, qty: '500.000', rate: '12345.00' }] })).id;
-    expect((await post<{ approvalId: string | null }>(admin, `/purchasing/orders/${big}/place`, {})).approvalId).not.toBeNull();
+    const asked = await post<{ approvalId: string | null }>(admin, `/purchasing/orders/${big}/place`, {});
+    expect(asked.approvalId).not.toBeNull();
+    bigRequest = asked.approvalId!;
     const receiptLineId = (await get<{ lines: { id: string }[] }>(`/purchasing/receipts/${ids.receipt}`)).lines[0]!.id;
     const bill = await post<{ id: string }>(admin, '/purchasing/bills', { supplierId: order.supplierId, businessDate: today(), supplierInvoiceNumber: `PH-${u}`,
       supplierInvoiceDate: today(), supplierGstin: GSTIN, statedTotal: '47200.00', fileId: await seedReadyFile('purchase_bill'), notes: null,
@@ -138,4 +141,9 @@ test('an approver without cost:read gets a link, not Review, and no amounts on A
     // Money is always written with paise; none is here.
     await expect(row).not.toContainText(/\d\.\d{2}/);
   }
+  // The order is not left waiting for another spec to find. The owner's seeded session is old enough to decide it.
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+  try {
+    await post(owner.request, `/approvals/purchase-order/${bigRequest}/decision`, { decision: 'reject', reason: 'E2E: tidying up' });
+  } finally { await owner.close(); }
 });

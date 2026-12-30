@@ -117,8 +117,8 @@ test.describe('admin, approving', () => {
   test('the approvals screen lists the request with the supplier and the total with GST; approving it places the order', async ({ page }) => {
     await page.goto('/purchases/approvals');
     await expect(page.getByRole('heading', { level: 1, name: 'Purchase order approvals' })).toBeVisible();
-    // the list runs oldest first, and this journey's request is the newest (a failed earlier run may leave older ones)
-    await page.getByRole('button', { name: /^Review the purchase order .* asked about/ }).last().click();
+    // A draft has no number yet, so this journey's request is picked by the link to its order: others may be waiting too.
+    await page.getByRole('row').filter({ has: page.locator(`a[href="${run.poUrl}"]`) }).getByRole('button', { name: /^Review the purchase order/ }).click();
     await expect(page.getByText(SUPPLIER.name).first()).toBeVisible({ timeout: 15_000 });
     // 10 x 500.00 + 4 x 1,000.00 = 9,000.00 taxable, 18% GST: 10,620.00
     await expect(page.getByText('₹10,620.00').first()).toBeVisible();
@@ -371,7 +371,8 @@ test.describe('admin, approving the bill', () => {
   test('the approvals screen names the line past the tolerance and the totals; approving posts the bill', async ({ page }) => {
     await page.goto('/purchases/bills/approvals');
     await expect(page.getByRole('heading', { level: 1, name: 'Purchase bill approvals' })).toBeVisible();
-    await page.getByRole('button', { name: /^Review the bill .* asked about/ }).last().click(); // the newest request: this bill's
+    // Picked by the link to its bill: another spec's bill may be waiting too.
+    await page.getByRole('row').filter({ has: page.locator(`a[href="${bills.second}"]`) }).getByRole('button', { name: /^Review the bill/ }).click();
     await expect(page.getByText(`INV-${u}-2`).first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(`${ITEMS[1]!.name} on ${run.poNumber}: 50% above its PO rate`)).toBeVisible();
     await expect(page.getByText('₹7,080.00').first()).toBeVisible();

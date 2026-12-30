@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { request, type APIRequestContext, type Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSignIn, seedPerson, seedRole, stateFor, type Person } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -92,6 +92,16 @@ test('a person who may approve one kind sees only that one', async ({ page }) =>
   await page.goto('/approvals');
   await expect(page.getByRole('table', { name: CASH })).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(1);
+});
+
+test('a price change is read on a phone without swiping', async ({ page }) => {
+  await signedIn(page, both);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/approvals');
+  await page.getByRole('row').filter({ hasText: `Approvals list ${R}` }).getByRole('button', { name: /^Review: / }).click();
+  const changes = page.locator('.approvals-panel .kit-table-scroll');
+  await expect(changes).toContainText('150');
+  expect(await changes.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
 });
 
 test.describe('when one kind fails to load', () => {
@@ -198,7 +208,7 @@ test('a person who may only approve payroll reaches Pay approvals from the menu,
 
 test.describe('a request someone else decides while Review is open', () => {
   test.use({ expectedStatuses: [409, 422] });
-  test('is refused in today’s words', async ({ page, baseURL }) => {
+  test('is refused in today’s words, then said on the page with the typed reason kept', async ({ page, baseURL }) => {
     const second = `Approvals second ${R}`;
     const headers = { origin: new URL(baseURL!).origin };
     const r = await request.newContext({ baseURL: baseURL!, storageState: askers, extraHTTPHeaders: headers });
@@ -215,18 +225,67 @@ test.describe('a request someone else decides while Review is open', () => {
       await review.focus();
       await page.keyboard.press('Enter');
       await expect(page.getByLabel('What approving posts')).toContainText('2,60,000.00');
+      await press(page, 'button', 'Reject');
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('textbox').fill('E2E: a reason to copy');
       const listed = await other.get(`/api/approvals/cash-limit?input=${enc({ filter: {}, limit: 100 })}`);
       expect(listed.status(), await listed.text()).toBe(200);
       const queue = (await listed.json()) as { items: { id: string; recordId: string }[] };
       await send(other, `/approvals/cash-limit/${queue.items.find((i) => i.recordId === receipt.id)!.id}/decision`, { decision: 'reject', reason: 'E2E: decided elsewhere' });
-      await press(page, 'button', 'Approve and post');
-      const dialog = page.getByRole('dialog');
-      await dialog.getByRole('button', { name: 'Approve and post' }).focus();
+      await dialog.getByRole('button', { name: 'Reject' }).focus();
       await page.keyboard.press('Enter');
       await expect(dialog.getByRole('alert')).toContainText('This was already decided.');
+      // Without a reload the row goes and the card says so; the typed reason stays. (The notice, not the corner message.)
+      const notice = page.locator('.approvals-panel .admin-notice');
+      await expect(notice).toContainText('Someone else has rejected this.');
+      await expect(page.getByRole('row').filter({ hasText: second })).toHaveCount(0);
+      await expect(dialog.getByRole('textbox')).toHaveValue('E2E: a reason to copy');
+      await page.keyboard.press('Escape');
+      await press(page, 'button', 'Close');
+      await expect(page.locator('.approvals-panel')).toHaveCount(0);
     } finally {
       await r.dispose();
       await other.dispose();
+    }
+  });
+
+  // Sales has a review of its own, so it is tried too.
+  test('an order override decided by someone else leaves its row and is said', async ({ page, browser, baseURL }) => {
+    const buyer = `Approvals order ${R}`;
+    await seedRole('appr_sales', 'E2E approves overrides', ['session:read', 'sales:override', 'sales:read']);
+    // The approver first: an account made after a request can't decide it.
+    const mine = await apiSignIn(baseURL!, (await seedPerson('appr_sales')).email);
+    const state = await mine.storageState();
+    await mine.dispose();
+    const r = await request.newContext({ baseURL: baseURL!, storageState: askers, extraHTTPHeaders: { origin: new URL(baseURL!).origin } });
+    const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+    try {
+      await send(r, '/gst/rates', { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' }, 'put');
+      const { id: categoryId } = await send<{ id: string }>(r, '/item-categories', { name: `Approvals toys ${R}` });
+      const { id: itemId } = await send<{ id: string }>(r, '/items', { sku: `AO-${R}`, name: `Approvals toy ${R}`, categoryId, hsn: '9503', unit: 'NOS',
+        barcode: null, serialised: false, hasChassis: false, purchasePrice: '100' });
+      const { id: partyId } = await send<{ id: string }>(r, '/parties', { name: buyer, kinds: ['customer'], gstin: null, pan: null, composition: false,
+        stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
+      const { id: orderId } = await send<{ id: string }>(r, '/sales/orders', { partyId, businessDate: today, notes: null,
+        lines: [{ itemId, qty: '1', rate: '150', discountPercent: '0' }] });
+      const asked = await send<{ id: string }>(r, `/sales/orders/${orderId}/override`, { id: orderId });
+      await signedIn(page, state);
+      await page.goto('/approvals');
+      await page.getByRole('row').filter({ hasText: buyer }).getByRole('button', { name: /^Review: / }).click();
+      await press(page, 'button', 'Reject');
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('textbox').fill('E2E: a reason to copy');
+      const decided = await owner.request.post(`/api/approvals/sales-order-override/${asked.id}/decision`, {
+        data: { id: asked.id, decision: 'reject', reason: 'E2E: decided elsewhere' }, headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL!).origin } });
+      expect(decided.status(), await decided.text()).toBe(200);
+      await dialog.getByRole('button', { name: 'Reject' }).click();
+      await expect(dialog.getByRole('alert')).toContainText('Someone has already decided this.');
+      await expect(page.locator('.approvals-panel .admin-notice')).toContainText('Someone else has rejected this.');
+      await expect(page.getByRole('row').filter({ hasText: buyer })).toHaveCount(0);
+      await expect(dialog.getByRole('textbox')).toHaveValue('E2E: a reason to copy');
+    } finally {
+      await r.dispose();
+      await owner.close();
     }
   });
 });

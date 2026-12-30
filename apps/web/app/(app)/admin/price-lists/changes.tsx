@@ -21,7 +21,7 @@ export function PriceChanges({ versionId }: { versionId: string }) {
         {taxMoved ? ` ${t('admin.prices.changes.taxMoved')}` : ''}
       </p>
       {c.changes.length === 0 ? <p>{t('admin.prices.changes.none')}</p> : (
-        <Table caption={t('admin.prices.changes.caption', { n: String(c.changes.length), name: c.name })} rows={c.changes} rowKey={(r) => r.itemId} columns={[
+        <Table caption={t('admin.prices.changes.caption', { n: String(c.changes.length), name: c.name })} rows={c.changes} rowKey={(r) => r.itemId} stack columns={[
           { header: t('admin.items.sku'), cell: (r) => r.sku },
           { header: t('admin.items.name'), cell: (r) => r.name },
           { header: t('admin.items.unit'), cell: (r) => r.unit },
