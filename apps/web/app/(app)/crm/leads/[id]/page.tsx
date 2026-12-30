@@ -56,7 +56,7 @@ export default function LeadPage() {
     && !quotes.items.some((x) => x.status !== 'declined' && x.status !== 'expired');
   // The button just pressed goes with the old stage, so focus moves to the heading rather than dropping to the top.
   const moved = (stage: 'converted' | 'lost') => setTimeout(() => {
-    const heading = document.querySelector<HTMLElement>('.record-sheet h1');
+    const heading = document.querySelector<HTMLElement>('#main h1');
     if (heading !== null) { heading.tabIndex = -1; heading.focus(); }
     announce(t('crm.move.done', { stage: stageName(stage) }));
   }, 0);
@@ -84,17 +84,20 @@ export default function LeadPage() {
       <FormView
         actions={mayWrite ? (
           <>
-            {mayQuote ? <Link className="kit-button kit-button-primary" href={`/crm/leads/${id}/quote`}>{t('crm.action.quote')}</Link> : null}
             {lead.stage === 'converted' ? null : <button type="button" className="kit-button" aria-disabled={move.isPending || undefined} onClick={won}>{t('crm.action.won')}</button>}
-            {lead.stage === 'lost' ? null : <button type="button" className="kit-button" onClick={open('lost')}>{t('crm.action.lost')}</button>}
             <button type="button" className="kit-button" onClick={open('followUp')}>{t('crm.action.followUp')}</button>
-            <button type="button" className="kit-button" onClick={open('move')}>{t('crm.action.stage')}</button>
-            <button type="button" className="kit-button" onClick={open('plan')}>{t('crm.action.plan')}</button>
-            {lead.optedOutAt === null ? <button type="button" className="kit-button" onClick={open('reply')}>{t('crm.action.reply')}</button> : null}
-            <button type="button" className="kit-button" onClick={open('edit')}>{t('crm.action.edit')}</button>
-            <button type="button" className="kit-button" onClick={open('assign')}>{t('crm.action.assign')}</button>
+            {mayQuote ? <Link className="kit-button kit-button-primary" href={`/crm/leads/${id}/quote`}>{t('crm.action.quote')}</Link> : null}
           </>
         ) : null}
+        more={mayWrite ? [
+          lead.stage === 'lost' ? null : { label: t('crm.action.lost'), onSelect: open('lost') },
+          { label: t('crm.action.stage'), onSelect: open('move') },
+          { label: t('crm.action.plan'), onSelect: open('plan') },
+          lead.optedOutAt === null ? { label: t('crm.action.reply'), onSelect: open('reply') } : null,
+          { label: t('crm.action.edit'), onSelect: open('edit') },
+          { label: t('crm.action.assign'), onSelect: open('assign') },
+        ].filter((x) => x !== null) : []}
+        badge={stageName(lead.stage)}
         status={<StatusBar label={t('crm.stage')} steps={steps} current={lead.stage} />}
         linked={linked.length === 0 ? undefined : <RelatedRecords label={t('crm.lead.related')} links={linked} />}
         title={leadName(lead.name, lead.phone)}

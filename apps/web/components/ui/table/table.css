@@ -109,15 +109,21 @@
 .kit-table-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .kit-table-foot p { margin: 0; color: var(--text-muted); }
 
-/* A table that must be read without swiping (RAD-272): on a phone each row is its named values, one under the other. */
-@media (max-width: 48rem) {
-  .kit-table-stack :is(table, caption, tbody, tr) { display: block; }
-  .kit-table-stack thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-  .kit-table-stack tbody tr { padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
-  .kit-table-stack tbody tr:last-child { border-block-end: 0; }
-  .kit-table-stack tbody > tr > * { display: flex; justify-content: space-between; gap: var(--space-3); block-size: auto; padding-inline: 0; border: 0; overflow-wrap: anywhere; }
-  .kit-table-stack tbody > tr > [data-label]::before { content: attr(data-label); color: var(--text-muted); font-size: var(--text-sm); }
-}
+/* A table that must be read without swiping (RAD-272): where its columns don't fit (table.tsx measures them, RAD-277)
+   each row is its named values, one under the other. */
+.kit-table-stack { container-type: inline-size; inline-size: 100%; }
+/* Three classes: a page's own width rule for its tables (.approvals in globals.css) must not win while one is measured. */
+.kit-table.kit-table-stack.kit-table-measuring table { inline-size: min-content; }
+.kit-table-carded :is(table, caption, tbody, tr) { display: block; }
+.kit-table-carded thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.kit-table-carded tbody tr { padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
+.kit-table-carded tbody tr:last-child { border-block-end: 0; }
+.kit-table-carded tbody > tr > * { display: flex; justify-content: space-between; gap: var(--space-3); block-size: auto; padding-inline: 0; border: 0; overflow-wrap: anywhere; }
+/* In a card, several amounts in one cell may go on to a second line. */
+.kit-table-carded tbody > tr > .kit-numeric { white-space: normal; overflow-wrap: normal; }
+/* A section's or a note's row has no numbers: no empty names under it. */
+.kit-table-carded tbody > tr > :empty { display: none; }
+.kit-table-carded tbody > tr > [data-label]::before { content: attr(data-label); white-space: normal; overflow-wrap: normal; color: var(--text-muted); font-size: var(--text-sm); }
 
 /* Badges, and the empty and failed states (RAD-207). The word is always there; colour only helps. */
 .kit-badge { display: inline-block; padding: 0 var(--space-3); border-radius: var(--radius-pill); font-size: var(--text-sm); font-weight: 600;

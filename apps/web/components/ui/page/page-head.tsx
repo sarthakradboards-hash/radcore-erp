@@ -6,7 +6,7 @@ import { t } from '../../../lib/i18n/index.ts';
 import { Menu, type MenuItem } from '../dialog/menu.tsx';
 
 export function PageHead({ title, badge, actions, more, intro, heading }: {
-  title: string; badge?: ReactNode; actions?: ReactNode; more?: readonly MenuItem[]; intro?: string;
+  title: string; badge?: ReactNode | undefined; actions?: ReactNode; more?: readonly MenuItem[] | undefined; intro?: string;
   /** For a page that moves focus to its heading. */
   heading?: Ref<HTMLHeadingElement> | undefined;
 }) {

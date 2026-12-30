@@ -9,6 +9,7 @@ import { indiaDate } from '@radcore/lib-common';
 import pg from 'pg';
 import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { inMore, more, notOffered } from './more.ts';
 import { stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
@@ -74,6 +75,50 @@ async function narrow(page: Page) {
   await page.setViewportSize({ width: 320, height: 640 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await expectAccessible(page);
+  await page.setViewportSize(wide);
+}
+
+/** The card names narrower than their own longest word, so a word is split ("Ite/m"). */
+const brokenNames = (page: Page) => page.evaluate(() => {
+  const ink = document.createElement('canvas').getContext('2d')!;
+  return [...document.querySelectorAll('.kit-table-stack [data-label]')].flatMap((cell) => {
+    const name = getComputedStyle(cell, '::before'), width = parseFloat(name.width);
+    if (Number.isNaN(width)) return []; // not a card at this width
+    ink.font = `${name.fontWeight} ${name.fontSize} ${name.fontFamily}`;
+    const word = Math.max(...cell.getAttribute('data-label')!.split(' ').map((w) => ink.measureText(w).width));
+    return width < word - 1 ? [cell.getAttribute('data-label')!] : [];
+  });
+});
+
+/** The words in number cells that run over two lines, so an amount is split in its digits. */
+const brokenAmounts = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.kit-table-stack td.kit-numeric')].flatMap((cell) => {
+  const texts = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT);
+  const split: string[] = [];
+  for (let node = texts.nextNode(); node !== null; node = texts.nextNode()) {
+    for (const word of node.textContent!.matchAll(/\S+/g)) {
+      const range = document.createRange();
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      if (new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) split.push(word[0]);
+    }
+  }
+  return split;
+}));
+
+/** A document's line tables on a phone and on a tablet: each line is a card there, so nothing is swiped to (RAD-277). */
+async function noSwipe(page: Page) {
+  const wide = page.viewportSize()!;
+  for (const width of [320, 360, 768, 1024]) {
+    await page.setViewportSize({ width, height: 1024 });
+    // Each one that swipes names itself: the table, its widths and the cells that stick out.
+    await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.kit-table-stack .kit-table-scroll, html')]
+      .filter((el) => el.scrollWidth > el.clientWidth)
+      .map((el) => `${el.querySelector('caption')?.textContent ?? el.tagName}: ${el.scrollWidth} in ${el.clientWidth}; ${[...el.querySelectorAll('tbody > tr > *')]
+        .filter((c) => c.scrollWidth > c.clientWidth || c.getBoundingClientRect().right > el.getBoundingClientRect().right)
+        .map((c) => `${c.getAttribute('data-label')} "${c.textContent}" ${c.scrollWidth} in ${c.clientWidth}`).join(', ')}`)), `sideways at ${width}`).toEqual([]);
+    if (width < 768) expect(await brokenNames(page), `names broken inside a word at ${width}`).toEqual([]);
+    expect(await brokenAmounts(page), `amounts broken inside a word at ${width}`).toEqual([]);
+  }
   await page.setViewportSize(wide);
 }
 
@@ -159,7 +204,7 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   await expect(btn(page, 'Confirm order')).toHaveCount(0);
   // Nothing a draft that has gone for approval no longer allows comes back, and the page says where it is.
   await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
-  for (const gone of ['Delete', 'Cancel order']) await expect(btn(page, gone)).toHaveCount(0);
+  await notOffered(page, 'Delete', 'Cancel the PO');
   await expect(page.getByText('This purchase order is above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
   await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
   await expect(heading1(page)).toBeFocused();
@@ -192,6 +237,7 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   await expect(linked(page)).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Receive products' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Create bill' })).toHaveCount(0);
+  await noSwipe(page);
 });
 
 /** Receives what the form starts with against the order, as many as `units` chassis numbers, then validates it. Answers the receipt's path. */
@@ -240,8 +286,7 @@ async function receive(page: Page, o: { fills: string; units: string[]; first: b
     await expect(heading(page)).toHaveText(/^Goods receipt \S+/);
     await expect(bar(page)).toHaveText(['Waiting for QC (done)', 'Posted (now)']);
     for (const gone of ['Validate…', 'Change the arrival', 'Create bill']) await expect(page.getByRole('link', { name: gone, exact: true })).toHaveCount(0);
-    await expect(btn(page, 'Delete')).toHaveCount(0);
-    await expect(btn(page, 'Cancel')).toHaveCount(0);
+    await notOffered(page, 'Delete', 'Cancel', 'Cancel the receipt');
     await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
     await restore();
     await btn(page, 'Try again').click();
@@ -312,6 +357,7 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   await expect(texts).not.toContainText(SECTION);
   await expect(btn(page, 'Register payment')).toHaveCount(0);
   await narrow(page);
+  await noSwipe(page);
 
   // Confirmed, and the refresh after it fails: Confirm doesn't come back and focus is on the heading.
   const restore = await dropReads(page, run.bill, 'bills');
@@ -323,7 +369,7 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   await expect(heading(page)).toHaveText(/^Purchase bill \S+/);
   await expect(bar(page)).toHaveText(['Draft (done)', 'Posted (now)']);
   await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
-  for (const gone of ['Delete', 'Cancel']) await expect(btn(page, gone)).toHaveCount(0);
+  await notOffered(page, 'Delete', 'Cancel', 'Cancel it');
   await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
   await expect(heading1(page)).toBeFocused();
   await restore();
@@ -424,7 +470,7 @@ test('bills start from what is left: 2 of 4 received and billed, then the other 
   const four = await placedOrder(page, browser, baseURL!, '4.000');
   await arrived(page, four, 2, 0);
   await page.goto(four.path);
-  await page.getByRole('link', { name: 'Create bill' }).click();
+  await inMore(page, 'Create bill'); // two are still to come
   await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
   await theirBill(page, 'F1', '23600.00', GSTIN);
   await btn(page, 'Save the draft').click();
@@ -446,7 +492,7 @@ test('bills start from what is left: 2 of 4 received and billed, then the other 
   const three = await placedOrder(page, browser, baseURL!, '3.000');
   await arrived(page, three, 3, 1);
   await page.goto(three.path);
-  await page.getByRole('link', { name: 'Create bill' }).click();
+  await page.getByRole('link', { name: 'Create bill' }).click(); // nothing is left to receive, so it is the main button
   await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
 });
 
@@ -481,14 +527,14 @@ test('a receipt trusts its address only when the refresh failed; a cancel whose 
 
   const posted = await arrived(page, order, 1, 0);
   await page.goto(`/purchases/receipts/${posted}`);
-  await expect(btn(page, 'Cancel the receipt')).toBeVisible();
+  await expect(more(page)).toBeVisible();
   const restore = await dropReads(page, `/purchases/receipts/${posted}`, 'receipts');
-  await btn(page, 'Cancel the receipt').click();
+  await inMore(page, 'Cancel the receipt');
   await dialog(page).getByLabel('Reason').fill('E2E: sent back');
   await dialog(page).getByRole('button', { name: 'Cancel the receipt' }).click();
   await expect(dialog(page)).toHaveCount(0);
   await expect(bar(page)).toHaveText(['Waiting for QC (done)', 'Posted (done)', 'Cancelled (now)']);
-  await expect(btn(page, 'Cancel the receipt')).toHaveCount(0);
+  await notOffered(page, 'Cancel the receipt');
   await expect(page.getByRole('link', { name: 'Create bill' })).toHaveCount(0);
   await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
   await expect(heading1(page)).toBeFocused();

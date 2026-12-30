@@ -6,6 +6,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { indiaDate } from '@radcore/lib-common';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { inMore, more } from './more.ts';
 import { apiSignIn, seedPerson } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
@@ -147,7 +148,7 @@ test('hand back unrepaired, reopen, cancel and reopen again', async ({ page }) =
   await page.getByRole('dialog', { name: 'Hand back unrepaired' }).getByRole('button', { name: 'Hand back' }).click();
   await expect(page.getByText('Handed back unrepaired.').first()).toBeVisible();
   const ask = async (open: string, submit: string, said: string) => {
-    await page.getByRole('button', { name: open }).click();
+    await inMore(page, open);
     const d = page.getByRole('dialog', { name: open });
     await d.getByLabel('Reason').fill('The customer changed their mind');
     await d.getByRole('button', { name: submit }).click();
@@ -156,7 +157,8 @@ test('hand back unrepaired, reopen, cancel and reopen again', async ({ page }) =
   await ask('Reopen job', 'Reopen', 'Job reopened.');
   await ask('Cancel job', 'Cancel job', 'Job cancelled.');
   await ask('Reopen job', 'Reopen', 'Job reopened.');
-  await expect(page.getByRole('button', { name: 'Cancel job' })).toBeVisible();
+  await more(page).click();
+  await expect(page.getByRole('menuitem', { name: 'Cancel job' })).toBeVisible();
 });
 
 // RAD-184 (M6-W5): the service head prices a diagnosed job, sends the estimate, revises it, and records the customer's answer.
@@ -215,6 +217,15 @@ test('a declined estimate sends the job to ready, not repaired', async ({ page }
   await page.reload();
   await page.getByRole('tab', { name: 'Estimate' }).click();
   await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');
+  // The first estimate: the save goes through, the send fails after the tab has redrawn for the new version, and it still says so.
+  const sending = '**/jobs/*/estimate/send';
+  await page.route(sending, async (route) => {
+    await expect(page.getByText('Estimate version 1, being priced.')).toBeVisible();
+    await route.abort('aborted');
+  });
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('That could not be saved. Try again.')).toBeVisible();
+  await page.unroute(sending);
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
   await page.getByLabel('Answer', { exact: true }).selectOption('declined');

@@ -7,6 +7,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { inMore } from './more.ts';
 import { stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 import { unitPageTests } from './unit-page.ts';
@@ -115,11 +116,18 @@ test.describe('sales: the enquiry, the ride, the quote and order, the booking', 
     await expect(heading(page)).toHaveText(BUYER);
     await expect(bar(page).first()).toHaveText('New (now)');
 
-    await btn(page, 'Quick reply').click();
+    await inMore(page, 'Quick reply');
     await dialog(page).getByLabel('Reply').selectOption({ label: REPLY });
     await dialog(page).getByRole('button', { name: 'Show the text' }).click();
     // The text is filled in for this lead: the first name, never the placeholder.
     await expect(dialog(page).getByRole('region', { name: 'The text' })).toContainText(`Hello ${BUYER.split(' ')[0]}, thank you`);
+    // Cancel is not under anything once the text shows, on a laptop or a small phone (RAD-277).
+    const size = page.viewportSize()!;
+    for (const width of [1366, 320]) {
+      await page.setViewportSize({ width, height: 700 });
+      await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click({ trial: true });
+    }
+    await page.setViewportSize(size);
     await dialog(page).getByRole('button', { name: 'Close' }).first().click();
 
     // A shop that has run for a while has many rides, and the list is oldest first: 20 old ones push the new ride far down the page.

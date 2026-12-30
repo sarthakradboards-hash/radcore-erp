@@ -20,7 +20,7 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
-import { t } from '../../../../../lib/i18n/index.ts';
+import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { AmountsSummary, LinesTable, SALES_MESSAGES } from '../../shared.tsx';
@@ -86,26 +86,22 @@ export default function OrderPage() {
       <FormView
         actions={(
           <>
-            {sold && permissions.includes('invoices:write') ? (
-              <CreateInvoice partyId={order.partyId} texts={order.texts} deliveryIds={live.filter((d) => d.status === 'posted').map((d) => d.id)} />
-            ) : null}
             {mayWrite && (order.status === 'confirmed' || (order.status === 'draft' && !order.fromJob)) ? (
               <Link className="kit-button" href={`/sales/orders/${id}/edit`}>{t('sales.edit')}</Link>
             ) : null}
-            {mayWrite && order.status === 'draft' && !order.fromJob ? (
-              <>
-                <button type="button" className="kit-button kit-button-primary" onClick={open('confirm')}>{t('sales.order.confirm')}</button>
-                <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
-              </>
-            ) : null}
-            {mayWrite && order.status === 'confirmed' ? (
-              <>
-                <button type="button" className="kit-button" onClick={open('close')}>{t('sales.order.close')}</button>
-                <button type="button" className="kit-button" onClick={open('cancel')}>{t('sales.order.cancel')}</button>
-              </>
+            {mayWrite && order.status === 'draft' && !order.fromJob
+              ? <button type="button" className="kit-button kit-button-primary" onClick={open('confirm')}>{t('sales.order.confirm')}</button> : null}
+            {sold && permissions.includes('invoices:write') ? (
+              <CreateInvoice partyId={order.partyId} texts={order.texts} deliveryIds={live.filter((d) => d.status === 'posted').map((d) => d.id)} />
             ) : null}
           </>
         )}
+        more={[
+          mayWrite && order.status === 'draft' && !order.fromJob ? { label: t('sales.delete'), onSelect: open('delete') } : null,
+          mayWrite && order.status === 'confirmed' ? { label: t('sales.order.close'), onSelect: open('close') } : null,
+          mayWrite && order.status === 'confirmed' ? { label: t('sales.order.cancel'), onSelect: open('cancel') } : null,
+        ].filter((x) => x !== null)}
+        badge={t(`sales.order.status.${order.status}` as MessageKey)}
         status={<StatusBar label={t('sales.status.step')} steps={orderSteps(order.status)}
           current={order.status === 'draft' && order.quoteId !== null ? 'sent' : order.status} />}
         linked={linked.length === 0 ? undefined : <RelatedRecords label={t('sales.related')} links={linked} />}

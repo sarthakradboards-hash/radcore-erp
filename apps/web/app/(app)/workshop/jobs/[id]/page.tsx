@@ -15,24 +15,25 @@ import { Missing, StatusBar } from '../../../../../components/ui/record/record.t
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { OpenFor, TimeLeft } from '../../time-left.tsx';
-import { AssignTechnician } from '../../assign-technician.tsx';
+import { useAssign } from '../../assign-technician.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { EstimateTab } from './estimate-tab.tsx';
 import { Supply } from './supply.tsx';
-import { JobSteps } from './steps.tsx';
+import { useJobSteps } from './steps.tsx';
 import { HandBack, isHeld, type Mark } from './hand-back.tsx';
-import { TrackingLink } from './tracking-link.tsx';
+import { useTrackingLink } from './tracking-link.tsx';
 import { ChecklistTab, DiagnosisTab, PartsTab } from './work-tabs.tsx';
 import '../../../admin/admin.css';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 type Job = z.output<typeof getJob.output>;
 
-function Overview({ job }: { job: Job }) {
+function Overview({ job, holder }: { job: Job; holder: string | undefined }) {
   const pairs: [string, ReactNode][] = [
     // The bar shows the stages on the way; this names the one the job is in, which includes those off it (waiting for parts, returned).
     [t('jobs.queue.col.status'), t(`jobs.status.${job.status}` as MessageKey)],
     [t('jobs.card.customer'), job.customer ?? '—'],
+    ...(holder === undefined ? [] : [[t('jobs.register.col.technician'), holder] as [string, ReactNode]]),
     [t('jobs.card.model'), job.model],
     [t('jobs.card.serial'), job.serialNo ?? '—'],
     [t('jobs.card.colour'), job.colour ?? '—'],
@@ -76,7 +77,7 @@ const TABS: readonly { key: string; label: MessageKey; perm: string; render: (jo
 
 const STEPS = ['at_counter', 'diagnosis', 'quote', 'approval', 'repair', 'ready', 'handed_back'] as const;
 
-/** The step's button leaves with the status, taking the keyboard: the page's heading takes it (as the payment dialog does). */
+/** A step's button, or Assign technician, leaves once it is done, taking the keyboard: the page's heading takes it (as the payment dialog does). */
 const toHeading = () => setTimeout(() => {
   const h = document.querySelector<HTMLElement>('#main h1');
   if (h === null) return;
@@ -94,6 +95,12 @@ export default function JobCardPage() {
   const q = useApiQuery(getJob, { id }, { enabled: may, refetchInterval: 60_000 });
   const work = useApiQuery(getJobWork, { id }, { enabled: may && q.data?.status === 'ready' });
   useCrumb(q.data?.number ?? null);
+  const hidden = q.data !== undefined && ((mark?.kind === 'billed' && q.data.status === 'ready') || (q.data.status === 'ready' && isHeld(mark, work.data)));
+  const steps = useJobSteps({ id, status: q.data?.status ?? '', hidden, toHeading });
+  const track = useTrackingLink(id);
+  // With no step or bill next, giving the job to somebody is the main thing to do.
+  const assignIsMain = q.data?.status !== 'repair' && q.data?.status !== 'ready';
+  const assign = useAssign(id, q.data?.status ?? '', assignIsMain, toHeading);
   if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   // A failed background refresh keeps the job drawn, so what was typed in a tab and the steps already taken stay.
   if (q.data === undefined && q.error !== null) {
@@ -106,15 +113,18 @@ export default function JobCardPage() {
       <FormView
         actions={(
           <>
-            {(mark?.kind === 'billed' && job.status === 'ready') || (job.status === 'ready' && isHeld(mark, work.data)) ? null : <JobSteps id={job.id} status={job.status} toHeading={toHeading} />}
-            <AssignTechnician jobId={job.id} status={job.status} />
-            <HandBack id={job.id} status={job.status} warranty={job.warranty === 'warranty'} toHeading={toHeading} mark={mark} onMark={setMark} />
             <PrintButtons contract={printJobReceipt} id={job.id} papers={['a4']} label={t('jobs.card.receipt')} />
+            {track?.button}
+            {steps.actions}
+            <HandBack id={job.id} status={job.status} warranty={job.warranty === 'warranty'} toHeading={toHeading} mark={mark} onMark={setMark} />
+            {assign === null ? null : <>{assign.held || !assignIsMain ? null : assign.button}{assign.rest}</>}
           </>
         )}
+        more={[...(assign !== null && (assign.held || !assignIsMain) ? [assign.more] : []), ...steps.more]}
+        badge={t(`jobs.status.${job.status}` as MessageKey)}
         status={<StatusBar label={t('jobs.card.step')} steps={STEPS.map((key) => ({ key, label: t(`jobs.status.${key}` as MessageKey) }))} current={job.status} />}
-        linked={<TrackingLink id={job.id} />}
-        title={t('jobs.card.title', { number: job.number ?? '' })} fields={<Overview job={job} />} tabsLabel={t('jobs.card.tabs')}
+        linked={track?.rest}
+        title={t('jobs.card.title', { number: job.number ?? '' })} fields={<Overview job={job} holder={assign?.holder} />} tabsLabel={t('jobs.card.tabs')}
         tabs={TABS.filter((x) => permissions.includes(x.perm)).map((x) => ({ key: x.key, label: t(x.label), content: x.render(job) }))} />
     </>
   );

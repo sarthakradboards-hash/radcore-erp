@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, test } from './fixtures.ts';
+import { inMore } from './more.ts';
 import { stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
@@ -113,7 +114,7 @@ test('a lead’s follow-up and details refuse half a date', async ({ page }) => 
   await refusesHalf(page, 'Next follow-up on', 'Enter');
   await refusesHalf(page, 'Next follow-up on', 'Record it');
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Edit details', exact: true }).click();
+  await inMore(page, 'Edit details');
   // A new lead already has a follow-up date, and one digit over it would still be a whole one.
   await page.getByLabel('Next follow-up', { exact: true }).fill('');
   await refusesHalf(page, 'Next follow-up', 'Enter');
