@@ -283,6 +283,21 @@ test.describe('as someone who may leave the Counter customer a balance', () => {
     await btn(page, 'Go to payment').click();
     await expect(page.getByText(`Billed to ${DEALER}`)).toBeVisible();
   });
+  test('a balance refused at Validate is said once, and paying it brings Validate back', async ({ page, pageProblems }) => {
+    await startBill(page, '100.00', '1');
+    await btn(page, 'Go to payment').click();
+    await btn(page, 'Add cash').click();
+    const amount = page.getByRole('group', { name: /^Payment 1:/ }).getByLabel('Amount');
+    await amount.fill('10.00');
+    await expect(fact(page, 'Left unpaid')).toHaveText('₹95.00');
+    await btn(page, 'Validate').click();
+    const said = page.getByRole('alert').filter({ hasText: 'pays the whole bill' });
+    await expect(said).toBeVisible();
+    await expect(said).not.toContainText('in all');
+    await amount.fill('105.00');
+    await expect(btn(page, 'Validate')).toBeVisible();
+    expect(pageProblems.splice(0).filter((p) => !p.startsWith('HTTP 422: POST'))).toEqual([]); // the refusal above is meant
+  });
 });
 
 // quick-bill is not one of the WebKit project's files, so this one opens WebKit itself and keeps this file's seed.

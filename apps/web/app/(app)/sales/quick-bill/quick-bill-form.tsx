@@ -367,6 +367,8 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
   if (!places.ready) return <><p>{t('loading')}</p>{below}</>;
   return (
     <Form aria-labelledby={labelledBy} schema={quickBillSchema} saved={false} messages={QUICK_BILL_MESSAGES} defaultValues={initial}
+      // The server's sentence already says what to do; its note on the payments says it a second time.
+      mapIssues={(issues) => issues.filter((i) => i.code !== 'walk_in_pays_in_full')}
       onSubmit={async (v) => {
         if (step === 'items') { setStep('payment'); return false; }
         return onSubmit(v);
