@@ -206,38 +206,45 @@ function useTabClear() {
 }
 
 /** The read a button acts on: the document picked ('' for none) and its `useApiQuery`. */
-type PickedRead = { picked: string; query: { data: unknown; isError: boolean; refetch: () => unknown } };
+type PickedRead = { picked: string; query: { data: unknown; isError: boolean; errorUpdatedAt: number; refetch: () => unknown } };
 
 /** A button that isn't the save (adds a picked document's lines, goes to the next step): on even when something is still
  * missing, and it says what when pressed (RAD-277). Pressed while the picked document is still being read, it acts once
  * the answer is in, unless another is picked first. */
 export function ActButton({ children, missing, read, primary = false, onClick }: { children: ReactNode; missing: string | undefined; read?: PickedRead; primary?: boolean; onClick: () => void }) {
   const [pressed, setPressed] = useState(false);
-  // The document pressed for before it had arrived.
-  const [wanted, setWanted] = useState('');
+  // The document pressed for before it had arrived, and the read's failures so far: only a new one drops the press.
+  const [wanted, setWanted] = useState<{ id: string; failedAt: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
   // Gone once nothing is missing, so it isn't said again unasked.
   if (pressed && missing === undefined) setPressed(false);
   const picked = read?.picked ?? '';
   const ready = read === undefined || read.query.data !== undefined;
   const failed = picked !== '' && !ready && read?.query.isError === true;
-  if (wanted !== '' && (wanted !== picked || failed)) setWanted('');
+  const failedAt = read?.query.errorUpdatedAt ?? 0;
+  if (wanted !== null && (wanted.id !== picked || wanted.failedAt !== failedAt)) setWanted(null);
   const act = () => { if (missing === undefined) onClick(); else setPressed(true); };
   // After the render that brought the answer, so `onClick` and `missing` are the ones that know it.
   useEffect(() => {
-    if (wanted === '' || wanted !== picked || !ready) return;
-    setWanted('');
+    if (wanted === null || wanted.id !== picked || !ready) return;
+    setWanted(null);
     act();
   });
   return (
     <>
-      <button type="button" className={primary ? 'kit-button kit-button-primary' : 'kit-button'}
-        onClick={() => { if (picked !== '' && !ready) setWanted(picked); else act(); }}>{children}</button>
+      <button ref={button} type="button" className={primary ? 'kit-button kit-button-primary' : 'kit-button'}
+        onClick={() => { if (picked !== '' && !ready) setWanted({ id: picked, failedAt }); else act(); }}>{children}</button>
       {pressed && missing !== undefined ? <p role="alert" className="kit-form-alert">{missing}</p> : null}
-      {wanted !== '' && !failed ? <p role="status">{t('loading')}</p> : null}
+      {wanted !== null && !failed ? <p role="status">{t('loading')}</p> : null}
       {failed ? (
         <>
           <p role="alert" className="kit-form-alert">{t('kit.act.failed')}</p>
-          <button type="button" className="kit-button" onClick={() => void read?.query.refetch()}>{t('kit.table.retry')}</button>
+          <button type="button" className="kit-button" onClick={() => {
+            // This button leaves while the read runs: the cursor goes to the one it stands for, which then acts on the answer.
+            button.current?.focus();
+            setWanted({ id: picked, failedAt });
+            void read?.query.refetch();
+          }}>{t('kit.table.retry')}</button>
         </>
       ) : null}
     </>
