@@ -112,7 +112,8 @@
 /* A table that must be read without swiping (RAD-272): where its columns don't fit (table.tsx measures them, RAD-277)
    each row is its named values, one under the other. */
 .kit-table-stack { container-type: inline-size; inline-size: 100%; }
-.kit-table-measuring table { inline-size: min-content; }
+/* Three classes: a page's own width rule for its tables (.approvals in globals.css) must not win while one is measured. */
+.kit-table.kit-table-stack.kit-table-measuring table { inline-size: min-content; }
 .kit-table-carded :is(table, caption, tbody, tr) { display: block; }
 .kit-table-carded thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .kit-table-carded tbody tr { padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }

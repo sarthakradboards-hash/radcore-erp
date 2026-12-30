@@ -226,6 +226,9 @@ test('every day: an expense on credit, and one in cash past the day’s limit th
   await open(page, '/accounts/expenses/approvals');
   await btn(page, new RegExp(`^Review request \\d+, by ${people.accounts.name}`)).click();
   await expect(main(page).locator('dl[aria-label="What approving posts"]')).toContainText('₹15,000.00');
+  // Its lines fit beside the figures at this width, so they are a table: the page's own table width rule must not turn them into cards.
+  await expect(main(page).locator('.kit-table-stack')).toHaveCount(1);
+  await expect(main(page).locator('.kit-table-carded')).toHaveCount(0);
   await checkScreen(page, 'the owner’s expense approval');
   await shoot(page, 'expense-approval');
   await btn(page, 'Approve and post').click();
