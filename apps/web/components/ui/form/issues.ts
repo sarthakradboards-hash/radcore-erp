@@ -37,8 +37,20 @@ export function unshownErrors(errors: object, mounted: ReadonlySet<string>, path
     if (error === null || typeof error !== 'object') return [];
     const name = [...path, key];
     if (!('message' in error) || typeof error.message !== 'string') return unshownErrors(error, mounted, name);
-    return mounted.has(name.join('.')) ? [] : [`${name.join('.')}: ${error.message}`];
+    // Once a list has had a row, React Hook Form files the list's own error under "root": it is said as the list's.
+    return mounted.has(name.join('.')) ? [] : [`${(key === 'root' ? path : name).join('.')}: ${error.message}`];
   });
+}
+
+/** When every error no field shows is only something not chosen yet (an empty box, or a list's own rule), the schema's words
+ * for them, to say alone: "Choose the order". Null when any is something else, which is a fault to report (RAD-277). */
+export function notChosen(unshown: readonly string[], values: unknown): string | null {
+  const said = unshown.map((u) => {
+    const at = u.indexOf(': ');
+    const value = u.slice(0, at).split('.').reduce<unknown>((v, key) => (v as Record<string, unknown> | undefined)?.[key], values);
+    return value === '' || Array.isArray(value) ? u.slice(at + 2) : null;
+  });
+  return said.includes(null) ? null : [...new Set(said)].join('; ');
 }
 
 /** A copy of `values` without the fields at `names`, so a masked value is never validated or sent (ADR-001 §7a). */

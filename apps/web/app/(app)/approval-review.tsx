@@ -32,6 +32,10 @@ export function useDecide(approval: Approval, refresh: readonly Contract[]) {
   });
 }
 
+/** A record read beside its request is on screen only while its last read worked: a failed re-read keeps the old data but
+ *  swaps the figures for the refusal, so Approve goes with them (RAD-272). */
+export const onScreen = (read: { data: unknown; error: unknown }) => read.data !== undefined && read.error === null;
+
 /** Told the announcement's words once a decision is saved, for a page that also keeps them on screen (RAD-272). */
 export const DecidedContext = createContext<(said: string) => void>(() => {});
 

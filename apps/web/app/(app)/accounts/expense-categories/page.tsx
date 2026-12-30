@@ -111,7 +111,7 @@ function Categories({ categories, accounts, mayWrite }: { categories: readonly C
       {c !== undefined && acting?.action === 'edit' ? <EditDialog key={c.id} category={c} accounts={accounts} onDone={done} /> : null}
       <ReasonDialog open={c !== undefined && acting?.action === 'switch'} onOpenChange={(open) => { if (!open) done(); }} messages={MESSAGES}
         title={c === undefined ? '' : t(c.active ? 'books.categories.switchOff.title' : 'books.categories.switchOn.title', { name: c.name })}
-        action={c === undefined ? '' : t(c.active ? 'books.categories.switchOff' : 'books.categories.switchOn', { name: c.name })}
+        action={c === undefined ? '' : t(c.active ? 'books.categories.switchOff' : 'books.categories.switchOn', { name: c.name })} edit
         done={c === undefined ? '' : t(c.active ? 'books.categories.switchOff.done' : 'books.categories.switchOn.done', { name: c.name })}
         onConfirm={async (reason) => { if (c !== undefined) await flip.submit({ id: c.id, active: !c.active, reason }); }} />
     </>

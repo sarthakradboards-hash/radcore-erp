@@ -74,7 +74,7 @@ function CloseDialog({ year, checklist, onDone }: { year: Year; checklist: reado
   return (
     <FormDialog onOpenChange={(open) => { if (!open) onDone(); }} title={t('books.period.close.title', { year: year.label })}
       description={t('books.period.close.body')} schema={closeSchema} defaultValues={{ ticks: [], reason: '' }} messages={PERIOD_MESSAGES}
-      cancel={t('books.period.keep')} action={t('books.period.close.submit')} onSubmit={async (v) => {
+      keep cancel={t('books.period.keep')} action={t('books.period.close.submit')} onSubmit={async (v) => {
         const done = await close.submit({ start: year.start, ...v });
         onDone();
         later(done.entry === null ? t('books.period.close.done', { year: year.label })
@@ -93,7 +93,7 @@ function ReopenDialog({ year, onDone }: { year: Year; onDone: () => void }) {
   const span = financialYear(year.start);
   return (
     <FormDialog onOpenChange={(open) => { if (!open) onDone(); }} title={t('books.period.reopen.title', { year: year.label })}
-      description={t('books.period.reopen.body')} schema={askSchema} defaultValues={blank} messages={PERIOD_MESSAGES} cancel={t('books.period.keep')}
+      description={t('books.period.reopen.body')} schema={askSchema} defaultValues={blank} messages={PERIOD_MESSAGES} keep cancel={t('books.period.keep')}
       action={t('books.period.reopen.submit')} onSubmit={async (v) => {
         await ask.submit({ kind: 'reopen_year', ...v });
         onDone();

@@ -134,7 +134,7 @@ export default function UsersPage() {
         done={t('admin.users.deactivate.done', { name })}
         onConfirm={(reason) => deactivate.submit({ id: user?.id ?? '', reason })} />
       <ReasonDialog open={acting?.kind === 'reactivate'} onOpenChange={close} messages={MESSAGES}
-        title={t('admin.users.reactivate.title', { name })} action={t('admin.users.reactivate')}
+        title={t('admin.users.reactivate.title', { name })} action={t('admin.users.reactivate')} edit
         done={t('admin.users.reactivate.done', { name })}
         onConfirm={(reason) => reactivate.submit({ id: user?.id ?? '', reason })} />
       <ConfirmDialog open={acting?.kind === 'resend'} onOpenChange={close}

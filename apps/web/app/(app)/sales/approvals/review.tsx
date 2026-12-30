@@ -12,7 +12,7 @@ import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
-import { DecidedContext, useDecide } from '../../approval-review.tsx';
+import { DecidedContext, onScreen, useDecide } from '../../approval-review.tsx';
 import { issueWords } from '../issue-words.ts';
 import { SALES_MESSAGES } from '../shared.tsx';
 
@@ -37,9 +37,11 @@ export const who = (p: Pending['requestedBy']) => p.displayName ?? t('admin.audi
 /** What approving a credit note does with money: its total, the counter refund it pays and from which account, and whether it is late
  * (past section 34's limit, so the GST on it is borne). Read from the note itself, since approving posts it. */
 function CreditFigures({ id }: { id: string }) {
-  const note = useApiQuery(getCreditNote, { id }).data;
+  const q = useApiQuery(getCreditNote, { id });
+  const note = q.data;
   const accounts = useApiQuery(listAccounts, {}).data?.items;
-  if (note === undefined) return null;
+  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('books.pay.approvals.unreadable')}</p>;
+  if (note === undefined) return <p>{t('loading')}</p>;
   const refund = note.refund;
   const account = refund === null ? undefined : accounts?.find((a) => a.id === refund.accountId)?.name;
   return (
@@ -84,6 +86,10 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   const a = q.data;
   const credit = kind.key === 'credit';
   const headingId = useId();
+  // A credit note is approved only with its figures on screen, as the purchase and payment kinds are: one that can't be
+  // opened can still be rejected.
+  const figures = useApiQuery(getCreditNote, { id: request.recordId }, { enabled: credit });
+  const unread = credit && !onScreen(figures);
   if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
   return (
@@ -95,7 +101,7 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
       {a.status !== 'pending' ? <p>{t(`sales.approvals.status.${a.status}`)}</p> : (
         <div className="kit-actions">
           <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t('sales.approvals.reject')}</button>
-          {a.changed ? null : (
+          {a.changed || unread ? null : (
             <button type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t('sales.approvals.approve')}</button>
           )}
         </div>

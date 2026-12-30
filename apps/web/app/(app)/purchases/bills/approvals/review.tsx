@@ -4,7 +4,7 @@ import { FREE_ITEM, getPurchaseBill, listPurchaseBills, purchaseBillApproval } f
 import Link from 'next/link';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { ApprovalReview } from '../../../approval-review.tsx';
+import { ApprovalReview, onScreen } from '../../../approval-review.tsx';
 import { PURCHASE_MESSAGES, showCost, writtenCost } from '../../shared.tsx';
 
 type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
@@ -48,7 +48,7 @@ function Figures({ id }: { id: string }) {
 export function Review({ request }: { request: Pending }) {
   // Neither decision is offered until the bill's figures are on screen: deciding needs the bill read (purchasing:read),
   // so a role that only approves would be refused either way (e2e-playwright on #397).
-  const shown = useApiQuery(getPurchaseBill, { id: request.recordId }).data !== undefined;
+  const shown = onScreen(useApiQuery(getPurchaseBill, { id: request.recordId }));
   return (
     <ApprovalReview approval={purchaseBillApproval} id={request.id} refresh={[getPurchaseBill, listPurchaseBills]} p="purchases.approvals"
       ap="purchases.bill.approvals" who={who} messages={PURCHASE_MESSAGES} hideActions={!shown}

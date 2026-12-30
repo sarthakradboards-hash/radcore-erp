@@ -49,7 +49,7 @@ export default function CounterFormsPage() {
       <DataTable caption={t('counter.staff.title')} columns={columns} rowKey={(f) => f.id} empty={t('counter.staff.empty')} list={wholeList(q, (d) => d.forms)} />
       <ConfirmDialog open={asked !== null} onOpenChange={(open) => { if (!open) setAsked(null); }} messages={MESSAGES}
         title={t('counter.staff.discard.title', { reference: asked?.reference ?? '' })} body={t('counter.staff.discard.body', { name: asked?.name ?? '' })}
-        action={t('counter.staff.discard.action')} done={t('counter.staff.discarded')}
+        action={t('counter.staff.discard.action')} keep done={t('counter.staff.discarded')}
         onConfirm={async () => { if (asked !== null) await discard.submit({ id: asked.id }); setTimeout(() => heading.current?.focus(), 0); }} />
     </>
   );

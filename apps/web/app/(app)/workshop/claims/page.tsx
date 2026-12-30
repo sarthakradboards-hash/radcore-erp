@@ -129,7 +129,7 @@ export default function WarrantyClaimsPage() {
         <button type="button" className="kit-button" onClick={more} aria-disabled={claims.isFetchingNextPage} aria-busy={claims.isFetchingNextPage}>{t('kit.table.more')}</button>
       ) : null}
       <ConfirmDialog open={cancelling !== null} onOpenChange={(o) => { if (!o) setCancelling(null); }} messages={MESSAGES} title={t('claims.cancel.title')}
-        body={t('claims.cancel.body')} action={t('claims.cancel')} done={t('claims.cancelled')}
+        body={t('claims.cancel.body')} action={t('claims.cancel')} keep done={t('claims.cancelled')}
         onConfirm={async () => { if (cancelling !== null) await cancel.submit({ id: cancelling.id }); }} />
     </>
   );
