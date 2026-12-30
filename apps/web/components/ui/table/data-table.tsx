@@ -34,6 +34,10 @@ type ColumnBase<T> = {
   cell: (row: T) => ReactNode;
   /** Right-aligned, for amounts and counts. */
   numeric?: boolean;
+  /** Left out of the phone's card rows. */
+  minor?: boolean;
+  /** The cell wears a badge of this tone; the words stay the cell's, so the column can still group. */
+  badge?: (row: T) => 'ok' | 'neutral';
   /** The row's amount in this column: the foot and each group add them up. */
   total?: (row: T) => string | null | Masked;
 };
@@ -79,6 +83,8 @@ type Props<T, K extends string> = {
   tools?: ReactNode;
   /** How many records the list holds in all, where the server says: the foot then reads "8 of 24 shown". */
   inAll?: number | undefined;
+  /** The list is what the page is about: the page's heading names it (no caption shown) and a phone shows rows as cards. */
+  main?: boolean;
   /** The screen's own Show choice, saved in a favourite with the grouping. */
   view?: { value: string; name: string; apply: (value: string) => void };
   /** Drawn under the table, for a screen that acts on the ticked rows: only those in view, so never one the search box or a
@@ -87,7 +93,7 @@ type Props<T, K extends string> = {
 };
 
 export function DataTable<T extends RowData, K extends string = string>(
-  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, inAll, view, withTicked }: Props<T, K>,
+  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, inAll, main = false, view, withTicked }: Props<T, K>,
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
@@ -154,13 +160,14 @@ export function DataTable<T extends RowData, K extends string = string>(
   };
 
   return (
-    <div className="kit-table">
+    <div className={main ? 'kit-table kit-table-main' : 'kit-table'}>
       {tools === undefined && !filtering && !folds ? null : (
         <div className="kit-list-bar" data-open={more ? true : undefined}>
           {filtering ? (
-            <label className="kit-table-filter">{t('find.table.filter')}
-              <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} aria-describedby={`${captionId}-hint`} />
-              <small id={`${captionId}-hint`}>{t('find.table.filterHint')}</small>
+            <label className="kit-table-filter"><span className="visually-hidden">{t('find.table.filter')}</span>
+              <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} aria-describedby={`${captionId}-hint`}
+                placeholder={t('find.table.filter')} />
+              <small id={`${captionId}-hint`} className="visually-hidden">{t('find.table.filterHint')}</small>
             </label>
           ) : null}
           {tools}
@@ -189,7 +196,7 @@ export function DataTable<T extends RowData, K extends string = string>(
       <span id={`${captionId}-pick`} hidden>{t('kit.table.pick')}</span>
       <div ref={region} className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
         <table ref={body}>
-          <caption id={captionId}>{caption}</caption>
+          <caption id={captionId} className={main ? 'visually-hidden' : undefined}>{caption}</caption>
           <thead>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
@@ -237,10 +244,11 @@ export function DataTable<T extends RowData, K extends string = string>(
                     onChange={() => setPicked(toggle(picked, row.id))} />
                 </td>
                 {columns.map((c) => (
-                  <td key={c.id} id={c === columns[0] ? `${captionId}-r${encodeURIComponent(row.id)}` : undefined} className={c.numeric === true ? 'kit-numeric' : undefined}>
+                  <td key={c.id} id={c === columns[0] ? `${captionId}-r${encodeURIComponent(row.id)}` : undefined} className={c.numeric === true ? 'kit-numeric' : undefined}
+                    data-minor={c.minor === true ? true : undefined}>
                     {c.id === 'status' && statusOf(row.original) !== undefined
                       ? <span className="kit-badge" data-tone={toneOf(statusOf(row.original)!)}>{c.cell(row.original)}</span>
-                      : c.cell(row.original)}
+                      : c.badge !== undefined ? <span className="kit-badge" data-tone={c.badge(row.original)}>{c.cell(row.original)}</span> : c.cell(row.original)}
                   </td>
                 ))}
               </tr>

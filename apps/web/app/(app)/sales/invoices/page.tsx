@@ -21,7 +21,7 @@ type Show = (typeof INVOICE_STATUSES)[number] | 'all';
 const columns: Column<InvoiceRow>[] = [
   { id: 'number', header: t('sales.number'), cell: (i) => <Link href={`/sales/invoices/${i.id}`}>{numberText(i.number)}</Link> },
   { id: 'party', header: t('sales.party'), cell: (i) => i.partyName },
-  { id: 'date', header: t('sales.date'), cell: (i) => formatDate(i.businessDate) },
+  { id: 'date', minor: true, header: t('sales.date'), cell: (i) => formatDate(i.businessDate) },
   { id: 'total', header: t('sales.invoice.col.total'), numeric: true, total: (i) => i.total, cell: (i) => formatMoney(i.total) },
   { id: 'status', header: t('sales.status'), cell: (i) => t(`sales.invoice.status.${i.status}`) },
   { id: 'payment', header: t('books.pay.paid.label'), cell: (i) => (i.paymentStatus === null ? '' : <PaymentBadge status={i.paymentStatus} />) },

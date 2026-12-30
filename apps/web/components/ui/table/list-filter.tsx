@@ -37,8 +37,8 @@ export function ListFilter({ onChange, searchLabel = t('kit.filter.search'), dat
       onChange({ ...(text === '' ? {} : { search: text }),
         ...(start === '' && end === '' ? {} : { dates: { ...(start === '' ? {} : { from: start }), ...(end === '' ? {} : { to: end }) } }) });
     }}>
-      <div className="kit-field"><label htmlFor={`${id}s`}>{searchLabel}</label>
-        <input ref={search} id={`${id}s`} type="search" maxLength={100} autoComplete="off" /></div>
+      <div className="kit-field"><label className="visually-hidden" htmlFor={`${id}s`}>{searchLabel}</label>
+        <input ref={search} id={`${id}s`} type="search" maxLength={100} autoComplete="off" placeholder={searchLabel} /></div>
       <div className="kit-field"><label htmlFor={`${id}f`}>{t('kit.filter.from')}</label>
         <input ref={from} id={`${id}f`} type="date" onChange={unmark} /></div>
       <div className="kit-field"><label htmlFor={`${id}t`}>{t('kit.filter.to')}</label>

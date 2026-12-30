@@ -41,7 +41,8 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
   return (
     <>
       {/* The main action sits at the top right of the page header (RAD-207). */}
-      <div className="page-head"><h1 ref={heading} tabIndex={heading === undefined ? undefined : -1}>{title}</h1>{actions}{addLink}</div>
+      <div className="page-head"><h1 ref={heading} tabIndex={heading === undefined ? undefined : -1}>{title}</h1>
+        {actions === undefined ? null : <span className="kit-wide-only">{actions}</span>}{addLink}</div>
       <p>{intro}</p>
       {children}
       <ChoiceButtons<V | 'all'> label={label} value={show} onChange={onShow}
@@ -51,7 +52,7 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
       {/* Said aloud when a search finds nothing: the empty state alone is silent. */}
       <p role="status" className="visually-hidden">{!list.isPending && list.items.length === 0 ? none : ''}</p>
       {/* The server's search is the one filter box on a list that has it (RAD-208). */}
-      <DataTable caption={title} view={{ value: show, name: show === 'all' ? all : (more.find((m) => m.value === show)?.label ?? name(show as S)), apply: (v) => onShow(v as V | 'all') }} columns={columns} rowKey={(r) => r.id} list={list} empty={filtered ? t('kit.filter.none') : empty} action={addLink}
+      <DataTable main caption={title} view={{ value: show, name: show === 'all' ? all : (more.find((m) => m.value === show)?.label ?? name(show as S)), apply: (v) => onShow(v as V | 'all') }} columns={columns} rowKey={(r) => r.id} list={list} empty={filtered ? t('kit.filter.none') : empty} action={addLink}
         rowFilter={onFilter === undefined}
         // "8 of 24 shown" only where the counts say how many there are: not under a search or a filter of the page's own.
         inAll={filtered || narrowed || counts === undefined || more.some((m) => m.value === show) ? undefined
@@ -60,6 +61,8 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
           {onFilter === undefined ? null : <ListFilter searchLabel={searchLabel} dates={dates} onChange={(v) => { setFiltered(Object.keys(v).length > 0); onFilter(v); }} />}
           {tools}
         </>} />
+      {/* On a phone the header keeps to the title and the main button; the rest sit under the list. */}
+      {actions === undefined ? null : <p className="kit-narrow-only">{actions}</p>}
     </>
   );
 }
