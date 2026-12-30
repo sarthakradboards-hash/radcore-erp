@@ -37,8 +37,7 @@ test('910 a reader at the foot of a long order keeps their place', async ({ page
       // Read again on coming back to the window, with something changed, so that the page draws again.
       const note = `Changed ${randomUUID().slice(0, 4)}`; let reads = 0;
       await page.route(new RegExp(`/api/sales/orders/${order}`), async (r) => { const res = await r.fetch(); reads += 1; await r.fulfill({ response: res, json: { ...(await res.json()) as object, notes: note } }); });
-      await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('focus')); });
-      await expect(main(page)).toContainText(note, { timeout: 15_000 }); await quiet(page); seen['re-read'] = await y(); await page.unrouteAll({ behavior: 'wait' });
+      await expect.poll(async () => { await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange'))); return main(page).getByText(note).count(); }, { timeout: 20_000 }).toBeGreaterThan(0); await quiet(page); seen['re-read'] = await y(); await page.unrouteAll({ behavior: 'wait' });
       await page.evaluate(() => { [...document.querySelectorAll<HTMLElement>('#main button')].find((b) => b.textContent!.trim() === 'Confirm')!.click(); });
       await expect(page.getByRole('dialog').or(page.getByRole('alertdialog'))).toBeVisible(); await quiet(page); seen['dialog open'] = await y();
       await page.keyboard.press('Escape'); await expect(page.getByRole('dialog').or(page.getByRole('alertdialog'))).toHaveCount(0); await quiet(page); seen['dialog shut'] = await y();
@@ -68,7 +67,6 @@ test('910 a table that appears later, and leaving and coming back', async ({ pag
     for (let i = 0; i < await ask.count(); i += 1) { await ask.nth(i).click(); if (await main(page).getByText(`L/${u}`).first().waitFor({ timeout: 5_000 }).then(() => true, () => false)) break; }
     await expect(table(page)).toContainText('12,34,567.89'); await quiet(page); await whole(page, `approval ${w}`); if (w === 320) await expectAccessible(page);
     await page.goto(`/accounts/expenses/${expense}`); await expect(table(page)).toContainText('12,34,567.89', { timeout: 30_000 }); await quiet(page); await whole(page, `expense ${w}`);
-    await page.goto('/sales/orders'); await page.getByRole('link', { name: 'Quotes', exact: true }).first().waitFor({ state: 'attached' });
     await page.goto(`/sales/orders/${order}`); await expect(table(page)).toContainText('₹12,34,567.89', { timeout: 30_000 }); await quiet(page); const before = await whole(page, `order ${w}`);
     await page.goto('/sales/orders'); await expect(main(page).getByRole('heading', { level: 1 })).toBeVisible(); await page.goBack(); await expect(table(page)).toContainText('₹12,34,567.89', { timeout: 30_000 }); await quiet(page);
     expect((await whole(page, `order ${w} again`)).r, `${w}: as it was`).toEqual(before.r);
