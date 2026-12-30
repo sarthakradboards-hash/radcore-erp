@@ -87,10 +87,10 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
       {credit ? <><p>{t('sales.approvals.credit.note')}</p><CreditFigures id={a.recordId} /></> : <Issues version={a.version} />}
       {a.status !== 'pending' ? <p>{t(`sales.approvals.status.${a.status}`)}</p> : (
         <div className="kit-actions">
+          <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t('sales.approvals.reject')}</button>
           {a.changed ? null : (
             <button type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t('sales.approvals.approve')}</button>
           )}
-          <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t('sales.approvals.reject')}</button>
         </div>
       )}
       <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={MESSAGES}

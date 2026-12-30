@@ -53,12 +53,12 @@ export function Review({ request }: { request: Pending }) {
       )}
       {a.status !== 'pending' ? <p>{t(`books.unlocks.status.${a.status}`)}</p> : (
         <div className="kit-actions">
+          <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t('books.unlocks.reject')}</button>
           {mayApprove ? (
             <button ref={approveButton} type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>
               {t('books.unlocks.approve')}
             </button>
           ) : null}
-          <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t('books.unlocks.reject')}</button>
         </div>
       )}
       <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={UNDO_MESSAGES} title={t('gst.fil.approve.title')}

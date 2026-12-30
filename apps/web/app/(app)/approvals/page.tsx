@@ -22,7 +22,11 @@ type Outcome = { said: string; what: string; href: string | undefined };
 function Panel({ kind, row, children }: { kind: string; row: Row; children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  useEffect(() => { panel.current?.focus(); }, []);
+  // It can open far below its button (a phone, a long queue), so it is brought into view.
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: 'start' });
+  }, []);
   return (
     <div ref={panel} tabIndex={-1} role="group" aria-labelledby={titleId} className="kit-card approvals-panel">
       <p id={titleId} className="approvals-panel-title">
@@ -53,11 +57,11 @@ function Kind({ kind, open, setOpen, setOutcome, heading }: {
   if (list.error !== null && left === 0) return <p role="alert" className="kit-form-alert">{t('approvals.failed', { kind: name(kind) })}</p>;
   if (list.isPending) return <p>{t('loading')}</p>;
   if (left === 0) return null;
-  const label = (r: Row, words: 'approvals.open.for' | 'approvals.review.for') =>
+  const label = (r: Row, words: 'approvals.open.for' | 'approvals.review.for' | 'approvals.close.for') =>
     t(words, { kind: name(kind), n: String(list.items.findIndex((x) => x.id === r.id) + 1), who: who(r) });
   return (
     <div ref={table}>
-      <h2>{name(kind)}</h2>
+      <h2>{t(`approvals.section.${kind.key}` as 'approvals.section.cashLimit', { count: String(left) })}</h2>
       {/* A plain table: each request is decided by itself, so there is nothing to tick. The queue is one page. */}
       <Table caption={name(kind)} rows={list.items} rowKey={(r) => r.id} columns={[
         { header: t('approvals.col.what'), cell: (r) => <About kind={kind.key} row={r} /> },
@@ -65,8 +69,13 @@ function Kind({ kind, open, setOpen, setOutcome, heading }: {
         { header: t('approvals.col.actions'), cell: (r) => (review === undefined ? (
           <Link className="kit-button" href={kind.record?.(r.recordId) ?? kind.href} aria-label={label(r, 'approvals.open.for')}>{t('approvals.open')}</Link>
         ) : (
-          <button type="button" className="kit-button" aria-pressed={mine?.id === r.id} onClick={() => setOpen({ kind: kind.key, row: r })}
-            aria-label={label(r, 'approvals.review.for')}>{t('approvals.review')}</button>
+          <button type="button" className="kit-button" aria-expanded={mine?.id === r.id}
+            aria-label={label(r, mine?.id === r.id ? 'approvals.close.for' : 'approvals.review.for')}
+            onClick={(e) => {
+              // A WebKit click doesn't focus a button, and Close leaves the keyboard here.
+              e.currentTarget.focus();
+              setOpen(mine?.id === r.id ? null : { kind: kind.key, row: r });
+            }}>{t(mine?.id === r.id ? 'approvals.close' : 'approvals.review')}</button>
         )) },
       ]} />
       {mine === null || review === undefined ? null : (

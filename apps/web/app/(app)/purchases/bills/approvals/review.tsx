@@ -28,6 +28,7 @@ function Figures({ id }: { id: string }) {
         <dt>{t('purchases.bill.workedTotal')}</dt><dd>{b.amounts.total === null ? t('purchases.none') : showCost(b.amounts.total)}</dd>
       </dl>
       {past.length === 0 && pastJobWork.length === 0 ? null : (
+        <><h3>{t('purchases.bill.approvals.why')}</h3>
         <ul aria-label={t('purchases.bill.approvals.why')}>
           {past.map((l) => (
             <li key={l.id}>{t(l.overPoRate === FREE_ITEM ? 'purchases.bill.approvals.freeLine' : 'purchases.bill.approvals.line',
@@ -37,7 +38,7 @@ function Figures({ id }: { id: string }) {
             <li key={l.id}>{t('purchases.bill.approvals.jobWorkLine', { name: l.name, over: writtenCost(l.overChargeRate),
               receipt: l.receiptNumber ?? '' })}</li>
           ))}
-        </ul>
+        </ul></>
       )}
       {b.chargesOverTolerance ? <p>{t('purchases.bill.chargesPast')}</p> : null}
     </>
