@@ -4,6 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
+import { shoot } from './zz-shoot.ts';
 import { apiSignIn, changePerson, seedEmailChange, seedEmployee, seedNoAddressRow, seedPaidMonth, seedPayrollReset, seedPerson, seedUnconfirmedEmployee, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -57,6 +58,7 @@ test('an employee sees only their own payslip, shares it as a link anyone can op
   await expect(open.getByRole('heading', { name: 'Payslip for 2031-03' })).toBeVisible();
   await expect(open.getByText('₹31,000.50').first()).toBeVisible();
   await noSideways(open);
+  await shoot(open, 'link-payslip');
   await stranger.close();
 
   // The printout is made by the server, for the person it belongs to.

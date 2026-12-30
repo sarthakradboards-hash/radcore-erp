@@ -6,6 +6,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { indiaDate } from '@radcore/lib-common';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { shoot } from './zz-shoot.ts';
 import { inMore, more } from './more.ts';
 import { apiSignIn, seedPerson } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
@@ -277,6 +278,7 @@ test('the customer opens the tracking link, sees the estimate and declines it', 
   await expect(page.getByText('Total ₹300.00 before GST')).toBeVisible();
   await expect(page.getByLabel('Your name')).toBeVisible();
   await expectAccessible(page);
+  await shoot(page, 'link-job');
   // A narrow phone: nothing pushes the page wider than the screen.
   await page.setViewportSize({ width: 320, height: 800 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

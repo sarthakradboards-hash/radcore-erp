@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { shoot } from './zz-shoot.ts';
 import { inMore } from './more.ts';
 import { noSendOnAnothersInvoice } from './invoice-send-steps.ts';
 import { apiSignIn, changePerson, seedPerson, seedRole, stateFor } from './people.ts';
@@ -277,6 +278,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   const address = send.getByLabel('Link to the invoice');
   await expect(address).toHaveValue(decodeURIComponent(href).match(/https?:\/\/\S+$/)![0]);
   const first = await address.inputValue();
+  { const c = await page.context().browser()!.newContext(); const p = await c.newPage(); await p.goto(first); await expect(p.getByRole('heading', { level: 1 })).toBeVisible(); await shoot(p, 'link-invoice'); await c.close(); }
   await expect(linkRows).toHaveCount(2);
   await expect(linkRows.first()).not.toContainText('Unknown');
   expect(page.url()).toBe(posted);
