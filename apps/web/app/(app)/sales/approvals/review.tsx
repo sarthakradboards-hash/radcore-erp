@@ -1,0 +1,112 @@
+'use client';
+// A sales approval under review (RAD-272): its own page and Approvals both open it from here.
+import { formatMoment, formatMoney } from '@radcore/lib-common';
+import { listAccounts } from '@radcore/lib-accounts/contract';
+import {
+  creditNoteApproval, deliveryOverrideApproval, getCreditNote, getDelivery, getInvoice, getOrder, invoiceOverrideApproval, listCreditNotes, listDeliveries, listInvoices, listOrders, orderOverrideApproval,
+} from '@radcore/lib-sales/contract';
+import Link from 'next/link';
+import { useContext, useId, useRef, useState } from 'react';
+import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx';
+import { useApiQuery } from '../../../../lib/api/query.ts';
+import { t } from '../../../../lib/i18n/index.ts';
+import { ConfirmDialog } from '../../admin/shared.tsx';
+import { DecidedContext, useDecide } from '../../approval-review.tsx';
+import { issueWords } from '../issue-words.ts';
+import { SALES_MESSAGES } from '../shared.tsx';
+
+export const KINDS = [
+  { key: 'order', perm: 'sales:override', approval: orderOverrideApproval, href: (id: string) => `/sales/orders/${id}`,
+    refresh: [getOrder, listOrders] },
+  { key: 'delivery', perm: 'sales:override', approval: deliveryOverrideApproval, href: (id: string) => `/sales/deliveries/${id}`,
+    refresh: [getDelivery, listDeliveries] },
+  { key: 'invoice', perm: 'sales:override', approval: invoiceOverrideApproval, href: (id: string) => `/sales/invoices/${id}`,
+    refresh: [getInvoice, listInvoices] },
+  { key: 'credit', perm: 'credit_notes:approve', approval: creditNoteApproval, href: (id: string) => `/sales/credit-notes/${id}`,
+    refresh: [getCreditNote, listCreditNotes] },
+] as const;
+export type Kind = (typeof KINDS)[number];
+export type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
+
+const CODES = ['own_request', 'approver_too_new', 'version_changed', 'not_pending', 'credit_not_posted'] as const;
+const MESSAGES = { ...SALES_MESSAGES, ...Object.fromEntries(CODES.map((c) => [c, t(`sales.approvals.err.${c}`)])) };
+/** Who sent it, by name; never the raw id. */
+export const who = (p: Pending['requestedBy']) => p.displayName ?? t('admin.audit.unknown');
+
+/** What approving a credit note does with money: its total, the counter refund it pays and from which account, and whether it is late
+ * (past section 34's limit, so the GST on it is borne). Read from the note itself, since approving posts it. */
+function CreditFigures({ id }: { id: string }) {
+  const note = useApiQuery(getCreditNote, { id }).data;
+  const accounts = useApiQuery(listAccounts, {}).data?.items;
+  if (note === undefined) return null;
+  const refund = note.refund;
+  const account = refund === null ? undefined : accounts?.find((a) => a.id === refund.accountId)?.name;
+  return (
+    <dl className="admin-facts" aria-label={t('sales.approvals.credit.figures')}>
+      <dt>{t('sales.approvals.credit.total')}</dt><dd>{formatMoney(note.total)}</dd>
+      <dt>{t('sales.approvals.credit.refund.label')}</dt>
+      <dd>{refund === null ? t('sales.approvals.credit.refund.none')
+        : account === undefined ? formatMoney(refund.amount) : t('sales.approvals.credit.refund', { amount: formatMoney(refund.amount), account })}</dd>
+      {note.late ? <><dt>{t('sales.approvals.credit.late')}</dt><dd>{t('sales.approvals.credit.late.yes')}</dd></> : null}
+    </dl>
+  );
+}
+
+/** The issues an override's version names, in the screen's words (the server sends each with its own code). */
+function Issues({ version }: { version: unknown }) {
+  const headingId = useId();
+  const issues = typeof version === 'object' && version !== null && 'issues' in version && Array.isArray(version.issues) ? version.issues : [];
+  const codes = issues.flatMap((i: unknown) => (typeof i === 'object' && i !== null && 'code' in i && typeof i.code === 'string' ? [i.code] : []));
+  return (
+    <section aria-labelledby={headingId}>
+      <h3 id={headingId}>{t('sales.approvals.issues')}</h3>
+      {codes.length === 0 ? <p>{t('sales.approvals.issues.none')}</p> : (
+        <ul>{codes.map((c, n) => <li key={n}>{issueWords(c)}</li>)}</ul>
+      )}
+    </section>
+  );
+}
+
+export function Review({ kind, request }: { kind: Kind; request: Pending }) {
+  const { getApproval } = kind.approval;
+  const say = useContext(DecidedContext);
+  const q = useApiQuery(getApproval, { id: request.id });
+  const decide = useDecide(kind.approval, kind.refresh);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
+  // The button that opened the dialog can be gone by now (decided elsewhere): the keyboard goes to the heading, not the body.
+  const close = (open: boolean) => {
+    if (open) return;
+    setActing(null);
+    setTimeout(() => { if (document.activeElement === document.body) heading.current?.focus(); }, 50);
+  };
+  const a = q.data;
+  const credit = kind.key === 'credit';
+  const headingId = useId();
+  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (a === undefined) return <p>{t('loading')}</p>;
+  return (
+    <section aria-labelledby={headingId}>
+      <h2 id={headingId} ref={heading} tabIndex={-1}>{t('sales.approvals.heading', { who: who(a.requestedBy), when: formatMoment(a.requestedAt) })}</h2>
+      <p><Link href={kind.href(a.recordId)}>{t('sales.approvals.open.doc', { doc: t(`sales.approvals.doc.${kind.key}`) })}</Link></p>
+      {a.changed ? <p role="alert" className="kit-form-alert">{t('sales.approvals.changed')}</p> : null}
+      {credit ? <><p>{t('sales.approvals.credit.note')}</p><CreditFigures id={a.recordId} /></> : <Issues version={a.version} />}
+      {a.status !== 'pending' ? <p>{t(`sales.approvals.status.${a.status}`)}</p> : (
+        <div className="kit-actions">
+          <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t('sales.approvals.reject')}</button>
+          {a.changed ? null : (
+            <button type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t('sales.approvals.approve')}</button>
+          )}
+        </div>
+      )}
+      <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={MESSAGES}
+        title={t(credit ? 'sales.approvals.approve.credit.title' : 'sales.approvals.approve.override.title')}
+        body={t(credit ? 'sales.approvals.approve.credit.body' : 'sales.approvals.approve.override.body')} action={t('sales.approvals.approve')}
+        done={t('sales.approvals.approved')}
+        onConfirm={async () => { await decide({ id: a.id, decision: 'approve', versionHash: a.versionHash }); say(t('sales.approvals.approved')); }} />
+      <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={MESSAGES}
+        title={t('sales.approvals.reject.title')} action={t('sales.approvals.reject')} done={t('sales.approvals.rejected')}
+        onConfirm={async (reason) => { await decide({ id: a.id, decision: 'reject', reason }); say(t('sales.approvals.rejected')); }} />
+    </section>
+  );
+}

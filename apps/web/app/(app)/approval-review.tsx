@@ -4,11 +4,13 @@
 // since it was asked, and anything approving re-checks; the screen only words those refusals.
 import { formatMoment, type Contract } from '@radcore/lib-common';
 import type { approvalContracts } from '@radcore/lib-platform/contract';
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { ReasonDialog } from '../../components/ui/dialog/reason-dialog.tsx';
 import { DataTable, type Column } from '../../components/ui/table/data-table.tsx';
-import { useApiList, useApiMutation, useApiQuery } from '../../lib/api/query.ts';
+import { keyOf, useApiList, useApiMutation, useApiQuery } from '../../lib/api/query.ts';
+import { ApiError } from '../../lib/api-client.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { ConfirmDialog } from './admin/shared.tsx';
 
@@ -16,6 +18,21 @@ type Approval = ReturnType<typeof approvalContracts<string>>;
 type Request = z.output<Approval['getApproval']['output']>;
 type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: Request['requestedBy'] };
 type Prefix = 'hr.payApprovals' | 'stock.approvals' | 'purchases.approvals' | 'books.unlocks' | 'books.expense.approvals' | 'books.pay.approvals';
+
+/** Decides a request, for every kind's review. When someone else got there first, the request and its queue are read again,
+ *  so it leaves its list without a reload (RAD-272); the refusal still reaches the dialog. */
+export function useDecide(approval: Approval, refresh: readonly Contract[]) {
+  const reads = [approval.listPending, approval.countPending, approval.getApproval];
+  const { submit } = useApiMutation(approval.decide, { invalidates: [...reads, ...refresh] });
+  const client = useQueryClient();
+  return (input: Parameters<typeof submit>[0]) => submit(input).catch((e: unknown) => {
+    if (e instanceof ApiError && e.code === 'not_pending') for (const r of reads) void client.invalidateQueries({ queryKey: keyOf(r) });
+    throw e;
+  });
+}
+
+/** Told the announcement's words once a decision is saved, for a page that also keeps them on screen (RAD-272). */
+export const DecidedContext = createContext<(said: string) => void>(() => {});
 
 export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages, link, h3, focus, mayApprove, hideActions, refused, children }: {
   approval: Approval; id: string; refresh: readonly Contract[];
@@ -31,8 +48,9 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
   refused?: (e: unknown) => unknown;
   children?: (a: Request) => ReactNode;
 }) {
+  const say = useContext(DecidedContext);
   const q = useApiQuery(approval.getApproval, { id });
-  const decided = useApiMutation(approval.decide, { invalidates: [approval.listPending, approval.getApproval, ...refresh] });
+  const decide = useDecide(approval, refresh);
   const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -40,7 +58,10 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
   const close = (open: boolean) => {
     if (open) return;
     setActing(null);
-    if (focus === true) setTimeout(() => { if (approveButton.current?.isConnected !== true) heading.current?.focus(); }, 0);
+    // The button that opened the dialog can be gone by now (decided elsewhere, a changed record): the keyboard goes to the heading.
+    setTimeout(() => {
+      if (focus === true ? approveButton.current?.isConnected !== true : document.activeElement === document.body) heading.current?.focus();
+    }, 50);
   };
   const a = q.data;
   const may = a !== undefined && !a.changed && (mayApprove?.(a) ?? true);
@@ -55,7 +76,7 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
   const H = h3 === true ? 'h3' : 'h2';
   return (
     <section aria-labelledby={headingId}>
-      <H id={headingId} ref={heading} tabIndex={focus === true ? -1 : undefined}>
+      <H id={headingId} ref={heading} tabIndex={-1}>
         {t(p === 'admin.approvals' ? 'admin.approvals.review' : `${p}.heading`, { who: who(a.requestedBy), when: formatMoment(a.requestedAt) })}
       </H>
       {link === undefined ? null : <p>{link(a.recordId)}</p>}
@@ -63,21 +84,22 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
       {children?.(a)}
       {a.status !== 'pending' ? <p>{t(`${p}.status.${a.status}`)}</p> : hideActions === true ? null : (
         <div className="kit-actions">
+          <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t(`${p}.reject`)}</button>
           {may ? (
             <button ref={approveButton} type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t(`${ap}.approve`)}</button>
           ) : null}
-          <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t(`${p}.reject`)}</button>
         </div>
       )}
       <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={messages} title={t(`${ap}.approve.title`)}
         body={t(`${ap}.approve.body`)} action={t(`${ap}.approve`)} done={t(`${ap}.approved`)}
         onConfirm={async () => {
-          await decided.submit({ id: a.id, decision: 'approve', versionHash: a.versionHash })
+          await decide({ id: a.id, decision: 'approve', versionHash: a.versionHash })
             .catch((e: unknown) => { if (refused === undefined) throw e; void q.refetch(); throw refused(e); });
+          say(t(`${ap}.approved`));
         }} />
       <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={messages} title={t(`${p}.reject.title`)}
         action={t(`${p}.reject`)} done={t(`${p}.rejected`)}
-        onConfirm={async (reason) => { await decided.submit({ id: a.id, decision: 'reject', reason }); }} />
+        onConfirm={async (reason) => { await decide({ id: a.id, decision: 'reject', reason }); say(t(`${p}.rejected`)); }} />
     </section>
   );
 }
