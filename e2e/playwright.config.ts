@@ -30,6 +30,7 @@ const FIREFOX = [
   'zz-shots',
 ];
 const WEBKIT = [
+  'zz-typing',
   'zz-shots',
 ];
 const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${specs.join('|')})\\.spec\\.ts$`);
