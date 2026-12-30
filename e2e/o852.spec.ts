@@ -560,6 +560,8 @@ section('11. the opening balances page as before: decided elsewhere, the refusal
 test.describe('the page', () => {
   test.use({ expectedStatuses: [409, 422] });
   test('3 to 11', async ({ page, browser, baseURL, browserName, pageProblems }) => {
+    // Escape with words typed asks "Leave without saving?" (RAD-277): yes. Playwright says no by itself.
+    page.on('dialog', (d) => { console.log('ASKED >>', d.type(), d.message()); void d.accept(); });
     test.setTimeout(1_500_000);
     page.setDefaultTimeout(20_000);
     const failed: string[] = [], refusals: string[] = [];

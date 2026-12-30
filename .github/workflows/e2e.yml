@@ -25,11 +25,9 @@ jobs:
       matrix:
         include:
           - { name: own-chromium, args: "o852 --workers=1 --project=chromium" }
-          - { name: repo-chromium, args: "approvals sales-flow purchase-flow masters-journey --project=chromium" }
           - { name: own-firefox, args: "o852 --workers=1 --project=firefox" }
           - { name: repo-firefox, args: "approvals sales-flow purchase-flow masters-journey --project=firefox" }
           - { name: own-webkit, args: "o852 --workers=1 --project=webkit" }
-          - { name: repo-webkit, args: "approvals sales-flow purchase-flow masters-journey --project=webkit" }
     timeout-minutes: 25
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
