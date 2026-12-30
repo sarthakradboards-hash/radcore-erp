@@ -21,7 +21,7 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { AmountsSummary } from '../../../sales/shared.tsx';
-import { numberText, OrderLines, orderSteps, PURCHASE_MESSAGES, showCost, Stale, toHeading } from '../../shared.tsx';
+import { numberText, OrderLines, orderSteps, PURCHASE_MESSAGES, showCost, Stale, statusName, toHeading } from '../../shared.tsx';
 
 type Dialogs = 'place' | 'delete' | 'close' | 'cancel' | null;
 
@@ -67,29 +67,24 @@ export default function PurchaseOrderPage() {
       <FormView
         actions={(
           <>
-            {!held && po.status === 'placed' && toReceive && permissions.includes('inward:write')
-              ? <Link className="kit-button kit-button-primary" href={`/purchases/receipts/new?orderId=${id}`}>{t('purchases.order.receive')}</Link> : null}
             {!held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && sees && toBill
               ? <Link className="kit-button" href={`/purchases/bills/new?orderId=${id}`}>{t('purchases.order.createBill')}</Link> : null}
-            {mayWrite && editable && !held ? (
-              <>
-                {sees ? <Link className="kit-button" href={`/purchases/orders/${id}/edit`}>{t(po.status === 'draft' ? 'purchases.edit' : 'purchases.editLines')}</Link> : null}
-                {po.status === 'draft' ? (
-                  <>
-                    {po.awaitingApproval || !sees ? null
-                      : <button type="button" className="kit-button kit-button-primary" onClick={open('place')}>{t('purchases.place')}</button>}
-                    <button type="button" className="kit-button" onClick={open('delete')}>{t('purchases.delete')}</button>
-                  </>
-                ) : (
-                  <button type="button" className="kit-button" onClick={open('close')}>{t('purchases.close')}</button>
-                )}
-                <button type="button" className="kit-button" onClick={open('cancel')}>{t('purchases.cancelOrder')}</button>
-              </>
-            ) : null}
+            {mayWrite && editable && !held && sees && po.status === 'draft' ? <Link className="kit-button" href={`/purchases/orders/${id}/edit`}>{t('purchases.edit')}</Link> : null}
             {held ? <Stale refetch={q.refetch} /> : null}
             {po.status === 'draft' || !sees ? null : <PrintButtons contract={printPurchaseOrder} id={id} />}
+            {!held && po.status === 'placed' && toReceive && permissions.includes('inward:write')
+              ? <Link className="kit-button kit-button-primary" href={`/purchases/receipts/new?orderId=${id}`}>{t('purchases.order.receive')}</Link> : null}
+            {mayWrite && editable && !held && po.status === 'draft' && !po.awaitingApproval && sees
+              ? <button type="button" className="kit-button kit-button-primary" onClick={open('place')}>{t('purchases.place')}</button> : null}
           </>
         )}
+        more={[
+          mayWrite && editable && !held && sees && po.status !== 'draft' ? { label: t('purchases.editLines'), href: `/purchases/orders/${id}/edit` } : null,
+          mayWrite && editable && !held && po.status === 'draft' ? { label: t('purchases.delete'), onSelect: open('delete') } : null,
+          mayWrite && editable && !held && po.status !== 'draft' ? { label: t('purchases.close'), onSelect: open('close') } : null,
+          mayWrite && editable && !held ? { label: t('purchases.cancelOrder'), onSelect: open('cancel') } : null,
+        ].filter((x) => x !== null)}
+        badge={statusName(po.status)}
         status={<StatusBar label={t('purchases.status.step')} steps={orderSteps(po.status)} current={po.status} />}
         linked={linked.length === 0 ? undefined : <RelatedRecords label={t('purchases.related')} links={linked} />}
         title={po.number === null ? t('purchases.order.title.draft') : t('purchases.order.title', { number: po.number })}

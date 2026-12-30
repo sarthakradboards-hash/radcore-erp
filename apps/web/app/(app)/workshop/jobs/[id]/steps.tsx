@@ -3,9 +3,10 @@
 // Each shows only in the status it applies to, for a person holding its key; the server holds every rule. A reason is asked
 // where the move needs one. The bill and payment come in their own part.
 import { cancelJob, getJob, getJobSupply, getJobWork, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '@radcore/lib-service/contract';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
+import type { MenuItem } from '../../../../../components/ui/dialog/menu.tsx';
 import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField } from '../../../../../components/ui/form/fields.tsx';
@@ -24,8 +25,9 @@ export const MESSAGES: Partial<Record<string, string>> = { wrong_status: t('serv
 const reasonSchema = z.object({ reason: cancelJob.input.shape.reason });
 type Ask = 'back' | 'cancel' | 'reopen' | 'return' | null;
 
-/** The job's steps for this person, and where focus goes once one is done (the button pressed leaves with the status). */
-export function JobSteps({ id, status, toHeading }: { id: string; status: string; toHeading: () => void }) {
+/** The job's steps for this person, and where focus goes once one is done (the button pressed leaves with the status).
+ * `actions` holds the step that comes next, with its notes and every step's dialog; `more` the rest, for the header's menu. */
+export function useJobSteps({ id, status, hidden, toHeading }: { id: string; status: string; hidden: boolean; toHeading: () => void }): { actions: ReactNode; more: MenuItem[] } {
   const { permissions } = useMe();
   const has = (k: string) => permissions.includes(k);
   const refresh = { invalidates: [getJob, getJobWork] };
@@ -52,21 +54,21 @@ export function JobSteps({ id, status, toHeading }: { id: string; status: string
       </Form>
     </Dialog>
   );
-  const buttons = [
+  // Repair done and handing back unrepaired are what comes next; the others turn a job round.
+  const next = [
     status === 'repair' && has('jobs:work') ? { key: 'done', label: t('steps.done'), go: () => { if (done.isPending) return; setProblem(null); done.submit({ id }).then(() => { toHeading(); later(t('steps.done.done')); },
       (e: { code?: string }) => setProblem(MESSAGES[e.code ?? ''] ?? t('service.err.unknown'))); } } : null,
-    status === 'ready' && has('jobs:work') ? { key: 'back', label: t('steps.back'), go: () => setAsk('back') } : null,
     status === 'ready' && has('jobs:hand_back') && work.data?.outcome === 'not_repaired' && supply.data !== undefined && !fitted ? { key: 'return', label: t('steps.return'), go: () => setAsk('return') } : null,
-    open && has('jobs:cancel') ? { key: 'cancel', label: t('steps.cancel'), go: () => setAsk('cancel') } : null,
-    (status === 'returned' || status === 'cancelled') && has('jobs:cancel') ? { key: 'reopen', label: t('steps.reopen'), go: () => setAsk('reopen') } : null,
+  ].filter((b) => b !== null);
+  const more = hidden ? [] : [
+    status === 'ready' && has('jobs:work') ? { label: t('steps.back'), onSelect: () => setAsk('back') } : null,
+    open && has('jobs:cancel') ? { label: t('steps.cancel'), onSelect: () => setAsk('cancel') } : null,
+    (status === 'returned' || status === 'cancelled') && has('jobs:cancel') ? { label: t('steps.reopen'), onSelect: () => setAsk('reopen') } : null,
   ].filter((b) => b !== null);
   const blocked = status === 'ready' && has('jobs:hand_back') && work.data?.outcome === 'not_repaired' && fitted;
-  if (buttons.length === 0 && !blocked) return null;
-  return (
-    <div>
-      <div className="kit-actions">
-        {buttons.map((b) => <button key={b.key} type="button" className="kit-button" aria-disabled={b.key === 'done' && done.isPending} onClick={b.go}>{b.label}</button>)}
-      </div>
+  const actions = hidden ? null : (
+    <>
+      {next.map((b) => <button key={b.key} type="button" className="kit-button kit-button-primary" aria-disabled={b.key === 'done' && done.isPending} onClick={b.go}>{b.label}</button>)}
       {blocked ? <p>{t('steps.return.fitted')}</p> : null}
       {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       {work.error === null || work.error === undefined ? null : <p role="alert" className="kit-form-alert">{t('steps.err.work')}</p>}
@@ -75,6 +77,7 @@ export function JobSteps({ id, status, toHeading }: { id: string; status: string
       {reasonDialog('reopen', (v) => reopen.submit({ id, ...v }))}
       <ConfirmDialog open={ask === 'return'} onOpenChange={(o) => { if (!o) setAsk(null); }} messages={MESSAGES} title={t('steps.return')} body={t('steps.return.body')}
         action={t('steps.return.submit')} done={t('steps.return.done')} onConfirm={async () => { await give.submit({ id, payments: [] }); toHeading(); }} />
-    </div>
+    </>
   );
+  return { actions, more };
 }

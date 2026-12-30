@@ -51,7 +51,9 @@ export function AssignDialog({ job, data, onClose, onDone }: {
   );
 }
 
-export function AssignTechnician({ jobId, status }: { jobId: string; status: string }) {
+/** Who holds a job and the button that gives it away, for a card or a page's header. A held job's change is rare enough for the
+ * header's menu (`more`), the first assignment is not. */
+export function useAssign(jobId: string, status: string) {
   const may = useMe().permissions.includes('jobs:assign');
   // A counter form isn't received yet, so it has no technician to give.
   const received = status !== 'at_counter' && (OPEN_JOB_STATUSES as readonly string[]).includes(status);
@@ -60,15 +62,33 @@ export function AssignTechnician({ jobId, status }: { jobId: string; status: str
   const [notice, setNotice] = useState('');
   const job = q.data?.jobs.find((j) => j.id === jobId);
   if (!may || !received || q.data === undefined || job === undefined) return null;
-  return (
-    <>
-      {/* Its own paragraph, so it never runs on from the time left on a board card, and a long name wraps. */}
-      <p className="kit-field-value">{job.technicianId === null ? t('tech.unassigned') : t('tech.assign.now', { name: holderName(q.data, job.technicianId) })}</p>
-      <button type="button" className="kit-button" onClick={() => { setNotice(''); setAsking(true); }}>
+  const ask = () => { setNotice(''); setAsking(true); };
+  return {
+    held: job.technicianId !== null,
+    holder: job.technicianId === null ? t('tech.unassigned') : t('tech.assign.now', { name: holderName(q.data, job.technicianId) }),
+    button: (
+      <button type="button" className="kit-button" onClick={ask}>
         {t(job.technicianId === null ? 'tech.assign' : 'tech.change')}<span className="visually-hidden"> {job.number}</span>
       </button>
-      {notice === '' ? null : <p role="status">{notice}</p>}
-      <AssignDialog job={asking ? job : null} data={q.data} onClose={() => setAsking(false)} onDone={setNotice} />
+    ),
+    more: { label: t('tech.change'), onSelect: ask },
+    rest: (
+      <>
+        {notice === '' ? null : <p role="status">{notice}</p>}
+        <AssignDialog job={asking ? job : null} data={q.data} onClose={() => setAsking(false)} onDone={setNotice} />
+      </>
+    ),
+  };
+}
+
+export function AssignTechnician({ jobId, status }: { jobId: string; status: string }) {
+  const assign = useAssign(jobId, status);
+  return assign === null ? null : (
+    <>
+      {/* Its own paragraph, so it never runs on from the time left on a board card, and a long name wraps. */}
+      <p className="kit-field-value">{assign.holder}</p>
+      {assign.button}
+      {assign.rest}
     </>
   );
 }

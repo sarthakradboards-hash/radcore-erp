@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { inMore } from './more.ts';
 import { noSendOnAnothersInvoice } from './invoice-send-steps.ts';
 import { stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
@@ -351,7 +352,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(page.getByRole('alert').filter({ hasText: 'come back through a credit note' })).toBeVisible();
   expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/sales\/delivery-returns$/)]);
   await page.goto(posted);
-  await page.getByRole('link', { name: 'Credit note', exact: true }).press('Enter');
+  await inMore(page, 'Credit note');
   await expect(page.getByText(/^Against invoice /)).toBeVisible();
   await expect(page.getByRole('group', { name: /^Line 1\b/ })).toContainText(ITEM);
   await narrow(page);
