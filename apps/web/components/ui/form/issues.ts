@@ -41,6 +41,17 @@ export function unshownErrors(errors: object, mounted: ReadonlySet<string>, path
   });
 }
 
+/** When every error no field shows is only something not chosen yet (an empty box, or a list's own rule), the schema's words
+ * for them, to say alone: "Choose the order". Null when any is something else, which is a fault to report (RAD-277). */
+export function notChosen(unshown: readonly string[], values: unknown): string | null {
+  const said = unshown.map((u) => {
+    const at = u.indexOf(': ');
+    const value = u.slice(0, at).split('.').reduce<unknown>((v, key) => (v as Record<string, unknown> | undefined)?.[key], values);
+    return value === '' || Array.isArray(value) ? u.slice(at + 2) : null;
+  });
+  return said.includes(null) ? null : [...new Set(said)].join('; ');
+}
+
 /** A copy of `values` without the fields at `names`, so a masked value is never validated or sent (ADR-001 §7a). */
 export function omitFields<T>(values: T, names: Iterable<string>): T {
   let out: unknown = values;

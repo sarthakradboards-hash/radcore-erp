@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formAlert, omitFields, placeIssues, unshownErrors } from './issues.ts';
+import { formAlert, notChosen, omitFields, placeIssues, unshownErrors } from './issues.ts';
 
 const issue = (path: (string | number)[], message: string) => ({ path, code: 'custom', message });
 
@@ -47,6 +47,14 @@ describe('unshownErrors', () => {
     expect(unshownErrors(errors, new Set(['name', 'lines.0.qty'])))
       .toEqual(['phone: Required', 'bank.account: Required', 'lines.1.qty: Hidden']);
     expect(unshownErrors({}, new Set())).toEqual([]);
+  });
+});
+
+describe('notChosen', () => {
+  it('says the schema’s words alone for empty boxes and lists, and nothing for any other fault', () => {
+    const values = { orderId: '', lines: [], phone: undefined };
+    expect(notChosen(['orderId: Choose the order', 'lines: Add a line'], values)).toBe('Choose the order; Add a line');
+    expect(notChosen(['orderId: Choose the order', 'phone: Required'], values)).toBeNull();
   });
 });
 

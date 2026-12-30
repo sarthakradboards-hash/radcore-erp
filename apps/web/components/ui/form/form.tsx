@@ -11,7 +11,7 @@ import type { z } from 'zod';
 import type { Issue } from '@radcore/lib-common';
 import { ApiError } from '../../../lib/api-client.ts';
 import { announce } from '../live-region.tsx';
-import { formAlert, omitFields, placeIssues, unshownErrors } from './issues.ts';
+import { formAlert, notChosen, omitFields, placeIssues, unshownErrors } from './issues.ts';
 import './form.css';
 import { t } from '../../../lib/i18n/index.ts';
 import { useLeaveGuard } from './leave-guard.ts';
@@ -90,13 +90,16 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     shouldFocusError: false,
     // Masked fields are left out before the check, so they are neither validated nor sent.
     resolver: async (values, context, options) => {
-      const result = await check(omitFields(values, names.masked), context, options);
+      const sent = omitFields(values, names.masked);
+      const result = await check(sent, context, options);
       const unshown = unshownErrors(result.errors, names.mounted);
       if (unshown.length === 0) return result;
       // No field on screen can show these, so without the alert the save would silently do nothing.
+      // Something not chosen yet is said in the schema's words; anything else is a fault of the screen.
+      const plain = notChosen(unshown, sent);
       // The cast: TypeScript can't see that `root` is a FieldErrors key while I is generic.
       const errors = { ...result.errors,
-        root: { server: { type: 'check', message: `${UNSHOWN}: ${unshown.join('; ')}` } } } as FieldErrors<I>;
+        root: { server: plain === null ? { type: 'check', message: `${UNSHOWN}: ${unshown.join('; ')}` } : { type: 'missing', message: plain } } } as FieldErrors<I>;
       return { values: {}, errors };
     },
   });
@@ -106,12 +109,15 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   // Bumped by each refused save, so the first invalid control in page order gets the cursor once its error is drawn (React Hook
   // Form's own focus goes to the first field registered, which isn't the first on the page once a row is added above).
   const [refused, setRefused] = useState(0);
+  // The last refusal was for something not chosen: with no box at fault, the cursor goes to the chooser.
+  const unchosen = useRef(false);
   const element = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (refused === 0) return;
     // After the fields have redrawn with their errors: they follow the form's state on their own, a render later.
     const id = setTimeout(() => {
-      const bad = element.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      const bad = element.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?? (unchosen.current ? element.current?.querySelector<HTMLElement>('[cmdk-input]') : null);
       const box = bad?.matches('input,select,textarea,button') ? bad : bad?.querySelector<HTMLElement>('input,select,textarea');
       box?.focus({ preventScroll: true });
       // Not focus()'s own scroll: WebKit leaves a picker's box under the sticky header, and this keeps the html's scroll-padding.
@@ -121,6 +127,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   }, [refused]);
 
   const submit = form.handleSubmit(async (values) => {
+    unchosen.current = false;
     const refusedSave = guard.saving(form.getValues());
     try {
       await onSubmit(values);
@@ -139,7 +146,10 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       return;
     }
     if (saved !== false) announce(saved);
-  }, () => setRefused((n) => n + 1));
+  }, (errors) => {
+    unchosen.current = errors.root?.['server']?.type === 'missing';
+    setRefused((n) => n + 1);
+  });
 
   // False only in the server's HTML and while it hydrates (a form first drawn in the browser starts ready, so its
   // focus is as before). Until then the controls are disabled: React Hook Form writes the defaults over them as it
