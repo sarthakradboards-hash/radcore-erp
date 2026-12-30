@@ -43,6 +43,9 @@
   font-weight: 600;
   cursor: pointer;
 }
+/* A link drawn as a button: the label in the middle, no underline. */
+a.kit-button { display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border); text-decoration: none; }
+a.kit-button-primary { border-color: var(--accent); }
 .kit-button:hover:not(:disabled) { border-color: var(--accent); }
 .kit-button-primary { background-color: var(--accent); color: var(--on-accent); border-color: var(--accent);
   box-shadow: 0 4px 12px color-mix(in srgb, var(--accent) 25%, transparent); }

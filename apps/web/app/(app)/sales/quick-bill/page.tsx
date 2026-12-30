@@ -5,6 +5,7 @@
 // checks need an approval; once more right before the save, and if the total moved since the cashier looked, the save waits for them to
 // look again. A bill a check refuses (needs_override) can be held; held bills are listed below to complete or discard. When a bill is
 // saved or completed the page shows what the server worked out.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { getParty } from '@radcore/lib-accounts/contract';
 import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
@@ -55,7 +56,7 @@ function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUIC
   const next = () => { setDone(null); setPhone(''); reset(); setHeldNote(false); setRound((n) => n + 1); };
   const missing = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k));
   if (missing.length > 0) {
-    return <><h1>{t('sales.quick.title')}</h1><p role="alert" className="kit-form-alert">{t('sales.quick.err.forbidden', { keys: missing.join(', ') })}</p></>;
+    return <PageState title={t('sales.quick.title')} action={<HomeLink />}><p>{t('sales.quick.err.forbidden')}</p></PageState>;
   }
   const completed = (sold: Sold, mobile = '') => { setPhone(mobile); setDone(sold); later(t('sales.quick.saved', { number: sold.invoice.number })); };
   return (

@@ -51,12 +51,9 @@ export function CountCards({ label, cards }: { label: string; cards: readonly { 
 /** A record page whose read failed: the way back, then what went wrong and a retry. */
 export function Missing({ back, text, retry, level }: { back: ReactNode; text: string; retry: () => unknown; level?: 2 }) {
   return (
-    <>
-      {back}
-      <PageState title={t('state.failed')} level={level}
-        action={<button type="button" className="kit-button kit-button-primary" onClick={() => void retry()}>{t('error.retry')}</button>}>
-        <p role="alert">{text}</p>
-      </PageState>
-    </>
+    <PageState title={t('state.failed')} level={level}
+      action={<><button type="button" className="kit-button kit-button-primary" onClick={() => void retry()}>{t('error.retry')}</button>{back}</>}>
+      <p role="alert">{text}</p>
+    </PageState>
   );
 }

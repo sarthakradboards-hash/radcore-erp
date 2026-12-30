@@ -95,7 +95,12 @@ export default function NewJournalPage() {
         <SubmitButton>{t('books.new.post')}</SubmitButton>
       </Form>
       {/* Below the form: the list of names is long, and on a phone it pushed the form off the screen. */}
-      {control.length === 0 ? null : <p>{t('books.new.control', { names: control.join(', ') })}</p>}
+      {control.length === 0 ? null : (
+        <details>
+          <summary className="page-fold">{t('books.new.why')}</summary>
+          <p>{t('books.new.control', { names: control.join(', ') })}</p>
+        </details>
+      )}
     </>
   );
 }

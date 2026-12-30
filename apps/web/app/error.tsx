@@ -11,17 +11,19 @@ export const referenceOf = (error: unknown): string | undefined => {
   return typeof digest === 'string' ? digest : undefined;
 };
 
-export default function ErrorScreen({ error, retry }: { error: unknown; retry: () => void }) {
+export default function ErrorScreen(props: { error: unknown; retry: () => void }) {
+  return <main><ErrorState {...props} /></main>;
+}
+
+export function ErrorState({ error, retry }: { error: unknown; retry: () => void }) {
   const reference = referenceOf(error);
   // Move focus to the heading, so a keyboard or screen-reader user knows the screen changed.
   useEffect(() => document.getElementById('error-title')?.focus(), []);
   return (
-    <main>
       <PageState title={t('error.title')} titleId="error-title"
         action={<button type="button" className="kit-button kit-button-primary" onClick={retry}>{t('error.retry')}</button>}>
         <p>{t('error.body')}</p>
         {reference ? <p>{t('error.reference', { id: reference })}</p> : null}
       </PageState>
-    </main>
   );
 }

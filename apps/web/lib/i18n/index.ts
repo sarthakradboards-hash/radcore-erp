@@ -51,7 +51,7 @@ import { claims } from './claims.ts';
  * books.ts and kit.ts. */
 export const core = {
   'error.title': 'Something went wrong',
-  'error.body': 'This screen hit a problem. Try again, and if it keeps happening, give your admin the reference below.',
+  'error.body': 'This screen hit a problem. Try again, and if it keeps happening, tell your admin.',
   'error.reference': 'Reference: {id}',
   'error.retry': 'Try again',
   'state.failed': 'This could not be opened',

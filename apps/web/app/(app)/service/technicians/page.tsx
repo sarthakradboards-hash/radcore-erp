@@ -1,6 +1,7 @@
 'use client';
 // Technicians (RAD-182, jobs:assign): who takes which product types, and the open jobs with whoever holds them, each
 // reassignable with a reason. The server holds every rule (round robin, outside-the-rules flag, removal); this only asks.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { getTechnicians, putTechnician, removeTechnician } from '@radcore/lib-service/contract';
 import { useState } from 'react';
 import { z } from 'zod';
@@ -61,7 +62,7 @@ export default function TechniciansPage() {
       <button type="button" className="kit-button" onClick={() => setJob(j)}>{t('tech.reassign')}<span className="visually-hidden"> {j.number}</span></button>
     ) },
   ];
-  if (!may) return <><h1>{t('tech.title')}</h1><p className="admin-notice">{t('tech.cannot')}</p></>;
+  if (!may) return <PageState title={t('tech.title')} action={<HomeLink />}><p>{t('tech.cannot')}</p></PageState>;
   const setUp = new Set(data?.technicians.map((x) => x.userId));
   return (
     <>

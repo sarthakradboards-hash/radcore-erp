@@ -3,6 +3,7 @@
 // Filters: search, open or closed, technician, the dates it came in, warranty and days open. Received, stage and warranty
 // sort. Service No and Stage are always shown; the other columns are the person's to choose. No price or contact is
 // here: the API sends none (a technician reads the same list, at their own jobs).
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { formatMoment } from '@radcore/lib-common';
 import { DAYS_OPEN_BANDS, jobRegisterExport, listJobRegister, WARRANTIES, getTechnicians } from '@radcore/lib-service/contract';
 import Link from 'next/link';
@@ -106,7 +107,7 @@ export default function JobRegisterPage() {
     { id: 'status', header: t('jobs.queue.col.status'), sortable: true, cell: (j) => status(j.status) },
     ...OPTIONAL.filter((c) => shown.has(c)).map((c) => all[c]),
   ];
-  if (!may) return <><h1>{t('jobs.register.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p></>;
+  if (!may) return <PageState title={t('jobs.register.title')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   return (
     <>
       <h1>{t('jobs.register.title')}</h1>

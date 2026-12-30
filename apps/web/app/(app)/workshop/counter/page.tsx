@@ -2,6 +2,7 @@
 // The forms waiting at the counter (RAD-181, ADR-011 §2, jobs:intake): what customers filled in from the poster. "Receive
 // device" opens the desk's intake form filled from the customer's form (it numbers the job); "Never handed over" deletes
 // the form, which holds personal data and has no number.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { discardCounterForm, listCounterForms, listJobModels } from '@radcore/lib-service/contract';
 import { formatMoment } from '@radcore/lib-common';
 import Link from 'next/link';
@@ -39,7 +40,7 @@ export default function CounterFormsPage() {
         <button type="button" className="kit-button" onClick={() => setAsked(f)}>{t('counter.staff.discard')}</button>
       </span>) },
   ];
-  if (!may) return <><h1>{t('counter.staff.title')}</h1><p className="admin-notice">{t('counter.staff.cannot')}</p></>;
+  if (!may) return <PageState title={t('counter.staff.title')} action={<HomeLink />}><p>{t('counter.staff.cannot')}</p></PageState>;
   return (
     <>
       <h1 ref={heading} tabIndex={-1}>{t('counter.staff.title')}</h1>
