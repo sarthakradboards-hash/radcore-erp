@@ -37,6 +37,15 @@ const REVIEWS: Partial<Record<string, (request: Row) => ReactNode>> = {
   bankChange: (r) => <PayReview approval={bankApproval} id={r.id} />,
   payrollMonth: (r) => <PayReview approval={monthApproval} id={r.id} />,
 };
+/** Where the record itself is, for the kinds that have a page of their own. */
+const RECORDS: Partial<Record<string, (id: string) => string>> = {
+  overrideOrder: order.href, overrideDelivery: delivery.href, overrideInvoice: invoice.href, creditNote: credit.href,
+  stockTransfer: transfer.href, stockCount: count.href, stockAdjustment: adjustment.href,
+  purchaseOrder: (id) => `/purchases/orders/${id}`, purchaseBill: (id) => `/purchases/bills/${id}`,
+  expenseCash: (id) => `/accounts/expenses/${id}`, cashLimit: (id) => `/accounts/payments/${id}`,
+};
+export const recordPath = (key: string, recordId: string) => RECORDS[key]?.(recordId);
+
 // Their own pages offer no Review without cost:read, so this page doesn't either.
 const NEEDS_COST = ['purchaseOrder', 'purchaseBill'];
 

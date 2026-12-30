@@ -253,6 +253,7 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.1
 }
 /* The Approvals page (RAD-253): "Nothing is waiting" shows only when no kind drew anything, loading included. */
 .approvals-none:not(:only-child) { display: none; }
+.approvals-outcome { overflow-wrap: anywhere; }
 /* RAD-272: a row's facts are stacked and wrap, so 320 px never scrolls to reach Review. */
 .approvals-what { display: grid; gap: 2px; min-inline-size: 0; overflow-wrap: anywhere; white-space: normal; }
 .approvals-asked { color: var(--text-muted); font-size: var(--text-sm); }

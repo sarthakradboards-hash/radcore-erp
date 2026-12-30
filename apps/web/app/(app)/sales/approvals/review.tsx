@@ -6,11 +6,12 @@ import {
   creditNoteApproval, deliveryOverrideApproval, getCreditNote, getDelivery, getInvoice, getOrder, invoiceOverrideApproval, listCreditNotes, listDeliveries, listInvoices, listOrders, orderOverrideApproval,
 } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useId, useState } from 'react';
+import { useContext, useId, useState } from 'react';
 import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
+import { DecidedContext } from '../../approval-review.tsx';
 import { issueWords } from '../issue-words.ts';
 import { SALES_MESSAGES } from '../shared.tsx';
 
@@ -68,6 +69,7 @@ function Issues({ version }: { version: unknown }) {
 
 export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   const { getApproval, decide, listPending, countPending } = kind.approval;
+  const say = useContext(DecidedContext);
   const q = useApiQuery(getApproval, { id: request.id });
   const decided = useApiMutation(decide, { invalidates: [listPending, countPending, getApproval, ...kind.refresh] });
   const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
@@ -95,10 +97,10 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
         title={t(credit ? 'sales.approvals.approve.credit.title' : 'sales.approvals.approve.override.title')}
         body={t(credit ? 'sales.approvals.approve.credit.body' : 'sales.approvals.approve.override.body')} action={t('sales.approvals.approve')}
         done={t('sales.approvals.approved')}
-        onConfirm={async () => { await decided.submit({ id: a.id, decision: 'approve', versionHash: a.versionHash }); }} />
+        onConfirm={async () => { await decided.submit({ id: a.id, decision: 'approve', versionHash: a.versionHash }); say(t('sales.approvals.approved')); }} />
       <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={MESSAGES}
         title={t('sales.approvals.reject.title')} action={t('sales.approvals.reject')} done={t('sales.approvals.rejected')}
-        onConfirm={async (reason) => { await decided.submit({ id: a.id, decision: 'reject', reason }); }} />
+        onConfirm={async (reason) => { await decided.submit({ id: a.id, decision: 'reject', reason }); say(t('sales.approvals.rejected')); }} />
     </section>
   );
 }

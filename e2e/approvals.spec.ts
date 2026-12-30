@@ -147,12 +147,18 @@ test('cash past the limit is approved by another person, by keyboard at 320 px',
   const confirm = page.getByRole('dialog').getByRole('button', { name: 'Approve and post' });
   await confirm.focus();
   await page.keyboard.press('Enter');
-  // Said aloud: the panel and its "Approved" line close with the row.
-  await expect(page.getByRole('status').filter({ hasText: 'Approved: the payment is posted' })).toBeAttached();
+  // The panel closes with the row, so the outcome stays on the page: what was said, what it was about, and the way to it.
+  const outcome = page.getByRole('main').locator('.approvals-outcome');
+  await expect(outcome).toBeVisible();
+  await expect(outcome).toContainText('Approved: the payment is posted');
+  await expect(outcome).toContainText(`Approvals customer ${R}`);
+  await expect(outcome.getByRole('link')).toHaveAttribute('href', `/accounts/payments/${paymentId}`);
   // The row leaves, its panel closes, and the keyboard isn't left on the body.
   await expect(row).toHaveCount(0);
   await expect(facts).toHaveCount(0);
-  await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true);
+  // The keyboard is on the queue's table, or on the page title when the queue has gone.
+  await expect(page.locator('h1:focus, .kit-table-scroll:focus')).toHaveCount(1);
+  expect(await noSideways()).toBe(true);
   const paid = (await (await page.request.get(`/api/payments/${paymentId}?input=${enc({ id: paymentId })}`)).json()) as { status: string };
   expect(paid.status).toBe('posted');
 });

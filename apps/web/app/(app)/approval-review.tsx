@@ -4,7 +4,7 @@
 // since it was asked, and anything approving re-checks; the screen only words those refusals.
 import { formatMoment, type Contract } from '@radcore/lib-common';
 import type { approvalContracts } from '@radcore/lib-platform/contract';
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { ReasonDialog } from '../../components/ui/dialog/reason-dialog.tsx';
 import { DataTable, type Column } from '../../components/ui/table/data-table.tsx';
@@ -16,6 +16,9 @@ type Approval = ReturnType<typeof approvalContracts<string>>;
 type Request = z.output<Approval['getApproval']['output']>;
 type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: Request['requestedBy'] };
 type Prefix = 'hr.payApprovals' | 'stock.approvals' | 'purchases.approvals' | 'books.unlocks' | 'books.expense.approvals' | 'books.pay.approvals';
+
+/** Told the announcement's words once a decision is saved, for a page that also keeps them on screen (RAD-272). */
+export const DecidedContext = createContext<(said: string) => void>(() => {});
 
 export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages, link, h3, focus, mayApprove, hideActions, refused, children }: {
   approval: Approval; id: string; refresh: readonly Contract[];
@@ -31,6 +34,7 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
   refused?: (e: unknown) => unknown;
   children?: (a: Request) => ReactNode;
 }) {
+  const say = useContext(DecidedContext);
   const q = useApiQuery(approval.getApproval, { id });
   const decided = useApiMutation(approval.decide, { invalidates: [approval.listPending, approval.countPending, approval.getApproval, ...refresh] });
   const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
@@ -74,10 +78,11 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
         onConfirm={async () => {
           await decided.submit({ id: a.id, decision: 'approve', versionHash: a.versionHash })
             .catch((e: unknown) => { if (refused === undefined) throw e; void q.refetch(); throw refused(e); });
+          say(t(`${ap}.approved`));
         }} />
       <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={messages} title={t(`${p}.reject.title`)}
         action={t(`${p}.reject`)} done={t(`${p}.rejected`)}
-        onConfirm={async (reason) => { await decided.submit({ id: a.id, decision: 'reject', reason }); }} />
+        onConfirm={async (reason) => { await decided.submit({ id: a.id, decision: 'reject', reason }); say(t(`${p}.rejected`)); }} />
     </section>
   );
 }
