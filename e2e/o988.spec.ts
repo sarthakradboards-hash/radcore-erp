@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { btn, call, enc, seedSales, showTheme, sql, today } from './o3.ts';
-import { apiSignIn, seedPerson, stateFor } from './people.ts';
+import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
 test.use({ storageState: stateFor('admin'), actionTimeout: 15_000 });
-test.describe.configure({ timeout: 240_000, mode: 'serial' });
+test.describe.configure({ timeout: 240_000 });
 const u = randomUUID().slice(0, 5).toUpperCase(), who = () => test.info().project.name; let s: Awaited<ReturnType<typeof seedSales>>, PRICED = ''; const BARE = `Bare thing ${u}`, INC = `Counter thing ${u}`;
 const say = (what: string, v: unknown) => console.log(`O988 ${who()} ${what} => ${JSON.stringify(v)}`);
 test.beforeAll(async ({ browser, baseURL }) => { test.setTimeout(240_000); s = await seedSales(browser, baseURL!); PRICED = `Odoo part ${s.u}`; const api = await apiSignIn(baseURL!, (await seedPerson('admin', { name: `L maker ${u}` })).email); const cat = (await call<{ id: string }>(api, 'post', '/item-categories', { name: `L goods ${u}` })).id; for (const name of [BARE, INC]) await call(api, 'post', '/items', { sku: `${name.slice(0, 2)}-${u}`, name, categoryId: cat, hsn: '9503', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: '100' }); await api.dispose(); });
@@ -34,4 +34,10 @@ test('988 a list price with paise, on the page and in the saved quote', async ({
 test('988 an unpriced line refused, and how the note looks', async ({ page }) => {
   await page.goto('/sales/orders/new'); await party(page, s.OTHER); await pick(page, items(page), PRICED); await expect(page.getByText(NONE)).toBeVisible(); await page.locator('main form button[type="submit"]').last().click(); await expect(rates(page)).toHaveAttribute('aria-invalid', 'true'); await party(page, s.DEALER); await expect(rates(page)).toHaveValue('1000.00'); await expect(rates(page), 'the message goes once filled').not.toHaveAttribute('aria-invalid', 'true'); await party(page, s.OTHER); await expect(page.getByText(NONE)).toBeVisible();
   for (const w of [320, 390, 768, 1366]) { await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(200); expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${w} sideways`).toBeLessThanOrEqual(0); const cut = await page.getByText(NONE).evaluate((e) => { const r = e.getBoundingClientRect(), c = e.closest('.record-line')!.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), inside: r.left >= c.left - 1 && r.right <= c.right + 1 && r.bottom <= c.bottom + 1 }; }); say(`the note at ${w}`, cut); expect(cut.inside).toBe(true); for (const th of ['light', 'dark'] as const) { await showTheme(page, th); await expectAccessible(page); if (who() !== 'webkit') await page.screenshot({ path: `e2e/shots/988-${w}-${th}-${who()}.png`, fullPage: true }); } }
+});
+
+test('988 without the right to see prices: a typed rate stays when the item changes; with it, it goes', async ({ page, baseURL }) => {
+  await seedRole('l_no_prices', 'E2E quotes, sees no prices', ['session:read', 'items:read', 'parties:read', 'company:read', 'sales:read', 'sales:write']);
+  for (const role of ['l_no_prices', 'admin'] as const) for (const path of ['/sales/quotes/new', '/sales/orders/new']) { await page.context().clearCookies(); const api = await apiSignIn(baseURL!, (await seedPerson(role, { name: `L ${role} ${path.length} ${u}` })).email); await page.context().addCookies((await api.storageState()).cookies); await api.dispose(); const asked: number[] = [], hear = (r: import('@playwright/test').Response) => { if (r.url().includes('/api/sales/price')) asked.push(r.status()); }; page.on('response', hear);
+    await page.goto(path); await page.waitForLoadState('networkidle').catch(() => undefined); await party(page, s.DEALER); await pick(page, items(page), BARE); await rates(page).fill('450'); await pick(page, items(page), PRICED); await page.waitForTimeout(1000); const now = await rates(page).inputValue(); say(`${role} ${path}: a typed 450 after another item`, [now, asked, await page.locator('main').getByRole('alert').allInnerTexts()]); page.off('response', hear); expect(now).toBe(role === 'admin' ? '1000.00' : '450'); }
 });
