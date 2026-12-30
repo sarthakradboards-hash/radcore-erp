@@ -371,7 +371,8 @@ test.describe('admin, approving the bill', () => {
   test('the approvals screen names the line past the tolerance and the totals; approving posts the bill', async ({ page }) => {
     await page.goto('/purchases/bills/approvals');
     await expect(page.getByRole('heading', { level: 1, name: 'Purchase bill approvals' })).toBeVisible();
-    await page.getByRole('button', { name: /^Review the bill .* asked about/ }).last().click(); // the newest request: this bill's
+    // Picked by the link to its bill: another spec's bill may be waiting too.
+    await page.getByRole('row').filter({ has: page.locator(`a[href="${bills.second}"]`) }).getByRole('button', { name: /^Review the bill/ }).click();
     await expect(page.getByText(`INV-${u}-2`).first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(`${ITEMS[1]!.name} on ${run.poNumber}: 50% above its PO rate`)).toBeVisible();
     await expect(page.getByText('₹7,080.00').first()).toBeVisible();
