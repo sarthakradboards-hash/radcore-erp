@@ -112,7 +112,7 @@ describe.skipIf(!url)('the sale checks', { timeout: 30_000 }, () => {
     let adds = '80000';
     const spec = overrideApproval({ kind: 'test-override', table: 'files',
       read: async (_ctx, documentId) => (documentId === 'none' ? null
-        : { figures: { total: adds }, sale: { stage: 'confirm', partyId: id, on: '2033-03-20', adds, lines: [], pricedBy: 'system:test' } }),
+        : { figures: { total: adds }, sale: { stage: 'confirm', partyId: id, on: '2033-03-20', adds, lines: [], pricedBy: 'system:test' }, total: adds }),
       approved: async () => undefined, rejected: async () => undefined });
     const version = (doc: string) => run((ctx) => spec.version(ctx, doc, { forUpdate: false }));
     expect(await version('doc')).toEqual({ figures: { total: '80000' }, issues: [{ code: 'over_limit' }] });

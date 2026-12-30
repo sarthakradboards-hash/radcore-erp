@@ -126,7 +126,7 @@ export async function listPendingApprovals<V extends ApprovalVersion>(ctx: Ctx, 
   const inScope = await pendingInScope(ctx, spec, limit);
   const principal = await principalsOf(ctx, inScope.map((r) => r.requestedBy));
   const about = inScope.length === 0 ? undefined : await spec.about?.(ctx, inScope);
-  return { items: inScope.map(({ version: _, ...r }) => ({ ...r, requestedBy: principal(r.requestedBy), requestedAt: r.requestedAt.toISOString(),
+  return { items: inScope.map((r) => ({ id: r.id, recordId: r.recordId, requestedBy: principal(r.requestedBy), requestedAt: r.requestedAt.toISOString(),
     about: about?.get(r.recordId) ?? null })), next: null };
 }
 

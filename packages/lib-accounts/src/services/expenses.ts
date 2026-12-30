@@ -18,7 +18,7 @@ import type { cancelExpense, createExpense, dropExpense, getExpense, listExpense
 import { getCompanyProfile } from './company.ts';
 import { holdPeriod, JOURNAL_SERIES, lockPeriod, postEntry, reverseEntry, type JournalLine } from './journal.ts';
 import { refuseIfMatched } from './bank-matching.ts';
-import { holdParty, partyNames, partyNames } from './parties.ts';
+import { holdParty, partyNames } from './parties.ts';
 import { listFilterOf } from './list-filter.ts';
 import { cashPaidOn } from './expense-cash.ts';
 import { bookTds, defaultTdsSection, reverseTds } from './tds-booking.ts';
