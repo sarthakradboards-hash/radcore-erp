@@ -15,8 +15,7 @@
 .admin-changes dd a { display: inline-block; min-block-size: 1.5rem; }
 .admin-more summary { cursor: pointer; padding-block: var(--space-1); }
 /* The audit trail's filters in one row, and its rows read from the top (RAD-277). */
-/* Top-aligned, so "Changed by" (outside the form) starts the first row, not the one the form wraps onto. */
-.admin-audit-bar { display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: var(--space-3); align-items: flex-start; }
+.admin-audit-bar { display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: var(--space-3); align-items: end; }
 /* Past a toolbar form's 40rem (form.css), so they stay one row where there is room. */
 .admin-toolbar.admin-audit-bar .kit-form { flex: 1 1 40rem; max-inline-size: none; }
 .admin-audit-bar fieldset { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
@@ -28,6 +27,13 @@
 .admin-audit-bar :is(input, select) { block-size: var(--field-h); }
 /* The label over its box: beside it (the tool row's way), 10rem has no room for both. */
 .admin-toolbar.admin-audit-bar .kit-field { display: grid; gap: var(--space-1); }
+/* Wider than a phone the filters have no box of their own: they flow with the list's tools, so the rows fill from the
+   left edge and the first record stays on screen. */
+@media (min-width: 48.01rem) {
+  .kit-list-bar .admin-audit-bar, .kit-list-bar .admin-audit-bar :is(.kit-form, fieldset) { display: contents; }
+  .kit-list-bar:has(.admin-audit-bar) { align-items: flex-end; }
+  .admin-audit-bar > :not(.kit-form, h2, button) { flex: 0 1 10rem; }
+}
 @media (max-width: 48rem) {
   .admin-audit-bar, .admin-audit-bar fieldset { display: grid; grid-template-columns: minmax(0, 1fr); }
   .admin-audit-bar { grid-column: 1 / -1; }

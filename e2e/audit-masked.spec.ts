@@ -92,8 +92,8 @@ for (const width of [320, 390]) test(`at ${width} px the filters fold behind "Fi
   await expectAccessible(page);
 });
 
-test('at 1280 px no filter\u2019s label lies over its box, on either tab', async ({ page, baseURL }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
+test('at 1366 px the filters take two rows at most, and no label lies over its box, on either tab', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
   await signedIn(page, baseURL!, admin);
   await page.goto('/admin/audit');
   await page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((k) => k.startsWith('__reactFiber')));
@@ -102,6 +102,16 @@ test('at 1280 px no filter\u2019s label lies over its box, on either tab', async
   expect(Math.abs(await top('Changed by') - await top('Change'))).toBeLessThan(2);
   const high = async (name: string) => (await page.getByRole('main').getByLabel(name, { exact: true }).boundingBox())!.height;
   for (const name of ['Changed by', 'Record id', 'From']) expect(Math.abs(await high(name) - await high('Change')), name).toBeLessThan(2);
+  // The list is not pushed off the screen: two rows of tools above it, and the first record in the upper two thirds.
+  const box = async (name: string) => (await page.getByRole('main').getByLabel(name, { exact: true }).boundingBox())!;
+  // By the boxes' lower edges: a new row is one more than a box's half below the last.
+  const lows: number[] = [];
+  for (const name of ['Filter these rows', 'Changed by', 'Change', 'Kind of record', 'Record id', 'From', 'To', 'Group by']) {
+    const { y, height } = await box(name);
+    lows.push(y + height);
+  }
+  expect(lows.toSorted((a, b) => a - b).filter((low, i, all) => i === 0 || low - all[i - 1]! > 20).length).toBeLessThanOrEqual(2);
+  expect((await page.locator('tr[data-row]').first().boundingBox())!.y).toBeLessThan(512);
   for (const tab of ['Changes', 'Security events']) {
     await page.getByRole('tab', { name: tab }).click();
     for (const name of ['From', 'To']) {
