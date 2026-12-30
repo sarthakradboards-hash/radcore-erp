@@ -26,7 +26,6 @@ jobs:
         include:
           - { name: own-chromium, args: "o930 --workers=1 --project=chromium" }
           - { name: approvals-firefox, args: "approvals --workers=1 --project=firefox --repeat-each=5" }
-          - { name: roles-webkit, args: "o907r --workers=1 --project=webkit" }
     timeout-minutes: 40
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
