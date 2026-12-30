@@ -24,9 +24,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: o910-firefox, args: "o910 --workers=1 --project=firefox", only: "" }
-          - { name: o910-webkit, args: "o910 --workers=1 --project=webkit", only: "" }
-          - { name: sweep-chromium, args: "sweep --workers=1 --project=chromium", only: "" }
+          - { name: turn-webkit, args: "o910r --workers=1 --project=webkit", only: "" }
+          - { name: turn-chromium, args: "o910r --workers=1 --project=chromium", only: "" }
     timeout-minutes: 90
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
