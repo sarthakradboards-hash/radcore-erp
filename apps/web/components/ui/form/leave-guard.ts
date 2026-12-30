@@ -58,7 +58,9 @@ export function useLeaveGuard(dirty: boolean, values: () => unknown, on: boolean
     // through (it won't let a page trap the person).
     const history = (window as { navigation?: EventTarget }).navigation;
     const traverse = (e: Event) => {
-      if ((e as Event & { navigationType?: string }).navigationType !== 'traverse' || !e.cancelable || !unsaved()) return;
+      const n = e as Event & { navigationType?: string; hashChange?: boolean };
+      // Already refused by another form on the page, or only the #part of the address.
+      if (n.navigationType !== 'traverse' || n.hashChange || e.defaultPrevented || !e.cancelable || !unsaved()) return;
       if (window.confirm(t('kit.form.leave'))) touched.current = false;
       else e.preventDefault();
     };
