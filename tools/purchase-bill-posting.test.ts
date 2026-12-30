@@ -7,7 +7,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addExpenseCategory, addParty, allocatePayment, JOURNAL_SERIES, journalEntryById, journalPage, openFinancialYear, recordPayment, reverseAllocation } from '@radcore/lib-accounts';
 import { gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { putGstRate, putRcmRule } from '@radcore/lib-gst';
+import { putGstRate, putRcmRule, unpaidCreditOf } from '@radcore/lib-gst';
 import { AppError, decideApproval, loadConfig, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
@@ -343,13 +343,20 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       { limit: 10, filter: { supplierId: at.supplierId, paymentStatus } }), at.staff)).items.length;
     expect([await statusOf(), await settled('not_paid'), await settled('partially_paid'), await settled('paid')]).toEqual(['not_paid', 1, 0, 0]);
     const bank = (await su.query<{ id: string }>("select id from radcore.accounts where system_key = 'bank'")).rows[0]?.id ?? '';
-    const reversal = await run(async (ctx) => {
+    const pay = (amount: string) => run(async (ctx) => {
       const { id: paymentId } = await recordPayment(ctx, { kind: 'payment', partyId: at.supplierId, businessDate: DATE,
-        amount: moneyString().parse('39200'), accountId: bank });
+        amount: moneyString().parse(amount), accountId: bank });
       await allocatePayment(ctx, { id: paymentId, businessDate: DATE, lines: [{ documentTable: 'purchase_bills', documentId: id,
-        amount: moneyString().parse('39200') }] });
+        amount: moneyString().parse(amount) }] });
       return paymentId;
     }, at.staff);
+    // RAD-276 (Rule 37's list): what's unpaid is of the amount owed, so the TDS held back is never "unpaid".
+    const listed = async () => (await run((ctx) => unpaidCreditOf(ctx, { asAt: '2027-06-30' }), at.staff))
+      .items.filter((i) => i.documentId === id).map((i) => i.unpaid);
+    await pay('39000');
+    expect(await listed()).toEqual(['200.00']);
+    const reversal = await pay('200');
+    expect(await listed()).toEqual([]);
     expect([await statusOf(), await settled('paid'), await settled('not_paid')]).toEqual(['paid', 1, 0]);
     const [applied] = (await su.query<{ id: string }>('select id from radcore.payment_allocations where payment_id = $1', [reversal])).rows;
     await run((ctx) => reverseAllocation(ctx, { id: applied?.id ?? '', businessDate: DATE, reason: 'Applied in error' }), at.staff);
