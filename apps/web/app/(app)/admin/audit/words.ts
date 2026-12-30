@@ -45,6 +45,8 @@ const WORDED = names('status kind type mode direction side source op charge cred
 // The same names where they aren't coded everywhere: a security event's detail (table ''), and these columns.
 const EVENT_WORDED = names('how change reason');
 const WORDED_IN = names('jobs.outcome jobs.warranty leads.stage estimates.answered_how test_rides.outcome sessions.ended_reason');
+// Codes by the column's ending too (entry_kind, gst_type), and the ones named otherwise.
+const CODED_ENDING = /_(kind|type|status|mode)$|^system_key$/;
 const WORD = /^[a-z]+(_[a-z0-9]+)*$/;
 // As Postgres writes a timestamptz into JSON, with its offset.
 const MOMENT = z.iso.datetime({ offset: true });
@@ -70,10 +72,20 @@ export const recordHref = (table: string, id: string): string | null => {
   return page === undefined ? null : `${page}/${id}`;
 };
 
+// A `_key` column is the matching form of the one beside it, so it isn't said twice. These are named otherwise.
+const KEY_OF: Readonly<Record<string, string>> = {
+  batch_key: 'batch_no', serial_key: 'serial_no', chassis_key: 'chassis_no', supplier_invoice_key: 'supplier_invoice_number',
+  note_key: 'note_number',
+};
+export const repeats = (column: string, changed: object): boolean =>
+  column.endsWith('_key') && (KEY_OF[column] ?? column.slice(0, -4)) in changed;
+
 /** One stored value as a person reads it. */
 export function auditValue(table: string, column: string, v: unknown): string | Masked {
   if (v === undefined || v === null || v === '') return t('admin.audit.none');
   if (isMasked(v)) return v;
+  // What the trail stores in place of personal data and secrets (lib-platform's audit-trail).
+  if (v === '[redacted]') return t('admin.audit.hidden');
   if (typeof v === 'boolean') return t(v ? 'admin.audit.yes' : 'admin.audit.no');
   if (typeof v === 'number') {
     const kind = kindOf(table, column);
@@ -85,6 +97,8 @@ export function auditValue(table: string, column: string, v: unknown): string | 
   if (typeof v !== 'string') return JSON.stringify(v);
   if (dateString().safeParse(v).success) return formatDate(v);
   if (MOMENT.safeParse(v).success) return formatMoment(new Date(v));
-  const coded = WORDED.has(column) || WORDED_IN.has(`${table}.${column}`) || (table === '' && EVENT_WORDED.has(column));
+  // document_table and its like hold a table's name.
+  if (column.endsWith('_table') && WORD.test(v)) return tableName(v);
+  const coded = WORDED.has(column) || CODED_ENDING.test(column) || WORDED_IN.has(`${table}.${column}`) || (table === '' && EVENT_WORDED.has(column));
   return coded && WORD.test(v) ? plain(v) : v;
 }

@@ -74,7 +74,7 @@ const LABEL_READS: Readonly<Record<string, readonly string[]>> = {
   'jobs:read': ['jobs'],
   'stock:read': ['stock_transfers', 'stock_counts', 'stock_adjustments', 'job_work_challans', 'job_work_receipts', 'opening_balances'],
   'parties:read': ['parties'],
-  'items:read': ['items', 'item_categories', 'units_of_measure'],
+  'items:read': ['items', 'item_categories'],
   'locations:read': ['locations'],
   'prices:read': ['price_lists'],
   'leads:read': ['leads'],

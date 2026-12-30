@@ -49,4 +49,7 @@ export const AUDIT_COLUMNS: Readonly<Record<string, string>> = {
   line_no: 'Line', fy_start: 'Financial year', supplier_invoice_number: 'Supplier’s invoice number',
   supplier_invoice_date: 'Supplier’s invoice date', supplier_gstin: 'Supplier’s GSTIN', tds: 'TDS', owed: 'Owed after TDS',
   gst_rate: 'GST rate', cgst: 'CGST', sgst: 'SGST', igst: 'IGST', second_factor_required: 'Second sign-in step required',
+  address_line1: 'Address', address_line2: 'Address line 2', ship_address_line1: 'Shipping address',
+  ship_address_line2: 'Shipping address line 2', ship_state_code: 'Shipping state', ship_pincode: 'Shipping PIN code',
+  state_code: 'State', pincode: 'PIN code',
 };

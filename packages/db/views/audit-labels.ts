@@ -66,8 +66,6 @@ export const vAuditLabels = radcore.view('v_audit_labels', {
   union all
   select 'item_categories'::text, id, name::text, false from radcore.item_categories
   union all
-  select 'units_of_measure'::text, id, code::text, false from radcore.units_of_measure
-  union all
   select 'locations'::text, id, name::text, false from radcore.locations
   union all
   select 'accounts'::text, id, name::text, false from radcore.accounts

@@ -27,9 +27,11 @@ async function signedIn(page: Page, baseURL: string, who: Person): Promise<void>
 async function itemRows(page: Page) {
   await page.goto('/admin/audit');
   await page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((k) => k.startsWith('__reactFiber')));
-  await page.getByRole('form').getByLabel('Table', { exact: true }).fill('items');
+  await page.getByRole('form').getByLabel('Kind of record').selectOption('items');
+  await page.getByRole('form').getByLabel('Record id').fill(itemId);
   await page.getByRole('form').getByRole('button', { name: 'Show' }).click();
-  return page.getByRole('row').filter({ hasText: itemId });
+  // Not by the id's text: the trail names the record, or says only "an item".
+  return page.locator('tr[data-row]');
 }
 
 test.beforeAll(async ({ baseURL }) => {
@@ -58,7 +60,8 @@ test('without cost:read the audit trail shows a price as "Hidden", never as the 
   await expect(change.locator('dd').filter({ hasText: '→' })).toContainText(/Hidden.*→.*Hidden/s);
   await expect(rows.filter({ hasText: 'Added' })).toContainText('Hidden');
   // Ids out, and this run's tag (it's in the item's SKU and name): either can hold digits like 1300 (auditor's NIT).
-  const text = (await rows.allInnerTexts()).join('\n').replace(UUID, '<id>').replaceAll(R, '<run>');
+  // textContent, so the folded fields are read too.
+  const text = (await rows.allTextContents()).join('\n').replace(UUID, '<id>').replaceAll(R, '<run>');
   expect(text).not.toMatch(/1,?250|1,?300/);
   expect(text).not.toContain('masked');
   await expectAccessible(page);
