@@ -36,13 +36,27 @@ export function unitPageTests({ run, u, BUYER, SOLD, CHASSIS, api, fact, heading
     await expect(fact(page, 'Sale date')).toHaveText(formatDate(today()));
     await expect(fact(page, 'Warranty')).toContainText('Under warranty until');
     await expectAccessible(page);
-    await page.setViewportSize({ width: 320, height: 640 });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-    // Each date (sale, warranty, trail, job) sits on one line: a broken inline box would have two rectangles.
+    // At each width nothing scrolls sideways, the jobs table included, and each date (sale, warranty, trail, job) sits on
+    // one line: a broken inline box would have two rectangles.
+    // The longest stage word, so the table is measured at its widest.
+    await page.route('**/api/service/units/**', async (route) => {
+      const res = await route.fetch();
+      const body = (await res.json()) as { jobs: { status: string }[] };
+      body.jobs[0]!.status = 'approval';
+      await route.fulfill({ response: res, json: body });
+    });
+    await page.reload();
+    await expect(page.getByText('Waiting for approval')).toBeVisible();
     const dates = page.locator('.kit-date');
-    await expect(dates.first()).toBeVisible();
-    expect(await dates.evaluateAll((all) => all.filter((d) => d.getClientRects().length !== 1).map((d) => d.textContent))).toEqual([]);
+    await expect(page.getByRole('table', { name: 'Service jobs' })).toBeVisible();
     await expect(fact(page, 'Warranty').locator('.kit-date')).toHaveCount(1);
+    for (const width of [1024, 768, 360, 320]) {
+      await page.setViewportSize({ width, height: 640 });
+      const wide = await page.evaluate(() => [document.documentElement, ...document.querySelectorAll('.unit-rows .kit-table-scroll')]
+        .map((e) => e.scrollWidth - e.clientWidth).filter((over) => over > 0));
+      expect(wide, `sideways at ${width}`).toEqual([]);
+      expect(await dates.evaluateAll((all) => all.filter((d) => d.getClientRects().length !== 1).map((d) => d.textContent)), `split at ${width}`).toEqual([]);
+    }
     await page.setViewportSize({ width: 1280, height: 720 });
 
     const unit = page.url();

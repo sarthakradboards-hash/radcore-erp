@@ -6,8 +6,10 @@
 .unit-rows .kit-table caption small { font-size: var(--text-sm); font-weight: 400; color: var(--text-muted); }
 /* Said only where the column heads are hidden (below). */
 .unit-label { display: none; }
-/* A phone shows each row as two or three short lines, never sideways. */
-@media (max-width: 40rem) {
+/* A stage is one badge on one line. */
+.unit-jobs .kit-badge { white-space: nowrap; }
+/* A phone or a tablet shows each row as two or three short lines, never sideways: five columns don't fit at 768 px. */
+@media (max-width: 48rem) {
   .unit-rows .kit-table table, .unit-rows .kit-table tbody, .unit-rows .kit-table caption { display: block; inline-size: 100%; }
   .unit-rows .kit-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
   .unit-rows .kit-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3);
