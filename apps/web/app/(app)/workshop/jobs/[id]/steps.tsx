@@ -48,7 +48,8 @@ export function JobSteps({ id, status, toHeading }: { id: string; status: string
       <Form schema={reasonSchema} saved={false} messages={MESSAGES} defaultValues={{ reason: '' }}
         onSubmit={async (v) => { await send(v); shut(t(`steps.${kind}.done`)); }}>
         <TextAreaField name="reason" label={t('steps.reason')} />
-        <FormActions cancel={t('workshop.cancel')} submit={t(`steps.${kind}.submit`)} />
+        {/* Beside "Cancel job", "Cancel" would read as the same thing. */}
+        <FormActions cancel={t(kind === 'cancel' ? 'kit.reason.keep' : 'workshop.cancel')} keep={kind === 'cancel'} submit={t(`steps.${kind}.submit`)} />
       </Form>
     </Dialog>
   );
