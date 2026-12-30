@@ -10,6 +10,7 @@ import { PageHead } from '../../../../../components/ui/page/page-head.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
+import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { UnitService } from './service.tsx';
@@ -22,6 +23,8 @@ const PAGES: Partial<Record<string, string>> = {
   job_work_challans: '/stock/job-work', job_work_receipts: '/stock/job-work/receipts', sales_orders: '/sales/orders',
   credit_notes: '/sales/credit-notes', purchase_bills: '/purchases/bills', supplier_returns: '/purchases/returns',
 };
+/** Sales documents: linked only for a reader who may open them, so never a dead end. */
+const SALES = new Set(['deliveries', 'delivery_returns', 'invoices', 'sales_orders', 'credit_notes']);
 
 export default function StockUnitPage() {
   const { id } = useParams<{ id: string }>();
@@ -30,6 +33,9 @@ export default function StockUnitPage() {
   // The same read the section below makes, for the badges beside the title.
   const service = useApiQuery(getServiceUnit, { id }).data;
   useCrumb(u?.serialNo);
+  const { permissions } = useMe();
+  // Without the right, or when the sale is one the reader may not see, the trail says what happened and no more.
+  const maySales = permissions.includes('sales:read') && service?.sale?.hidden !== true;
   const back = <p><Link href="/stock/units">{t('stock.units.back')}</Link></p>;
   if (q.error !== null) return <Missing back={back} text={t('stock.units.missing')} retry={q.refetch} />;
   if (u === undefined) return <p>{t('loading')}</p>;
@@ -66,7 +72,7 @@ export default function StockUnitPage() {
           { header: t('stock.units.condition'), cell: (e) => (e.condition === null ? '' : t(`stock.adjustment.condition.${e.condition}`)) },
           { header: t('stock.units.document'), cell: (e) => {
             const page = PAGES[e.source.table];
-            return page === undefined ? '' : <Link href={`${page}/${e.source.id}`}>{t('stock.units.openDocument')}</Link>;
+            return page === undefined || (SALES.has(e.source.table) && !maySales) ? '' : <Link href={`${page}/${e.source.id}`}>{t('stock.units.openDocument')}</Link>;
           } },
         ]} />
       </div>
