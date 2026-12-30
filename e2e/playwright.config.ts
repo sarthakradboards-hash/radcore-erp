@@ -36,6 +36,7 @@ const FIREFOX = [
   'kit',
   'leave-guard',
   'list-tools',
+  'new-row-focus',
 ];
 const WEBKIT = [
   'auth-[a-z-]+',
@@ -47,6 +48,7 @@ const WEBKIT = [
   'kit',
   'leave-guard',
   'list-tools',
+  'new-row-focus',
 ];
 const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${specs.join('|')})\\.spec\\.ts$`);
 

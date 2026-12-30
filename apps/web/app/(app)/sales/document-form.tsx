@@ -114,7 +114,8 @@ function Lines() {
       </>
     )}>
       {fields.map((f, i) => {
-        const kind = rows[i]?.kind ?? 'item';
+        // The row's own kind: the watched rows are a draw behind a new one, and a section drawn first as an item line lost the cursor.
+        const kind = f.kind;
         const n = numberOf(i);
         if (kind !== 'item') {
           return (
