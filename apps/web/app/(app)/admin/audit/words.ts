@@ -11,7 +11,7 @@ const plain = (name: string) => {
   const text = name.split('_').map((w) => (ACRONYMS.has(w) ? w.toUpperCase() : w)).join(' ');
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
-const one = (name: string) => name.replace(/ies$/, 'y').replace(/(ch|ss|x)es$/, '$1').replace(/(?<!s|u)s$/, '');
+const one = (name: string) => name.replace(/ies$/, 'y').replace(/(ch|ss|us|x)es$/, '$1').replace(/(?<!s|u)s$/, '');
 
 export const tableName = (table: string): string => AUDIT_TABLES[table] ?? plain(one(table));
 export const columnName = (column: string): string => AUDIT_COLUMNS[column] ?? plain(column.replace(/(?<=.)_id$/, ''));
@@ -19,15 +19,15 @@ export const columnName = (column: string): string => AUDIT_COLUMNS[column] ?? p
 // Which numbers are rupees, unit prices or percentages, by column name; tools/audit-words.test.ts holds these to the
 // database's own column types. Every other number, quantities too, shows as it is.
 const names = (list: string) => new Set(list.split(' '));
-export const MONEY = names('accepted_value adjustment advance_recovered amount applied_amount approved_total balance base basic cess '
+const MONEY = names('accepted_value adjustment advance_recovered amount applied_amount approved_total balance base basic cess '
   + 'cess_ad_valorem cess_per_unit_amount cgst charge charges cost credit credit_cgst credit_igst credit_limit credit_sgst debit '
   + 'delivery_gst delivery_taxable employee_amount employer_amount encashment esic_employee esic_employer expected february_amount fee '
   + 'gross_from gross_to grni_value gst hra igst jwcb_value line_total lost_value lwf_employee lwf_employer max_total net other_allowances '
   + 'outstanding overdue override_after owed paid_online per_month pf_admin pf_edli pf_employee pf_epf pf_eps pt rcm_cgst rcm_igst '
   + 'rcm_sgst refund_amount rejected_value round_off sgst shop_total signed_amount single_limit stated_total tax taxable tds total '
   + 'unbilled_value used_value value wage_ceiling wage_limit yearly_limit');
-export const PRICE = names('charge_rate list_rate purchase_price rate');
-export const PERCENT = names('admin_rate discount_percent edli_rate employee_rate employer_eps_rate employer_epf_rate employer_rate '
+const PRICE = names('charge_rate list_rate purchase_price rate');
+const PERCENT = names('admin_rate discount_percent edli_rate employee_rate employer_eps_rate employer_epf_rate employer_rate '
   + 'gst_rate max_percent rate_no_pan');
 /** Where a name means something else than it does elsewhere. A setting's value is whatever the setting holds. */
 const PERCENT_IN = names('gst_rates.rate tds_deductions.rate tds_rates.rate');
