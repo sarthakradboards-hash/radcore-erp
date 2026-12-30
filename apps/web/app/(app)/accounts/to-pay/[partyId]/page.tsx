@@ -2,7 +2,7 @@
 // One supplier's open bills (RAD-274), the one due first first, with Register payment. reports:read; paying needs what
 // Register payment always does. A bill's amounts are costs, and its supplier's number is the server's to give.
 import { getToPay } from '@radcore/lib-accounts/contract';
-import { financialYear, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
+import { financialYear, formatDate, indiaDate } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useId } from 'react';
