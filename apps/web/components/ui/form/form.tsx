@@ -134,18 +134,13 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   const spent = useRef(false);
   useEffect(() => form.subscribe({ formState: { values: true }, callback: () => { spent.current = false; } }), [form]);
 
-<<<<<<< HEAD
   // True from a save until the page it moves to is up: a transition stays open while an async action runs, and the
   // router's move joins it. A form that stays where it is (a dialog, the next entry) is free as soon as the save ends.
   const [leaving, startLeaving] = useTransition();
 
-  const submit = form.handleSubmit(async (values) => {
-    if (leaving || (spent.current && !repeats)) {
-=======
   // Wrapped, not handleSubmit's own result: a ref may be read in a handler, not in a function made during render.
   const submit = (event: BaseSyntheticEvent) => form.handleSubmit(async (values) => {
-    if (spent.current && !repeats) {
->>>>>>> rad-277-double-save
+    if (leaving || (spent.current && !repeats)) {
       form.setError('root.server', { type: 'saved', message: t('kit.form.alreadySaved') });
       return;
     }
