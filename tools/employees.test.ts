@@ -81,6 +81,10 @@ describe.skipIf(!url || !superUrl)('the employee master', () => {
       expect(added.status).toBe(200);
       const again = await call('POST', '/hr/employees', { code: ` ${code.toLowerCase()} `, name: 'Another' });
       expect([again.status, again.body['code']]).toEqual([422, 'code_taken']);
+      // The next one is offered, whatever other codes this database holds.
+      const next = await call('GET', `/hr/employee-code?input=${encodeURIComponent('{}')}`);
+      expect([next.status, typeof next.body['code']]).toEqual([200, 'string']);
+      expect((await call('POST', '/hr/employees', { code: next.body['code'], name: 'Next one' })).status).toBe(200);
       const { body } = await call('GET', list(code));
       expect(body['items']).toEqual([{ id: added.body['id'], code, name: 'Asha Rao', phone: '+919876543210',
         email: 'asha.rao@example.in', designation: 'Stores keeper', joinedOn: '2026-04-01', active: true }]);

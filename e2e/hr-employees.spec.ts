@@ -197,3 +197,25 @@ test('saving after a colleague’s change sends only what this person typed', as
   await saveAfter(true);
   await colleague.dispose();
 });
+
+// The next code is offered in Add employee; an answer that comes late never goes over what was typed.
+test('Add employee offers the next code, and never over a typed one', async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route('**/api/hr/employee-code*', async (route) => { await held; await route.fulfill({ json: { code: 'EMP-010' } }); });
+  await page.goto('/hr/employees');
+  const open = () => page.getByRole('button', { name: 'Add employee' }).first().click();
+  const box = page.getByRole('dialog').getByLabel('Employee code');
+  await open();
+  await box.fill('MINE-1');
+  const answered = page.waitForResponse('**/api/hr/employee-code*');
+  release();
+  await answered;
+  await expect(box).toHaveValue('MINE-1');
+  await page.reload();
+  await open();
+  await expect(box).toHaveValue('EMP-010');
+  // Only offered, so closing asks nothing.
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeHidden();
+});
