@@ -88,17 +88,15 @@ export default function NewDirectInvoicePage() {
               router.replace(`/sales/invoices/${sold.invoice.id}`);
             }
           }}>
-          <Customer />
-          <TextField name="businessDate" label={t('sales.date')} type="date" />
-          <PlaceBox options={places.options} />
-          <Counter />
-          <Sending filledRef={filled} />
-          <TextAreaField name="notes" label={t('sales.quick.notes')} />
-          <Payments left={figures?.left ?? null} hint="sales.invoice.direct.payments.hint" />
-          <p className="kit-field-hint">{t('sales.invoice.direct.credit')}</p>
-          <Preview onFigures={onFigures} schema={schema} />
-          <HoldChoice issues={approvalIssues(figures?.issues ?? []).length} refused={refused} left={figures?.left ?? null} />
-          <SubmitLabel save="sales.invoice.save" />
+          <Counter figures={figures}
+            before={<><Customer /><TextField name="businessDate" label={t('sales.date')} type="date" /><PlaceBox options={places.options} /><Sending filledRef={filled} /></>}
+            foot={<SubmitLabel figures={figures} save="sales.invoice.save" cancel={<Link className="bill-cancel" href="/sales/invoices">{t('sales.cancel')}</Link>} />}>
+            <Preview onFigures={onFigures} schema={schema} />
+            <Payments left={figures?.left ?? null} hint="sales.invoice.direct.payments.hint" />
+            <p className="kit-field-hint">{t('sales.invoice.direct.credit')}</p>
+            <TextAreaField name="notes" label={t('sales.quick.notes')} />
+            <HoldChoice issues={approvalIssues(figures?.issues ?? []).length} refused={refused} left={figures?.left ?? null} />
+          </Counter>
         </Form>
       )}
     </>

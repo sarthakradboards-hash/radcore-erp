@@ -28,9 +28,13 @@ export function useDebounced<T>(value: T, ms: number): T {
   return shown;
 }
 
+/** What the screen shows of the server's preview. */
+export type Figures = { total: string; paid: string; left: string; issues: readonly string[];
+  lines: readonly { itemId: string; gstRate: string; lineTotal: string }[] };
+
 /** The bill's figures from the server's preview (invoices:write, read only): the total, what the payments leave, and the checks that would
  * need an approval. `onFigures` tells the page the total shown, so a save can tell when the figures moved since the cashier looked. */
-export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (figures: { total: string; left: string; issues: readonly string[] } | null) => void;
+export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (figures: Figures | null) => void;
   schema?: ReturnType<typeof newInvoiceSchema> | typeof quickBillSchema | undefined }) {
   const { control } = useFormContext<QuickBillInput>();
   const values = useWatch({ control });
@@ -43,7 +47,7 @@ export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (f
   const input = settled === null ? null : (JSON.parse(settled) as NonNullable<typeof bill>);
   const preview = useApiQuery(previewQuickBill, input as NonNullable<typeof bill>, { enabled: input !== null });
   const data = input === null ? undefined : preview.data;
-  useEffect(() => { onFigures(data === undefined ? null : { total: data.total, left: data.left, issues: data.issues }); }, [data, onFigures]);
+  useEffect(() => { onFigures(data === undefined ? null : { total: data.total, paid: data.paid, left: data.left, issues: data.issues, lines: data.lines }); }, [data, onFigures]);
   if (input === null) return null;
   // A failed refresh keeps the figures already read; only a bill never read is an error.
   if (data === undefined && preview.error !== null) {

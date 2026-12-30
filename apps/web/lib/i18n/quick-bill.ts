@@ -43,6 +43,8 @@ export const quickBill = {
   'sales.quick.line.rate': 'Rate before GST',
   'sales.quick.line.rate.inclusive': 'This item’s list rate includes GST, so type the rate before GST.',
   'sales.quick.line.discount': 'Discount %',
+  'sales.quick.line.gst': 'GST {rate}%',
+  'sales.quick.lines.n': 'Lines on the ticket: {n}',
   'sales.quick.line.remove': 'Remove {name}',
   'sales.quick.line.none': 'The ticket is empty. Tap a product to add it.',
   'sales.quick.err.qty': 'Enter a quantity with up to 3 decimals',

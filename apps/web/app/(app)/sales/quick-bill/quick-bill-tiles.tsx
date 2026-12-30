@@ -13,7 +13,11 @@ import { useDebounced } from './quick-bill-extras.tsx';
 
 export type Tile = { id: string; name: string; serialised: boolean };
 
-export function Tiles({ onPick }: { onPick: (item: Tile) => void }) {
+/** A product with no picture gets its initials on a colour of its own. */
+const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase();
+const tint = (id: string) => String((id.charCodeAt(id.length - 1) % 3) + 1);
+
+export function Tiles({ onPick, picked }: { onPick: (item: Tile) => void; picked: ReadonlyMap<string, string> }) {
   const [text, setText] = useState('');
   const [category, setCategory] = useState('');
   const [note, setNote] = useState('');
@@ -58,7 +62,7 @@ export function Tiles({ onPick }: { onPick: (item: Tile) => void }) {
   return (
     <section aria-labelledby="quick-tiles">
       <h2 id="quick-tiles">{t('sales.quick.tiles')}</h2>
-      <div className="kit-search">
+      <div className="bill-search">
         <div className="kit-field">
           <label htmlFor="quick-search">{t('sales.quick.tiles.search')}</label>
           <input id="quick-search" ref={box} type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" aria-describedby="quick-scan-hint"
@@ -82,9 +86,11 @@ export function Tiles({ onPick }: { onPick: (item: Tile) => void }) {
             const picture = i.pictures[0]?.url ?? null;
             return (
               <li key={i.id}>
-                <button type="button" className="quick-tile" onClick={() => onPick(i)}>
+                <button type="button" className="quick-tile" data-picked={picked.has(i.id) || undefined} onClick={() => onPick(i)}>
                   {/* Decorative: the button's own text names the item. */}
-                  {picture === null ? null : <Image src={picture} alt="" width={240} height={160} unoptimized />}
+                  {picture === null ? <span className="quick-thumb" data-tint={tint(i.id)} aria-hidden="true">{initials(i.name)}</span>
+                    : <Image src={picture} alt="" width={240} height={160} unoptimized />}
+                  {picked.has(i.id) ? <span className="quick-n" aria-hidden="true">{picked.get(i.id)}</span> : null}
                   <span>{i.name}</span>
                   <span className="kit-field-hint">{i.sku}</span>
                 </button>

@@ -1,0 +1,74 @@
+/* Quick bill and New invoice (RAD-277 step 7): the tiles, and the ticket panel beside them. */
+.kit-form:has(.bill) { max-inline-size: none; }
+.bill { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr) 22rem; align-items: start; }
+.bill-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-content: start; min-inline-size: 0; }
+.bill-card { min-inline-size: 0; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface-raised);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--shadow) 7%, transparent); }
+.bill h2 { margin: 0; }
+.bill-top { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); align-items: start; }
+.bill-top > fieldset { grid-column: 1 / -1; }
+
+/* The panel is as tall as the screen: its lines scroll inside it, so the total and the button stay where they are. */
+.bill-side { position: sticky; inset-block-start: calc(var(--shell-header-h) + var(--space-3)); block-size: calc(100dvh - 13rem); min-block-size: 24rem;
+  display: flex; flex-direction: column; gap: var(--space-3); }
+.bill-body { flex: 1; min-block-size: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-content: start; padding: var(--space-1); }
+
+/* A line: its name and remove, three boxes, its amount, then the stock choice. */
+.bill-line, .bill-pay { position: relative; }
+.bill-line > legend, .bill-pay > legend { float: inline-start; inline-size: 100%; grid-column: 1 / -1; padding-inline-end: var(--tap); overflow-wrap: anywhere; }
+.bill-x { position: absolute; inset-block-start: var(--space-1); inset-inline-end: 0; inline-size: var(--tap); block-size: var(--tap); padding: 0; border: 0; border-radius: var(--radius-sm);
+  background: none; color: var(--text-muted); font-size: var(--text-lg); line-height: 1; cursor: pointer; }
+.bill-x:hover { color: var(--danger); }
+.bill-mini { display: grid; gap: 0 var(--space-2); grid-template-columns: 4.5rem minmax(0, 1fr) 5rem; }
+.bill-mini > .kit-field { grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--space-1); }
+.bill-mini label { align-self: end; color: var(--text-muted); font-size: var(--text-sm); font-weight: 400; }
+.bill-mini input { inline-size: 100%; min-inline-size: 0; text-align: end; font-variant-numeric: tabular-nums; }
+.bill-amount { display: flex; justify-content: space-between; gap: var(--space-3); margin: 0; font-variant-numeric: tabular-nums; }
+.bill-amount span { color: var(--text-muted); font-size: var(--text-sm); }
+.bill-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); font-size: var(--text-sm); }
+.bill-pick p { margin: 0; }
+/* Batch boxes two across; serial ticks as chips. */
+.bill-pick fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; }
+.bill-pick fieldset > :not(.kit-field) { grid-column: 1 / -1; }
+.bill-pick .admin-checklist { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.bill-pick .admin-grant { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--btn-h); padding: 0 var(--space-3);
+  border: 1px solid var(--border-field); border-radius: var(--radius-pill); background: var(--surface-raised); cursor: pointer; }
+.bill-pick .admin-grant:has(input:checked) { border: 2px solid var(--accent); background: var(--surface-selected); font-weight: 700; }
+
+.bill-pay { grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); align-items: start; }
+.bill-chips { justify-content: flex-start; }
+.bill-chips .kit-button { border-radius: var(--radius-pill); }
+
+/* The foot. Narrow, it is the bar at the foot of the screen (.kit-save-bar); beside the tiles it is the foot of the panel. */
+.bill-side .kit-save-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--space-2) var(--space-3); }
+.bill-sum { flex: 1; min-inline-size: 0; }
+.bill-sum p { margin: 0; }
+.bill-total { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 var(--space-3); font-size: var(--text-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.bill-cancel { display: inline-flex; align-items: center; min-block-size: var(--btn-h); }
+@media (min-width: 64.01rem) {
+  .bill-side .kit-save-bar { position: static; padding: var(--space-3) 0 0; background: none; }
+  .bill-sum { flex-basis: 100%; }
+  .bill-side .kit-save-bar .kit-button-primary { flex: 1; min-block-size: 3rem; }
+}
+@media (max-width: 64rem) {
+  .bill { grid-template-columns: minmax(0, 1fr); }
+  .bill-side { position: static; block-size: auto; min-block-size: 0; }
+  .bill-body { overflow: visible; }
+}
+
+/* The tiles. */
+.bill-search { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.bill-search > :first-child { flex: 1 1 14rem; }
+.bill-search > :last-child { flex: 0 1 12rem; }
+.quick-tiles { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(min(8.5rem, 100%), 1fr)); margin: 0; padding: 0; list-style: none; }
+.quick-tile { position: relative; display: grid; gap: var(--space-1); align-content: start; inline-size: 100%; block-size: 100%; min-block-size: 2.75rem; padding: var(--space-2);
+  text-align: start; font: inherit; color: inherit; background: none; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); cursor: pointer; }
+.quick-tile:hover { border-color: var(--accent); }
+.quick-tile[data-picked] { border: 2px solid var(--accent); }
+.quick-tile img { inline-size: 100%; block-size: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-sm); }
+.quick-thumb { display: grid; place-items: center; aspect-ratio: 3 / 2; border-radius: var(--radius-sm); background: var(--tint-1); color: var(--text); font-size: var(--text-lg); font-weight: 700; }
+.quick-thumb[data-tint="2"] { background: var(--tint-2); }
+.quick-thumb[data-tint="3"] { background: var(--tint-4); }
+.quick-n { position: absolute; inset-block-start: var(--space-1); inset-inline-end: var(--space-1); min-inline-size: 1.5rem; padding: 0 var(--space-1); border-radius: var(--radius-pill);
+  background: var(--accent); color: var(--on-accent); font-size: var(--text-sm); font-weight: 700; text-align: center; }
+@media (max-width: 48rem) { .quick-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
