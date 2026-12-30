@@ -160,3 +160,28 @@ test.describe('other people', () => {
     });
   });
 });
+
+// RAD-277: a second courier stood in the facts' heading column and moved every fact after it one place.
+test('an order with two couriers keeps each fact beside its heading, long names wrapping', async ({ page }) => {
+  const long = `Courier-${'x'.repeat(120)}`;
+  await page.route(/\/api\/sales\/deliveries\?/, async (route) => {
+    const body = (await (await route.fetch()).json()) as { items: unknown[] };
+    body.items = [['D-1', 'Blue Dart'], ['D-2', long]].map(([number, name]) => ({ id: number, number, status: 'posted', courier: { name, trackingNumber: null } }));
+    await route.fulfill({ json: body });
+  });
+  const { items } = (await (await page.request.get(`/api/sales/orders?input=${enc({ partyId })}`)).json()) as { items: { id: string }[] };
+  await page.goto(`/sales/orders/${items[0]!.id}`);
+  const facts = page.locator('dl.admin-facts');
+  await expect(facts).toContainText('Blue Dart');
+  await expect(facts).toContainText(long);
+  for (const width of [1024, 1366, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    // Each heading is followed by its one value, on the same line and to its right.
+    const astray = await facts.evaluate((dl) => [...dl.querySelectorAll('dt')].filter((dt) => {
+      const dd = dt.nextElementSibling, a = dt.getBoundingClientRect(), b = dd?.getBoundingClientRect();
+      return dd?.tagName !== 'DD' || (dd.nextElementSibling !== null && dd.nextElementSibling.tagName !== 'DT') || Math.abs(b!.top - a.top) > 2 || b!.left < a.right;
+    }).map((dt) => dt.textContent));
+    expect(astray, `at ${width}`).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways at ${width}`).toBeLessThanOrEqual(0);
+  }
+});
