@@ -299,11 +299,18 @@ test('in WebKit a ticket line’s remove button covers no other control, and a l
   });
   expect(covered).toEqual([]);
   await page.setViewportSize({ width: 320, height: 640 });
-  // A box that has the cursor is not left behind the bar at the foot.
-  const rate = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
-  await rate.evaluate((n) => { (document.activeElement as HTMLElement | null)?.blur(); window.scrollBy(0, n.getBoundingClientRect().bottom - window.innerHeight); });
-  await rate.focus();
-  await expect.poll(() => rate.evaluate((n) => n.getBoundingClientRect().bottom - document.querySelector('.kit-save-bar')!.getBoundingClientRect().top)).toBeLessThanOrEqual(0);
+  // A box that has the cursor is not left behind the bar at the foot, on a ticket longer than the screen.
+  await search(page).fill(`QS-${u}`);
+  await search(page).press('Enter');
+  await expect(page.getByRole('group', { name: SERIAL })).toBeVisible();
+  for (const box of await page.locator('.bill-body').locator('input, button').all()) {
+    if (!(await box.isVisible())) continue;
+    await box.focus();
+    expect(await box.evaluate((n) => {
+      const r = n.getBoundingClientRect(), bar = document.querySelector('.kit-save-bar')!.getBoundingClientRect();
+      return r.bottom > bar.top + 1 && r.top < bar.bottom ? Math.round(r.bottom - bar.top) : 0;
+    }), `behind the bar: ${await box.evaluate((n) => n.outerHTML.slice(0, 120))}`).toBe(0);
+  }
   await btn(page, 'Go to payment').click();
   await btn(page, 'Add cash').click();
   const amount = page.getByRole('group', { name: /^Payment 1:/ }).getByLabel('Amount');
