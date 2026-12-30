@@ -34,7 +34,7 @@ export default function PartyStatementPage() {
   const entriesId = useId();
   const billsId = useId();
   const back = <p><Link href="/accounts/collect">{t('books.collect.st.back')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('books.collect.st.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={back} text={t('books.collect.st.missing')} error={q.error} retry={q.refetch} />;
   const s = q.data;
   if (s === undefined) return <>{back}<p>{t('loading')}</p></>;
   const owed = s.toCollect;
@@ -54,7 +54,7 @@ export default function PartyStatementPage() {
         <h2 id={billsId}>{t('books.collect.bills')}</h2>
         {s.openBills.length === 0 ? <p>{t('books.collect.bills.none')}</p> : (
           <div className="kit-table">
-            <div className="kit-table-scroll" role="region" aria-labelledby={billsId} tabIndex={0}>
+            <div className="kit-table-scroll" role="group" aria-labelledby={billsId} tabIndex={0}>
               <table>
                 <thead>
                   <tr>
@@ -96,7 +96,7 @@ export default function PartyStatementPage() {
           <SubmitButton>{t('books.collect.st.show')}</SubmitButton>
         </Form>
         <div className="kit-table">
-          <div className="kit-table-scroll" role="region" aria-labelledby={entriesId} tabIndex={0}>
+          <div className="kit-table-scroll" role="group" aria-labelledby={entriesId} tabIndex={0}>
             <table>
               <thead>
                 <tr>

@@ -3,6 +3,7 @@
 // A job changes stage through its own steps (a diagnosis, an estimate, repair done), each with the server's rules and its
 // reasons, so a card here is a link to its page rather than something dragged. One read feeds every column. Who holds a
 // job is the exception: its card has the assign dialog (RAD-247).
+import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { getJobQueue, OPEN_JOB_STATUSES } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -18,7 +19,7 @@ export default function JobBoardPage() {
   const may = permissions.includes('jobs:read');
   // The time left is the server's, so the board asks again each minute.
   const q = useApiQuery(getJobQueue, {}, { enabled: may, refetchInterval: 60_000 });
-  if (!may) return <><h1>{t('jobs.board.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p></>;
+  if (!may) return <PageState title={t('jobs.board.title')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   // A failed refresh keeps the cards already drawn: the error shows only while there is nothing to show.
   const failed = q.data === undefined && q.error !== null;
   return (
@@ -31,7 +32,7 @@ export default function JobBoardPage() {
         {OPEN_JOB_STATUSES.map((s) => {
           const jobs = (q.data?.jobs ?? []).filter((j) => j.status === s);
           return (
-            <BoardColumn key={s} stage={s} tally title={t(`jobs.status.${s}` as MessageKey)} failed={failed} pending={q.data === undefined && !failed}
+            <BoardColumn key={s} stage={s} tally title={t(`jobs.status.${s}` as MessageKey)} failed={failed ? q.error : null} pending={q.data === undefined && !failed}
               count={jobs.length} empty={t('jobs.board.empty')}>
               {jobs.map((j) => (
                 <li key={j.id} className="board-card">

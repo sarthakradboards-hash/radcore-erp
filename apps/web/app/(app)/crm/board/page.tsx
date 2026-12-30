@@ -107,7 +107,7 @@ function Column({ stage, whose, ...props }: { stage: Stage; whose: Whose } & Pro
     if (lead !== null && lead.id === droppedId(e.dataTransfer.getData(DRAG_TYPE)) && lead.stage !== stage) onMove(lead, stage);
   };
   return (
-    <BoardColumn stage={stage} title={stageName(stage)} failed={list.error !== null} pending={list.isPending} count={list.items.length}
+    <BoardColumn stage={stage} title={stageName(stage)} failed={list.error} pending={list.isPending} count={list.items.length}
       empty={t('crm.board.empty')} over={over} head={stage === 'new' && mayWrite ? <QuickAdd /> : null}
       more={list.hasNextPage ? { label: t('crm.board.more'), busy: list.isFetchingNextPage, onClick: () => list.fetchNextPage() } : undefined}
       section={{

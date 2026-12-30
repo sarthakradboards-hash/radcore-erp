@@ -2,6 +2,7 @@
 // One approval request under review (RAD-38, RAD-177): who asked and when, the screen's own figures, and Approve (exactly
 // the version shown) or Reject with a reason. The server refuses its own sender, an approver too new, a record changed
 // since it was asked, and anything approving re-checks; the screen only words those refusals.
+import { FailedNote } from '../../components/ui/page-state.tsx';
 import { formatMoment, type Contract } from '@radcore/lib-common';
 import type { approvalContracts } from '@radcore/lib-platform/contract';
 import { useQueryClient } from '@tanstack/react-query';
@@ -68,19 +69,17 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
   const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  const approveButton = useRef<HTMLButtonElement>(null);
   const close = (open: boolean) => {
     if (open) return;
     setActing(null);
-    // The button that opened the dialog can be gone by now (decided elsewhere, a changed record): the keyboard goes to the heading.
-    setTimeout(() => {
-      if (focus === true ? approveButton.current?.isConnected !== true : document.activeElement === document.body) heading.current?.focus();
-    }, 50);
+    // The button that opened the dialog can be gone by now (decided elsewhere, a changed record): the keyboard goes to the
+    // heading, but only from the body, never from a button the person has already reached (e2e on #873).
+    setTimeout(() => { if (document.activeElement === document.body) heading.current?.focus(); }, 50);
   };
   const a = q.data;
   const may = a !== undefined && !a.changed && hideActions !== true && (mayApprove?.(a) ?? true);
   useFocusWhenGone(may, heading, focus === true);
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
   const H = h3 === true ? 'h3' : 'h2';
   return (
@@ -95,7 +94,7 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
         <div className="kit-actions">
           <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t(`${p}.reject`)}</button>
           {may ? (
-            <button ref={approveButton} type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t(`${ap}.approve`)}</button>
+            <button type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t(`${ap}.approve`)}</button>
           ) : null}
         </div>
       )}

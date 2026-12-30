@@ -14,8 +14,8 @@ const TAKEN = ['tds', 'advanceRecovered', 'pfEmployee', 'esicEmployee', 'pt', 'l
 export function PayslipView() {
   const token = useLinkToken();
   const q = useApiQuery(viewPayslipLink, { token: token ?? '' }, { enabled: typeof token === 'string', staleTime: Infinity });
-  if (token === undefined || (token !== null && q.data === undefined && q.error === null)) return <p role="status">{t('hr.slip.public.loading')}</p>;
-  if (token === null || q.error !== null || q.data === undefined) return <p role="alert">{t('hr.slip.public.bad')}</p>;
+  if (token === undefined || (token !== null && q.data === undefined && q.error === null)) return <><h1>{t('hr.slip.public.title')}</h1><p role="status">{t('hr.slip.public.loading')}</p></>;
+  if (token === null || q.error !== null || q.data === undefined) return <><h1>{t('hr.slip.public.title')}</h1><p role="alert">{t('hr.slip.public.bad')}</p></>;
   const v = q.data;
   const row = (k: (typeof EARN)[number] | (typeof TAKEN)[number]) => (dec(v[k]).isZero() ? null
     : <div key={k} className="public-invoice-total"><dt>{t(`hr.slip.item.${k}` as MessageKey)}</dt><dd>{formatMoney(v[k])}</dd></div>);

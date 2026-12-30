@@ -1,6 +1,7 @@
 'use client';
 // Payroll payments (RAD-216, ADR-014 §6): an approved month's payslips, paid from a cash or bank account. D-20: this
 // screen shows a month's count and total, never a person's pay; "Pay what's left" records every unpaid payslip as one entry.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { formatMoney } from '@radcore/lib-common';
 import { listMoneyAccounts } from '@radcore/lib-accounts/contract';
 import { listPayrollMonths, payMonth } from '@radcore/lib-payroll/contract';
@@ -35,7 +36,7 @@ export default function PayrollPaymentsPage() {
     { id: 'act', header: '', cell: (m) => (m.status === 'approved' && m.unpaidCount > 0 ? (
       <button type="button" className="kit-button" aria-label={t('hr.pp.payBtn', { month: m.month })} onClick={() => setPaying(m)}>{t('hr.pp.pay')}</button>) : null) },
   ];
-  if (!may) return <><h1>{t('hr.pp.title')}</h1><p className="admin-notice">{t('hr.sp.cannot')}</p></>;
+  if (!may) return <PageState title={t('hr.pp.title')} action={<HomeLink />}><p>{t('hr.sp.cannot')}</p></PageState>;
   return (
     <>
       <h1>{t('hr.pp.title')}</h1>

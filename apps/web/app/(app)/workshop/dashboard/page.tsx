@@ -3,6 +3,7 @@
 // a table of their figures for screen readers (the dashboard's own charts), the deadline alerts and two lists. The money (value
 // pending, what is owed, the revenue) is sent only to one who holds jobs:reports, as are the technicians' figures. A technician
 // sees the same at their own jobs.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { formatDate, formatMoment, formatMoney } from '@radcore/lib-common';
 import { DASHBOARD_LIST_SIZE, getJobDashboard, getJobRevenue } from '@radcore/lib-service/contract';
 import Link from 'next/link';
@@ -146,7 +147,7 @@ export default function ServiceDashboardPage() {
   const may = perms.includes('jobs:read');
   const q = useApiQuery(getJobDashboard, {}, { enabled: may });
   const rev = useApiQuery(getJobRevenue, {}, { enabled: may && perms.includes('jobs:reports') });
-  if (!may) return <><h1>{t('jobs.dash.title')}</h1><p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p></>;
+  if (!may) return <PageState title={t('jobs.dash.title')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   const d = q.data;
   return (
     <div className="dash">

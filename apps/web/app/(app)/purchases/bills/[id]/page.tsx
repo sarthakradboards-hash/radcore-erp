@@ -46,7 +46,7 @@ export default function PurchaseBillPage() {
   const read = q.data;
   const payment = useBillPayment(read, q);
   // A failed background refresh keeps what's loaded, so an open dialog keeps what's typed.
-  if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>} text={t('purchases.bill.missing')} retry={q.refetch} />;
+  if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>} text={t('purchases.bill.missing')} error={q.error} retry={q.refetch} />;
   if (read === undefined) return <p>{t('loading')}</p>;
   const held = took?.from === read.status && q.error !== null;
   const b = held ? { ...read, status: took.status, number: took.number ?? read.number, awaitingApproval: took.awaiting } : read;

@@ -1,4 +1,5 @@
 // Every library may read these (ADR-001 §5). The schema views are what the schema test reads (ADR-005).
+export { vAuditLabels } from './audit-labels.ts';
 export { vAuditedTables } from './audited-tables.ts';
 export { vBatchOnHand } from './batch-on-hand.ts';
 export { vBuyingDocumentRefs } from './buying-document-refs.ts';

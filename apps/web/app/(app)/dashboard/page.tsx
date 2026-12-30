@@ -65,7 +65,7 @@ function Tiles({ r }: { r: Range }) {
       {has('payments:read') ? <Figure tint={1} label={t('dash.collections')} href={`/accounts/payments?kind=receipt&status=posted&${dates}`} note={`${t('dash.beforeRefunds')} ${forPeriod(r)}`} q={receipts} value={() => formatMoney(receipts.data!.total)} /> : null}
       {reports ? <>
         <Figure tint={2} label={t('dash.toCollect')} href="/accounts/reports/ageing?side=receivable" note={asAt(today)} q={receivable} value={() => formatMoney(receivable.data!.totals.balance)} />
-        <Figure tint={3} label={t('dash.toPay')} href="/accounts/reports/ageing?side=payable" note={asAt(today)} q={payable} value={() => formatMoney(payable.data!.totals.balance)} />
+        <Figure tint={3} label={t('dash.toPay')} href="/accounts/to-pay" note={asAt(today)} q={payable} value={() => formatMoney(payable.data!.totals.balance)} />
       </> : null}
       {reports && has('cost:read') ? <Figure tint={4} label={t('dash.stockValue')} href={`/accounts/reports/stock-valuation?asAt=${r.to}`} note={asAt(r.to)} q={stock}
         value={() => { const v = stock.data!.totals.value; return isMasked(v) ? v : formatMoney(v); }} /> : null}

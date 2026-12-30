@@ -5,12 +5,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type BaseSyntheticEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, useTransition, type BaseSyntheticEvent, type ReactNode } from 'react';
 import { FormProvider, useForm, useFormContext, type DefaultValues, type FieldErrors, type FieldValues } from 'react-hook-form';
 import type { z } from 'zod';
 import type { Issue } from '@radcore/lib-common';
 import { ApiError } from '../../../lib/api-client.ts';
-import { savedWrites } from '../../../lib/api/query.ts';
+import { onSavedWrite, savedWrites } from '../../../lib/api/query.ts';
 import { announce } from '../live-region.tsx';
 import { formAlert, notChosen, omitFields, placeIssues, unshownErrors } from './issues.ts';
 import { enterLeavesDate, halfDates } from './whole-date.ts';
@@ -67,7 +67,8 @@ type FormProps<I extends FieldValues, O extends FieldValues> = {
    * leave it out (`.omit(...)`) or make it `.optional()`; a schema that requires one cannot save (the alert says so). */
   schema: z.ZodType<O, I>;
   defaultValues: DefaultValues<I>;
-  /** Sends the save, usually `useApiMutation(contract).submit`. Throwing an ApiError puts its issues on the fields. */
+  /** Sends the save, usually `useApiMutation(contract).submit`. Throwing an ApiError puts its issues on the fields.
+   * Resolving `false` says nothing was saved (it only asked to confirm, or moved a step), so leaving still asks. */
   onSubmit: (values: O) => Promise<unknown>;
   /** Said to screen readers once the save succeeds, or false to say nothing. */
   saved?: string | false;
@@ -99,16 +100,19 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       const sent = omitFields(values, names.masked);
       const result = await check(sent, context, options);
       // A half-typed date reaches the schema as empty, so it is refused here, whatever the schema said of it.
-      const half = halfDates(element.current).map((name) => [name, { type: 'date', message: t('kit.form.partialDate') }] as const);
+      const half = halfDates(element.current).map((box) =>
+        [box.name, { type: 'date', message: t(box.type === 'datetime-local' ? 'kit.form.partialDateTime' : 'kit.form.partialDate') }] as const);
       if (half.length > 0) return { values: {}, errors: { ...result.errors, ...Object.fromEntries(half) } as FieldErrors<I> };
       const unshown = unshownErrors(result.errors, names.mounted);
       if (unshown.length === 0) return result;
       // No field on screen can show these, so without the alert the save would silently do nothing.
       // Something not chosen yet is said in the schema's words; anything else is a fault of the screen.
       const plain = notChosen(unshown, sent);
+      // Field names are for whoever repairs the screen, not for the person on it.
+      if (plain === null) console.warn(`Form errors with no field on screen: ${unshown.join('; ')}`);
       // The cast: TypeScript can't see that `root` is a FieldErrors key while I is generic.
       const errors = { ...result.errors,
-        root: { server: plain === null ? { type: 'check', message: `${UNSHOWN}: ${unshown.join('; ')}` } : { type: 'missing', message: plain } } } as FieldErrors<I>;
+        root: { server: plain === null ? { type: 'check', message: UNSHOWN } : { type: 'missing', message: plain } } } as FieldErrors<I>;
       return { values: {}, errors };
     },
   });
@@ -138,16 +142,28 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   const spent = useRef(false);
   useEffect(() => form.subscribe({ formState: { values: true }, callback: () => { spent.current = false; } }), [form]);
 
+  // True from a write that succeeded until the page it moves to is up: a transition stays open while an async action
+  // runs, and the router's move joins it. A form that stays where it is (a dialog, the next entry) is free as soon as
+  // the save ends. Not opened before the write: React holds every other transition, menu links included, while it is open.
+  const [leaving, startLeaving] = useTransition();
+
   // Wrapped, not handleSubmit's own result: a ref may be read in a handler, not in a function made during render.
   const submit = (event: BaseSyntheticEvent) => form.handleSubmit(async (values) => {
-    if (spent.current && !repeats) {
+    if (leaving || (spent.current && !repeats)) {
       form.setError('root.server', { type: 'saved', message: t('kit.form.alreadySaved') });
       return;
     }
     const written = savedWrites();
+    let running: unknown;
+    const unheard = onSavedWrite(() => {
+      unheard();
+      startLeaving(async () => { await Promise.resolve(running).catch(() => undefined); });
+    });
     const refusedSave = guard.saving(form.getValues());
     try {
-      await onSubmit(values);
+      running = onSubmit(values);
+      // Nothing was saved (it asked to confirm, or moved a step): the form is neither spent nor taken as clean.
+      if ((await running) === false) { refusedSave(); return; }
     } catch (e) {
       refusedSave();
       if (!(e instanceof ApiError)) {
@@ -161,6 +177,8 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       if (message !== null) form.setError('root.server', { type: e.code, message });
       setRefused({ unchosen: false });
       return;
+    } finally {
+      unheard();
     }
     spent.current = savedWrites() !== written;
     if (saved !== false) announce(saved);

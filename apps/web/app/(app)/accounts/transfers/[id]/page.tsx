@@ -43,7 +43,7 @@ export default function TransferPage() {
   const heading = useRef<HTMLHeadingElement>(null);
   const r = q.data;
   const back = <p><Link href="/accounts/transfers">{t('books.transfers.back')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('books.transfers.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={back} text={t('books.transfers.missing')} error={q.error} retry={q.refetch} />;
   if (r === undefined) return <p>{t('loading')}</p>;
   return (
     <>

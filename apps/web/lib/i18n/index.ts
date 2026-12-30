@@ -51,9 +51,13 @@ import { claims } from './claims.ts';
  * books.ts and kit.ts. */
 export const core = {
   'error.title': 'Something went wrong',
-  'error.body': 'This screen hit a problem. Try again, and if it keeps happening, give your admin the reference below.',
+  'error.body': 'This screen hit a problem. Try again, and if it keeps happening, tell your admin.',
   'error.reference': 'Reference: {id}',
   'error.retry': 'Try again',
+  'state.failed': 'This could not be opened',
+  'state.noAccess': 'You can’t open this',
+  'state.notEditable': 'This can no longer be edited',
+  'state.noSave': 'Your role can’t save this, so the form isn’t shown. Ask an admin if you need to.',
   'notFound.title': 'Page not found',
   'notFound.body': 'The page may have moved, or the link may be wrong.',
   'notFound.home': 'Go to the home page',
@@ -198,6 +202,8 @@ export const core = {
   'bell.more': 'Show more',
   'enrol.qrAlt': 'QR code to add RadCore to your authenticator app',
   'enrol.typeKey': 'Can’t scan it? Type this key into the app instead:',
+  'error.refused': 'You can’t see this. Ask an admin if you need to.',
+  'error.server': 'RadCore could not answer. Try again, and if it keeps happening, tell your admin.',
   'error.offline': 'RadCore could not be reached. Check the connection, then try again.',
   'auth.signOut': 'Sign out',
   'auth.signOutFailed': 'Couldn’t sign out: RadCore could not be reached. Check the connection, then try again.',

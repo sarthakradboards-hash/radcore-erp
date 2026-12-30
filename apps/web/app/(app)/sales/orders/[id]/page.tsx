@@ -59,7 +59,7 @@ export default function OrderPage() {
   const mayReadInvoices = permissions.includes('sales:read');
   const invoices = useApiList(listInvoices, { filter: { orderId: id } }, { enabled: mayReadInvoices });
 
-  if (q.error !== null) return <Missing back={<p><Link href="/sales/orders">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/sales/orders">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (order === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };

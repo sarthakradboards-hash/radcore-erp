@@ -45,7 +45,7 @@ export const AUDIT_TABLES: Readonly<Record<string, string>> = {
 };
 
 export const AUDIT_COLUMNS: Readonly<Record<string, string>> = {
-  id: 'ID', party_id: 'Party', user_id: 'User', active: 'Active', hsn: 'HSN code', sac: 'SAC code', qty: 'Quantity',
+  id: 'ID', source_id: 'Lead source', party_id: 'Party', user_id: 'User', active: 'Active', hsn: 'HSN code', sac: 'SAC code', qty: 'Quantity',
   line_no: 'Line', fy_start: 'Financial year', supplier_invoice_number: 'Supplier’s invoice number',
   supplier_invoice_date: 'Supplier’s invoice date', supplier_gstin: 'Supplier’s GSTIN', tds: 'TDS', owed: 'Owed after TDS',
   gst_rate: 'GST rate', cgst: 'CGST', sgst: 'SGST', igst: 'IGST', second_factor_required: 'Second sign-in step required',

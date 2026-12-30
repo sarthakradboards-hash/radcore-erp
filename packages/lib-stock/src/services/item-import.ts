@@ -44,7 +44,7 @@ export async function checkSheetItems(ctx: Ctx, rows: readonly SheetItem[]): Pro
     }
     if (!stored.units.has(r.unit)) out.push({ row: r.row, column: 'Unit', message: `There’s no unit ${r.unit}: use one from the units list` });
     if (r.purchasePrice !== null && !costs) {
-      out.push({ row: r.row, column: 'Purchase Price', message: 'Setting a purchase price needs cost:read: leave it blank, or ask someone who can see costs' });
+      out.push({ row: r.row, column: 'Purchase Price', message: 'You can’t set a purchase price, as you can’t see costs: leave it blank, or ask someone who can' });
     }
     return out;
   });

@@ -63,11 +63,11 @@ async function pressTwice(page: Page, button: string, api: string, next: RegExp,
   if (change !== undefined) {
     await change();
     await save.click();
-    await expect.poll(() => sent).toBe(2);
+    await expect(page.getByRole('alert').filter({ hasText: 'already saved' })).toBeVisible();
   }
   arrive();
   await expect(page).toHaveURL((url) => next.test(url.pathname));
-  expect(sent).toBe(change === undefined ? 1 : 2);
+  expect(sent).toBe(1);
 }
 
 async function fillTransfer(page: Page) {
@@ -86,9 +86,13 @@ test('a stock transfer pressed twice posts one', async ({ page }) => {
   await pressTwice(page, 'Transfer it', '/api/stock/transfers', TRANSFER);
 });
 
-test('a change to the form makes the next press a new save', async ({ page }) => {
+test('a box changed while the next page is slow does not save a second one', async ({ page }) => {
   await fillTransfer(page);
-  await pressTwice(page, 'Transfer it', '/api/stock/transfers', TRANSFER, () => page.getByLabel('Reason').fill('A second lot'));
+  await pressTwice(page, 'Transfer it', '/api/stock/transfers', TRANSFER, async () => {
+    // Typing while the save is held is shown at once: the lock doesn't hold the screen back.
+    await page.getByLabel('Reason').pressSequentially(' and more', { delay: 10 });
+    await expect(page.getByLabel('Reason')).toHaveValue('Pressed twice and more', { timeout: 1_000 });
+  });
 });
 
 test('a draft count pressed twice saves one', async ({ page }) => {
@@ -108,5 +112,52 @@ test('a form that stays open saves again after a change', async ({ page }) => {
     await name.fill(`${ITEM.name} ${again}`);
     await page.getByRole('button', { name: 'Save item' }).click();
     await expect(page.getByRole('heading', { level: 1, name: new RegExp(`${ITEM.name} ${again}`) })).toBeVisible();
+  }
+});
+
+test('a next page that fails to load leaves no dead save', async ({ page, pageProblems }) => {
+  await fillTransfer(page);
+  await page.route((url) => TRANSFER.test(url.pathname), (route) => route.fulfill({ status: 500, contentType: 'text/html', body: '<h1>Down</h1>' }));
+  await page.getByRole('button', { name: 'Transfer it' }).click();
+  await expect(page.getByRole('button', { name: 'Transfer it' })).toHaveCount(0);
+  pageProblems.length = 0; // the failure is this test's own
+});
+
+test('a dialog opened again saves a second time at once', async ({ page }) => {
+  await page.goto('/admin/items');
+  for (const name of [`Twice first ${u}`, `Twice second ${u}`]) {
+    await page.getByRole('button', { name: 'New category' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Category name').fill(name);
+    await dialog.getByRole('button', { name: 'New category' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: `Category ${name} is saved` })).toBeAttached();
+  }
+});
+
+test('a menu link works while the answer to a save is held back', async ({ page, pageProblems }) => {
+  await fillTransfer(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route('**/api/stock/transfers', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await held;
+    return route.continue();
+  });
+  await page.getByRole('button', { name: 'Transfer it' }).click();
+  page.on('dialog', (d) => void d.accept());
+  await page.locator('header .shell-apps').click();
+  await expect(page).not.toHaveURL(/\/stock\/transfers/);
+  answer();
+  pageProblems.length = 0; // a save left behind is this test's own
+});
+
+test('Show pressed twice with other dates is never called saved', async ({ page }) => {
+  await page.goto('/accounts/reports/profit-and-loss');
+  for (const to of ['2026-04-30', '2026-05-31']) {
+    await page.getByLabel('To', { exact: true }).fill(to);
+    await page.getByRole('button', { name: 'Show', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'already saved' })).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`to=${to}`));
   }
 });

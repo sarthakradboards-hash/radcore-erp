@@ -2,16 +2,17 @@
 // A job's page (RAD-180, jobs:read at the person's scope; RAD-225 in the form layout): what was taken in and its history on
 // the sheet, the stage on the status bar, the steps and Create invoice in the header. The tabs are the job's sections (the
 // checklist, the parts, the diagnosis, the estimate with its parts and labour lines); later work adds its own to TABS.
+import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { formatDate, formatMoment } from '@radcore/lib-common';
 import { getJob, getJobWork, printJobReceipt } from '@radcore/lib-service/contract';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Fragment, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
-import { StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
-import { ApiError } from '../../../../../lib/api-client.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { OpenFor, TimeLeft } from '../../time-left.tsx';
 import { useAssign } from '../../assign-technician.tsx';
@@ -100,11 +101,10 @@ export default function JobCardPage() {
   // With no step or bill next, giving the job to somebody is the main thing to do.
   const assignIsMain = q.data?.status !== 'repair' && q.data?.status !== 'ready';
   const assign = useAssign(id, q.data?.status ?? '', assignIsMain);
-  if (!may) return <p className="admin-notice">{t('jobs.cannot', { key: 'jobs:read' })}</p>;
+  if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   // A failed background refresh keeps the job drawn, so what was typed in a tab and the steps already taken stay.
   if (q.data === undefined && q.error !== null) {
-    return q.error instanceof ApiError && q.error.code === 'not_found' ? <p className="admin-notice">{t('jobs.card.notFound')}</p>
-      : <p role="alert" className="admin-notice">{q.error instanceof ApiError ? q.error.envelope.message : t('jobs.err.offline')}</p>;
+    return <Missing back={<Link href="/workshop/jobs">{t('jobs.nav.queue')}</Link>} text={t('jobs.card.notFound')} error={q.error} retry={q.refetch} />;
   }
   if (q.data === undefined) return <p role="status">{t('loading')}</p>;
   const job = q.data;
