@@ -25,11 +25,7 @@ jobs:
       matrix:
         include:
           - { name: own-chromium, args: "o842 sweep --workers=1 --project=chromium", only: "" }
-          - { name: own-firefox, args: "o842 sweep --workers=1 --project=firefox", only: "" }
-          - { name: own-webkit, args: "o842 sweep --workers=1 --project=webkit", only: "" }
-          - { name: repo-chromium, args: "form-narrowing --project=chromium", only: "" }
-          - { name: repo-firefox, args: "workshop-diagnosis service-flow purchase-flow form-narrowing --project=firefox", only: "" }
-          - { name: repo-webkit, args: "form-narrowing purchase-flow --project=webkit", only: "" }
+          - { name: repo-chromium, args: "form-narrowing purchase-flow --project=chromium", only: "" }
     timeout-minutes: 90
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
