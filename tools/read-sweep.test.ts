@@ -190,7 +190,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     const batchOf = async (itemId: string) => (await su.query<{ id: string }>('select id from radcore.batches where item_id = $1 order by batch_no',
       [itemId])).rows[0]?.id ?? '';
     const b1 = await batchOf(base.plain);
-    add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId'],
+    add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId', 'GET /to-pay/:id'],
       base.customer, base.supplier);
     add(['GET /items/:id'], base.plain, base.serial);
     // A ready picture on the plain item, so its reads make a view link through the app's file store (#508).

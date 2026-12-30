@@ -5,7 +5,7 @@
 // sellable places holding the item, and to cost of goods sold for what's gone; a line past the tolerance waits for
 // someone else's approval under bills:approve, which posts it.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addExpenseCategory, addParty, allocatePayment, JOURNAL_SERIES, journalEntryById, journalPage, openFinancialYear, recordPayment, reverseAllocation } from '@radcore/lib-accounts';
+import { addExpenseCategory, addParty, allocatePayment, JOURNAL_SERIES, journalEntryById, journalPage, openFinancialYear, recordPayment, reverseAllocation, toPayParty } from '@radcore/lib-accounts';
 import { gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate, putRcmRule, unpaidCreditOf } from '@radcore/lib-gst';
 import { AppError, decideApproval, loadConfig, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -353,8 +353,14 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     // RAD-276 (Rule 37's list): what's unpaid is of the amount owed, so the TDS held back is never "unpaid".
     const listed = async () => (await run((ctx) => unpaidCreditOf(ctx, { asAt: '2027-06-30' }), at.staff))
       .items.filter((i) => i.documentId === id).map((i) => i.unpaid);
+    // RAD-274: To pay's bill is what's owed too, net of TDS; its supplier's number only for who reads every purchase bill.
+    const toPay = async (who = at.staff) => (await run((ctx) => toPayParty(ctx, { id: at.supplierId }), who)).bills
+      .filter((b) => b.id === id).map((b) => [b.open, b.number === null]);
+    expect(await toPay()).toEqual([['39200.00', false]]);
+    expect(await toPay({ ...at.staff, ownScope: ['purchasing:read'] } as Principal)).toEqual([['39200.00', true]]);
     const first = await pay('39000');
     expect(await listed()).toEqual(['200.00']);
+    expect(await toPay()).toEqual([['200.00', false]]);
     const second = await pay('200');
     expect(await listed()).toEqual([]);
     expect([await statusOf(), await settled('paid'), await settled('not_paid')]).toEqual(['paid', 1, 0]);
