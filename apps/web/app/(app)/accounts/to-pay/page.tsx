@@ -10,7 +10,7 @@ import { CountCards } from '../../../../components/ui/record/record.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons } from '../../admin/shared.tsx';
+import { ChoiceSelect } from '../../admin/shared.tsx';
 import { chooseInUrl, useShowFromUrl } from '../../show-from-url.ts';
 import { owedCards } from './owed-cards.ts';
 
@@ -37,7 +37,7 @@ export default function ToPayPage() {
       {whole === undefined ? null : <CountCards label={t('books.toPay.totals')} cards={owedCards(whole.totals)} />}
       <DataTable main caption={t('books.toPay.title')} columns={columns} rowKey={(r) => r.partyId} list={list}
         empty={due === 'all' ? t('books.toPay.empty') : t('kit.filter.none')}
-        tools={<ChoiceButtons label={t('books.toPay.show')} value={due} onChange={(v) => chooseInUrl({ due: v })}
+        tools={<ChoiceSelect<(typeof DUE)[number] | 'all'> label={t('books.toPay.show')} value={due} onChange={(v) => chooseInUrl({ due: v })}
           options={[{ value: 'all', label: t('books.toPay.show.all') }, { value: 'overdue', label: t('books.toPay.col.overdue') },
             { value: 'week', label: t('books.toPay.col.week') }]} />} />
     </>
