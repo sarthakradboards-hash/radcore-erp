@@ -76,7 +76,7 @@ function NewJournal() {
   const q = useApiQuery(listAccounts, {});
   const post = useApiMutation(postJournal, { invalidates: [listJournal] });
   const accounts = q.data?.items;
-  if (q.error !== null) return <ReadFailure error={q.error} retry={q.refetch} />;
+  if (q.data === undefined && q.error !== null) return <ReadFailure error={q.error} retry={q.refetch} />;
   if (accounts === undefined) return <p>{t('loading')}</p>;
   const control = accounts.filter((a) => a.control).map((a) => a.name);
 

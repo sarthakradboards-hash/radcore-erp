@@ -1,6 +1,7 @@
 'use client';
 // Record a transfer (RAD-168 on RAD-165's #432, F19): from one of the company's money accounts into another, posted as it's
 // saved. payments:write (which needs the second factor). The accounts come from /money-accounts (money_accounts:read).
+import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { recordTransferContract, listTransfersContract } from '@radcore/lib-accounts/contract';
 import { useRouter } from 'next/navigation';
 import { SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
@@ -8,15 +9,17 @@ import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { useMoneyAccounts } from '../../../sales/money-accounts.ts';
+import { useMoneyAccounts, useMoneyAccountsFault } from '../../../sales/money-accounts.ts';
 import { newTransfer, TRANSFER_MESSAGES, transferSchema } from '../transfer-values.ts';
 import { MaySave } from '../../../may-save.tsx';
 
 function NewTransfer() {
   const accounts = useMoneyAccounts();
+  const fault = useMoneyAccountsFault();
   const record = useApiMutation(recordTransferContract, { invalidates: [listTransfersContract] });
   const router = useRouter();
-  const body = accounts === 'hidden' ? <p role="alert" className="kit-form-alert">{t('books.transfers.hidden')}</p>
+  const body = fault !== null ? <FailedNote {...fault} />
+    : accounts === 'hidden' ? <p role="alert" className="kit-form-alert">{t('books.transfers.hidden')}</p>
     : accounts === null ? <p>{t('loading')}</p>
     : (
       <Form aria-labelledby="record-transfer" schema={transferSchema} saved={false} messages={TRANSFER_MESSAGES} defaultValues={newTransfer()}
