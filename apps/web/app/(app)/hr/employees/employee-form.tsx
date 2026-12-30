@@ -8,7 +8,6 @@ import { useState } from 'react';
 import { z } from 'zod';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
-import { enterLeavesDate, wholeDate } from '../../../../components/ui/form/whole-date.ts';
 import { useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { HR_MESSAGES, optional } from '../shared.ts';
@@ -16,8 +15,7 @@ import { HR_MESSAGES, optional } from '../shared.ts';
 type Employee = z.output<typeof getEmployee.output>;
 const f = addEmployee.input.shape;
 const schema = z.object({ code: f.code, name: f.name, phone: optional(z.string()).pipe(f.phone), email: optional(z.string()).pipe(f.email),
-  designation: optional(z.string()).pipe(f.designation), joinedOn: optional(z.string()).pipe(f.joinedOn) })
-  .transform((v, ctx) => { wholeDate(ctx, 'joinedOn', t('hr.employees.joinedPartial')); return v; });
+  designation: optional(z.string()).pipe(f.designation), joinedOn: optional(z.string()).pipe(f.joinedOn) });
 
 /** Mounted only while open, so it starts from the employee as they are now. With no `employee` it adds one. */
 export function EmployeeForm({ employee, onClose }: { employee?: Employee; onClose: () => void }) {
@@ -48,7 +46,7 @@ export function EmployeeForm({ employee, onClose }: { employee?: Employee; onClo
       <TextField name="phone" label={t('hr.col.phone')} type="tel" autoComplete="off" {...(e !== undefined && isMasked(e.phone) ? { hint: t('hr.stat.blank') } : {})} />
       {e === undefined ? <TextField name="email" label={t('hr.col.email')} type="email" autoComplete="off" /> : null}
       <TextField name="designation" label={t('hr.col.designation')} autoComplete="off" />
-      <TextField name="joinedOn" label={t('hr.hiring.joinedOn')} type="date" onKeyDown={enterLeavesDate} />
+      <TextField name="joinedOn" label={t('hr.hiring.joinedOn')} type="date" />
     </FormDialog>
   );
 }

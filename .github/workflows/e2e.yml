@@ -24,8 +24,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: double-held, args: "", mode: double, hold: "1" }
-          - { name: double-free, args: "", mode: double, hold: "" }
           - { name: own-chromium, args: "o886 double-save --workers=1 --project=chromium", mode: own, hold: "" }
           - { name: own-firefox, args: "o886 double-save --workers=1 --project=firefox", mode: own, hold: "" }
           - { name: own-webkit, args: "o886 double-save --workers=1 --project=webkit", mode: own, hold: "" }

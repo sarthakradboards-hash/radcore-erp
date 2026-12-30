@@ -119,7 +119,7 @@ for (const [name, f] of Object.entries(FORMS)) {
   });
 }
 
-test('the next page fails to load after the save: one record, and the person gets there', async ({ page }) => {
+test('the next page fails to load after the save: one record, and the person gets there', async ({ page, pageProblems }) => {
   const f = FORMS['stock transfer']!, sent = watch(page, f.path);
   await page.goto(f.url);
   await f.fill(page);
@@ -131,6 +131,8 @@ test('the next page fails to load after the save: one record, and the person get
   console.log('LEAVING FAILS', cut, page.url(), JSON.stringify((await page.locator('main').innerText()).slice(0, 200)));
   if (await btn(page, f.save).count() > 0) { await btn(page, f.save).click(); await page.waitForTimeout(800); }
   expect(sent).toHaveLength(1);
+  // The read cut on purpose, and nothing else.
+  expect(pageProblems.splice(0).filter((p) => !/Failed to fetch RSC payload/.test(p))).toEqual([]);
 });
 
 test('payments: the next one starts fresh, and the same amount for the same customer again is a real second payment', async ({ page }) => {
