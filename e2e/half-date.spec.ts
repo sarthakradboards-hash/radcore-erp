@@ -155,3 +155,23 @@ test('the Journal filter says which date isn’t finished and leaves the list, a
   await expect(page.getByLabel('To', { exact: true })).toHaveAccessibleDescription('');
   expect(dated).toEqual([]);
 });
+
+// Month boxes (RAD-277). Only Chromium has one: elsewhere it is a text box, which the schema reads as typed.
+for (const [name, path, press] of [
+  ['a GST return’s month', '/accounts/gst/gstr1', 'Show'],
+  ['the month to mark a return filed', '/accounts/gst/filings', 'Mark as filed'],
+] as const) {
+  test(`half of ${name} is refused on the box`, async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium');
+    await page.goto(path);
+    const sent = writes(page, /\/api\/gst\//);
+    const box = page.getByLabel('Month', { exact: true });
+    await expect(box).toHaveValue(/^\d{4}-\d{2}$/);
+    await box.focus();
+    await page.keyboard.press('Backspace'); // the month goes, the year stays
+    await page.getByRole('button', { name: press, exact: true }).click();
+    await expect(box).toHaveAccessibleDescription(/Type both the month and the year\./);
+    await expect(box).toBeFocused();
+    expect(sent).toEqual([]);
+  });
+}

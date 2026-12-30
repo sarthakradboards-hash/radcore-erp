@@ -9,6 +9,7 @@ export const kit = {
   'kit.form.pickFirst': 'Choose from “{what}” first.',
   'kit.form.required': 'Required',
   'kit.form.partialDate': 'Type the whole date, or leave the box empty.',
+  'kit.form.partialMonth': 'Type both the month and the year.',
   'kit.form.err.empty': 'Fill this in',
   'kit.form.err.choose': 'Choose at least one',
   'kit.form.err.short': 'At least {n} characters',
