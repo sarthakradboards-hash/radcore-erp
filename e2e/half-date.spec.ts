@@ -128,3 +128,17 @@ test('a new asset refuses half a Bought on', async ({ page }) => {
   await refusesHalf(page, 'Bought on', 'Enter');
   expect(sent).toEqual([]);
 });
+
+test('the Journal filter says which date isn’t finished and leaves the list, and empty still means no limit', async ({ page }) => {
+  const dated: string[] = [];
+  page.on('request', (r) => { if (/\/api\/.*journal/.test(r.url()) && /"(from|to)":/.test(decodeURIComponent(r.url()))) dated.push(r.url()); });
+  await page.goto('/accounts/journal');
+  await refusesHalf(page, 'From', 'Show');
+  await page.getByLabel('From', { exact: true }).fill('');
+  await refusesHalf(page, 'To', 'Enter');
+  await expect(page.getByLabel('From', { exact: true })).toHaveAccessibleDescription('');
+  await page.getByLabel('To', { exact: true }).fill('');
+  await page.getByRole('button', { name: 'Show', exact: true }).click();
+  await expect(page.getByLabel('To', { exact: true })).toHaveAccessibleDescription('');
+  expect(dated).toEqual([]);
+});
