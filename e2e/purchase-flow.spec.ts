@@ -16,9 +16,11 @@ test.describe.configure({ mode: 'serial', timeout: 240_000 });
 test.use({ storageState: stateFor('admin') });
 
 const u = randomUUID().slice(0, 6).toUpperCase();
-// A made-up GSTIN: only a registered supplier's bill carries GST (RAD-267).
+// Made-up GSTINs, the plain supplier's and the new one's: only a registered supplier charges GST (RAD-267).
 const first14 = `27AAAAA${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}A1Z`;
 const GSTIN = `${first14}${gstinCheckChar(first14)}`;
+const newFirst14 = first14.replace('AAAAA', 'BBBBB');
+const NEW_GSTIN = `${newFirst14}${gstinCheckChar(newFirst14)}`;
 const SUPPLIER = `Flow supplier ${u}`;
 const ITEM = `Flow motor ${u}`;
 const STORE = `Flow store ${u}`;
@@ -121,6 +123,7 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   const created = page.getByRole('dialog', { name: 'New party' });
   await expect(created.getByLabel('Name')).toHaveValue(SUPPLIER);
   await created.getByLabel('State', { exact: true }).selectOption('27');
+  await created.getByLabel(/^GSTIN/).fill(NEW_GSTIN);
   await created.getByRole('button', { name: 'New party' }).click();
   await expect(created).toHaveCount(0);
   await expect(supplier).toHaveValue(SUPPLIER);
@@ -261,11 +264,11 @@ test('receive products in two parts, each form filled in with only what is left,
 });
 
 /** Fills the part of the bill form the order doesn't know: the supplier's own number, date and total, and their paper. */
-async function theirBill(page: Page, n: number | string, total: string) {
+async function theirBill(page: Page, n: number | string, total: string, gstin = NEW_GSTIN) {
   await answerAttach(page);
   await page.getByLabel('Supplier’s invoice number').fill(`INV-${u}-${n}`);
   await page.getByLabel('Supplier’s invoice date').fill(today());
-  await page.getByLabel('Supplier’s GSTIN').fill(GSTIN);
+  await page.getByLabel('Supplier’s GSTIN').fill(gstin);
   await page.getByLabel('Total on the supplier’s bill').fill(total);
   await page.getByLabel('Supplier’s bill', { exact: true }).setInputFiles({ name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 e2e') });
   await expect(page.getByText('Their bill is attached. Choose another file to replace it.')).toBeVisible();
@@ -417,7 +420,7 @@ test('bills start from what is left: 2 of 4 received and billed, then the other 
   await page.goto(four.path);
   await page.getByRole('link', { name: 'Create bill' }).click();
   await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
-  await theirBill(page, 'F1', '23600.00');
+  await theirBill(page, 'F1', '23600.00', GSTIN);
   await btn(page, 'Save the draft').click();
   await expect(page).toHaveURL(/\/purchases\/bills\/[0-9a-f-]{36}$/);
   await btn(page, 'Confirm').click();
