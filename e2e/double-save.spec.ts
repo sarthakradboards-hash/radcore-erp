@@ -88,7 +88,11 @@ test('a stock transfer pressed twice posts one', async ({ page }) => {
 
 test('a box changed while the next page is slow does not save a second one', async ({ page }) => {
   await fillTransfer(page);
-  await pressTwice(page, 'Transfer it', '/api/stock/transfers', TRANSFER, () => page.getByLabel('Reason').fill('A second lot'));
+  await pressTwice(page, 'Transfer it', '/api/stock/transfers', TRANSFER, async () => {
+    // Typing while the save is held is shown at once: the lock doesn't hold the screen back.
+    await page.getByLabel('Reason').pressSequentially(' and more', { delay: 10 });
+    await expect(page.getByLabel('Reason')).toHaveValue('Pressed twice and more', { timeout: 1_000 });
+  });
 });
 
 test('a draft count pressed twice saves one', async ({ page }) => {
@@ -108,5 +112,25 @@ test('a form that stays open saves again after a change', async ({ page }) => {
     await name.fill(`${ITEM.name} ${again}`);
     await page.getByRole('button', { name: 'Save item' }).click();
     await expect(page.getByRole('heading', { level: 1, name: new RegExp(`${ITEM.name} ${again}`) })).toBeVisible();
+  }
+});
+
+test('a next page that fails to load leaves no dead save', async ({ page, pageProblems }) => {
+  await fillTransfer(page);
+  await page.route((url) => TRANSFER.test(url.pathname), (route) => route.fulfill({ status: 500, contentType: 'text/html', body: '<h1>Down</h1>' }));
+  await page.getByRole('button', { name: 'Transfer it' }).click();
+  await expect(page.getByRole('button', { name: 'Transfer it' })).toHaveCount(0);
+  pageProblems.length = 0; // the failure is this test's own
+});
+
+test('a dialog opened again saves a second time at once', async ({ page }) => {
+  await page.goto('/admin/items');
+  for (const name of [`Twice first ${u}`, `Twice second ${u}`]) {
+    await page.getByRole('button', { name: 'New category' }).first().click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByLabel('Category name').fill(name);
+    await dialog.getByRole('button', { name: 'New category' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: `Category ${name} is saved` })).toBeAttached();
   }
 });
