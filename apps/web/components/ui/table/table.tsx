@@ -39,6 +39,15 @@ function fit(el: HTMLElement) {
   for (const [box, top] of scrolled) if (box.scrollTop !== top) box.scrollTop = top;
 }
 
+/** Cards are drawn with the table's parts as blocks, and some browsers, Safari above all, then stop telling a screen
+ * reader it is a table: say each part's role out loud. */
+export function keepRoles(within: HTMLElement) {
+  for (const [parts, role] of [['table', 'table'], ['thead, tbody, tfoot', 'rowgroup'], ['tr', 'row'], ['thead th', 'columnheader'],
+    ['tbody th', 'rowheader'], ['td', 'cell']] as const) {
+    for (const part of within.querySelectorAll(parts)) part.setAttribute('role', role);
+  }
+}
+
 const align = (c: { numeric?: boolean }) => (c.numeric === true ? 'kit-numeric' : undefined);
 
 /** The box round a table that stacks: it measures, and puts the card classes on. Table uses it, and so does a page
@@ -46,7 +55,7 @@ const align = (c: { numeric?: boolean }) => (c.numeric === true ? 'kit-numeric' 
 export function StackBox({ stack, children }: { stack?: boolean | undefined; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   // After every draw, as a cell's words may have arrived; and when the width it is given changes.
-  useLayoutEffect(() => { if (stack === true) fit(box.current!); });
+  useLayoutEffect(() => { if (stack === true) { keepRoles(box.current!); fit(box.current!); } });
   useLayoutEffect(() => {
     if (stack !== true) return undefined;
     const el = box.current!;

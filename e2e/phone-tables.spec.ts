@@ -170,3 +170,9 @@ test('the To pay list still says what is overdue at 800 px', async ({ page }) =>
   await page.goto('/accounts/to-pay');
   await expect(page.locator('.to-pay tbody tr').getByText('76,54,321.09').filter({ visible: true }).first()).toBeVisible();
 });
+
+test('a list drawn as cards still says it is a table', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/admin/users');
+  await expect(page.locator('.kit-table-cards [role="table"] [role="row"] [role="cell"]').nth(1)).toBeVisible();
+});

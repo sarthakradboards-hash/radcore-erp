@@ -5,11 +5,12 @@
 import { readFailure } from '../../../lib/api/read-failure.ts';
 import { formatMoney, isMasked, sum, type Masked } from '@radcore/lib-common';
 import { rowSortingFeature, tableFeatures, useTable, type ColumnDef, type RowData, type SortingState } from '@tanstack/react-table';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import '../form/form.css'; // .kit-button
 import './table.css';
 import { keepWhole } from './keep-whole.tsx';
+import { keepRoles } from './table.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import { Favourites, type Favourite } from './favourites.tsx';
 
@@ -205,6 +206,8 @@ export function DataTable<T extends RowData, K extends string = string>(
         )}
       </div>
   );
+  // After every draw, as rows arrive.
+  useLayoutEffect(() => { if (cards && region.current !== null) keepRoles(region.current); });
   if (instead !== undefined) return <div className="kit-table">{bar}{instead}</div>;
 
   return (
