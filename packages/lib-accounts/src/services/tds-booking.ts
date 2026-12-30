@@ -101,7 +101,7 @@ export async function reverseTds(ctx: Ctx, doc: Readonly<{ table: string; id: st
   // A deposited deduction's correction waits on CA-22 (RC-181, M7): its booking isn't cancelled meanwhile.
   const [paid] = await tx.select({ id: tdsDepositLines.deductionId }).from(tdsDepositLines)
     .where(inArray(tdsDepositLines.deductionId, rows.map((r) => r.id))).limit(1);
-  if (paid !== undefined) throw new AppError('tds_deposited', 'Its TDS is deposited: the correction waits for the CA (CA-22)');
+  if (paid !== undefined) throw new AppError('tds_deposited', 'Its TDS is already deposited, so it can’t be cancelled. Ask the CA how to correct it.');
   const done = new Set((await tx.select({ id: tdsDeductions.reversesId }).from(tdsDeductions).where(and(isNotNull(tdsDeductions.reversesId),
     inArray(tdsDeductions.reversesId, rows.map((r) => r.id))))).map((r) => r.id));
   const todo = rows.filter((r) => !done.has(r.id));

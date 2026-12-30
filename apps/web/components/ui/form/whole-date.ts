@@ -5,16 +5,16 @@ import type { KeyboardEvent } from 'react';
 /** Whether this date box holds something that isn't a whole date. */
 export const isHalf = (box: HTMLInputElement): boolean => box.validity.badInput;
 
-/** The names of the form's date boxes holding something that isn't a whole date. */
-export const halfDates = (form: HTMLFormElement | null): string[] =>
-  Array.from(form?.querySelectorAll<HTMLInputElement>('input[type="date"]') ?? [])
-    .filter((box) => isHalf(box) && box.name !== '').map((box) => box.name);
+/** The form's date and date-time boxes holding something that isn't a whole one. */
+export const halfDates = (form: HTMLFormElement | null): HTMLInputElement[] =>
+  Array.from(form?.querySelectorAll<HTMLInputElement>('input[type="date"], input[type="datetime-local"]') ?? [])
+    .filter((box) => isHalf(box) && box.name !== '');
 
 /** The form's onKeyDown: Firefox marks a half-typed date as bad only once the box is left, so Enter leaves it first. */
 export function enterLeavesDate(e: KeyboardEvent<HTMLFormElement>): void {
   const box = e.target;
   // Not a dialog's form, whose keys reach this one too.
-  if (e.key !== 'Enter' || !(box instanceof HTMLInputElement) || box.type !== 'date' || box.form !== e.currentTarget) return;
+  if (e.key !== 'Enter' || !(box instanceof HTMLInputElement) || !['date', 'datetime-local'].includes(box.type) || box.form !== e.currentTarget) return;
   e.preventDefault();
   box.blur();
   // Back at once: a refusal that marks no box would otherwise leave the keyboard nowhere. A marked one still takes it.
