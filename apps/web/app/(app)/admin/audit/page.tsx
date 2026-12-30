@@ -17,7 +17,7 @@ import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query
 import { t } from '../../../../lib/i18n/index.ts';
 import { Pii } from '../../../../components/ui/masked.tsx';
 import { foldReason } from './fold.ts';
-import { auditValue } from './value.ts';
+import { auditValue, columnName, tableName } from './words.ts';
 import { ChoiceButtons, MESSAGES } from '../shared.tsx';
 import type { AdminUser, AuditOp, AuditRow, SecurityEvent, SecurityEventKind } from '../types.ts';
 
@@ -40,8 +40,8 @@ type Principal = AuditRow['principal'];
 const who = (p: Principal | null) => (p === null ? t('admin.events.noAccount') : p.kind === 'system' ? t('admin.audit.system', { name: p.id.replace(/^system:/, '') })
   : p.kind === 'link' ? t('admin.audit.link', { id: p.id }) : p.displayName ?? t('admin.audit.unknown'));
 
-/** One value, a mask shown as the kit's "Hidden" (value.ts). */
-const Value = ({ v }: { v: unknown }) => <Pii value={auditValue(v, t('admin.audit.none'))} />;
+/** One value in words, a mask shown as the kit's "Hidden" (words.ts). */
+const Value = ({ table = '', column, v }: { table?: string; column: string; v: unknown }) => <Pii value={auditValue(table, column, v)} />;
 
 function Pairs({ pairs }: { pairs: readonly (readonly [string, ReactNode])[] }) {
   return (
@@ -70,11 +70,13 @@ function Reason({ text }: { text: string | null }) {
 const changeColumns: Column<AuditRow>[] = [
   { id: 'when', header: t('admin.audit.col.when'), cell: (r) => formatMoment(r.occurredAt) },
   { id: 'who', header: t('admin.audit.col.who'), cell: (r) => who(r.principal) },
-  { id: 'what', header: t('admin.audit.col.what'), cell: (r) => `${r.tableName} ${r.recordId}` },
+  { id: 'what', header: t('admin.audit.col.what'), cell: (r) => `${tableName(r.tableName)} ${r.recordId}` },
   { id: 'op', header: t('admin.audit.col.op'), cell: (r) => t(`admin.audit.op.${r.op}`) },
   { id: 'changes', header: t('admin.audit.col.changes'), cell: (r) => <Pairs pairs={Object.entries(r.changed).map(
-    ([column, { old: before, new: after }]) => [column,
-      r.op === 'update' ? <><Value v={before} /> → <Value v={after} /></> : <Value v={r.op === 'insert' ? after : before} />] as const)} /> },
+    ([column, { old: before, new: after }]) => {
+      const value = (v: unknown) => <Value table={r.tableName} column={column} v={v} />;
+      return [columnName(column), r.op === 'update' ? <>{value(before)} → {value(after)}</> : value(r.op === 'insert' ? after : before)] as const;
+    })} /> },
   // Why, in the person's own words, when the change asked for a reason (RAD-36; e2e on #191 found it never showed).
   { id: 'reason', header: t('admin.audit.col.reason'), cell: (r) => <Reason text={r.reason} /> },
 ];
@@ -85,7 +87,7 @@ const eventColumns: Column<SecurityEvent>[] = [
   { id: 'kind', header: t('admin.events.col.kind'), cell: (e) => t(`admin.events.kind.${e.kind}`) },
   { id: 'device', header: t('admin.sessions.col.device'), cell: (e) => e.device },
   { id: 'detail', header: t('admin.events.col.detail'),
-    cell: (e) => <Pairs pairs={Object.entries(e.detail).map(([k, v]) => [k, <Value key={k} v={v} />] as const)} /> },
+    cell: (e) => <Pairs pairs={Object.entries(e.detail).map(([k, v]) => [columnName(k), <Value key={k} column={k} v={v} />] as const)} /> },
 ];
 
 /** The "changed by" filter: the kit's Picker over the people list, and a way back to everyone. */
