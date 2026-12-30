@@ -91,7 +91,7 @@ function Lines() {
         <AddTextButtons onSection={() => append({ kind: 'section', text: '' })} onNote={() => append({ kind: 'note', text: '' })} />
       </>
     )}>
-      {fields.map((f, i) => (rows[i]?.kind ?? 'item') !== 'item' ? (
+      {fields.map((f, i) => (rows[i]?.kind ?? f.kind) !== 'item' ? (
         <TextRowFieldset key={f.id} name="lines" i={i} kind={rows[i]?.kind === 'section' ? 'section' : 'note'} n={numberOf(i)} count={fields.length}
           move={move} removeAt={removeAt} />
       ) : (

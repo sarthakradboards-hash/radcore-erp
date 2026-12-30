@@ -114,7 +114,7 @@ function Lines() {
       </>
     )}>
       {fields.map((f, i) => {
-        const kind = rows[i]?.kind ?? 'item';
+        const kind = rows[i]?.kind ?? f.kind;
         const n = numberOf(i);
         if (kind !== 'item') {
           return (
