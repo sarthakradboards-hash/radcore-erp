@@ -114,3 +114,50 @@ test('half a due date then Enter is refused on the box, not posted on the defaul
   await expect(page.getByRole('alert').filter({ hasText: 'Refused' })).toBeVisible();
   await expect(page.getByLabel('Due date')).toBeFocused();
 });
+
+// Three faults in the shared picker (RAD-277).
+test('one match left after typing on is highlighted, and Enter picks it', async ({ page }) => {
+  await page.goto('/kit');
+  await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some((k) => k.startsWith('__reactFiber')));
+  const box = page.getByRole('combobox', { name: 'Party' });
+  const options = page.getByRole('listbox', { name: 'Suggestions' }).getByRole('option');
+  await box.fill('Asha');
+  await expect(options).toHaveCount(20);
+  await box.fill('Asha Traders 2002');
+  await expect(options).toHaveCount(1);
+  await expect(options).toHaveAttribute('data-selected', 'true');
+  await expect(page.locator('output[aria-label="Chosen"]')).toHaveText('');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('output[aria-label="Chosen"]')).toHaveText('Asha Traders 2002');
+});
+
+test('late results of the box you left neither take the cursor nor close the next list', async ({ page }) => {
+  await page.goto('/sales/quotes/new');
+  await page.route(/\/api\/parties\?/, async (route) => { await new Promise((r) => setTimeout(r, 1500)); await route.continue(); });
+  const customer = page.getByRole('combobox', { name: 'Customer' });
+  const item = page.getByRole('group', { name: /^Line 1\b/ }).getByRole('combobox', { name: 'Item' });
+  const late = page.waitForResponse(/\/api\/parties\?/);
+  await customer.fill(CUSTOMER);
+  await item.focus();
+  await customer.evaluate((el) => el.addEventListener('focus', () => { el.dataset.tookCursor = 'yes'; }));
+  await page.keyboard.type(ITEM);
+  await late;
+  await page.waitForTimeout(600); // what it must not do happens after the answer, so there is nothing to wait for
+  await expect(customer).not.toHaveAttribute('data-took-cursor');
+  await expect(item).toBeFocused();
+  await expect(page.getByRole('option', { name: ITEM }).first()).toBeVisible();
+});
+
+test('Escape in a dialog closes the picker’s list first, and the next one the dialog', async ({ page }) => {
+  await page.goto('/admin/workshop');
+  await page.getByRole('button', { name: 'Add a model' }).click();
+  const dialog = page.getByRole('dialog');
+  const box = dialog.getByRole('combobox', { name: 'Item' });
+  await box.fill(ITEM);
+  await expect(dialog.getByRole('option', { name: ITEM }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  await expect(box).toHaveValue(ITEM);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});
