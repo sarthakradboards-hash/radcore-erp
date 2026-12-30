@@ -37,7 +37,7 @@ test.describe('at 320 px', () => {
 
   test('a setting’s chosen value is shown whole, with no rule numbers on the page', async ({ page }) => {
     await page.goto('/admin/settings');
-    await expect(page.getByText('Weekly off paid only after a day worked')).toBeVisible();
+    await expect(page.getByText('Weekly off paid only after a day worked', { exact: true })).toBeVisible();
     await expect(page.getByRole('main')).not.toContainText(/\b(RC|CA|RAD|ADR)-\d/);
     await page.getByRole('button', { name: /Input credit from/ }).click();
     await page.getByRole('menuitem', { name: 'Change' }).click();
