@@ -47,5 +47,24 @@ test('pictures', async ({ browser, baseURL }) => {
     }
     await context.close();
   }
+  // The extra pages the reviewers asked for: quick bill, both boards at two widths, and four apps on a narrow phone.
+  for (const [width, height, pages] of [
+    [1366, 768, [['quick-bill', '/sales/quick-bill'], ['job-board', '/workshop/jobs/board'], ['lead-board', '/crm/board']]],
+    [1920, 1080, [['job-board', '/workshop/jobs/board'], ['lead-board', '/crm/board']]],
+    [320, 640, [['quick-bill', '/sales/quick-bill'], ['accounts', '/accounts/payments'], ['people', '/hr/employees'], ['inventory', '/stock/on-hand'], ['tasks', '/tasks']]],
+  ] as const) {
+    const context = await browser.newContext({ storageState: state, viewport: { width, height }, baseURL });
+    await context.addInitScript(() => addEventListener('DOMContentLoaded', () => document.documentElement.style.setProperty('--font-sans', '"Liberation Sans", sans-serif')));
+    const page = await context.newPage();
+    for (const [name, path] of pages) {
+      await page.goto(path);
+      await page.getByRole('heading', { level: 1 }).first().waitFor();
+      await page.waitForLoadState('networkidle');
+      await page.screenshot({ path: `${OUT}/${name}-${width}.png` });
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (over > 0) wide.push(`${name} ${width}: ${over}px`);
+    }
+    await context.close();
+  }
   writeFileSync(`${OUT}/overflow.txt`, wide.join('\n') || 'none');
 });
