@@ -42,8 +42,7 @@ export function about(kind: string, row: Row) {
   const doc = cash === undefined ? t(`approvals.doc.${kind}` as Key) : reason(kind, cash, null);
   if (a === null) return { doc, cash, line: '', title: doc };
   const ref = a.ref === null ? null : REFS.includes(kind) ? t(`approvals.ref.${kind}` as Key, { ref: a.ref }) : a.ref;
-  const date = a.date === null ? null : kind === 'filingUndo' ? a.date.slice(0, 7)
-    : kind === 'payrollMonth' ? MONTH.format(new Date(a.date)) : formatDate(a.date);
+  const date = a.date === null ? null : kind === 'filingUndo' || kind === 'payrollMonth' ? MONTH.format(new Date(a.date)) : formatDate(a.date);
   const parts = [a.name === null ? null : doc, ref, date].filter((x) => x !== null).join(', ');
   // With no name the line can start at the number's words ("supplier’s invoice …"), so it takes a capital.
   const line = parts.charAt(0).toUpperCase() + parts.slice(1);

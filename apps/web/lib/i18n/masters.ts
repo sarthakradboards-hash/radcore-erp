@@ -350,7 +350,7 @@ export const masters = {
   'admin.discounts.set': '{name} can now take up to {max} off',
   'admin.discounts.cleared': '{name} now follows the default',
   'admin.discounts.err.unknown_role': 'That role no longer exists. Reload to see the roles.',
-  'admin.approvals.err.not_pending': 'Someone has already decided this. Reload the list.',
+  'admin.approvals.err.not_pending': 'Someone has already decided this.',
   'admin.parties.priceList': 'Price list',
   'admin.parties.priceList.own': 'Sold from its own price list: {name}.',
   'admin.parties.priceList.default': 'Takes the default price list: {name}.',
