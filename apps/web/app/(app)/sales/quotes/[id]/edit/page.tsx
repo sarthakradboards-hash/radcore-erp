@@ -12,6 +12,7 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../../../admin/decimal.ts';
 import { DocumentForm, rowsOf } from '../../../document-form.tsx';
 import { useCrumb } from '../../../../../../components/shell/crumb.ts';
+import { MaySave } from '../../../../may-save.tsx';
 
 export default function EditQuotePage() {
   const { id } = useParams<{ id: string }>();
@@ -26,7 +27,7 @@ export default function EditQuotePage() {
   if (quote === undefined) return <p>{t('loading')}</p>;
   if (quote.status !== 'draft') return <NotEditable href={`/sales/quotes/${id}`} status={quote.status} />;
   return (
-    <>
+    <MaySave by={updateQuote}>
       {back}
       <h1 id="edit-quote">{t('sales.quote.edit.title')}</h1>
       <DocumentForm labelledBy="edit-quote" quote submit={t('sales.quote.save')} party={{ id: quote.partyId, name: quote.partyName }}
@@ -37,6 +38,6 @@ export default function EditQuotePage() {
           later(t('sales.quote.saved'));
           router.push(`/sales/quotes/${id}`);
         }} />
-    </>
+    </MaySave>
   );
 }

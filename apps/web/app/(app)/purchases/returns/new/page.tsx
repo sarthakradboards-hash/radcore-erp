@@ -7,18 +7,19 @@ import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ReturnForm } from '../return-form.tsx';
 import { blankReturn } from '../return-values.ts';
+import { MaySave } from '../../../may-save.tsx';
 
 export default function NewSupplierReturnPage() {
   const router = useRouter();
   const create = useApiMutation(createSupplierReturn, { invalidates: [listSupplierReturns] });
   return (
-    <>
+    <MaySave by={createSupplierReturn}>
       <h1 id="new-return">{t('purchases.return.new.title')}</h1>
       <ReturnForm labelledBy="new-return" initial={blankReturn()} onSubmit={async (v) => {
         const r = await create.submit(v);
         later(t('purchases.return.saved'));
         router.push(`/purchases/returns/${r.id}`);
       }} />
-    </>
+    </MaySave>
   );
 }

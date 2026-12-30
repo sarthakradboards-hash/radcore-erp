@@ -19,6 +19,7 @@ import { asWritten } from '../../../../admin/decimal.ts';
 import { PickedField } from '../../../../sales/picked-field.tsx';
 import { STOCK_MESSAGES, usePlaces } from '../../../shared.tsx';
 import { batchKey, blankReceiptLine, PARTS, receiptSchema, type ReceiptInput } from '../receipt-values.ts';
+import { MaySave } from '../../../../may-save.tsx';
 
 type Challan = z.output<typeof getJobWorkChallan.output>;
 type Line = Challan['lines'][number];
@@ -127,5 +128,5 @@ function NewReceipt() {
 }
 
 export default function NewJobWorkReceiptPage() {
-  return <Suspense fallback={<p>{t('loading')}</p>}><NewReceipt /></Suspense>;
+  return <MaySave by={createJobWorkReceipt}><Suspense fallback={<p>{t('loading')}</p>}><NewReceipt /></Suspense></MaySave>;
 }

@@ -10,6 +10,7 @@ import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts'
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../../admin/decimal.ts';
 import { asLocal, CountForm } from '../../count-form.tsx';
+import { MaySave } from '../../../../may-save.tsx';
 
 export default function EditStockCountPage() {
   const { id } = useParams<{ id: string }>();
@@ -23,7 +24,7 @@ export default function EditStockCountPage() {
   if (c === undefined) return <p>{t('loading')}</p>;
   if (c.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('stock.err.wrong_status')}</p></>;
   return (
-    <>
+    <MaySave by={updateStockCount}>
       {back}
       <h1 id="edit-count">{t('stock.count.edit.title')}</h1>
       <CountForm labelledBy="edit-count" submit={t('stock.count.save')}
@@ -35,6 +36,6 @@ export default function EditStockCountPage() {
           later(t('stock.saved'));
           router.push(`/stock/counts/${id}`);
         }} />
-    </>
+    </MaySave>
   );
 }

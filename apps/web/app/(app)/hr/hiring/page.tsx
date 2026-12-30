@@ -1,7 +1,7 @@
 'use client';
 // Hiring (RAD-212, ADR-014 §2): an opening's applicants moved through their stages, and "Hire", which makes the employee
 // and opens their profile. employees:read sees it; employees:write adds and moves. Phone masked without pii:read.
-import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
+import { FailedNote, HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { GST_STATES } from '@radcore/lib-common';
 import { addApplicant, addOpening, hireApplicant, listApplicants, listEmployees, listOpenings, moveApplicant, setOpening } from '@radcore/lib-hr/contract';
 import { useRouter } from '../../../../components/ui/page-router.ts';
@@ -36,7 +36,8 @@ export default function HiringPage() {
   const may = permissions.includes('employees:read');
   const mayWrite = permissions.includes('employees:write');
   const router = useRouter();
-  const openings = useApiQuery(listOpenings, {}, { enabled: may }).data?.openings ?? [];
+  const listed = useApiQuery(listOpenings, {}, { enabled: may });
+  const openings = listed.data?.openings ?? [];
   const [picked, setPicked] = useState('');
   const current = openings.find((o) => o.id === picked) ?? openings[0];
   const applicants = useApiQuery(listApplicants, { openingId: current?.id ?? '' }, { enabled: current !== undefined });
@@ -73,7 +74,8 @@ export default function HiringPage() {
     <>
       <h1>{t('hr.hiring.title')}</h1>
       <div className="admin-toolbar">
-        {openings.length === 0 ? <p>{t('hr.hiring.openings.none')}</p> : (
+        {listed.data === undefined ? (listed.error === null ? <p role="status">{t('loading')}</p> : <FailedNote error={listed.error} retry={listed.refetch} />)
+          : openings.length === 0 ? <p>{t('hr.hiring.openings.none')}</p> : (
           <label>{t('hr.hiring.opening')}{' '}
             <select value={current?.id ?? ''} onChange={(e) => setPicked(e.currentTarget.value)}>
               {openings.map((o) => <option key={o.id} value={o.id}>{o.open ? o.title : t('hr.hiring.closed', { title: o.title })}</option>)}

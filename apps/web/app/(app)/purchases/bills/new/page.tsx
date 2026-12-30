@@ -17,6 +17,7 @@ import { NeedsCost } from '../../shared.tsx';
 import { BillForm } from '../bill-form.tsx';
 import { blankBill, type BillInput } from '../bill-values.ts';
 import { placeTexts, sectionsLeftOut } from '../../../sales/text-rows.tsx';
+import { MaySave } from '../../../may-save.tsx';
 
 export default function NewPurchaseBillPage() {
   const router = useRouter();
@@ -40,7 +41,7 @@ export default function NewPurchaseBillPage() {
   const lines: BillInput['lines'] = [...at(0), ...goods.flatMap((g, k) => [g.row, ...at(k + 1)])];
   if (po !== undefined && goods.length === 0) return <>{back}<h1>{t('purchases.bill.new.title')}</h1><p className="admin-notice">{t('purchases.bill.fromOrder.none')}</p></>;
   return (
-    <>
+    <MaySave by={createPurchaseBill}>
       <h1 id="new-bill">{t('purchases.bill.new.title')}</h1>
       {left === 0 ? null : <p className="admin-notice">{t(left === 1 ? 'sales.texts.leftOut.one' : 'sales.texts.leftOut.many', { n: String(left) })}</p>}
       <NeedsCost><BillForm labelledBy="new-bill" initial={{ ...blankBill(), ...(po === undefined ? {} : { supplierId: po.supplierId }), lines }}
@@ -50,6 +51,6 @@ export default function NewPurchaseBillPage() {
           later(t('purchases.bill.saved'));
           router.push(`/purchases/bills/${r.id}`);
         }} /></NeedsCost>
-    </>
+    </MaySave>
   );
 }

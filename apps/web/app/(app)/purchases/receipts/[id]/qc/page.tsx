@@ -23,7 +23,7 @@ export default function QcPage() {
   const receipt = q.data;
   const back = <p><Link href={`/purchases/receipts/${id}`}>{t('inward.back')}</Link></p>;
   if (!mayQc) return <PageState title={t('state.noAccess')} action={back}><p>{t('inward.err.forbidden')}</p></PageState>;
-  if (q.error !== null) return <Missing back={back} text={t('inward.missing')} error={q.error} retry={q.refetch} />;
+  if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('inward.missing')} error={q.error} retry={q.refetch} />;
   if (receipt === undefined) return <p>{t('loading')}</p>;
   if (receipt.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('inward.qc.err.draft')}</p></>;
   return (

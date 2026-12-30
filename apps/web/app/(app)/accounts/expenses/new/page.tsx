@@ -3,6 +3,7 @@
 import { createExpense, listExpenses } from '@radcore/lib-accounts/contract';
 import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useState } from 'react';
+import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
@@ -16,17 +17,16 @@ export default function NewExpensePage() {
   const router = useRouter();
   const create = useApiMutation(createExpense, { invalidates: [listExpenses] });
   const [initial] = useState(blankExpense);
+  if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('books.expense.form.cannot')}</p></PageState>;
   return (
     <>
       <h1 id="new-expense">{t('books.expense.form.new')}</h1>
-      {!may ? <p>{t('books.expense.form.cannot')}</p> : (
-        <ExpenseForm labelledBy="new-expense" initial={initial} submit={t('books.expense.form.save')}
-          onSubmit={async (v) => {
-            const { id } = await create.submit(v);
-            later(t('books.expense.form.saved'));
-            router.push(`/accounts/expenses/${id}`);
-          }} />
-      )}
+      <ExpenseForm labelledBy="new-expense" initial={initial} submit={t('books.expense.form.save')}
+        onSubmit={async (v) => {
+          const { id } = await create.submit(v);
+          later(t('books.expense.form.saved'));
+          router.push(`/accounts/expenses/${id}`);
+        }} />
     </>
   );
 }

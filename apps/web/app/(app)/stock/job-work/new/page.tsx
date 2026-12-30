@@ -18,6 +18,7 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { StockPick, unitsAsSerials } from '../../../sales/deliveries/stock-pick.tsx';
 import { PickedField } from '../../../sales/picked-field.tsx';
 import { STOCK_MESSAGES, usePlaces } from '../../shared.tsx';
+import { MaySave } from '../../../may-save.tsx';
 
 const shape = createJobWorkChallan.input.shape;
 const line = z.object({ itemId: z.string().min(1, t('stock.line.pick')), qty: z.string(), pick: z.record(z.string(), z.string()), serials: z.array(z.string()) })
@@ -92,7 +93,7 @@ export default function NewJobWorkChallanPage() {
   const router = useRouter();
   const create = useApiMutation(createJobWorkChallan, { invalidates: [listJobWorkChallans] });
   return (
-    <>
+    <MaySave by={createJobWorkChallan}>
       <h1 id="new-challan">{t('stock.jobWork.new.title')}</h1>
       <Form aria-labelledby="new-challan" schema={challanSchema} saved={false} messages={STOCK_MESSAGES} mapIssues={unitsAsSerials}
         defaultValues={{ locationId: '', partyId: '', businessDate: indiaDate(new Date()), notes: '', lines: [blankLine()] }}
@@ -109,6 +110,6 @@ export default function NewJobWorkChallanPage() {
         <Lines />
         <SubmitButton>{t('stock.jobWork.save')}</SubmitButton>
       </Form>
-    </>
+    </MaySave>
   );
 }

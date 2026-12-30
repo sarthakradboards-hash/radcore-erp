@@ -18,6 +18,7 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { StockPick, unitsAsSerials } from '../../../sales/deliveries/stock-pick.tsx';
 import { PickedField } from '../../../sales/picked-field.tsx';
 import { PlaceField, STOCK_MESSAGES } from '../../shared.tsx';
+import { MaySave } from '../../../may-save.tsx';
 
 const shape = createStockTransfer.input.shape;
 const line = z.object({ itemId: z.string().min(1, t('stock.line.pick')), qty: z.string(), pick: z.record(z.string(), z.string()), serials: z.array(z.string()) })
@@ -94,7 +95,7 @@ export default function NewStockTransferPage() {
   const router = useRouter();
   const create = useApiMutation(createStockTransfer, { invalidates: [listStockTransfers, stockTransferApproval.listPending] });
   return (
-    <>
+    <MaySave by={createStockTransfer}>
       <h1 id="new-transfer">{t('stock.transfer.new.title')}</h1>
       <Form aria-labelledby="new-transfer" schema={transferSchema} saved={false} messages={STOCK_MESSAGES} mapIssues={unitsAsSerials}
         defaultValues={{ locationId: '', toId: '', businessDate: indiaDate(new Date()), reason: '', lines: [blankLine()] }}
@@ -109,6 +110,6 @@ export default function NewStockTransferPage() {
         <Lines />
         <SubmitButton>{t('stock.transfer.save')}</SubmitButton>
       </Form>
-    </>
+    </MaySave>
   );
 }

@@ -12,6 +12,7 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { NeedsCost } from '../../../shared.tsx';
 import { BillForm } from '../../bill-form.tsx';
 import { billToForm } from '../../bill-values.ts';
+import { MaySave } from '../../../../may-save.tsx';
 
 export default function EditPurchaseBillPage() {
   const { id } = useParams<{ id: string }>();
@@ -25,7 +26,7 @@ export default function EditPurchaseBillPage() {
   if (b === undefined) return <p>{t('loading')}</p>;
   if (b.status !== 'draft') return <>{back}<p>{t('purchases.bill.notDraft')}</p></>;
   return (
-    <>
+    <MaySave by={updatePurchaseBill}>
       {back}
       <h1 id="edit-bill">{t('purchases.bill.edit.title', { invoice: b.supplierInvoiceNumber })}</h1>
       <NeedsCost><BillForm labelledBy="edit-bill" initial={billToForm(b)} supplier={{ id: b.supplierId, name: b.supplierName }} submit={t('purchases.bill.saveDraft')}
@@ -34,6 +35,6 @@ export default function EditPurchaseBillPage() {
           later(t('purchases.bill.saved'));
           router.push(`/purchases/bills/${id}`);
         }} /></NeedsCost>
-    </>
+    </MaySave>
   );
 }
