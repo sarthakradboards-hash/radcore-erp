@@ -33,6 +33,8 @@ describe.skipIf(!superUrl)('the CA codes leave the seeded texts', () => {
       await client.query(`UPDATE radcore.tds_rates SET note = 'Rent over 50,000 a month, billed by the month (CA-18 confirms)',
         source = 'Finance Act 2025; Income-tax Act 2025 s.393 (CA-18)' WHERE note LIKE 'Rent over%'`);
       await client.query("UPDATE radcore.tds_rates SET source = 'Our CA (CA-18)', note = 'Edited (CA-18 confirms)' WHERE rate = 10 AND yearly_limit = 10000");
+      // And one of the two rent rates the CA has since confirmed.
+      await client.query("UPDATE radcore.tds_rates SET confirmed = true WHERE ctid = (SELECT max(ctid) FROM radcore.tds_rates WHERE note LIKE 'Rent over%')");
       const before = await rows(client);
       for (const statement of statements) await client.query(statement);
       const after = await rows(client);
@@ -41,7 +43,8 @@ describe.skipIf(!superUrl)('the CA codes leave the seeded texts', () => {
       expect(edited(after)).toEqual(edited(before));
       expect(edited(after)).toHaveLength(2);
       expect(after.map((r) => r.text)).toContain('Sponsorship services');
-      expect(after.filter((r) => r.text === 'Rent over 50,000 a month, billed by the month (to be confirmed by your CA)')).toHaveLength(2);
+      expect(after.map((r) => r.text).filter((text) => text.startsWith('Rent over')).toSorted()).toEqual([
+        'Rent over 50,000 a month, billed by the month', 'Rent over 50,000 a month, billed by the month (to be confirmed by your CA)']);
       expect(after.filter((r) => r.source?.endsWith('(CA-18)'))).toEqual(edited(before).filter((r) => r.source !== null));
     } finally {
       await client.query('ROLLBACK');

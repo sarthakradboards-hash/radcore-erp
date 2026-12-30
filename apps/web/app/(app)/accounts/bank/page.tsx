@@ -49,7 +49,7 @@ function ImportStatus({ id, mayUndo, undoable = true }: { id: string; mayUndo: b
   const client = useQueryClient();
   useEffect(() => { if (settled) void refreshLines(client); }, [settled, client]);
   const i = q.data;
-  if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
+  if (q.data === undefined && q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (i === undefined) return <p>{t('loading')}</p>;
   return (
     <section aria-labelledby={captionId}>
@@ -103,7 +103,7 @@ function ImportForm({ accountId }: { accountId: string }) {
   const format = useApiQuery(getStatementFormatContract, { id: accountId });
   const start = useApiMutation(importStatementContract, { invalidates: [listStatementLinesContract, listStatementImportsContract] });
   const [imports, setImports] = useState<string[]>([]);
-  if (format.error !== null) return <FailedNote error={format.error} retry={format.refetch} />;
+  if (format.data === undefined && format.error !== null) return <FailedNote error={format.error} retry={format.refetch} />;
   if (format.data === undefined) return <p>{t('loading')}</p>;
   const latest = imports.at(-1);
   return (
@@ -175,7 +175,7 @@ export default function BankPage() {
   const [picked, setPicked] = useState('');
   const accountId = banks.some((b) => b.id === picked) ? picked : (banks[0]?.id ?? '');
   const body = !mayRead ? <p>{t('books.bank.none')}</p>
-    : money.error !== null ? <p role="alert" className="kit-form-alert">{t('books.bank.noAccounts')}</p>
+    : money.data === undefined && money.error !== null ? <FailedNote error={money.error} retry={money.refetch} />
     : money.data === undefined ? <p>{t('loading')}</p>
     : banks.length === 0 ? <p>{t('books.bank.empty')}</p>
     : (

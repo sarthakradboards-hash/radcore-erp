@@ -5,14 +5,14 @@
 import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { formatDate, formatMoment } from '@radcore/lib-common';
 import { getJob, getJobWork, printJobReceipt } from '@radcore/lib-service/contract';
+import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
-import { StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
-import { ApiError } from '../../../../../lib/api-client.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { OpenFor, TimeLeft } from '../../time-left.tsx';
 import { AssignTechnician } from '../../assign-technician.tsx';
@@ -96,8 +96,7 @@ export default function JobCardPage() {
   if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   // A failed background refresh keeps the job drawn, so what was typed in a tab and the steps already taken stay.
   if (q.data === undefined && q.error !== null) {
-    return q.error instanceof ApiError && q.error.code === 'not_found' ? <p className="admin-notice">{t('jobs.card.notFound')}</p>
-      : <p role="alert" className="admin-notice">{q.error instanceof ApiError ? q.error.envelope.message : t('jobs.err.offline')}</p>;
+    return <Missing back={<Link href="/workshop/jobs">{t('jobs.nav.queue')}</Link>} text={t('jobs.card.notFound')} error={q.error} retry={q.refetch} />;
   }
   if (q.data === undefined) return <p role="status">{t('loading')}</p>;
   const job = q.data;

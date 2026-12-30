@@ -21,13 +21,21 @@ export function PageState({ title, titleId, level = 1, action, children }: {
 
 export const HomeLink = () => <Link className="kit-button kit-button-primary" href="/">{t('notFound.home')}</Link>;
 
-const again = (retry: () => unknown) => <button type="button" className="kit-button" onClick={() => void retry()}>{t('error.retry')}</button>;
+/** The button goes while the read runs again, so the keyboard is first left on the screen (or dialog) around it. */
+export function TryAgain({ retry, primary = false }: { retry: () => unknown; primary?: boolean }) {
+  return (
+    <button type="button" className={primary ? 'kit-button kit-button-primary' : 'kit-button'} onClick={(e) => {
+      e.currentTarget.closest<HTMLElement>('[role="dialog"], main')?.focus({ preventScroll: true });
+      void retry();
+    }}>{t('error.retry')}</button>
+  );
+}
 
 /** A whole screen whose read failed: a refusal offers the way home, anything else another try. */
 export function ReadFailure({ error, retry }: { error: unknown; retry: () => unknown }) {
   const f = readFailure(error);
   return (
-    <PageState title={t(f.refused ? 'state.noAccess' : 'state.failed')} action={f.refused ? <HomeLink /> : again(retry)}>
+    <PageState title={t(f.refused ? 'state.noAccess' : 'state.failed')} action={f.refused ? <HomeLink /> : <TryAgain retry={retry} />}>
       <p role="alert">{f.words}</p>
     </PageState>
   );
@@ -36,5 +44,5 @@ export function ReadFailure({ error, retry }: { error: unknown; retry: () => unk
 /** The same, for a part of a screen that has its own heading. */
 export function FailedNote({ error, retry }: { error: unknown; retry?: (() => unknown) | undefined }) {
   const f = readFailure(error);
-  return <div role="alert" className="kit-form-alert">{f.words}{f.refused || retry === undefined ? null : <> {again(retry)}</>}</div>;
+  return <div role="alert" className="kit-form-alert">{f.words}{f.refused || retry === undefined ? null : <> <TryAgain retry={retry} /></>}</div>;
 }

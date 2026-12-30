@@ -59,7 +59,7 @@ export async function claimSavedOnce(ctx: Ctx, claim: SavedOnceClaim): Promise<S
   // Deleted between the two statements by the clean-up job: rare, and a retry with the same key then simply runs.
   if (earlier === undefined) throw new AppError('conflict', 'This request crossed another one. Please try again');
   if (earlier.inputHash !== inputHash) {
-    throw new AppError('idempotency_mismatch', 'This idempotency key was used for a different request');
+    throw new AppError('idempotency_mismatch', 'This page has already sent a different save. Reload the page and check what was saved before trying again.');
   }
   if (!earlier.kept) {
     throw new AppError('answer_not_kept', 'This was already done, and its answer is not kept. Please start again');
