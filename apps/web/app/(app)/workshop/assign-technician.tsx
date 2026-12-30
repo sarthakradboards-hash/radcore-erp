@@ -16,9 +16,11 @@ import { t } from '../../../lib/i18n/index.ts';
 type Data = z.output<typeof getTechnicians.output>;
 type Job = Pick<Data['jobs'][number], 'id' | 'number' | 'technicianId'>;
 
-const CODES = ['cannot_work_jobs', 'wrong_status', 'same_technician'] as const;
+const CODES = ['cannot_work_jobs', 'wrong_status', 'same_technician', 'reason_needed'] as const;
 const MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`tech.err.${c}`)]));
-const schema = z.object({ userId: z.string().min(1, t('tech.assign.choose')), reason: reassignJob.input.shape.reason });
+const first = z.object({ userId: z.string().min(1, t('tech.assign.choose')), reason: z.string() });
+// A move also says why.
+const moving = first.extend({ reason: reassignJob.input.shape.reason.unwrap() });
 
 // A holder whose role no longer works jobs isn't among the people; the technicians list may still name them.
 const holderName = (data: Data, id: string) =>
@@ -37,6 +39,9 @@ export function AssignDialog({ job, data, onClose, onDone }: {
 }) {
   const move = useApiMutation(reassignJob, { invalidates: [getTechnicians, getJob, getJobQueue] });
   const held = job !== null && job.technicianId !== null;
+  // Somebody else assigned it while the pop-up was open: the server calls this a move, so the box appears.
+  const [raced, setRaced] = useState<string | null>(null);
+  const why = held || (job !== null && raced === job.id);
   const people = data?.people ?? [];
   const holder = data === undefined || job === null || job.technicianId === null ? undefined : holderName(data, job.technicianId);
   return (
@@ -44,16 +49,17 @@ export function AssignDialog({ job, data, onClose, onDone }: {
       title={t(held ? 'tech.reassign.title' : 'tech.assign.title', { number: job?.number ?? '' })}
       {...(holder !== undefined && { description: t('tech.assign.now', { name: holder }) })}>
       {job === null ? null : (
-        <Form schema={schema} saved={false} messages={MESSAGES} defaultValues={{ userId: '', reason: '' }}
+        <Form schema={why ? moving : first} saved={false} messages={MESSAGES} defaultValues={{ userId: '', reason: '' }}
           onSubmit={async (v) => {
-            const { outsideRules } = await move.submit({ id: job.id, ...v });
+            const { outsideRules } = await move.submit({ id: job.id, userId: v.userId, ...(why && { reason: v.reason }) })
+              .catch((e: { code?: string }) => { if (e.code === 'reason_needed') setRaced(job.id); throw e; });
             onClose();
             onDone(t(outsideRules ? (held ? 'tech.reassign.outside' : 'tech.assign.outside') : held ? 'tech.reassign.done' : 'tech.assign.done'));
           }}>
           <SelectField name="userId" label={t('tech.reassign.to')} placeholder={t('tech.reassign.to')}
             options={people.filter((p) => p.id !== job.technicianId).map((p) => ({ value: p.id, label: p.name }))} />
           {data === undefined ? null : <Outside data={data} jobId={job.id} />}
-          <TextAreaField name="reason" label={t('tech.reassign.reason')} hint={t('tech.reassign.reason.hint')} rows={3} />
+          {why ? <TextAreaField name="reason" label={t('tech.reassign.reason')} hint={t('tech.reassign.reason.hint')} rows={3} /> : null}
           <FormActions cancel={t('tech.cancel')} submit={t(held ? 'tech.reassign' : 'tech.assign')} />
         </Form>
       )}

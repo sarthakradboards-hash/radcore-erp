@@ -79,6 +79,7 @@ export const technicians = {
   'tech.err.has_open_jobs': 'This technician still has open jobs: reassign them first.',
   'tech.err.wrong_status': 'This job can no longer be reassigned.',
   'tech.err.same_technician': 'The job is already with this person.',
+  'tech.err.reason_needed': 'Somebody has just assigned this job. Say why you are moving it.',
   'tech.alarm.title': 'New job',
   'tech.alarm.job': 'Job {number}, {model}',
   'tech.alarm.gotIt': 'Got it',
