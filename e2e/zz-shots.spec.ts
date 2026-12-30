@@ -106,7 +106,7 @@ const SCREENS: Record<string, (page: Page) => Promise<void>> = {
   '4b-new-party-shipping': async (page) => {
     await page.goto('/admin/parties');
     await page.getByRole('button', { name: 'New party' }).click();
-    await page.getByRole('dialog').evaluate((n) => { n.scrollTop = n.scrollHeight; });
+    await page.getByRole('dialog').locator('form').evaluate((n) => { n.scrollTop = n.scrollHeight; });
   },
   '5-quick-bill': async (page) => {
     await page.goto('/sales/quick-bill');
