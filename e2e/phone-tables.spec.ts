@@ -17,6 +17,9 @@ const LISTS = [
   '/sales/credit-notes', '/sales/deliveries', '/sales/delivery-returns', '/sales/invoices', '/sales/orders', '/sales/quotes',
   '/stock/adjustments', '/stock/counts', '/stock/job-work', '/stock/transfers', '/tasks/my-work', '/workshop/counter',
   '/workshop/jobs', '/workshop/register',
+  '/accounts/gst/filings/approvals', '/accounts/tds/rates', '/admin/audit', '/admin/integrations', '/admin/sessions',
+  '/admin/whatsapp', '/admin/workshop', '/admin/workshop/parts', '/crm/ad-spend', '/crm/set-aside', '/hr/holidays',
+  '/hr/leave-types', '/hr/statutory',
   '/stock/job-work/receipts', '/stock/on-hand', '/stock/online-items', '/stock/units', '/tasks/assets', '/tasks/routines',
 ];
 
@@ -52,12 +55,16 @@ for (const width of [320, 360, 768]) {
     test.setTimeout(300_000);
     await page.setViewportSize({ width, height: 800 });
     const wrong: string[] = [];
+    const empty: string[] = [];
     for (const path of LISTS) {
       await page.goto(path);
       await page.locator('h1').first().waitFor();
       await page.waitForLoadState('networkidle');
       wrong.push(...(await page.evaluate(faults)).map((f) => `${path}: ${f}`));
+      if ((await page.locator('.kit-table tbody tr').count()) === 0) empty.push(path);
     }
+    // A list with no seeded rows was opened but not measured: say which, so nobody takes it as checked.
+    console.log(`no rows at ${width}: ${empty.join(' ')}`);
     expect(wrong).toEqual([]);
     // Seeded rows are really there, so the measure above is not of empty tables.
     await page.goto('/admin/users');
