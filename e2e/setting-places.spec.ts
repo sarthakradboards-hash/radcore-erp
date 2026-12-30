@@ -68,5 +68,9 @@ test('places are named in the list, picked by name and saved as ids, at 320 px',
   await expectAccessible(page);
   await save();
 
-  expect(saved).toEqual([{ key: 'service.bay', value: bay }, { key: 'stock.shopify_places', value: `${bay},${store}` }]);
+  await change('The parts store');
+  await dialog.getByRole('button', { name: `Remove Old shelf ${R}` }).click();
+  await save();
+
+  expect(saved).toEqual([{ key: 'service.bay', value: bay }, { key: 'stock.shopify_places', value: `${bay},${store}` }, { key: 'service.parts_place', value: null }]);
 });

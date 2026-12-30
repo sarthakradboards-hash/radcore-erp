@@ -42,7 +42,7 @@ export function PlaceForm({ setting, record, onSave }: { setting: Setting; recor
     <Form schema={referenceSchema} saved={false} messages={MESSAGES} defaultValues={{ reason: '' }}
       onSubmit={({ reason }) => onSave(ids.length === 0 ? null : ids.join(','), reason)}>
       <p>{setting.description}</p>
-      {many && ids.length > 0 ? (
+      {ids.length > 0 ? (
         <ul aria-label={t('admin.settings.places.chosen')}>
           {ids.map((id) => (
             <li key={id}>{name(id)}{' '}
