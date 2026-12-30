@@ -18,6 +18,7 @@ import { useApiMutation, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../decimal.ts';
 import { MESSAGES } from '../shared.tsx';
+import { isPlaceRecord, PlaceForm } from './places.tsx';
 import { sent } from './sent.ts';
 import type { PriceList, Setting } from './types.ts';
 
@@ -35,7 +36,7 @@ function startValue(s: Setting): string | boolean {
   return String(v);
 }
 
-/** A reference setting's record, chosen with the kit's Picker (only the default price list is one so far). */
+/** The default price list, chosen with the kit's Picker; places have their own form. */
 function ReferenceForm({ setting, onSave }: { setting: Setting; onSave: (id: string | null, why: string) => Promise<unknown> }) {
   const [query, setQuery] = useState('');
   const [list, setList] = useState<PriceList | null>(null);
@@ -59,7 +60,9 @@ export function EditSetting({ setting, onClose }: { setting: Setting | null; onC
   return (
     <Dialog open={setting !== null} onOpenChange={(open) => { if (!open) onClose(); }}
       title={t('admin.settings.change.title', { name: setting?.label ?? '' })} description={t('admin.settings.change.body')}>
-      {setting === null || input === undefined ? null : input.kind === 'reference' ? (
+      {setting === null || input === undefined ? null : input.kind === 'reference' && isPlaceRecord(input.record) ? (
+        <PlaceForm setting={setting} record={input.record} onSave={async (value, why) => { await save.submit({ key: setting.key, value, reason: why }); saved(setting.label); }} />
+      ) : input.kind === 'reference' ? (
         <ReferenceForm setting={setting} onSave={async (id, why) => { await save.submit({ key: setting.key, value: id, reason: why }); saved(setting.label); }} />
       ) : (
         <Form schema={schema} saved={false} messages={MESSAGES} defaultValues={{ value: startValue(setting), reason: '' }}

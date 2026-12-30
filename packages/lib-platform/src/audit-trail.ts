@@ -3,9 +3,9 @@
 // "[redacted]" (references, not copies, M6-16), so nothing of theirs could be unmasked. A cost column is kept as it is,
 // so its values are masked here for a viewer without cost:read (COST_COLUMNS, ADR-001 §7a).
 import { after, auditLog, changeReasons, onIndiaDays, platformTx } from '@radcore/db/platform';
-import { vAuditedTables } from '@radcore/db/views';
-import { maskOf } from '@radcore/lib-common';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { vAuditedTables, vAuditLabels } from '@radcore/db/views';
+import { idString, maskOf } from '@radcore/lib-common';
+import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { listAuditedTables, listAuditTrail } from './contract.ts';
 import type { Ctx } from './ctx.ts';
@@ -61,15 +61,64 @@ export const COST_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.
   supplier_return_lines: Object.freeze(['rate', 'unbilled_value']),
 });
 
+// What reading a record of each kind in v_audit_labels takes (RAD-277): without it, at every scope, the trail says
+// only what kind of record it is, never its name or number.
+const LABEL_READS: Readonly<Record<string, readonly string[]>> = {
+  'sales:read': ['invoices', 'credit_notes', 'deliveries', 'delivery_returns', 'sales_quotes', 'sales_orders'],
+  'bookings:read': ['vehicle_bookings'],
+  'purchasing:read': ['purchase_orders', 'goods_receipts', 'purchase_bills', 'supplier_returns', 'supplier_credits'],
+  'expenses:read': ['expenses', 'expense_categories'],
+  'payments:read': ['payments', 'transfers', 'gst_payments'],
+  'tds:read': ['tds_deposits'],
+  'journal:read': ['journal_entries', 'accounts'],
+  'jobs:read': ['jobs'],
+  'stock:read': ['stock_transfers', 'stock_counts', 'stock_adjustments', 'job_work_challans', 'job_work_receipts'],
+  'reports:read': ['opening_balances'],
+  'parties:read': ['parties'],
+  'items:read': ['items', 'item_categories'],
+  'locations:read': ['locations'],
+  'prices:read': ['price_lists'],
+  'leads:read': ['leads'],
+  'leads:setup': ['lead_sources'],
+  'campaigns:read': ['campaigns'],
+  'employees:read': ['employees'],
+  'users:read': ['users'],
+};
+const NEEDS = new Map(Object.entries(LABEL_READS).flatMap(([permission, tables]) => tables.map((table) => [table, permission] as const)));
+// No record has an empty owner, so this asks for the permission over everyone's records.
+const mayName = (ctx: Ctx, table: string) => {
+  const permission = NEEDS.get(table);
+  return permission !== undefined && ctx.can(permission, { owner: '' });
+};
+
+// A record's id as a value holds it: bare, or a person's as "user:<id>".
+const idIn = (v: unknown) => (typeof v === 'string' && idString().safeParse(v.replace(/^user:/, '')).success ? v.replace(/^user:/, '') : null);
+
+/** The kind, and the name or number where this viewer may see it, of each id on the page, in one read. */
+async function labelsOf(ctx: Ctx, ids: readonly string[]): Promise<Map<string, { table: string; label: string | null }>> {
+  const rows = ids.length === 0 ? [] : await platformTx(ctx).select({ table: vAuditLabels.tableName, id: vAuditLabels.id, label: vAuditLabels.label })
+    .from(vAuditLabels).where(inArray(vAuditLabels.id, [...ids]));
+  return new Map(rows.map((r) => [r.id ?? '', { table: r.table ?? '', label: mayName(ctx, r.table ?? '') ? r.label : null }]));
+}
+
+/** The documents with exactly this number that this viewer may see. */
+async function numberedRecords(ctx: Ctx, number: string): Promise<{ table: string; id: string }[]> {
+  const rows = await platformTx(ctx).select({ table: vAuditLabels.tableName, id: vAuditLabels.id }).from(vAuditLabels)
+    .where(and(eq(vAuditLabels.numbered, true), eq(vAuditLabels.label, number)));
+  return rows.map((r) => ({ table: r.table ?? '', id: r.id ?? '' })).filter((r) => mayName(ctx, r.table));
+}
+
 /** listAuditTrail (audit:read): newest first. */
 export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output> {
-  const { occurred, tableName, recordId, principal, op } = input.filter;
+  const { occurred, tableName, recordId, principal, op, number } = input.filter;
   const key = auditPageStart(occurred, input.after);
   const tx = platformTx(ctx);
+  // A document's rows and its lines' rows.
+  const numbered = number === undefined ? undefined : await numberedRecords(ctx, number);
   const rows = await tx.select({
     id: auditLog.id, occurredAt: auditLog.occurredAt, seq: auditLog.seq, tableName: auditLog.tableName,
     recordId: auditLog.recordId, op: auditLog.op, changed: auditLog.changed, createdBy: auditLog.createdBy,
-    reasonId: auditLog.reasonId,
+    reasonId: auditLog.reasonId, ownerId: auditLog.ownerId,
   }).from(auditLog)
     .where(and(
       onIndiaDays(auditLog.occurredAt, occurred),
@@ -77,6 +126,10 @@ export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output
       recordId === undefined ? undefined : eq(auditLog.recordId, recordId),
       principal === undefined ? undefined : eq(auditLog.createdBy, principalKey(principal)),
       op === undefined ? undefined : eq(auditLog.op, op),
+      // Table and id together, as ix_audit_log_table_record has them; with no document, inArray of nothing matches nothing.
+      numbered === undefined ? undefined : or(
+        ...numbered.map((d) => and(eq(auditLog.tableName, d.table), eq(auditLog.recordId, d.id))),
+        inArray(auditLog.ownerId, numbered.map((d) => d.id))),
       after([auditLog.occurredAt, auditLog.seq], key && [key.occurredAt, key.seq], 'desc'),
     ))
     .orderBy(desc(auditLog.occurredAt), desc(auditLog.seq))
@@ -89,15 +142,25 @@ export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output
   const reasons = new Map(reasonIds.length === 0 ? [] : (await tx.select({ id: changeReasons.id, reason: changeReasons.reason })
     .from(changeReasons).where(inArray(changeReasons.id, reasonIds))).map((c) => [c.id, c.reason]));
   const seesCost = ctx.shows('cost');
+  // Read from what is answered, so a masked or redacted value is never looked up.
+  const shown = page.map((r) => {
+    const changed = changedOf(r.op, r.changed, seesCost ? [] : COST_COLUMNS[r.tableName] ?? []);
+    const ids = [r.recordId, r.ownerId, ...Object.values(changed).flatMap((pair) => Object.values(pair))].map(idIn).filter((id) => id !== null);
+    return { ...r, changed, ids };
+  });
+  const labels = await labelsOf(ctx, [...new Set(shown.flatMap((r) => r.ids))]);
   return {
-    items: page.map((r) => ({
+    items: shown.map((r) => ({
       id: r.id,
       occurredAt: isoMoment(r.occurredAt),
       principal: principalOf(r.createdBy),
       tableName: r.tableName,
       recordId: r.recordId,
       op: z.enum(['insert', 'update', 'delete']).parse(r.op),
-      changed: changedOf(r.op, r.changed, seesCost ? [] : COST_COLUMNS[r.tableName] ?? []),
+      changed: r.changed,
+      // A line's record: the document or master it is part of.
+      ownerId: r.ownerId === r.recordId ? null : r.ownerId,
+      refs: Object.fromEntries(r.ids.flatMap((id) => { const ref = labels.get(id); return ref === undefined ? [] : [[id, ref]]; })),
       reason: r.reasonId === null ? null : reasons.get(r.reasonId) ?? null,
     })),
     next,

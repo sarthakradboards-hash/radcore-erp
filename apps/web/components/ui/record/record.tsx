@@ -7,7 +7,7 @@ import { ApiError } from '../../../lib/api-client.ts';
 import { readFailure } from '../../../lib/api/read-failure.ts';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
-import { PageState } from '../page-state.tsx';
+import { PageState, TryAgain } from '../page-state.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import './record.css';
 
@@ -57,7 +57,7 @@ export function Missing({ back, text, error, retry, level }: { back: ReactNode; 
   const gone = error instanceof ApiError && error.status < 500 && !f.refused;
   return (
     <PageState title={t(f.refused ? 'state.noAccess' : 'state.failed')} level={level}
-      action={<>{f.refused ? null : <button type="button" className="kit-button kit-button-primary" onClick={() => void retry()}>{t('error.retry')}</button>}{back}</>}>
+      action={<>{f.refused ? null : <TryAgain retry={retry} primary />}{back}</>}>
       <p role="alert">{gone ? text : f.words}</p>
     </PageState>
   );

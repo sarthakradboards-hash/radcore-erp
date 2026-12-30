@@ -1,6 +1,6 @@
 // What the audit trail says in place of database names and stored values (RAD-277). The rows arrive as the server sends
 // them: a mask stays a mask, for the kit's <Pii> to say "Hidden", never its JSON (e2e on #230).
-import { asPrice, asWritten, dateString, formatDate, formatMoment, formatMoney, isMasked, type Masked } from '@radcore/lib-common';
+import { asPrice, asWritten, dateString, dec, formatDate, formatMoment, formatMoney, isMasked, type Masked } from '@radcore/lib-common';
 import { z } from 'zod';
 import { AUDIT_COLUMNS, AUDIT_TABLES } from '../../../../lib/i18n/audit.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -8,7 +8,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 const ACRONYMS = new Set(['gst', 'gstin', 'gstr1', 'gstr3b', 'cgst', 'sgst', 'igst', 'rcm', 'hsn', 'sac', 'tds', 'pan', 'sku', 'po',
   'upi', 'ifsc', 'utr', 'arn', 'irn', 'cin', 'cpin', 'bsr', 'pf', 'eps', 'edli', 'esic', 'lwf', 'pt', 'uan', 'ip', 'url', 'id', 'qc']);
 const plain = (name: string) => {
-  const text = name.split('_').map((w) => (ACRONYMS.has(w) ? w.toUpperCase() : w)).join(' ');
+  const text = name.replace(/(?<=[a-z])[A-Z]/g, (c) => `_${c.toLowerCase()}`).split('_').map((w) => (ACRONYMS.has(w) ? w.toUpperCase() : w)).join(' ');
   return text.charAt(0).toUpperCase() + text.slice(1);
 };
 const one = (name: string) => name.replace(/ies$/, 'y').replace(/(ch|ss|us|x)es$/, '$1').replace(/(?<!s|u)s$/, '');
@@ -42,9 +42,60 @@ export function kindOf(table: string, column: string): 'money' | 'price' | 'perc
 }
 
 const WORDED = names('status kind type mode direction side source op charge credit credit_reason');
+// The same names where they aren't coded everywhere: a security event's detail (table ''), and these columns.
+const EVENT_WORDED = names('how change reason');
+const WORDED_IN = names('jobs.outcome jobs.warranty leads.stage estimates.answered_how test_rides.outcome sessions.ended_reason');
+// Codes by the column's ending too (entry_kind, gst_type), and the ones named otherwise.
+const CODED_ENDING = /_(kind|type|status|mode)$|^system_key$/;
 const WORD = /^[a-z]+(_[a-z0-9]+)*$/;
 // As Postgres writes a timestamptz into JSON, with its offset.
 const MOMENT = z.iso.datetime({ offset: true });
+
+/** "an invoice": a record this viewer may not open, or one with no number. */
+export const aKind = (table: string): string => {
+  const name = tableName(table).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
+  // By sound: "a user", "a unit", but "an HSN code".
+  return `${/^([aeio]|u(?!ni|se)|[FHLMNRSX][A-Z])/.test(name) ? 'an' : 'a'} ${name}`;
+};
+
+// The app's page for a record of a table, where it has one.
+const PAGES = new Map(Object.entries({
+  invoices: '/sales/invoices', credit_notes: '/sales/credit-notes', deliveries: '/sales/deliveries', delivery_returns: '/sales/delivery-returns',
+  sales_quotes: '/sales/quotes', sales_orders: '/sales/orders', vehicle_bookings: '/sales/bookings', purchase_orders: '/purchases/orders',
+  goods_receipts: '/purchases/receipts', purchase_bills: '/purchases/bills', supplier_returns: '/purchases/returns',
+  expenses: '/accounts/expenses', payments: '/accounts/payments', journal_entries: '/accounts/journal', transfers: '/accounts/transfers',
+  jobs: '/workshop/jobs', stock_transfers: '/stock/transfers', stock_counts: '/stock/counts', stock_adjustments: '/stock/adjustments',
+  job_work_challans: '/stock/job-work', job_work_receipts: '/stock/job-work/receipts', parties: '/admin/parties', items: '/admin/items',
+  price_lists: '/admin/price-lists', leads: '/crm/leads', employees: '/hr/employees',
+}));
+export const recordHref = (table: string, id: string): string | null => {
+  const page = PAGES.get(table);
+  return page === undefined ? null : `${page}/${id}`;
+};
+
+// A `_key` column is the matching form of the one beside it, so it isn't said twice. These are named otherwise.
+const KEY_OF: Readonly<Record<string, string>> = {
+  batch_key: 'batch_no', serial_key: 'serial_no', chassis_key: 'chassis_no', supplier_invoice_key: 'supplier_invoice_number',
+  note_key: 'note_number',
+};
+export const repeats = (column: string, changed: object): boolean =>
+  column.endsWith('_key') && (KEY_OF[column] ?? column.slice(0, -4)) in changed;
+
+const AN_ID = /^(user:)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+// A stored list or object (a delivery line's picks) as words. Ids inside one aren't looked up, so none is shown.
+function listed(table: string, column: string, v: object): string {
+  const one = (name: string, x: unknown): string => {
+    if (typeof x === 'string' && AN_ID.test(x)) return t('admin.audit.a');
+    const said = auditValue(table, name, x);
+    return typeof said === 'string' ? said : t('admin.audit.hidden');
+  };
+  const parts = Array.isArray(v) ? v.map((x) => one(column, x)) : Object.entries(v).map(([k, x]) => {
+    const name = k.replace(/(?<=[a-z0-9])[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+    return `${columnName(name)}: ${one(name, x)}`;
+  });
+  return parts.join(Array.isArray(v) ? '; ' : ', ') || t('admin.audit.none');
+}
 
 /** One stored value as a person reads it. */
 export function auditValue(table: string, column: string, v: unknown): string | Masked {
@@ -57,11 +108,14 @@ export function auditValue(table: string, column: string, v: unknown): string | 
     const kind = kindOf(table, column);
     if (kind === 'money') return formatMoney(String(v));
     // A unit price keeps a third paisa place when it has one, which money's two places would round away.
-    if (kind === 'price') return Number.isInteger(v * 100) ? formatMoney(String(v)) : `₹${asPrice(String(v))}`;
+    if (kind === 'price') return dec(String(v)).decimalPlaces() <= 2 ? formatMoney(String(v)) : `₹${asPrice(String(v))}`;
     return kind === 'percent' ? `${asWritten(String(v))}%` : String(v);
   }
-  if (typeof v !== 'string') return JSON.stringify(v);
+  if (typeof v !== 'string') return listed(table, column, v as object);
   if (dateString().safeParse(v).success) return formatDate(v);
   if (MOMENT.safeParse(v).success) return formatMoment(new Date(v));
-  return WORDED.has(column) && WORD.test(v) ? plain(v) : v;
+  // document_table and its like hold a table's name.
+  if (column.endsWith('_table') && WORD.test(v)) return tableName(v);
+  const coded = WORDED.has(column) || CODED_ENDING.test(column) || WORDED_IN.has(`${table}.${column}`) || (table === '' && EVENT_WORDED.has(column));
+  return coded && WORD.test(v) ? plain(v) : v;
 }

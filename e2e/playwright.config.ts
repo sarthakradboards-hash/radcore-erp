@@ -35,7 +35,9 @@ const FIREFOX = [
   'hr-employees',
   'kit',
   'leave-guard',
+  'new-row-focus',
   'list-tools',
+  'table-fit',
 ];
 const WEBKIT = [
   'auth-[a-z-]+',
@@ -46,7 +48,9 @@ const WEBKIT = [
   'half-date',
   'kit',
   'leave-guard',
+  'new-row-focus',
   'list-tools',
+  'table-fit',
 ];
 const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${specs.join('|')})\\.spec\\.ts$`);
 
