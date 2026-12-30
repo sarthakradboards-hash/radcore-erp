@@ -7,6 +7,7 @@ import { allocatePaymentContract, getPartyStatement, listPaymentsContract, recor
 import { dec, formatMoney, indiaDate, isMasked, looksLikeCardNumber, moneyString } from '@radcore/lib-common';
 import { getPurchaseBill, listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import { getInvoice, listInvoices } from '@radcore/lib-sales/contract';
+import { useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -16,7 +17,7 @@ import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
-import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
+import { readAnew, readListAnew, useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { SUPPLIER_MESSAGES } from '../../accounts/payments/allocate-form.tsx';
 import { PAYMENT_MESSAGES } from '../../accounts/payments/payment-form.tsx';
@@ -48,8 +49,14 @@ function ThisGets({ target }: { target: Target & { due: string } }) {
 }
 
 function PaymentDialog({ target, warnings, onClose, onSubmit }: {
-  target: Target & { due: string }; warnings: React.ReactNode; onClose: () => void; onSubmit: (values: Values) => Promise<void>;
+  target: Target & { due: string }; warnings: React.ReactNode; onClose: () => void; onSubmit: (values: Values, open: () => boolean) => Promise<void>;
 }) {
+  // Cancel, Escape and × work while a save is waiting on its read, and the save must know (RAD-265).
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const accounts = useMoneyAccounts();
   const receipt = target.side === 'receipt';
   return (
@@ -57,7 +64,7 @@ function PaymentDialog({ target, warnings, onClose, onSubmit }: {
       messages={receipt ? PAYMENT_MESSAGES : SUPPLIER_MESSAGES}
       defaultValues={{ amount: target.due, accountId: '', businessDate: indiaDate(new Date()), reference: '', split: target.others.map(() => '') }}
       description={t(receipt ? 'sales.invoice.pay.over' : 'books.pay.split.over.payment')}
-      cancel={t('sales.cancel')} action={t('sales.invoice.pay')} onSubmit={onSubmit}>
+      cancel={t('sales.cancel')} action={t('sales.invoice.pay')} onSubmit={(v) => onSubmit(v, () => mounted.current)}>
       {warnings}
       <TextField name="amount" label={t('sales.invoice.pay.amount')} inputMode="decimal" autoComplete="off" />
       <SelectField name="accountId" label={t('sales.invoice.pay.account')} placeholder={t('sales.invoice.pay.account.none')}
@@ -96,15 +103,19 @@ const toHeading = () => setTimeout(() => {
   heading.focus();
 }, 0);
 
+/** What is owed on the document and on the party's other open ones; `due` null when it can't be told. */
+type Balance = Pick<Target, 'due' | 'others'>;
+
 /** A read behind what's offered: a failed refresh keeps the old figures, and paying them again would pay twice. */
 type Read = { error: unknown; refetch: () => unknown };
 
-function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read[]) {
+function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read[], read: () => Promise<Balance>) {
   const stale = reads.some((r) => r.error !== null);
   // The notice is announced, and when a retry clears it the button that had focus goes with it.
   const retried = useRef(false);
   useEffect(() => {
-    if (stale) later(t('books.pay.stale'));
+    // The button goes with the figures, and may have had the focus.
+    if (stale) { later(t('books.pay.stale')); toHeading(); }
     else if (retried.current) { retried.current = false; toHeading(); }
   }, [stale]);
   const { permissions } = useMe();
@@ -119,6 +130,27 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
   // shortcut: forgotten on reload; the warnings below still name what is waiting or unapplied.
   const [held, setHeld] = useState('');
   const receipt = target?.side === 'receipt';
+  const [asking, setAsking] = useState(false);
+  const [said, setSaid] = useState<string | null>(null);
+  // The balance is asked on the press: someone else may have taken money since this page read it (RAD-265).
+  const press = async (on: Target) => {
+    if (asking) return;
+    setAsking(true);
+    setSaid(null);
+    try {
+      const { due, others } = await read();
+      if (due !== null && dec(due).gt(0)) setOpen({ ...on, due, others });
+      else {
+        setSaid(t('books.pay.nothingOwed'));
+        reads.forEach((r) => void r.refetch());
+        toHeading();
+      }
+    } catch {
+      // The failed read marks the figures stale: the notice below says so and offers the retry.
+    } finally {
+      setAsking(false);
+    }
+  };
 
   const may = mayPay && !stale && target !== null && target.due !== null && dec(target.due).gt(0)
     && permissions.includes('payments:write') && permissions.includes('money_accounts:read');
@@ -142,20 +174,34 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
   );
 
   return {
-    button: may && held !== target.id ? <button type="button" className="kit-button kit-button-primary" onClick={() => setOpen({ ...target, due: target.due! })}>{t('sales.invoice.pay')}</button> : null,
+    button: may && held !== target.id ? (
+      <button type="button" className="kit-button kit-button-primary" aria-disabled={asking} aria-busy={asking} onClick={() => void press(target)}>{t('sales.invoice.pay')}</button>
+    ) : null,
     dialog: (
       <>
         {stale ? (
           <p className="admin-notice">{t('books.pay.stale')} <button type="button" className="kit-button" onClick={() => { retried.current = true; reads.forEach((r) => void r.refetch()); }}>{t('error.retry')}</button></p>
         ) : null}
         {warnings}
+        {said === null ? null : <p role="alert" className="kit-form-alert">{said}</p>}
         {unapplied === null ? null : (
           <p role="alert" className="kit-form-alert">{unapplied.text} <Link href={`/accounts/payments/${unapplied.id}`}>{t(receipt ? 'sales.invoice.pay.open' : 'books.pay.loose.open.payment')}</Link></p>
         )}
         {open !== null && target !== null ? (
-          <PaymentDialog target={open} warnings={warnings} onClose={() => { setOpen(null); if (stale) toHeading(); }} onSubmit={async (v) => {
-            const target = open;
+          <PaymentDialog target={open} warnings={warnings} onClose={() => { setOpen(null); if (stale) toHeading(); }} onSubmit={async (v, stillOpen) => {
             const { reference, split, ...values } = v;
+            // Read again before any money is recorded. What was typed stays; a second press records it on the new figures.
+            const now = await read();
+            if (!stillOpen()) return;
+            const due = now.due ?? '0.00';
+            const others = open.others.map((d) => ({ ...d, open: now.others.find((o) => o.id === d.id)?.open ?? '0.00' }));
+            const elsewhere = others.some((d, i) => split[i] !== '' && dec(split[i]!).gt(d.open));
+            if (elsewhere || dec(paymentSplit(v.amount, split, open.due)).gt(due)) {
+              setOpen({ ...open, due, others });
+              const message = t(elsewhere ? 'books.pay.changed.other' : 'books.pay.changed', { due: formatMoney(due) });
+              throw new ApiError(409, { code: 'balance_changed', message, requestId: '', issues: [] });
+            }
+            const target = { ...open, due };
             const saved = await record.submit({ kind: target.side, partyId: target.partyId, ...values, ...(reference === '' ? {} : { reference }) });
             setOpen(null);
             setHeld(target.id);
@@ -171,6 +217,12 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
               ...(dec(gets).gt(0) ? [{ documentTable: target.table, documentId: target.id, amount: gets }] : []),
               ...target.others.flatMap((d, i) => (split[i] === '' ? [] : [{ documentTable: d.table, documentId: d.id, amount: split[i]! }])),
             ];
+            // Nothing owed any more and nothing split: it stays on account.
+            if (lines.length === 0) {
+              setHeld('');
+              later(t('books.pay.recorded', { number }));
+              return;
+            }
             try {
               await allocate.submit({ id: saved.id, businessDate: v.businessDate, lines });
               setHeld('');
@@ -193,26 +245,41 @@ export function useInvoicePayment(invoice: Invoice | undefined, page: Read) {
   const { permissions } = useMe();
   const today = indiaDate(new Date());
   const mayRead = invoice?.status === 'posted' && permissions.includes('receivables:read');
-  const statement = useApiQuery(getPartyStatement, { id: invoice?.partyId ?? '', from: today, to: today }, { enabled: mayRead });
-  const open = mayRead ? statement.data?.openBills : undefined;
+  const client = useQueryClient();
+  const asked = { id: invoice?.partyId ?? '', from: today, to: today };
+  const statement = useApiQuery(getPartyStatement, asked, { enabled: mayRead });
   // What is open on this invoice; a bill the statement no longer lists is paid.
-  const mine = open?.find((b) => b.table === 'invoices' && b.id === invoice!.id);
-  const due = open === undefined ? null : mine?.open ?? '0.00';
-  const others = (open ?? []).filter((b) => b !== mine && dec(b.open).gt(0))
-    .map((b) => ({ table: b.table, id: b.id, label: b.documentNumber ?? b.entryNumber, open: b.open, date: b.date }));
+  const balance = (open: NonNullable<typeof statement.data>['openBills'] | undefined): Balance => {
+    const mine = open?.find((b) => b.table === 'invoices' && b.id === invoice!.id);
+    return {
+      due: open === undefined ? null : mine?.open ?? '0.00',
+      others: (open ?? []).filter((b) => b !== mine && dec(b.open).gt(0))
+        .map((b) => ({ table: b.table, id: b.id, label: b.documentNumber ?? b.entryNumber, open: b.open, date: b.date })),
+    };
+  };
+  const { due, others } = balance(mayRead ? statement.data?.openBills : undefined);
   const target: Target | null = mayRead ? { side: 'receipt', table: 'invoices', id: invoice.id, partyId: invoice.partyId, date: invoice.businessDate, due, others } : null;
   // The statement only for those who read it: refetch() runs a switched-off query too, and the refusal would stick.
-  return { due, ...usePayment(target, true, mayRead ? [page, statement] : [page]) };
+  const read = async () => balance((await readAnew(client, getPartyStatement, asked)).openBills);
+  return { due, ...usePayment(target, true, mayRead ? [page, statement] : [page], read) };
 }
 
 export function useBillPayment(bill: Bill | undefined, page: Read) {
   const posted = bill?.status === 'posted';
-  const list = useApiList(listPurchaseBills, { filter: { supplierId: bill?.supplierId ?? '', open: true } }, { limit: 50, enabled: posted });
+  const client = useQueryClient();
+  const asked = { filter: { supplierId: bill?.supplierId ?? '', open: true as const } };
+  const list = useApiList(listPurchaseBills, asked, { limit: 50, enabled: posted });
   // Without cost:read the amount owed is masked, so there is nothing to pay from here (RAD-232).
-  const due = posted && !isMasked(bill.open) ? bill.open : null;
+  const owed = (b: Bill | undefined) => (b?.status === 'posted' && !isMasked(b.open) ? b.open : null);
   // shortcut: the first 50 open bills are offered for the split; the rest are applied from the payment's page.
-  const others = list.items.flatMap((b) => (b.id === bill?.id || b.open === null || isMasked(b.open) || !dec(b.open).gt(0) ? []
+  const rest = (rows: typeof list.items) => rows.flatMap((b) => (b.id === bill?.id || b.open === null || isMasked(b.open) || !dec(b.open).gt(0) ? []
     : [{ table: 'purchase_bills', id: b.id, label: `${b.number ?? ''} (${b.supplierInvoiceNumber})`, open: b.open, date: b.businessDate }]));
+  const due = owed(bill);
+  const others = rest(list.items);
   const target: Target | null = posted ? { side: 'payment', table: 'purchase_bills', id: bill.id, partyId: bill.supplierId, date: bill.businessDate, due, others } : null;
-  return { due, ...usePayment(target, !list.isPending, [page, list]) };
+  const read = async () => {
+    const [now, rows] = await Promise.all([readAnew(client, getPurchaseBill, { id: bill!.id }), readListAnew(client, listPurchaseBills, asked)]);
+    return { due: owed(now), others: rest(rows) };
+  };
+  return { due, ...usePayment(target, !list.isPending, [page, list], read) };
 }
