@@ -97,13 +97,15 @@ for (const width of [1280, 1366]) test(`at ${width} px the filters take two rows
   await signedIn(page, baseURL!, admin);
   await page.goto('/admin/audit');
   await page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((k) => k.startsWith('__reactFiber')));
+  // The open tab's own boxes: the other tab stays in the page, hidden, with its own "Changed by".
+  const panel = page.getByRole('tabpanel');
   // "Changed by" starts the filters' first row, level with the form's first box, however the form wraps.
-  const top = async (name: string) => (await page.getByRole('main').getByLabel(name, { exact: true }).boundingBox())!.y;
+  const top = async (name: string) => (await panel.getByLabel(name, { exact: true }).boundingBox())!.y;
   expect(Math.abs(await top('Changed by') - await top('Change'))).toBeLessThan(2);
-  const high = async (name: string) => (await page.getByRole('main').getByLabel(name, { exact: true }).boundingBox())!.height;
+  const high = async (name: string) => (await panel.getByLabel(name, { exact: true }).boundingBox())!.height;
   for (const name of ['Changed by', 'Record id', 'From']) expect(Math.abs(await high(name) - await high('Change')), name).toBeLessThan(2);
   // The list is not pushed off the screen: two rows of tools above it, and the first record in the upper two thirds.
-  const box = async (name: string) => (await page.getByRole('main').getByLabel(name, { exact: true }).boundingBox())!;
+  const box = async (name: string) => (await panel.getByLabel(name, { exact: true }).boundingBox())!;
   // By the boxes' lower edges: a new row is one more than a box's half below the last.
   const lows: number[] = [];
   for (const name of ['Filter these rows', 'Changed by', 'Change', 'Kind of record', 'Record id', 'From', 'To', 'Group by']) {
