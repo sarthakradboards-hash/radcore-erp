@@ -276,6 +276,8 @@ test.describe('a request someone else decides while Review is open', () => {
       await page.keyboard.press('Escape');
       await expect(dialog).toHaveCount(0);
       expect(asked).toEqual(['Leave without saving? What you typed will be lost.']);
+      // The closed window moves focus to the heading a moment later: wait, or Enter on Close lands on the heading.
+      await expect(page.locator('.approvals-panel').getByRole('heading', { name: /^Asked by / })).toBeFocused();
       await press(page, 'button', 'Close');
       await expect(page.locator('.approvals-panel')).toHaveCount(0);
     } finally {
