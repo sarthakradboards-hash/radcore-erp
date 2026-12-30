@@ -22,7 +22,7 @@ export default function EditArrivalPage() {
   const receipt = q.data;
   // The order's lines say what was ordered and has come in, for the hint under each quantity; the form waits for them, or for their refusal.
   const order = useApiQuery(getPurchaseOrder, { id: receipt?.orderId ?? '' }, { enabled: receipt !== undefined });
-  const back = <p><Link href={`/purchases/receipts/${id}`}>{t('inward.back')}</Link></p>;
+  const back = <p><Link href={`/purchases/receipts/${id}`}>{t('inward.back.one')}</Link></p>;
   if (!mayWrite) return <PageState title={t('state.noAccess')} action={back}><p>{t('inward.err.forbidden')}</p></PageState>;
   // A failed re-read keeps the form and what was typed in it: only a first read that fails replaces it.
   if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('inward.missing')} error={q.error} retry={q.refetch} />;

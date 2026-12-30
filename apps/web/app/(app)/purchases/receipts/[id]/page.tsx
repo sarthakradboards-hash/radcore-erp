@@ -17,6 +17,7 @@ import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { Stale, toHeading } from '../../shared.tsx';
 import { RECEIPT_MESSAGES, ReceiptLines, receiptNumber, receiptSteps } from '../shared.tsx';
@@ -40,6 +41,7 @@ export default function ReceiptPage() {
   // Cancelled here: until a read shows it, the page says so, and a failed refresh brings no step back.
   const [cancelledFrom, setCancelledFrom] = useState<string | null>(null);
   const read = q.data;
+  useCrumb(read === undefined ? null : read.number ?? t('sales.draft'));
   const loaded = read !== undefined;
   // Validate arrives from another address: once the receipt is here, the heading takes focus, as after every other step.
   useEffect(() => { if (validated !== null && loaded) toHeading(); }, [validated, loaded]);

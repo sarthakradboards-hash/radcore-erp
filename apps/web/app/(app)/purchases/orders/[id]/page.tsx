@@ -18,6 +18,7 @@ import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { AmountsSummary } from '../../../sales/shared.tsx';
@@ -44,6 +45,7 @@ export default function PurchaseOrderPage() {
   // What a step answered (status and number): until a read shows it, the page says it, and a failed refresh brings no step back.
   const [took, setTook] = useState<{ from: string; status: (typeof PURCHASE_ORDER_STATUSES)[number]; number: string | null; awaiting: boolean } | null>(null);
   const read = q.data;
+  useCrumb(read === undefined ? null : read.number ?? t('sales.draft'));
   const receipts = useApiList(listGoodsReceipts, { filter: { orderId: id } });
   const bills = useApiList(listPurchaseBills, { filter: { orderId: id } });
 

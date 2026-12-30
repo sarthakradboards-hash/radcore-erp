@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { inMore } from './more.ts';
+import { inMore, more } from './more.ts';
 import { noSendOnAnothersInvoice } from './invoice-send-steps.ts';
 import { apiSignIn, changePerson, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
@@ -169,7 +169,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(fact(page, 'Ship to')).toHaveText(shipTo);
   await expect(page.getByRole('table', { name: /^Lines/ }).getByRole('row').nth(3)).toContainText(SECTION);
 
-  await linked(page).getByRole('link', { name: 'Delivery', exact: true }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Delivery', exact: true }).click();
   await page.getByLabel('Deliver from').selectOption({ label: PLACE });
   const delivering = page.getByRole('group', { name: /^Line 1\b/ });
   for (const chassis of CHASSIS.slice(0, 2)) await delivering.getByRole('checkbox', { name: new RegExp(chassis) }).check();
@@ -198,7 +198,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(cells(page).nth(5)).toHaveText('2');
   await expect(fact(page, 'Invoice status')).toHaveText('To invoice');
   await expect(linked(page).getByRole('link', { name: /^Invoices/ })).toHaveCount(0);
-  await expect(linked(page).getByRole('link', { name: 'Delivery', exact: true })).toBeVisible(); // the rest stays open
+  await expect(page.getByRole('main').getByRole('link', { name: 'Delivery', exact: true })).toBeVisible(); // the rest stays open
   await expectAccessible(page);
   await narrow(page);
 
@@ -344,7 +344,8 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   const deliveryNumber = (await linked(page).getByRole('link', { name: /^Delivery / }).innerText()).replace('Delivery ', '');
   await linked(page).getByRole('link', { name: /^Delivery / }).press('Enter');
   await expect(linked(page).getByRole('link', { name: /^Invoice / })).toBeVisible();
-  await page.getByRole('link', { name: 'Return', exact: true }).press('Enter');
+  await more(page).press('Enter');
+  await page.getByRole('menuitem', { name: 'Return', exact: true }).press('Enter');
   const back = page.getByRole('group', { name: /^Line 1\b/ });
   await expect(back).toContainText(ITEM);
   await expect(page.getByText(`Against delivery ${deliveryNumber}, ${DEALER}`)).toBeVisible();

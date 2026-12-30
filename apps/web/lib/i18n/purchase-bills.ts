@@ -28,6 +28,7 @@ export const purchaseBills = {
   'purchases.bill.facts': 'Bill details',
   'purchases.bill.file': 'Supplier’s bill',
   'purchases.bill.file.none': 'Not attached',
+  'purchases.bill.attach': 'Attach their bill',
   'purchases.bill.file.attached': 'Attached',
   'purchases.bill.cancelReason': 'Why it was cancelled',
   'purchases.bill.match': 'Goods against their purchase orders and receipts',

@@ -149,11 +149,12 @@ test.describe('sales', () => {
     await expect(page.getByRole('table', { name: 'Lines' })).toContainText(ITEMS[0]!.name);
     await expect(page.getByRole('table', { name: 'Lines' })).toContainText(ITEMS[1]!.name);
     await expectAccessible(page);
-    await btn(page, 'Confirm').click();
-    await dialog(page).getByRole('button', { name: 'Confirm' }).click();
-    await expect(dialog(page).getByRole('alert').first()).toContainText('needs someone else to approve an override');
-    await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Draft order' })).toBeVisible();
+    // While it waits the page offers no Confirm (RAD-277), and the server still refuses one.
+    await expect(btn(page, 'Confirm')).toHaveCount(0);
+    const id = run.orderUrl.split('/').pop()!;
+    const refused = await page.request.post(`/api/sales/orders/${id}/confirm`, { headers: { 'idempotency-key': randomUUID() }, data: { id } });
+    expect(refused.status()).toBe(422);
+    expect(await refused.text()).toContain('needs_override');
   });
 });
 
