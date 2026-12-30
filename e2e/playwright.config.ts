@@ -37,6 +37,7 @@ const FIREFOX = [
   'leave-guard',
   'new-row-focus',
   'list-tools',
+  'page-frame',
   'table-fit',
 ];
 const WEBKIT = [

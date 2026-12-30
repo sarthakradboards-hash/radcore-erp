@@ -92,6 +92,8 @@ a.kit-button-primary { border-color: var(--accent); }
   border-block-start: 1px solid var(--border-subtle); background: var(--surface-raised); }
 .kit-form-foot > .kit-form-alert { flex: 1 1 100%; }
 .kit-dialog .kit-form-foot, .kit-actions .kit-form-foot, .kit-save-bar .kit-form-foot, .kit-filter .kit-form-foot { display: contents; }
+/* A filter's button sits beside its boxes at its own width, not stretched across the next column (RAD-277). */
+.kit-filter .kit-form-foot > .kit-button { justify-self: start; align-self: end; }
 /* In a card the foot reaches the card's edges; on a phone the save takes the width beside Cancel. */
 .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) .kit-form-foot { margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding-inline: var(--space-5); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 @media (max-width: 48rem) {
