@@ -124,6 +124,8 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-no
 }
 #main { display: block; flex: 1; inline-size: 100%; min-inline-size: 0; max-inline-size: var(--content-w); margin-inline: auto; padding: var(--space-2) var(--space-6) var(--space-7); }
 @media (max-width: 48rem) { #main { padding: var(--space-4); } .page-head h1 { font-size: var(--text-lg); } }
+/* One left edge: the breadcrumb and a screen's content line up. */
+#main > .admin { padding-inline: 0; }
 #main:focus { outline: none; }
 
 /* Hidden until a keyboard user tabs to it, then shown at the top. */
