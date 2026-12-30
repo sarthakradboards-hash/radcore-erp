@@ -424,7 +424,7 @@ test('bills start from what is left: 2 of 4 received and billed, then the other 
   const four = await placedOrder(page, browser, baseURL!, '4.000');
   await arrived(page, four, 2, 0);
   await page.goto(four.path);
-  await page.getByRole('link', { name: 'Create bill' }).click();
+  await inMore(page, 'Create bill'); // two are still to come
   await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
   await theirBill(page, 'F1', '23600.00', GSTIN);
   await btn(page, 'Save the draft').click();
@@ -446,7 +446,7 @@ test('bills start from what is left: 2 of 4 received and billed, then the other 
   const three = await placedOrder(page, browser, baseURL!, '3.000');
   await arrived(page, three, 3, 1);
   await page.goto(three.path);
-  await page.getByRole('link', { name: 'Create bill' }).click();
+  await inMore(page, 'Create bill'); // the one turned down is still to come
   await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
 });
 
