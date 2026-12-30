@@ -14,6 +14,7 @@ import { SelectField, TextField } from '../../../../../components/ui/form/fields
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
+import { PageHead } from '../../../../../components/ui/page/page-head.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ApiError } from '../../../../../lib/api-client.ts';
@@ -59,11 +60,8 @@ export default function EmployeePage() {
   const none = t('hr.none');
   return (
     <>
-      <p><Link href="/hr/employees">{t('hr.profile.back')}</Link></p>
-      <div className="page-head">
-        <h1>{e.name} ({e.code})</h1>
-        {permissions.includes('employees:write') ? <button type="button" className="kit-button" onClick={() => setEditing(true)}>{t('hr.employees.edit')}</button> : null}
-      </div>
+      <PageHead title={`${e.name} (${e.code})`}
+        actions={permissions.includes('employees:write') ? <button type="button" className="kit-button" onClick={() => setEditing(true)}>{t('hr.employees.edit')}</button> : null} />
       {editing ? <EmployeeForm employee={e} onClose={() => setEditing(false)} /> : null}
       <dl className="admin-facts" aria-label={t('hr.profile.facts')}>
         <dt>{t('hr.col.designation')}</dt><dd>{e.designation ?? none}</dd>

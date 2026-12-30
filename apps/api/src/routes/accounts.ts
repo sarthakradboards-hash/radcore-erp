@@ -4,7 +4,7 @@ import {
   addExpense, cancelExpenseNow, changeExpense, dropExpenseDraft, expenseCashSpec, getExpenseById, listExpensesPage, postExpenseNow,
   askToUndoFiling, depositTds, cancelGstPaymentNow, gstPaymentsPage, payGst, addAdjustment, gstAdjustmentsOf, removeAdjustment, filingsPage, filingUndoSpec, markFiling, putTdsRate, setTdsTerms, tdsDeductionsPage, tdsTermsOf, tdsRatesPage, tdsSectionsList,
   addAccount, addExpenseCategory, changeExpenseCategory, expenseCategoriesList, partyStatement, remindersPage, reverseJournalEntry, setCompanyProfile, setCreditTerms, toCollectPage, listMoneyAccountsNow,
-  accountLedger, ageing, askToUnlock, cashBook, profitByBill, profitByCustomer, balanceSheet, dayBook, moveLockForward, partyLedger, periodState, periodUnlockSpec, profitAndLoss, trialBalanceReport, cancelTransfer, recordTransfer, transferById, transfersPage,
+  accountLedger, ageing, askToUnlock, toPayPage, toPayParty, cashBook, profitByBill, profitByCustomer, balanceSheet, dayBook, moveLockForward, partyLedger, periodState, periodUnlockSpec, profitAndLoss, trialBalanceReport, cancelTransfer, recordTransfer, transferById, transfersPage,
   vyaparParties, vyaparOpenDocuments, vyaparTds, openingDocumentById, openingDocumentsPage, compareDayNow, dayByDate, daysPage, figuresPage, giveReasons, markReconciled, signWeek, reportExports, importStatement, bookCharge, bookLinesPage, matchCandidates, matchLines, reconciliation, unmatch, statementFormatOf, statementImportById, statementImportsPage, statementLinesPage, undoStatementImport,
 } from '@radcore/lib-accounts';
 import { closeOpeningImport } from '@radcore/lib-stock';
@@ -15,7 +15,7 @@ import {
   askFilingUndo, filingUndoApproval, listGstFilings, cancelGstPayment, listGstPayments, recordGstPayment, addGstAdjustment, listGstAdjustments, removeGstAdjustment, listTdsDeductions, listTdsRates, markGstFiling, listTdsSections, recordTdsDeposit, getPartyTds, setPartyTds, setTdsRate,
   createAccount, createExpenseCategory, listExpenseCategories, setExpenseCategory, getPartyStatement, listReminders, listToCollect, recordReminder, setCompany, setPartyCredit, updateParty,
   askUnlockContract, closeOpeningContract, getOpeningDocument, listOpeningDocuments, closeYearContract, getPeriodContract, lockPeriodContract, periodUnlockApproval,
-  accountLedgerContract, ageingContract, balanceSheetContract, cashBookContract, profitByBillContract, profitByCustomerContract, dayBookContract, partyLedgerContract, profitAndLossContract, trialBalanceContract,
+  accountLedgerContract, ageingContract, getToPay, listToPay, balanceSheetContract, cashBookContract, profitByBillContract, profitByCustomerContract, dayBookContract, partyLedgerContract, profitAndLossContract, trialBalanceContract,
   compareDayContract, getDayContract, listDaysContract, listFiguresContract, giveReasonsContract, reconcileDayMarkContract, signWeekContract, getStatementFormatContract, bookChargeContract, listBookLinesContract, listMatchCandidatesContract, reconciliationContract, matchLinesContract, unmatchContract, getStatementImportContract, importStatementContract, listStatementImportsContract, listStatementLinesContract,
   undoStatementImportContract,
   cancelTransferContract, getTransferContract, listTransfersContract, recordTransferContract,
@@ -32,6 +32,8 @@ export default [
   defineRoute(getParty, getPartyById),
   defineRoute(getPartyStatement, partyStatement),
   defineRoute(listToCollect, toCollectPage),
+  defineRoute(listToPay, toPayPage),
+  defineRoute(getToPay, toPayParty),
   // lib-accounts' contract, served by lib-sales: the reminder's invoice link is lib-sales' (RAD-119).
   defineRoute(recordReminder, remindWithLink),
   defineRoute(listReminders, remindersPage),
