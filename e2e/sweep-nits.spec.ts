@@ -16,7 +16,8 @@ test.describe('a payslip link that doesn’t work', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
   test('still has a page heading', async ({ page }) => {
     await page.goto('/l/payslip');
-    await expect(page.getByRole('alert')).toBeVisible();
+    // Not Next's page announcer, a permanent empty alert.
+    await expect(page.getByRole('alert').filter({ hasText: /\S/ })).toBeVisible();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   });
 });
