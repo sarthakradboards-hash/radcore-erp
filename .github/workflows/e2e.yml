@@ -24,8 +24,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: own-webkit, args: "o871 --workers=1 --project=webkit" }
-          - { name: repo-webkit, args: "to-pay dashboards register-payment --project=webkit" }
+          - { name: own-webkit, args: "o871 --workers=1 --project=webkit --grep invoice.in.two" }
+          - { name: own-chromium, args: "o871 --workers=1 --project=chromium" }
+          - { name: own-firefox, args: "o871 --workers=1 --project=firefox" }
+          - { name: repo-chromium, args: "to-pay dashboards register-payment --project=chromium" }
+          - { name: repo-firefox, args: "to-pay dashboards register-payment --project=firefox" }
     timeout-minutes: 40
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).

@@ -161,5 +161,14 @@ test('871 an invoice in two tabs: the second is told, records nothing, and can b
   for (const p of [page, two]) { await p.goto(url); await btn(p, 'Register payment').click(); await expect(amount(p)).toHaveValue('1050.00'); const from = dialog(p).getByLabel('Money account'); await expect(from.locator('option', { hasText: /bank/i }).first()).toBeAttached(); await from.selectOption({ label: (await from.locator('option', { hasText: /bank/i }).first().textContent())! }); }
   await pay(page).click(); await expect(dialog(page)).toHaveCount(0, { timeout: 20_000 }); await expect.poll(async () => (await receipts())['total']).toBe('1050.00'); await expect(btn(page, 'Register payment')).toHaveCount(0, { timeout: 15_000 });
   await pay(two).click(); await expect(dialog(two)).toContainText('₹0.00 is now owed'); say('invoice, second tab says', await dialog(two).getByRole('alert').allInnerTexts()); expect(await receipts()).toEqual({ n: 1, total: '1050.00' });
-  await two.keyboard.press('Escape'); await expect(dialog(two)).toHaveCount(0); await two.waitForTimeout(1500); say('invoice, second tab closed', [await btn(two, 'Register payment').count(), await focused(two)]); expect(await receipts()).toEqual({ n: 1, total: '1050.00' }); await two.close();
+  // The account was chosen, so closing asks "Leave without saving?": no keeps the dialog, yes closes it.
+  const asked: string[] = []; let yes = false; two.on('dialog', (d) => { asked.push(d.message()); void (yes ? d.accept() : d.dismiss()); });
+  const ways: [string, () => Promise<void>][] = [['Escape', () => two.keyboard.press('Escape')], ['Close', () => dialog(two).locator('.kit-actions').last().locator('button[type="button"]').first().click()], ['×', () => dialog(two).locator('.kit-dialog-close').click()]];
+  for (const [i, [name, way]] of ways.entries()) { await way(); await expect.poll(() => asked.length, { message: `${name} asks` }).toBe(i + 1); await expect(dialog(two), `${name}, then no`).toHaveCount(1); }
+  yes = true;
+  for (const [i, [name, way]] of ways.entries()) {
+    if (i > 0) { await two.goto(url); await expect(main(two)).toContainText(/paid/i); if (await btn(two, 'Register payment').count() === 0) { say('invoice, paid: no button to open it again with', name); break; } }
+    await way(); await expect(dialog(two), `${name}, then yes`).toHaveCount(0);
+  }
+  say('invoice, asked', asked); await two.waitForTimeout(1500); say('invoice, second tab closed', [await btn(two, 'Register payment').count(), await focused(two)]); expect(await receipts()).toEqual({ n: 1, total: '1050.00' }); await two.close();
 });
