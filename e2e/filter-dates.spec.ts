@@ -1,5 +1,6 @@
-// RAD-277: the date boxes of a list's filter and of the job register, which aren't kit forms. A half-typed date, or a range
+// RAD-277: the date boxes of a list's filter, the job register and bank reconciliation, which aren't kit forms. A half-typed date, or a range
 // the wrong way round, is refused in the page's own words and the list stays as it was. All three engines, at 320 px.
+import { randomUUID } from 'node:crypto';
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 
@@ -53,4 +54,18 @@ test('the job register refuses a half-typed date and keeps its list', async ({ p
   await from.blur();
   await expect(page.getByRole('alert').filter({ hasText: HALF })).toBeVisible();
   expect(asked).toBe(0);
+});
+
+test('bank reconciliation says a date is half typed', async ({ page, baseURL }) => {
+  // The date box shows only once there is a bank account.
+  const chart = (await (await page.request.get(`/api/accounts?input=${encodeURIComponent('{}')}`)).json()) as { items: { id: string; systemKey: string | null }[] };
+  const made = await page.request.post('/api/accounts', { headers: { 'idempotency-key': randomUUID(), origin: baseURL! },
+    data: { name: `E2E recon ${randomUUID().slice(0, 8)}`, parentId: chart.items.find((a) => a.systemKey === 'bank')!.id } });
+  expect(made.status(), await made.text()).toBe(200);
+  await page.goto('/accounts/bank/reconciliation?date=');
+  const box = page.getByLabel('As at');
+  await box.pressSequentially('12/');
+  await box.blur();
+  await expect(page.getByRole('alert').filter({ hasText: HALF })).toBeVisible();
+  expect(await box.evaluate(half)).toBe(true);
 });

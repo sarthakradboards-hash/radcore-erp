@@ -23,7 +23,7 @@ export const B2CL_LIMIT = defineSetting('gst.b2cl_limit', moneyString(), roundMo
 /** Table 12's HSN summary, by the first this many digits of each HSN (CA-17). */
 export const HSN_DIGITS = defineSetting('gst.hsn_digits', z.enum(['4', '6', '8']), '6', {
   label: 'HSN digits in GSTR-1',
-  description: 'How many digits of each HSN GSTR-1’s HSN summary (Table 12) groups by. The CA confirms it (CA-17).',
+  description: 'How many digits of each HSN GSTR-1’s HSN summary (Table 12) groups by. The CA confirms it.',
   input: { kind: 'choice', choices: [{ value: '4', label: '4 digits' }, { value: '6', label: '6 digits' }, { value: '8', label: '8 digits' }] },
 });
 

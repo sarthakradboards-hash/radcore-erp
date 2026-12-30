@@ -109,9 +109,11 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       // No field on screen can show these, so without the alert the save would silently do nothing.
       // Something not chosen yet is said in the schema's words; anything else is a fault of the screen.
       const plain = notChosen(unshown, sent);
+      // Field names are for whoever repairs the screen, not for the person on it.
+      if (plain === null) console.warn(`Form errors with no field on screen: ${unshown.join('; ')}`);
       // The cast: TypeScript can't see that `root` is a FieldErrors key while I is generic.
       const errors = { ...result.errors,
-        root: { server: plain === null ? { type: 'check', message: `${UNSHOWN}: ${unshown.join('; ')}` } : { type: 'missing', message: plain } } } as FieldErrors<I>;
+        root: { server: plain === null ? { type: 'check', message: UNSHOWN } : { type: 'missing', message: plain } } } as FieldErrors<I>;
       return { values: {}, errors };
     },
   });
