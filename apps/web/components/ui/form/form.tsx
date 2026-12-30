@@ -5,7 +5,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type BaseSyntheticEvent, type ReactNode } from 'react';
 import { FormProvider, useForm, useFormContext, type DefaultValues, type FieldErrors, type FieldValues } from 'react-hook-form';
 import type { z } from 'zod';
 import type { Issue } from '@radcore/lib-common';
@@ -134,7 +134,8 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   const spent = useRef(false);
   useEffect(() => form.subscribe({ formState: { values: true }, callback: () => { spent.current = false; } }), [form]);
 
-  const submit = form.handleSubmit(async (values) => {
+  // Wrapped, not handleSubmit's own result: a ref may be read in a handler, not in a function made during render.
+  const submit = (event: BaseSyntheticEvent) => form.handleSubmit(async (values) => {
     if (spent.current && !repeats) {
       form.setError('root.server', { type: 'saved', message: t('kit.form.alreadySaved') });
       return;
@@ -161,7 +162,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     if (saved !== false) announce(saved);
   }, (errors) => {
     setRefused({ unchosen: errors.root?.['server']?.type === 'missing' });
-  });
+  })(event);
 
   // False only in the server's HTML and while it hydrates (a form first drawn in the browser starts ready, so its
   // focus is as before). Until then the controls are disabled: React Hook Form writes the defaults over them as it
