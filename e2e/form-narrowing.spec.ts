@@ -12,7 +12,8 @@ test('a long store or job name does not widen the page', async ({ page }) => {
   await page.route(/\/api\/(stock\/(locations|positions)|reports\/stock-valuation|hr\/(openings|applicants))(\?|$)/, (route) => {
     const path = new URL(route.request().url()).pathname;
     return route.fulfill({ json: path.endsWith('locations') ? { items: [{ id: ID, name: LONG }] }
-      : path.endsWith('positions') ? { items: [{ sku: 'MADE-UP-1', name: LONG, locationId: ID, locationName: LONG, qty: '12', unit: 'NOS', value: '1234567.89' }] }
+      // The second value is masked, as for a role without cost:read: its hidden words once widened the page from inside the table.
+      : path.endsWith('positions') ? { items: ['1234567.89', { masked: '••••••' }].map((value, i) => ({ sku: `MADE-UP-${i}`, name: LONG, locationId: ID, locationName: LONG, qty: '12', unit: 'NOS', value })) }
       : path.endsWith('valuation') ? { totals: { value: '1234567.89' } }
       : path.endsWith('openings') ? { openings: [{ id: ID, title: LONG, open: true }] } : { applicants: [] } });
   });
