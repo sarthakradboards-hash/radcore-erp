@@ -27,16 +27,10 @@ const serverEnv = { DATABASE_URL, API_PORT: String(API_PORT), APP_ENV: 'ci', PUB
 
 // The specs Firefox and WebKit run besides Chromium, one a line so two changes don't clash.
 const FIREFOX = [
-  'download',
-  'form-focus-picker',
-  'form-narrowing',
-  'half-date',
-  'hr-employees',
-  'kit',
-  'list-tools',
+  'zz-shots',
 ];
 const WEBKIT = [
-  'zz-probe',
+  'zz-shots',
 ];
 const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${specs.join('|')})\\.spec\\.ts$`);
 

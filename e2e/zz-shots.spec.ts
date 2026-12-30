@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '@playwright/test';
 import { stateFor } from './people.ts';
-import { shoot } from './zz-shoot.ts';
+import { room, shoot } from './zz-shoot.ts';
 
 test.use({ storageState: stateFor('admin') });
 const u = randomUUID().slice(0, 4).toUpperCase();
@@ -47,9 +47,9 @@ for (const [shot, url, add] of [['quote', '/sales/quotes/new', 'Add a line'], ['
       await line.getByLabel(/^Rate/).fill(['100.00', '4500000.00', '799.00'][i]!);
     }
     await page.getByRole('button', { name: 'Add a section' }).click();
-    await page.keyboard.type('Accessories');
+    await page.getByLabel('Section heading').fill('Accessories');
     await page.getByRole('button', { name: 'Add a note' }).click();
-    await page.keyboard.type('Delivered with the charger');
+    await page.getByLabel('Note', { exact: true }).fill('Delivered with the charger');
     await shoot(page, `${shot}-filled`);
     // Pressed with no party: the refused form. Then with one, so the save goes through to the view page.
     await page.getByRole('button', { name: /^(Save|Create)/ }).last().click();
@@ -61,17 +61,26 @@ for (const [shot, url, add] of [['quote', '/sales/quotes/new', 'Add a line'], ['
   });
 }
 
-// The view pages of documents the flows before this left behind: the first of each list.
-for (const list of ['sales/deliveries', 'sales/invoices', 'sales/delivery-returns', 'sales/credit-notes', 'purchases/receipts',
-  'purchases/bills', 'purchases/returns', 'stock/adjustments', 'stock/transfers', 'stock/counts', 'stock/job-work', 'accounts/expenses']) {
+// The view pages of documents the flows before this left behind: pictures of the first of each list, room for the first five.
+for (const list of ['sales/quotes', 'sales/orders', 'sales/deliveries', 'sales/invoices', 'sales/delivery-returns', 'sales/credit-notes', 'purchases/orders',
+  'purchases/receipts', 'purchases/bills', 'purchases/returns', 'stock/adjustments', 'stock/transfers', 'stock/counts', 'stock/job-work', 'accounts/expenses']) {
   test(`view ${list}`, async ({ page }) => {
+    test.setTimeout(180_000);
     await page.goto(`/${list}`);
-    const first = page.locator(`#main table a[href^="/${list}/"]`).filter({ hasNotText: /^New/ }).first();
-    const found = await first.waitFor({ timeout: 15_000 }).then(() => true, () => false);
+    const rows = page.locator(`#main table a[href^="/${list}/"]`).filter({ hasNotText: /^New/ });
+    const found = await rows.first().waitFor({ timeout: 15_000 }).then(() => true, () => false);
     if (!found) { console.log(`NONE ${list}`); return; }
-    await first.click();
-    await expect(page.locator('#main table').first()).toBeVisible({ timeout: 15_000 });
-    await shoot(page, list.replace('/', '-'));
+    const hrefs = (await rows.evaluateAll((all) => all.map((a) => a.getAttribute('href')!))).slice(0, 5);
+    for (const [i, href] of hrefs.entries()) {
+      await page.goto(href);
+      await expect(page.locator('#main table').first()).toBeVisible({ timeout: 15_000 });
+      if (i === 0) await shoot(page, list.replace('/', '-'));
+      else {
+        await page.setViewportSize({ width: 1024, height: 768 });
+        await room(page, list.replace('/', '-'));
+        await page.setViewportSize({ width: 1366, height: 768 });
+      }
+    }
   });
 }
 
