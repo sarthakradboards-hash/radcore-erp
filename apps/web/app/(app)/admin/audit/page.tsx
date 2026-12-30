@@ -5,10 +5,11 @@
 // Filters apply on "Show", so typing doesn't fetch, and each tab keeps its own while the other is open.
 import { listAuditedTables, listAuditTrail, listSecurityEvents, findUsers } from '@radcore/lib-platform/contract';
 import { addDays, dateString, formatMoment, indiaDate, isMasked } from '@radcore/lib-common';
+import Link from 'next/link';
 import { Tabs } from 'radix-ui';
 import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
-import { TextField } from '../../../../components/ui/form/fields.tsx';
+import { SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { Picker } from '../../../../components/ui/picker/picker.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
@@ -17,7 +18,7 @@ import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query
 import { t } from '../../../../lib/i18n/index.ts';
 import { Pii } from '../../../../components/ui/masked.tsx';
 import { foldReason } from './fold.ts';
-import { auditValue, columnName, tableName } from './words.ts';
+import { aKind, auditValue, columnName, recordHref, tableName } from './words.ts';
 import { ChoiceButtons, MESSAGES } from '../shared.tsx';
 import type { AdminUser, AuditOp, AuditRow, SecurityEvent, SecurityEventKind } from '../types.ts';
 
@@ -25,8 +26,9 @@ const range = { from: dateString(), to: dateString() };
 const ordered = <T extends { from: string; to: string }>(f: T) => f.from <= f.to;
 const changeFilters = z.object({
   ...range,
-  tableName: z.string().regex(/^([a-z][a-z0-9_]{0,62})?$/, t('admin.audit.err.table')),
+  tableName: z.string(),
   recordId: z.string().max(64),
+  number: z.string().max(64),
 }).refine(ordered, { error: t('admin.audit.err.range'), path: ['to'] });
 const eventFilters = z.object(range).refine(ordered, { error: t('admin.audit.err.range'), path: ['to'] });
 
@@ -40,13 +42,38 @@ type Principal = AuditRow['principal'];
 const who = (p: Principal | null) => (p === null ? t('admin.events.noAccount') : p.kind === 'system' ? t('admin.audit.system', { name: p.id.replace(/^system:/, '') })
   : p.kind === 'link' ? t('admin.audit.link', { id: p.id }) : p.displayName ?? t('admin.audit.unknown'));
 
-/** One value in words, a mask shown as the kit's "Hidden" (words.ts). */
-const Value = ({ table = '', column, v }: { table?: string; column: string; v: unknown }) => <Pii value={auditValue(table, column, v)} />;
+type Ref = AuditRow['refs'][string];
+const ID = /^(user:)?([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
-function Pairs({ pairs }: { pairs: readonly (readonly [string, ReactNode])[] }) {
+/** A record by its name or number, linked where it has a page; "an invoice" where the server gave neither. */
+function Named({ id, found, kind }: { id: string; found: Ref; kind?: boolean }) {
+  if (found.label === null) return <>{aKind(found.table)}</>;
+  const href = recordHref(found.table, id);
+  const name = href === null ? found.label : <Link href={href}>{found.label}</Link>;
+  return kind === true ? <>{tableName(found.table)} {name}</> : <>{name}</>;
+}
+
+/** A row's record: its kind with its name or number, and for a line, what it is part of. */
+function What({ r }: { r: AuditRow }) {
+  const own = r.refs[r.recordId];
+  const record = own === undefined ? tableName(r.tableName) : <Named id={r.recordId} found={own} kind />;
+  const owner = r.ownerId === null ? undefined : r.refs[r.ownerId];
+  if (r.ownerId === null || owner === undefined) return record;
+  return <>{record}, {t('admin.audit.on')} <Named id={r.ownerId} found={owner} kind /></>;
+}
+
+/** One value in words, a mask shown as the kit's "Hidden" (words.ts). */
+function Value({ table = '', column, v, refs = {} }: { table?: string; column: string; v: unknown; refs?: AuditRow['refs'] }) {
+  const id = typeof v === 'string' ? ID.exec(v)?.[2] : undefined;
+  if (id === undefined) return <Pii value={auditValue(table, column, v)} />;
+  const found = refs[id];
+  return found === undefined ? <>{t('admin.audit.a')}</> : <Named id={id} found={found} />;
+}
+
+function Pairs({ pairs }: { pairs: readonly (readonly [string, string, ReactNode])[] }) {
   return (
     <dl className="admin-changes">
-      {pairs.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+      {pairs.map(([key, name, value]) => <div key={key}><dt>{name}</dt><dd>{value}</dd></div>)}
     </dl>
   );
 }
@@ -70,12 +97,12 @@ function Reason({ text }: { text: string | null }) {
 const changeColumns: Column<AuditRow>[] = [
   { id: 'date', header: t('admin.audit.col.when'), cell: (r) => formatMoment(r.occurredAt) },
   { id: 'who', header: t('admin.audit.col.who'), cell: (r) => who(r.principal) },
-  { id: 'what', header: t('admin.audit.col.what'), cell: (r) => `${tableName(r.tableName)} ${r.recordId}` },
+  { id: 'what', header: t('admin.audit.col.what'), cell: (r) => <What r={r} /> },
   { id: 'op', header: t('admin.audit.col.op'), cell: (r) => t(`admin.audit.op.${r.op}`) },
   { id: 'changes', header: t('admin.audit.col.changes'), cell: (r) => <Pairs pairs={Object.entries(r.changed).map(
     ([column, { old: before, new: after }]) => {
-      const value = (v: unknown) => <Value table={r.tableName} column={column} v={v} />;
-      return [columnName(column), r.op === 'update' ? <>{value(before)} → {value(after)}</> : value(r.op === 'insert' ? after : before)] as const;
+      const value = (v: unknown) => <Value table={r.tableName} column={column} v={v} refs={r.refs} />;
+      return [column, columnName(column), r.op === 'update' ? <>{value(before)} → {value(after)}</> : value(r.op === 'insert' ? after : before)] as const;
     })} /> },
   // Why, in the person's own words, when the change asked for a reason (RAD-36; e2e on #191 found it never showed).
   { id: 'reason', header: t('admin.audit.col.reason'), cell: (r) => <Reason text={r.reason} /> },
@@ -87,7 +114,7 @@ const eventColumns: Column<SecurityEvent>[] = [
   { id: 'kind', header: t('admin.events.col.kind'), cell: (e) => t(`admin.events.kind.${e.kind}`) },
   { id: 'device', header: t('admin.sessions.col.device'), cell: (e) => e.device },
   { id: 'detail', header: t('admin.events.col.detail'),
-    cell: (e) => <Pairs pairs={Object.entries(e.detail).map(([k, v]) => [columnName(k), <Value key={k} column={k} v={v} />] as const)} /> },
+    cell: (e) => <Pairs pairs={Object.entries(e.detail).map(([k, v]) => [k, columnName(k), <Value key={k} column={k} v={v} />] as const)} /> },
 ];
 
 /** The "changed by" filter: the kit's Picker over the people list, and a way back to everyone. */
@@ -122,7 +149,7 @@ function Filters({ id, children }: { id: string; children: ReactNode }) {
 
 function ChangesTab({ active }: { active: boolean }) {
   const month = useLastMonth();
-  const [applied, setApplied] = useState({ ...month, tableName: '', recordId: '' });
+  const [applied, setApplied] = useState({ ...month, tableName: '', recordId: '', number: '' });
   const [op, setOp] = useState<'all' | AuditOp>('all');
   const [person, setPerson] = useState<AdminUser | null>(null);
   const tables = useApiQuery(listAuditedTables, {}, { enabled: active }).data?.tables ?? [];
@@ -130,28 +157,32 @@ function ChangesTab({ active }: { active: boolean }) {
     occurred: { from: applied.from, to: applied.to },
     ...(applied.tableName === '' ? {} : { tableName: applied.tableName }),
     ...(applied.recordId.trim() === '' ? {} : { recordId: applied.recordId.trim() }),
+    ...(applied.number.trim() === '' ? {} : { number: applied.number.trim() }),
     ...(person === null ? {} : { principal: person.id }),
     ...(op === 'all' ? {} : { op }),
   } }, { enabled: active });
   return (
     <>
       <Filters id="changes-filters">
+        <PersonFilter person={person} onChange={setPerson} />
         <Form aria-labelledby="changes-filters" schema={changeFilters} defaultValues={applied} saved={false}
           onSubmit={async (f) => { setApplied(f); }}>
           <div className="admin-filters">
+            <SelectField name="tableName" label={t('admin.audit.table')} placeholder={t('admin.audit.table.any')}
+              options={tables.map((name) => ({ value: name, label: tableName(name) })).sort((x, y) => x.label.localeCompare(y.label))} />
+            <TextField name="recordId" label={t('admin.audit.record')} autoComplete="off" />
+            <TextField name="number" label={t('admin.audit.number')} hint={t('admin.audit.number.hint')} autoComplete="off" />
+          </div>
+          <ChoiceButtons<'all' | AuditOp> label={t('admin.audit.op')} value={op} onChange={setOp} options={[
+            { value: 'all', label: t('admin.audit.op.all') }, { value: 'insert', label: t('admin.audit.op.insert') },
+            { value: 'update', label: t('admin.audit.op.update') }, { value: 'delete', label: t('admin.audit.op.delete') },
+          ]} />
+          <div className="admin-filters">
             <TextField name="from" label={t('admin.audit.from')} type="date" />
             <TextField name="to" label={t('admin.audit.to')} type="date" />
-            <TextField name="tableName" label={t('admin.audit.table')} hint={t('admin.audit.table.hint')} list="audit-tables" autoComplete="off" />
-            <TextField name="recordId" label={t('admin.audit.record')} autoComplete="off" />
           </div>
-          <datalist id="audit-tables">{tables.map((name) => <option key={name} value={name} />)}</datalist>
           <SubmitButton>{t('admin.audit.apply')}</SubmitButton>
         </Form>
-        <PersonFilter person={person} onChange={setPerson} />
-        <ChoiceButtons<'all' | AuditOp> label={t('admin.audit.op')} value={op} onChange={setOp} options={[
-          { value: 'all', label: t('admin.audit.op.all') }, { value: 'insert', label: t('admin.audit.op.insert') },
-          { value: 'update', label: t('admin.audit.op.update') }, { value: 'delete', label: t('admin.audit.op.delete') },
-        ]} />
       </Filters>
       <Refused error={list.error}>
         <DataTable caption={t('admin.audit.caption')} columns={changeColumns} rowKey={(r) => r.id} list={list} empty={t('admin.audit.empty')} />

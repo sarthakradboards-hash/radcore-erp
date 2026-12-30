@@ -21,6 +21,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { turnsHeldBy } from './books-turn.ts';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import purchasingRoutes from '../apps/api/src/routes/purchasing.ts';
+import { listAuditTrailPage } from '../packages/lib-platform/src/audit-trail.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
@@ -179,6 +180,21 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     expect(await grni(at)).toBe('62000.00');
     const b = await run((ctx) => getBillById(ctx, { id }), at.staff);
     expect([b.status, b.total, b.amounts.cgst]).toEqual(['posted', '131250.00', '3125.00']);
+  });
+
+  // RAD-277: the trail is filtered by a bill's number, its lines too, only for who may read bills.
+  it('finds a posted bill and its lines in the audit trail by number, and names them only with purchasing:read', async () => {
+    const at = await setup();
+    const { id } = await draft(at, { lines: [goods(at, '2', '62500')], total: '131250' });
+    const number = (await post(at, id)).number ?? '';
+    const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const trail = async (permissions: string[]) => (await run((ctx) => listAuditTrailPage(ctx, { filter: { occurred: { from: day, to: day }, number }, limit: 50 }),
+      { ...at.staff, permissions } as Principal)).items;
+    const rows = await trail(['audit:read', 'purchasing:read']);
+    expect(new Set(rows.map((r) => r.tableName))).toContain('purchase_bill_lines');
+    expect(rows.every((r) => r.recordId === id || r.ownerId === id)).toBe(true);
+    expect(rows.find((r) => r.recordId === id)?.refs[id]).toEqual({ table: 'purchase_bills', label: number });
+    expect(await trail(['audit:read'])).toEqual([]);
   });
 
   const inward = async (billId: string) => (await pool.query<Record<string, unknown>>(

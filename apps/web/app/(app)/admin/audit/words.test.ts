@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { auditValue, columnName, tableName } from './words.ts';
+import { aKind, recordHref, auditValue, columnName, tableName } from './words.ts';
 
 describe('the audit trail\u2019s words', () => {
   it('names a table and a column, written or made readable', () => {
@@ -23,4 +23,15 @@ describe('the audit trail\u2019s words', () => {
       .toEqual(['07-11-2026', '07-11-2026 15:30', 'Pending approval', 'pending_approval', 'No']);
     expect([say('notes', null), say('notes', ''), say('notes', undefined), say('detail', { a: 1 })]).toEqual(['blank', 'blank', 'blank', '{"a":1}']);
   });
+});
+
+it('says the kind of a record it may not name, and links only the kinds with a page (RAD-277)', () => {
+  expect(['invoices', 'purchase_bills', 'items', 'hsn_codes'].map(aKind)).toEqual(['an invoice', 'a purchase bill', 'an item', 'a HSN code']);
+  expect([recordHref('invoices', 'x'), recordHref('gst_rates', 'x'), recordHref('constructor', 'x')]).toEqual(['/sales/invoices/x', null, null]);
+});
+
+it('words codes only where a column is known to hold them, and keeps every price\u2019s comma', () => {
+  expect([auditValue('jobs', 'outcome', 'not_repaired'), auditValue('', 'how', 'reset'), auditValue('', 'reason', 'second_factor'),
+    auditValue('items', 'reason', 'second_factor')]).toEqual(['Not repaired', 'Reset', 'Second factor', 'second_factor']);
+  expect([auditValue('items', 'purchase_price', 1024.1), columnName('fileId')]).toEqual(['₹1,024.10', 'File ID']);
 });
