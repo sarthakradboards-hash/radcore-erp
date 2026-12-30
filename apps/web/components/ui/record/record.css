@@ -37,14 +37,16 @@
 .record-list { display: grid; gap: var(--space-2); justify-self: stretch; list-style: none; margin: 0; padding: 0; }
 .record-lines .record-line { display: grid; position: relative; justify-self: stretch; align-items: end; gap: var(--space-2);
   margin: 0; min-inline-size: 0; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
-.record-line[data-cols="2"] { --line-cols: 2; }
-.record-line[data-cols="3"] { --line-cols: 3; }
-.record-lines .record-line { grid-template-columns: repeat(var(--line-cols), minmax(0, 1fr)) var(--tap); }
-.record-line > legend + *, .record-line > .record-name { grid-column: 1 / -1; }
+/* On a phone the cross sits beside the item and the last box runs under it, so the rate has room at 320 px. */
+.record-lines .record-line[data-cols="2"] { --line-cols: 2; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--tap); }
+.record-lines .record-line[data-cols="3"] { --line-cols: 3; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 0.2fr) var(--tap); }
+.record-line > legend + *, .record-line > .record-name { grid-column: 1 / -2; }
+.record-line > .kit-field:last-of-type { grid-column: span 2; }
+.record-line .kit-field > label { font-size: var(--text-sm); }
 .record-line > * { min-inline-size: 0; }
 .record-line input { inline-size: 100%; }
-.record-line .record-x { grid-column: -2; padding: 0; min-block-size: var(--field-h); font-size: var(--text-lg); }
-.record-name { overflow-wrap: anywhere; }
+.record-line .record-x { grid-row: 1; grid-column: -2; align-self: start; padding: 0; min-block-size: var(--field-h); font-size: var(--text-lg); }
+.record-name { display: grid; align-content: center; min-block-size: var(--field-h); overflow-wrap: anywhere; }
 .record-lines .record-heads { display: none; }
 .record-line > legend { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Wider, the line is one row and the heading row shows each box's name; the label stays for a screen reader. */
@@ -52,8 +54,8 @@
   .record-lines .record-line { grid-template-columns: minmax(0, 3fr) repeat(var(--line-cols), minmax(0, 1fr)) var(--tap);
     align-items: start; padding: 0 0 var(--space-2); border-width: 0 0 1px; border-radius: 0; }
   .record-line > legend + *, .record-line > .record-name { grid-column: 1; }
+  .record-line > .kit-field:last-of-type { grid-column: auto; }
   .record-lines .record-heads { display: grid; color: var(--text-muted); font-size: var(--text-sm); font-weight: 600; }
-  .record-name { align-self: center; }
   .record-line .kit-field > label, .record-line .kit-field-hint { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden;
     clip-path: inset(50%); white-space: nowrap; }
   .record-line .kit-picker [cmdk-label] { position: absolute !important; inline-size: 1px !important; block-size: 1px !important;
