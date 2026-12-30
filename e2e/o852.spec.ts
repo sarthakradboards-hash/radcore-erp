@@ -1,6 +1,6 @@
 // NOT COMMITTED to dev: PR 852 (RAD-272), the Approvals page's rows and Review. Fourteen kinds really waiting.
 import { randomUUID } from 'node:crypto';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { approve, batchId, behind, BUYER, ids, item, seed, sell, STORE, u } from './o250.ts';
 import { btn, call, enc, main, sql, today } from './o3.ts';
@@ -90,24 +90,14 @@ test('1. cash payments, a salary, a bank account, a payroll month, a period unlo
   await page.getByRole('form').filter({ has: page.getByLabel('Move it back to') }).getByLabel('Reason').fill('E2E: a late bill');
   await btn(page, 'Ask to move it back').click();
   await expect(main(page).getByText(/waits for someone else holding the unlock key/)).toBeVisible();
-
-  await page.goto('/stock/adjustments/new');
-  await page.getByLabel('Place', { exact: true }).selectOption({ label: STORE });
-  await page.getByLabel('Reason').fill('E2E: found behind the rack');
-  await page.getByRole('combobox', { name: 'Item' }).fill(item('plain').sku);
-  await page.getByRole('option').filter({ hasText: item('plain').sku }).click();
-  await page.getByRole('radio', { name: 'In: found' }).check();
-  await page.getByLabel('Quantity').fill('2');
-  await btn(page, 'Save the adjustment').click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Draft adjustment' })).toBeVisible();
-  await btn(page, 'Send for approval').click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Send for approval' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('2. seven more kinds wait too (asked for through the server)', async ({ page }) => {
   await use(page, 'asker');
   const r = page.request, plain = item('plain').id, b1 = await batchId(plain, 'B1');
+  const adj = await call<{ id: string }>(r, 'post', '/stock/adjustments', { locationId: ids.store, businessDate: today, reason: 'E2E: found behind the rack',
+    lines: [{ itemId: plain, qty: '2', direction: 'in', condition: null, batches: [{ batchId: b1, qty: '2' }], serials: [] }] });
+  await call(r, 'post', `/stock/adjustments/${adj.id}/approval`, { id: adj.id });
   const list = await call<{ draftId: string }>(r, 'post', '/price-lists', { name: `OB waiting list ${u}`, taxInclusive: false });
   await call(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: [{ itemId: plain, rate: '150.00' }] });
   await call(r, 'post', `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
@@ -144,6 +134,11 @@ test('2. seven more kinds wait too (asked for through the server)', async ({ pag
   await sql(`insert into radcore.approvals (kind, record_id, version_digest, requested_by) values ('opening-balances', $1, repeat('a', 64), $2)`, [openingId, by]);
 });
 
+
+type Tools = { page: Page; browser: Browser; baseURL: string | undefined; browserName: string; pageProblems: string[] };
+/** The checks run one after another in one test, so one that fails doesn't hide what the others find. */
+const sections: { name: string; run: (t: Tools) => Promise<void> }[] = [];
+const section = (name: string, run: (t: Tools) => Promise<void>) => { sections.push({ name, run }); };
 
 const MONEY: (keyof typeof K)[] = ['cash', 'salary', 'month', 'order', 'credit', 'po', 'expense'];
 const row = (page: Page, k: string, has?: string) => { const all = table(page, k).getByRole('row').filter({ has: page.locator('td') }); return has === undefined ? all.first() : all.filter({ hasText: has }); };
@@ -182,7 +177,7 @@ const layout = (page: Page) => page.evaluate(() => {
   return { odd, places };
 });
 
-test('3. each row says what it is about, with an amount only where there is one', async ({ page }) => {
+section('3. each row says what it is about, with an amount only where there is one', async ({ page }) => {
   await use(page, 'owner');
   await page.goto('/approvals');
   await ready(page);
@@ -204,7 +199,7 @@ test('3. each row says what it is about, with an amount only where there is one'
   await expect(main(page).getByRole('heading', { level: 2, name: 'Cash payments over the limit · 5' })).toBeVisible();
 });
 
-test('4. Review of every kind opens its own panel, one at a time, and closes', async ({ page }) => {
+section('4. Review of every kind opens its own panel, one at a time, and closes', async ({ page }) => {
   await use(page, 'owner');
   await page.goto('/approvals');
   await ready(page);
@@ -225,7 +220,7 @@ test('4. Review of every kind opens its own panel, one at a time, and closes', a
   await expect(page.locator(':focus')).toHaveText('Review');
 });
 
-for (const width of [1366, 360, 320]) test(`5. at ${width} px: the amount and the button in one place, nothing over anything; pictures as a list and with Review open`, async ({ page, pageProblems, browserName }) => {
+for (const width of [1366, 360, 320]) section(`5. at ${width} px: the amount and the button in one place, nothing over anything; pictures as a list and with Review open`, async ({ page, pageProblems, browserName }) => {
   await use(page, 'owner_two');
   const odd: string[] = [];
   let pictures = 0;
@@ -261,7 +256,7 @@ for (const width of [1366, 360, 320]) test(`5. at ${width} px: the amount and th
   expect(odd).toEqual([]);
 });
 
-test('6. an approver who may not read the record: no name, no amount, in the row or in what it fetched', async ({ page }) => {
+section('6. an approver who may not read the record: no name, no amount, in the row or in what it fetched', async ({ page }) => {
   await use(page, 'blind');
   const bodies: Promise<string>[] = [];
   page.on('response', (r) => { if (/\/api\/approvals\/[a-z-]+\?/.test(r.url())) bodies.push(r.text().catch(() => '')); });
@@ -276,9 +271,7 @@ test('6. an approver who may not read the record: no name, no amount, in the row
   for (const x of [BUYER, `OB supplier ${u}`, '150.00']) expect(got).not.toContain(x);
 });
 
-test.describe('someone else decides while Review is open', () => {
-  test.use({ expectedStatuses: [409, 422] });
-  test('7. approved elsewhere: Approve and Reject are both refused, it posts once, and the row then goes', async ({ page, browser, baseURL }) => {
+section('7. approved elsewhere: Approve and Reject are both refused, it posts once, and the row then goes', async ({ page, browser, baseURL }) => {
     await use(page, 'owner_three');
     await page.goto('/approvals');
     await ready(page);
@@ -308,9 +301,8 @@ test.describe('someone else decides while Review is open', () => {
     expect(await state(others[1]!)).toBe('approved');
     await expect(outcome(page)).toHaveCount(0);
   });
-});
 
-test('8. the result line stays after a decision, links to the record, and the next decision replaces it', async ({ page }) => {
+section('8. the result line stays after a decision, links to the record, and the next decision replaces it', async ({ page }) => {
   await use(page, 'owner_three');
   await page.goto('/approvals');
   await ready(page);
@@ -345,7 +337,7 @@ test('8. the result line stays after a decision, links to the record, and the ne
   await expect(page.getByRole('heading', { level: 1, name: 'Receipt not approved' })).toBeVisible();
 });
 
-test('9. every other kind is approved from this page, and it is that very request', async ({ page }) => {
+section('9. every other kind is approved from this page, and it is that very request', async ({ page }) => {
   await use(page, 'owner_four');
   for (const [key, k] of Object.entries(K)) if (!['opening', 'cash'].includes(key)) await test.step(key, async () => {
     await page.goto('/approvals');
@@ -364,5 +356,32 @@ test('9. every other kind is approved from this page, and it is that very reques
     const after = await sql(`select id from radcore.approvals where status = 'pending'`), left = new Set(after.map((x) => x['id']));
     const went = before.filter((x) => !left.has(x['id'])).map((x) => String(x['id']));
     expect(went, key).toEqual([new URL(res.url()).pathname.split('/').at(-2)]);
+  });
+});
+
+test.describe('the page', () => {
+  test.use({ expectedStatuses: [409, 422] });
+  test('3 to 9', async ({ page, browser, baseURL, browserName, pageProblems }) => {
+    test.setTimeout(1_500_000);
+    page.setDefaultTimeout(20_000);
+    const failed: string[] = [], refusals: string[] = [];
+    page.on('response', (r) => { if (r.status() === 409 || r.status() === 422) refusals.push(`${r.status()} ${new URL(r.url()).pathname}`); });
+    for (const { name, run } of sections) {
+      refusals.length = 0;
+      await page.setViewportSize({ width: 1280, height: 720 });
+      await page.emulateMedia({ colorScheme: 'light' });
+      const bad: string[] = [];
+      try { await test.step(name, () => run({ page, browser, baseURL, browserName, pageProblems })); } catch (e) {
+        bad.push(String(e instanceof Error ? e.message : e).replace(/\x1b\[[0-9;]*m/g, ''));
+        await page.screenshot({ path: `${SHOTS}/${browserName}-failed-${name[0]!}-${failed.length}.png`, fullPage: true }).catch(() => {});
+        if (browserName === 'webkit') await page.waitForTimeout(300);
+      }
+      bad.push(...pageProblems.splice(0).filter((p) => !(browserName === 'webkit' && bad.length > 0 && /Refused to apply a stylesheet|style-src-elem blocked inline/.test(p))));
+      if (!name.startsWith('7.')) bad.push(...refusals.map((r) => `refused: ${r}`));
+      console.log(bad.length === 0 ? 'SECTION OK' : 'SECTION FAILED', '>>', name, bad.join('\n    ').slice(0, 3000));
+      if (bad.length > 0) failed.push(name);
+      await page.goto('about:blank');
+    }
+    expect(failed).toEqual([]);
   });
 });
