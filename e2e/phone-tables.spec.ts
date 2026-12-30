@@ -7,7 +7,7 @@ test.use({ storageState: stateFor('admin') });
 
 const LISTS = [
   '/accounts/bank', '/accounts/bank/reconciliation', '/accounts/collect', '/accounts/to-pay', '/accounts/expense-categories', '/approvals', '/accounts/expenses', '/accounts/gst/filings',
-  '/accounts/gst/payments', '/accounts/journal', '/accounts/payments', '/accounts/payments/approvals', '/accounts/transfers',
+  '/accounts/gst/payments', '/accounts/journal', '/accounts/payments', '/accounts/payments/approvals', '/accounts/expenses/approvals', '/accounts/period/approvals', '/accounts/transfers',
   '/accounts/vyapar/documents', '/accounts/vyapar/opening', '/admin/locations', '/admin/price-approvals', '/admin/price-lists',
   '/admin/users', '/crm/leads', '/crm/lists', '/crm/sources', '/hr/hiring', '/hr/leave', '/hr/payroll', '/hr/payroll-payments',
   '/purchases/approvals', '/purchases/bills', '/purchases/bills/approvals', '/purchases/receipts', '/sales/approvals',
@@ -56,6 +56,17 @@ function faults(): string[] {
   return [...new Set(found)];
 }
 
+// Lists the seed may leave with no rows: run alone, this file finds them empty. Any other list coming up empty is a list
+// that stopped being measured, and fails.
+const MAY_BE_EMPTY = new Set(`accounts/bank accounts/bank/reconciliation accounts/collect accounts/to-pay accounts/expense-categories accounts/expenses accounts/expenses/approvals
+accounts/gst/filings accounts/gst/filings/approvals accounts/gst/payments accounts/journal accounts/payments accounts/payments/approvals accounts/period/approvals
+accounts/tds accounts/transfers accounts/vyapar/compare accounts/vyapar/documents accounts/vyapar/opening admin/gst-rates admin/locations admin/price-approvals
+admin/price-lists admin/whatsapp admin/workshop admin/workshop/parts approvals crm/campaigns crm/leads crm/set-aside hr/attendance hr/employees hr/hiring
+hr/holidays hr/leave hr/payroll hr/payroll-payments purchases/approvals purchases/bills purchases/bills/approvals purchases/orders purchases/receipts
+purchases/returns sales/approvals sales/bookings sales/credit-notes sales/deliveries sales/delivery-returns sales/invoices sales/online-orders sales/orders
+sales/quick-bill sales/quotes sales/test-rides service/my-jobs service/technicians stock/adjustments stock/counts stock/job-work stock/job-work/receipts
+stock/on-hand stock/online-items stock/transfers stock/units tasks/assets tasks/my-work tasks/routines workshop/counter workshop/jobs workshop/register`.split(/\s+/).map((path) => `/${path}`));
+
 for (const width of [320, 360, 768]) {
   test(`every list fits a ${width} px screen`, async ({ page }) => {
     test.setTimeout(300_000);
@@ -72,6 +83,7 @@ for (const width of [320, 360, 768]) {
     // A list with no seeded rows was opened but not measured: say which, so nobody takes it as checked.
     console.log(`no rows at ${width}: ${empty.join(' ')}`);
     expect(wrong).toEqual([]);
+    expect(empty.filter((path) => !MAY_BE_EMPTY.has(path))).toEqual([]);
     // Seeded rows are really there, so the measure above is not of empty tables.
     await page.goto('/admin/users');
     await expect(page.getByRole('row').nth(1)).toBeVisible();

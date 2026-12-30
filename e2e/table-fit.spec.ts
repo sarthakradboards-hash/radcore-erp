@@ -41,6 +41,15 @@ test('a quote’s lines in lakhs: a table where it fits, cards where it doesn’
   await page.setViewportSize({ width: 1600, height: 900 });
   await expect.poll(() => carded(page)).toBe(false);
 
+  // A redraw at the foot of the page leaves the reader there.
+  await page.setViewportSize({ width: 1600, height: 400 });
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const foot = await page.evaluate(() => window.scrollY);
+  expect(foot).toBeGreaterThan(0);
+  await page.setViewportSize({ width: 1590, height: 400 });
+  await page.setViewportSize({ width: 1600, height: 400 });
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(foot);
+
   // Narrowing: whatever it is at a width, nothing swipes; the first width it turns to cards is the edge.
   let edge = 0;
   for (let width = 1400; width >= 320; width -= 24) {
