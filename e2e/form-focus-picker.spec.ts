@@ -178,6 +178,11 @@ test('Enter before the answer for the new text picks nothing from the old one, t
   await item.press('Enter');
   await expect(item).toHaveAttribute('aria-expanded', 'false');
   await expect(item).toHaveValue(ITEM);
+  // It stays closed: no search still on its way, at the route's delay, opens it again.
+  await page.waitForTimeout(2500);
+  await expect(item).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(item).toHaveValue(ITEM);
 });
 
 test('a scan sent while the lookup is slow still adds the scanned item, and only it', async ({ page }) => {
