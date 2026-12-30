@@ -56,6 +56,7 @@ export const invoices = {
   'sales.invoice.delivery.option': '{number}, {date}, {amount} to invoice',
   'sales.invoice.delivery.add': 'Add its lines',
   'sales.invoice.delivery.none.left': 'This customer has no deliveries waiting to be invoiced.',
+  'sales.invoice.delivery.failed': 'The deliveries waiting to be invoiced could not be read.',
   'sales.invoice.line.qty': 'Quantity to bill',
   'sales.invoice.line.rate': 'Rate',
   'sales.invoice.line.rate.hint': 'Leave empty for the order’s rate.',

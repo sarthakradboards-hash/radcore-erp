@@ -31,7 +31,7 @@ export const APPROVAL_KINDS: readonly ApprovalKind[] = [
   { key: 'priceList', perm: 'prices:approve', approval: priceListApproval, href: '/admin/price-approvals' },
   { key: 'salaryChange', perm: 'pay:write', approval: salaryApproval, href: '/hr/pay-approvals' },
   { key: 'bankChange', perm: 'pay:write', approval: bankApproval, href: '/hr/pay-approvals' },
-  { key: 'payrollMonth', perm: 'payroll:approve', approval: monthApproval, href: '/hr/pay-approvals' },
+  { key: 'payrollMonth', perm: 'payroll:approve', also: 'pay:read', approval: monthApproval, href: '/hr/pay-approvals' },
   { key: 'openingBalances', perm: 'migration:approve', also: 'reports:read', approval: openingBalancesApproval,
     href: '/accounts/vyapar/opening', record: (id) => `/accounts/vyapar/opening/${id}` },
 ];

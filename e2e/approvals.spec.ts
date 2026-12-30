@@ -126,3 +126,26 @@ test('cash past the limit is approved by another person, by keyboard at 320 px',
   const paid = (await (await page.request.get(`/api/payments/${paymentId}?input=${enc({ id: paymentId })}`)).json()) as { status: string };
   expect(paid.status).toBe('posted');
 });
+
+test('a person who may only approve payroll reaches Pay approvals from the menu, and is told when pay can’t be read', async ({ page, baseURL }) => {
+  await seedRole('appr_month', 'E2E approves payroll', ['session:read', 'payroll:approve', 'pay:read']);
+  await seedRole('appr_month_blind', 'E2E approves payroll, no pay', ['session:read', 'payroll:approve']);
+  const open = async (role: string) => {
+    const api = await apiSignIn(baseURL!, (await seedPerson(role)).email);
+    await signedIn(page, await api.storageState());
+    await api.dispose();
+    await page.goto('/');
+    await page.getByRole('navigation', { name: 'Modules' }).getByRole('link', { name: 'People' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Pay approvals' })).toBeVisible();
+  };
+  await open('appr_month');
+  await expect(page.getByRole('table', { name: 'Payroll months waiting' })).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(1);
+  await open('appr_month_blind');
+  await expect(page.getByText(/needs pay-reading rights/)).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+  // Approvals says it too, to someone who has other kinds to decide.
+  await seedRole('appr_month_blind', 'E2E approves payroll, no pay', ['session:read', 'payroll:approve', 'payments:approve', 'payments:read']);
+  await page.goto('/approvals');
+  await expect(page.getByText(/needs pay-reading rights/)).toBeVisible();
+});

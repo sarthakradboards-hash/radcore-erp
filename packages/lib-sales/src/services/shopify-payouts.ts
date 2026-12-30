@@ -12,7 +12,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 import { CHANNEL, type Reason } from './shopify-orders.ts';
 import { SHOPIFY_ACCOUNT } from './shopify-payments.ts';
-import { CARD_ACCOUNT } from './quick-bills.ts';
+import { CARD_ACCOUNT } from './quick-bill-receipts.ts';
 
 /** Where the store's payouts land: the seeded bank account while it's unset. */
 export const SHOPIFY_BANK_ACCOUNT = defineSetting('sales.shopify_bank_account', z.uuid().nullable(), null, {

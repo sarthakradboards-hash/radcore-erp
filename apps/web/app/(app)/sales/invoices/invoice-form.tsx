@@ -64,6 +64,15 @@ function AddDelivery({ append }: { append: (lines: InvoiceInput['lines']) => voi
   // The delivery's lines still to invoice come with the list, each with the quantity left and its item.
   const delivery = waiting.items.find((d) => d.id === deliveryId);
   if (partyId === '') return null;
+  // A read that failed is not "none waiting".
+  if (waiting.items.length === 0 && waiting.error !== null) {
+    return (
+      <>
+        <p role="alert" className="kit-form-alert">{t('sales.invoice.delivery.failed')}</p>
+        <button type="button" className="kit-button" onClick={waiting.refetch}>{t('kit.table.retry')}</button>
+      </>
+    );
+  }
   if (waiting.items.length === 0) return <p>{waiting.isPending ? t('loading') : t('sales.invoice.delivery.none.left')}</p>;
   return (
     <div className="kit-field">

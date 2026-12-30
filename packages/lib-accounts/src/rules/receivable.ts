@@ -10,7 +10,7 @@ import { addDays, dec, roundMoney, sum, type Money } from '@radcore/lib-common';
 
 /** A Debtors line, with its entry and, for a reversal, the entry it reverses. */
 export type DebtorsLine = Readonly<{ businessDate: string; debit: string; credit: string; entryId: string; reversesEntryId: string | null;
-  /** An opening invoice's own dates, from Vyapar. */
+  /** An opening invoice's own dates, from Vyapar; `billDue` also an invoice's own due date (RAD-255). */
   billDate?: string; billDue?: string }>;
 export type Receivable = { outstanding: Money; oldestUnpaid: string | null; oldestDue: string | null };
 

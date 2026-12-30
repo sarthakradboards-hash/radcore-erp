@@ -60,6 +60,8 @@ export const getDelivery = sessionContract('GET', '/sales/deliveries/:id', 'sale
   output: piiRecord('deliveries', delivery.extend({ approvedBy: z.object({ id: idString(), number: z.string() }).nullable(), shipTo: shipToOut }),
     { seenWith: 'parties:contact' }),
 });
+/** A courier's details as a save gives them. */
+export const courierIn = courier.unwrap();
 /** Sets, corrects or (with null) removes a delivery's courier details, draft or posted (RAD-244). */
 export const setDeliveryCourier = sessionContract('PUT', '/sales/deliveries/:id/courier', 'deliveries:write', {
   input: z.object({ id: idString(), courier }), output: z.object({}), errors: ['wrong_status'],

@@ -8,6 +8,7 @@ import { useState } from 'react';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { type ListFilterValue } from '../../../../components/ui/table/list-filter.tsx';
 import { DocList } from '../../doc-list.tsx';
 import { numberText } from '../shared.tsx';
 import { BOOKING_STATUSES, type BookingRow } from './shared.ts';
@@ -25,13 +26,14 @@ const columns: Column<BookingRow>[] = [
 
 export default function BookingsPage() {
   const [show, setShow] = useState<Show>('all');
-  const filter = show === 'all' ? {} : show === 'checklist' ? { checklist: 'incomplete' as const } : { status: show };
-  const list = useApiList(listBookings, { filter });
+  const [filter, setFilter] = useState<ListFilterValue>({});
+  const shown = show === 'all' ? {} : show === 'checklist' ? { checklist: 'incomplete' as const } : { status: show };
+  const list = useApiList(listBookings, { filter: { ...shown, ...filter } });
   return (
     <DocList title={t('sales.bookings.title')} intro={t('sales.bookings.intro')} label={t('sales.status')}
       show={show} onShow={setShow} all={t('sales.all')} statuses={BOOKING_STATUSES} name={(s) => t(`sales.booking.status.${s}`)}
       more={[{ value: 'checklist', label: t('sales.bookings.checklist') }]}
       add={{ may: 'bookings:write', href: '/sales/bookings/new', label: t('sales.bookings.new') }}
-      list={list} columns={columns} empty={t('sales.bookings.empty')} />
+      onFilter={setFilter} list={list} columns={columns} empty={t('sales.bookings.empty')} />
   );
 }

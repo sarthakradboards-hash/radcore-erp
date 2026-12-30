@@ -3,6 +3,7 @@
 // needs an empty one, and its number series and filed state would meet every other file's.
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PERMISSIONS } from '../packages/lib-platform/src/permissions.ts';
 import { SAMPLE_DOMAIN, SAMPLE_MARKER, seedSampleData } from './sample-data.ts';
 import { freshDatabase } from './test-database.ts';
 
@@ -37,6 +38,12 @@ describe.skipIf(!adminUrl)('the sample data', { timeout: 180_000 }, () => {
     expect(seeded.month).toBe('2026-10');
     expect(seeded.people.map((p) => p.email)).toContain(`owner@${SAMPLE_DOMAIN}`);
     expect(await count(people)).toBe(before); // taken over, not doubled
+    const devHoldsAll = async () => {
+      const q = await own.su?.query<{ permission: string }>(`select g.permission from radcore.users u
+        join radcore.role_grants g on g.role = u.role where u.email = 'dev@${SAMPLE_DOMAIN}' and u.status = 'active'`);
+      expect(q?.rows.map((r) => r.permission)).toEqual(expect.arrayContaining(PERMISSIONS.map((p) => p.key)));
+    };
+    await devHoldsAll(); // newly made
     expect([
       await count("select count(*) n from radcore.invoices where status = 'posted'"),
       await count("select count(*) n from radcore.purchase_bills where status = 'posted'"),
@@ -55,11 +62,15 @@ describe.skipIf(!adminUrl)('the sample data', { timeout: 180_000 }, () => {
         select 'someone@example.test', 'Someone', password_hash, now(), 'active', 'owner' from radcore.users where email = 'owner@${SAMPLE_DOMAIN}';
       insert into radcore.second_factors (user_id, secret, secret_key_id, confirmed_at)
         select id, 'x', 'k', now() from radcore.users where email in ('owner@${SAMPLE_DOMAIN}', 'dev@${SAMPLE_DOMAIN}', 'someone@example.test'); commit`);
+    // A copy made before has dev@ as the owner, which lacks some keys: the next run moves it to admin.
+    await own.su?.query(`begin; select set_config('app.principal', 'test', true);
+      update radcore.users set role = 'owner', role_since = null where email = 'dev@${SAMPLE_DOMAIN}'; commit`);
     const factors = "select coalesce(string_agg(u.email, ',' order by u.email), '') e from radcore.second_factors f join radcore.users u on u.id = f.user_id";
     const enrolled = async () => (await own.su?.query<{ e: string }>(factors))?.rows[0]?.e;
     expect(await enrolled()).toBe(`dev@${SAMPLE_DOMAIN},owner@${SAMPLE_DOMAIN},someone@example.test`);
     expect(await seedSampleData(urls)).toBe('already');
     expect(await enrolled()).toBe(`dev@${SAMPLE_DOMAIN},someone@example.test`);
-    expect(await count(`select count(*) n from radcore.users where email = 'dev@${SAMPLE_DOMAIN}' and role = 'owner' and status = 'active'`)).toBe(1);
+    await devHoldsAll(); // and when it already existed as the owner
+    expect(await count(`select count(*) n from radcore.users where email = 'dev@${SAMPLE_DOMAIN}' and role_since is not null`)).toBe(1);
   });
 });

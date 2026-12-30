@@ -34,8 +34,8 @@ export function useBoxError(name: string) {
   const { getFieldState, formState } = useFormContext();
   const id = useId();
   const message = getFieldState(name, formState).error?.message;
-  return message === undefined ? { invalid: undefined, error: null }
-    : { invalid: { 'aria-invalid': true, 'aria-describedby': id } as const, error: <p id={id} className="kit-field-error">{message}</p> };
+  return message === undefined ? { message, invalid: undefined, error: null }
+    : { message, invalid: { 'aria-invalid': true, 'aria-describedby': id } as const, error: <p id={id} className="kit-field-error">{message}</p> };
 }
 
 const OFFLINE = t('kit.form.offline');

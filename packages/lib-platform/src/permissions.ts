@@ -131,6 +131,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
     secondFactor: true },
   // Who may ask; sales:override approves (RAD-115, Sarthak's "Allow with approval"). No second factor: the approval has it.
   { key: 'sales:counter_credit', module: 'Sales', label: 'Ask to leave a balance on a counter sale', allOnly: true },
+  { key: 'invoices:extend_due', module: 'Sales', label: 'Set a due date past the customer’s credit days', allOnly: true },
   // Purchasing (ADR-008 §13, RAD-136): ordinary catalogue keys, scoped by each document's maker, with no second factor,
   // since none moves money (D-19). Approving is someone else's, under its own key.
   { key: 'purchasing:read', module: 'Purchasing', label: 'See purchase orders, goods receipts, bills and supplier returns',

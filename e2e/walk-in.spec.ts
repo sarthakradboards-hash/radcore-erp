@@ -137,7 +137,7 @@ test.describe('as the admin', () => {
     await expect(page.getByText(`A customer with this number exists: ${KNOWN}.`)).toBeVisible();
     // The shell's search, where people type a phone too, asks in a body as well.
     await page.keyboard.press('Control+k');
-    await page.getByRole('dialog', { name: 'Search' }).getByLabel('Find a party, invoice, quote, job or item').fill(KNOWN_PHONE);
+    await page.getByRole('dialog', { name: 'Search' }).getByLabel('Find a party, item, job, lead or document').fill(KNOWN_PHONE);
     await expect.poll(() => sent.some((r) => r.url.endsWith('/api/search/find') && r.method === 'POST' && r.body.includes(KNOWN_PHONE))).toBe(true);
     const lookups = sent.filter((r) => r.url.includes('/api/parties'));
     expect(lookups.filter((r) => r.method === 'POST' && r.url.endsWith('/api/parties/find') && r.body.includes(KNOWN_PHONE)).length, 'both lookups were made, in a body').toBeGreaterThanOrEqual(2);

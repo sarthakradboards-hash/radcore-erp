@@ -142,7 +142,7 @@ describe.skipIf(!url || !superUrl)('order progress', () => {
     expect(await run((ctx) => read(ctx, made.id))).toEqual(['all', 'none', null]);
     await inBooks(async (ctx) => {
       const bill = async () => {
-        const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, shipTo: null,
+        const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
           lines: [{ deliveryLineId: first.lineId, qty: q('1') }] });
         await postInvoiceNow(ctx, { id });
         return id;

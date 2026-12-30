@@ -171,7 +171,7 @@ async function priceList(browser: Browser, baseURL: string, customer: string, jo
 }
 
 /** A paid job taken in, diagnosed with one part, estimated, approved, the part fitted and Repair done: the Create invoice button is next. */
-async function readyToBill(page: Page, browser: Browser, baseURL: string, customer: string, issue: string) {
+async function readyToBill(page: Page, browser: Browser, baseURL: string, customer: string, issue: string, done = true) {
   const job = await newJob(page, customer, issue, false);
   // The customer's own price list, so the bill has rates to check the estimate against.
   await priceList(browser, baseURL, customer, job.url);
@@ -189,6 +189,7 @@ async function readyToBill(page: Page, browser: Browser, baseURL: string, custom
   await page.getByRole('tab', { name: 'Parts' }).click();
   await page.getByRole('button', { name: `Fit E2E controller ${R}` }).click();
   await expect(page.getByText('Fitted and issued from stock.').first()).toBeVisible();
+  if (!done) return job;
   await page.getByRole('button', { name: 'Repair done' }).click();
   await expect(page.getByText('Repair done: ready for pickup.').first()).toBeVisible();
   return job;
@@ -215,6 +216,66 @@ test('AC-05: a part is added, the job is closed and billed in cash', async ({ pa
   await expect(page.getByRole('link', { name: job.number })).toHaveCount(0);
   await page.goto(job.url);
   await expect(page.getByRole('list', { name: 'Job stage' }).locator('[aria-current="step"]')).toContainText('Handed back');
+});
+
+// RAD-264: the page already holds the estimate the Estimate tab read, from before the job was ready, so the dialog asks
+// again and opens on that answer: not on what it held, whether that was no total (slow answer) or an old one.
+const ESTIMATE = /\/api\/jobs\/[^/]+\/estimate(\?|$)/;
+
+test('the dialog waits for a slow estimate and opens with the amount', async ({ page, browser, baseURL }) => {
+  await page.route(ESTIMATE, async (route) => {
+    if (route.request().method() === 'GET') await new Promise((done) => setTimeout(done, 2_000));
+    await route.continue();
+  });
+  await readyToBill(page, browser, baseURL!, `Slow ${R}`, 'Slow estimate');
+  await page.getByRole('button', { name: 'Create invoice' }).click();
+  await expect(page.getByRole('dialog', { name: 'Create invoice' }).getByLabel('Amount')).toHaveValue('590.00');
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('a total that changed since the page read it is not the one the dialog opens with', async ({ page, browser, baseURL }) => {
+  let old = true;
+  await page.route(ESTIMATE, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const body = (await response.json()) as { amountDue: string | null };
+    return route.fulfill({ response, json: old && body.amountDue !== null ? { ...body, amountDue: '1.00' } : body });
+  });
+  await readyToBill(page, browser, baseURL!, `Old ${R}`, 'Old total');
+  // The page has read the old total by now, if it reads one before the dialog is asked for.
+  await page.waitForLoadState('networkidle');
+  old = false;
+  await page.getByRole('button', { name: 'Create invoice' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create invoice' });
+  await expect(dialog.getByLabel('Amount')).toHaveValue('590.00');
+  await expect(dialog.getByText(/590\.00, GST included/)).toBeVisible();
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test('a read of the estimate already on its way is not the one the dialog opens with', async ({ page, browser, baseURL }) => {
+  await readyToBill(page, browser, baseURL!, `Early ${R}`, 'Early press', false);
+  // A page that holds no estimate yet, whose first read is answered now, while the job is in Repair, and arrives late.
+  await page.reload();
+  let first = true;
+  await page.route(ESTIMATE, async (route) => {
+    if (route.request().method() !== 'GET' || !first) return route.continue();
+    first = false;
+    const response = await route.fetch();
+    await new Promise((done) => setTimeout(done, 4_000));
+    await route.fulfill({ response }).catch(() => undefined); // already cancelled by the page
+  });
+  const asked = page.waitForRequest(ESTIMATE);
+  await page.getByRole('tab', { name: 'Estimate' }).click();
+  await asked;
+  await page.getByRole('button', { name: 'Repair done' }).click();
+  await page.getByRole('button', { name: 'Create invoice' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create invoice' });
+  await expect(dialog.getByLabel('Amount')).toHaveValue('590.00', { timeout: 10_000 });
+  await expect(dialog.getByText(/590\.00, GST included/)).toBeVisible();
+  // The tab whose read was cancelled has its lines all the same.
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('tabpanel')).toContainText(`E2E controller ${R}`);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
 test('a job under warranty is closed from the form with nothing to pay', async ({ page }) => {
