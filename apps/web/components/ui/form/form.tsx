@@ -228,19 +228,21 @@ export function ActButton({ children, missing, read, primary = false, onClick }:
   const failed = picked !== '' && !ready && read?.query.isError === true;
   const failedAt = read?.query.errorUpdatedAt ?? 0;
   if (wanted !== null && (wanted.id !== picked || wanted.failedAt !== failedAt)) setWanted(null);
-  const act = () => { if (missing === undefined) onClick(); else setPressed(true); };
-  // After the render that brought the answer, so `onClick` and `missing` are the ones that know it.
+  // The press already carried out. A ref, so the effect below sets no state: it runs after the render that brought the
+  // answer, when `onClick` and `missing` are the ones that know it.
+  const done = useRef<typeof wanted>(null);
   useEffect(() => {
-    if (wanted === null || wanted.id !== picked || !ready) return;
-    setWanted(null);
-    act();
+    if (wanted === null || wanted === done.current || wanted.id !== picked || !ready) return;
+    done.current = wanted;
+    // With something still missing from the answer, the screen already says what (no job-work lines to bill).
+    if (missing === undefined) onClick();
   });
   return (
     <>
       <button ref={button} type="button" className={primary ? 'kit-button kit-button-primary' : 'kit-button'}
-        onClick={() => { if (picked !== '' && !ready) setWanted({ id: picked, failedAt }); else act(); }}>{children}</button>
+        onClick={() => { if (picked !== '' && !ready) setWanted({ id: picked, failedAt }); else if (missing === undefined) onClick(); else setPressed(true); }}>{children}</button>
       {pressed && missing !== undefined ? <p role="alert" className="kit-form-alert">{missing}</p> : null}
-      {wanted !== null && !failed ? <p role="status">{t('loading')}</p> : null}
+      {wanted !== null && !ready && !failed ? <p role="status">{t('loading')}</p> : null}
       {failed ? (
         <>
           <p role="alert" className="kit-form-alert">{t('kit.act.failed')}</p>
