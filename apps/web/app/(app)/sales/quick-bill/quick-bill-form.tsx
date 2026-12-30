@@ -22,7 +22,7 @@ import { batchKey, StockPick } from '../deliveries/stock-pick.tsx';
 import { customerMasters } from '../../masters-create.tsx';
 import { PickedField } from '../picked-field.tsx';
 import {
-  blankLine, blankPayment, PAYMENT_METHODS, approvalIssues, quickBillSchema, rateFor, type QuickBillInput, type QuickBillValues, type Refusal,
+  blankLine, blankPayment, PAYMENT_METHODS, quickBillSchema, rateFor, type QuickBillInput, type QuickBillValues, type Refusal,
 } from './quick-bill-values.ts';
 import { BuyerBox, type Figures, HoldChoice, PhoneMatch, Preview, usePartyName } from './quick-bill-extras.tsx';
 import { Tiles, type Tile } from './quick-bill-tiles.tsx';
@@ -366,7 +366,7 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
           <div className="bill-main bill-card">
             <Payments left={figures?.left ?? null} />
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
-            <HoldChoice issues={approvalIssues(figures?.issues ?? []).length} refused={refused} left={figures?.left ?? null} />
+            <HoldChoice figures={figures} refused={refused} />
             {/* Their rates are set on the ticket, so a customer picked here goes back to it. */}
             <BuyerBox onUse={() => setStep('items')} />
           </div>

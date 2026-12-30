@@ -101,15 +101,20 @@ export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (f
 /** Save now, or hold for an approval and complete it later: drawn when holdChoiceState says (a check needs an approval, a save was refused
  * in a way a hold answers, or the Counter customer is left a balance by someone who may). A refusal makes hold the default; when the
  * choice is not drawn the mode goes back to "save". */
-export function HoldChoice({ issues, refused, left }: { issues: number; refused: Refusal; left: string | null }) {
+export function HoldChoice({ figures, refused }: { figures: Figures | null; refused: Refusal }) {
+  // A bill being read again has no figures for a moment: the choice stands on the last ones, so a chosen hold is not undone (RAD-277).
+  const [known, setKnown] = useState(figures);
+  if (figures !== null && figures !== known) setKnown(figures);
+  const read = known !== null;
+  const issues = approvalIssues(known?.issues ?? []).length;
   const { control, setValue } = useFormContext<QuickBillInput>();
   const customer = useWatch({ control, name: 'customer' });
   const mayCredit = useMe().permissions.includes('sales:counter_credit');
-  const { shown, holdByDefault } = holdChoiceState({ issues, refused, counter: customer === 'counter', mayCredit, leftOver: left !== null && dec(left).gt(0) });
+  const { shown, holdByDefault } = holdChoiceState({ issues, refused, counter: customer === 'counter', mayCredit, leftOver: known !== null && dec(known.left).gt(0) });
   useEffect(() => {
-    if (!shown) setValue('mode', 'save');
+    if (!shown) { if (read) setValue('mode', 'save'); }
     else if (holdByDefault) setValue('mode', 'hold');
-  }, [shown, holdByDefault, setValue]);
+  }, [shown, holdByDefault, read, setValue]);
   if (!shown) return null;
   const balanceOnly = issues === 0 && refused === null;
   return (
