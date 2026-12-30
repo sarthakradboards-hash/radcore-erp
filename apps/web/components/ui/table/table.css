@@ -18,7 +18,13 @@
   text-align: start;
 }
 .kit-table .kit-pick { inline-size: 1.5rem; }
-.kit-pick input { inline-size: 1.5rem; block-size: 1.5rem; }
+.kit-pick input { inline-size: 1.25rem; block-size: 1.25rem; }
+/* A list page's count and Show more sit in the foot of its card. */
+.kit-table-main .kit-table-scroll { border-end-start-radius: 0; border-end-end-radius: 0; }
+.kit-table-main .kit-table-foot { justify-content: space-between; margin-block-start: calc(-1 * var(--space-2)); padding: var(--space-2) var(--space-4);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg); background-color: var(--surface-raised); }
+/* One quiet label style along the tool row. */
+.kit-list-bar .kit-field label { font-weight: 400; font-size: var(--text-sm); color: var(--text-muted); }
 .kit-table tfoot td { font-weight: 700; border-block-start: 2px solid var(--border-subtle); border-block-end: 0; }
 .kit-group th { background: var(--surface); }
 .kit-group button { min-block-size: 2rem; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
