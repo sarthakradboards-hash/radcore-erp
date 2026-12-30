@@ -45,7 +45,7 @@ export default function SupplierReturnPage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const r = q.data;
   const back = <p><Link href="/purchases/returns">{t('purchases.return.back')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('purchases.return.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={back} text={t('purchases.return.missing')} error={q.error} retry={q.refetch} />;
   if (r === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = r.status === 'draft';
@@ -64,7 +64,7 @@ export default function SupplierReturnPage() {
         <dt>{t('purchases.return.unbilledValue')}</dt><dd>{showCost(r.unbilledValue)}</dd>
         {r.cancelReason === null ? null : <><dt>{t('purchases.bill.cancelReason')}</dt><dd>{r.cancelReason}</dd></>}
       </dl>
-      <Table caption={t('purchases.return.lines')} rows={r.lines} rowKey={(l) => l.id} columns={[
+      <Table caption={t('purchases.return.lines')} rows={r.lines} rowKey={(l) => l.id} stack columns={[
         { header: t('purchases.bill.col.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('purchases.return.receipt'), cell: (l) => l.receiptId === null ? '' : <Link href={`/purchases/receipts/${l.receiptId}`}>{l.receiptNumber}</Link> },
         { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },

@@ -3,6 +3,7 @@
 // account with a debit or a credit. Control accounts are posted only by their documents (M2-03), so they aren't offered,
 // and the screen names them. The running totals are shown; whether they balance, whether the day's period is locked
 // and whether its year is open are the server's to say (journal:post, with the second factor).
+import { ReadFailure } from '../../../../../components/ui/page-state.tsx';
 import { dateString, formatMoney, indiaDate, moneyString, reason, sum } from '@radcore/lib-common';
 import { listAccounts, listJournal, postJournal } from '@radcore/lib-accounts/contract';
 import { useRouter } from 'next/navigation';
@@ -14,6 +15,7 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { JOURNAL_MESSAGES, type Account } from '../../shared.tsx';
+import { MaySave } from '../../../may-save.tsx';
 
 const isMoney = (s: string) => moneyString().safeParse(s).success;
 const amount = z.string().trim().refine((s) => s === '' || isMoney(s), t('books.new.err.amount'));
@@ -69,12 +71,12 @@ function Lines({ accounts }: { accounts: Account[] }) {
   );
 }
 
-export default function NewJournalPage() {
+function NewJournal() {
   const router = useRouter();
   const q = useApiQuery(listAccounts, {});
   const post = useApiMutation(postJournal, { invalidates: [listJournal] });
   const accounts = q.data?.items;
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (q.data === undefined && q.error !== null) return <ReadFailure error={q.error} retry={q.refetch} />;
   if (accounts === undefined) return <p>{t('loading')}</p>;
   const control = accounts.filter((a) => a.control).map((a) => a.name);
 
@@ -82,7 +84,6 @@ export default function NewJournalPage() {
     <>
       <h1 id="new-journal">{t('books.new.title')}</h1>
       <p>{t('books.new.intro')}</p>
-      {control.length === 0 ? null : <p>{t('books.new.control', { names: control.join(', ') })}</p>}
       <Form aria-labelledby="new-journal" schema={schema} saved={false} messages={JOURNAL_MESSAGES}
         defaultValues={{ businessDate: indiaDate(new Date()), reason: '', lines: [blank, blank] }}
         onSubmit={async (v) => {
@@ -95,7 +96,19 @@ export default function NewJournalPage() {
         <Lines accounts={accounts} />
         <SubmitButton>{t('books.new.post')}</SubmitButton>
       </Form>
+      {/* Below the form: the list of names is long, and on a phone it pushed the form off the screen. */}
+      {control.length === 0 ? null : (
+        <details>
+          <summary className="page-fold">{t('books.new.why')}</summary>
+          <p>{t('books.new.control', { names: control.join(', ') })}</p>
+        </details>
+      )}
     </>
   );
+}
+
+// The gate comes first: its list of accounts is not asked for someone who may not post.
+export default function NewJournalPage() {
+  return <MaySave by={postJournal}><NewJournal /></MaySave>;
 }
 

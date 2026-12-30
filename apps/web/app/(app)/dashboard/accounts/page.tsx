@@ -54,7 +54,7 @@ function BooksFigures({ months }: { months: Span[] }) {
         <Card key={label} tint={tint} label={t(label)}>
           {q.error !== null ? <Failed /> : q.data === undefined ? null : (
             <>
-              <p className="dash-kpi-value"><Opens href={`/accounts/reports/ageing?side=${side}`}>{formatMoney(q.data.totals.balance)}</Opens></p>
+              <p className="dash-kpi-value"><Opens href={side === 'payable' ? '/accounts/to-pay' : `/accounts/reports/ageing?side=${side}`}>{formatMoney(q.data.totals.balance)}</Opens></p>
               <p className="dash-kpi-note">{t('dash.overdue', { amount: formatMoney(overdue(q.data.totals)) })}</p>
             </>
           )}

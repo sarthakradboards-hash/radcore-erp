@@ -39,6 +39,43 @@ test('a dialog with nothing typed closes at once, on every way out', async ({ pa
   expect(asked).toEqual([]);
 });
 
+test('Back asks, staying keeps the typing, and leaving goes back', async ({ page, browserName }) => {
+  await page.goto('/sales/quotes');
+  await page.getByRole('link', { name: 'New quote' }).click();
+  const notes = page.getByRole('textbox', { name: 'Notes' });
+  await notes.click();
+  await notes.fill('Half typed');
+  const asked = answers(page, false);
+  // WebKit is not asked (leave-guard.ts): one press goes to the list, never out of the app.
+  if (browserName === 'webkit') {
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL(/\/sales\/quotes$/);
+    expect(asked).toEqual([]);
+    return;
+  }
+  // Not page.goBack(): it waits for a navigation that is refused here.
+  await page.evaluate(() => history.back());
+  await expect.poll(() => asked).toEqual(['confirm']);
+  await expect(page).toHaveURL(/\/sales\/quotes\/new$/);
+  await expect(notes).toHaveValue('Half typed');
+  page.removeAllListeners('dialog');
+  answers(page, true);
+  await notes.click(); // the browser refuses a second time only after the person has touched the page again
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/sales\/quotes$/);
+});
+
+test('an outside click on a dialog with typing asks', async ({ page }) => {
+  const asked = answers(page, false);
+  await page.goto('/admin/parties');
+  await page.getByRole('button', { name: 'New party' }).click();
+  const name = page.getByRole('dialog', { name: 'New party' }).getByLabel('Name');
+  await name.fill('Half typed');
+  await page.mouse.click(5, 5);
+  expect(asked).toEqual(['confirm']);
+  await expect(name).toHaveValue('Half typed');
+});
+
 test('closing a dialog with typing in it asks, by Escape, × and Cancel', async ({ page }) => {
   await page.goto('/admin/parties');
   await page.getByRole('button', { name: 'New party' }).click();
@@ -65,13 +102,33 @@ test('a filter never asks', async ({ page }) => {
   expect(asked).toEqual([]);
 });
 
-test('no question after a save', async ({ page, baseURL }) => {
-  const res = await page.request.post('/api/parties', { headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL!).origin }, data: {
+/** A customer of this test's own, so its page has the details form and the credit terms form. */
+async function partyPage(page: Page, baseURL: string) {
+  const res = await page.request.post('/api/parties', { headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL).origin }, data: {
     name: `Leave ${randomUUID().slice(0, 8)}`, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null,
     addressLine1: null, addressLine2: null, city: null, pincode: null } });
   expect(res.status(), await res.text()).toBe(200);
+  return `/admin/parties/${((await res.json()) as { id: string }).id}`;
+}
+
+test('two half-filled forms on a page ask once, whichever the answer', async ({ page, baseURL }) => {
+  await page.goto(await partyPage(page, baseURL!));
+  await page.getByLabel('Phone').fill('9800000000');
+  await page.getByLabel('Credit days').fill('30');
+  const link = page.getByRole('navigation', { name: 'You are here' }).getByRole('link', { name: 'Parties' });
   const asked = answers(page, false);
-  await page.goto(`/admin/parties/${((await res.json()) as { id: string }).id}`);
+  await link.click();
+  expect(asked).toEqual(['confirm']);
+  page.removeAllListeners('dialog');
+  const again = answers(page, true);
+  await link.click();
+  await expect(page).toHaveURL(/\/admin\/parties$/);
+  expect(again).toEqual(['confirm']);
+});
+
+test('no question after a save', async ({ page, baseURL }) => {
+  const asked = answers(page, false);
+  await page.goto(await partyPage(page, baseURL!));
   await page.getByLabel('Phone').fill('9800000000');
   await page.getByRole('button', { name: 'Save party' }).click();
   await expect(page.getByText('The party is saved').first()).toBeAttached();

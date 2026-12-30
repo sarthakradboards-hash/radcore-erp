@@ -1,6 +1,8 @@
 'use client';
 // QC for an arrival (RAD-143 on postGoodsReceipt, inward:qc): each line split into accepted and rejected, by batch and unit. Saving
 // posts the receipt in one go. Only a draft is inspected.
+import { PageState } from '../../../../../../components/ui/page-state.tsx';
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getGoodsReceipt, listGoodsReceipts, postGoodsReceipt } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -19,8 +21,8 @@ export default function QcPage() {
   const post = useApiMutation(postGoodsReceipt, { invalidates: [getGoodsReceipt, listGoodsReceipts] });
   const receipt = q.data;
   const back = <p><Link href={`/purchases/receipts/${id}`}>{t('inward.back')}</Link></p>;
-  if (!mayQc) return <>{back}<p role="alert" className="kit-form-alert">{t('inward.err.forbidden')}</p></>;
-  if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('inward.missing')}</p></>;
+  if (!mayQc) return <PageState title={t('state.noAccess')} action={back}><p>{t('inward.err.forbidden')}</p></PageState>;
+  if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('inward.missing')} error={q.error} retry={q.refetch} />;
   if (receipt === undefined) return <p>{t('loading')}</p>;
   if (receipt.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('inward.qc.err.draft')}</p></>;
   return (

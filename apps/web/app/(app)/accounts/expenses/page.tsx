@@ -1,6 +1,7 @@
 'use client';
 // Expenses (RAD-168 on RAD-152's routes, ADR-009 §3): a supplier's bill for a cost, newest first, a page at a time, filtered
 // by status, searched by number or payee's name and by date (RAD-259). expenses:read. Each opens on its own page, where expenses:write posts, deletes or cancels it.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { formatDate, formatMoney } from '@radcore/lib-common';
 import { listExpenses } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
@@ -40,7 +41,7 @@ export default function ExpensesPage() {
     heading.current?.focus();
   }, []);
   const list = useApiList(listExpenses, { filter: { ...(show === 'all' ? {} : { status: show }), ...filter } }, { enabled: mayRead });
-  if (!mayRead) return <><h1 ref={heading} tabIndex={-1}>{t('books.expense.title')}</h1><p>{t('books.expense.intro')}</p><p>{t('books.expense.none')}</p></>;
+  if (!mayRead) return <PageState title={t('books.expense.title')} action={<HomeLink />}><p>{t('books.expense.intro')}</p><p>{t('books.expense.none')}</p></PageState>;
   return (
     <DocList heading={heading} title={t('books.expense.title')} intro={t('books.expense.intro')} label={t('books.expense.col.status')}
       show={show} onShow={setShow} all={t('books.expense.all')} statuses={STATUSES} name={(s) => t(`books.expense.status.${s}`)}

@@ -76,7 +76,6 @@ export const bank = {
   'books.bank.title': 'Bank statements',
   'books.bank.intro': 'Each bank account’s statement lines, newest first, as imported from the bank’s own file. A line repeated by a later file is kept once; a file that doesn’t add up is refused whole, row by row.',
   'books.bank.none': 'You can’t see bank statements.',
-  'books.bank.noAccounts': 'The bank accounts can’t be shown to you, so their statements can’t be either.',
   'books.bank.empty': 'The chart has no bank account yet. Add one under Bank in the chart of accounts.',
   'books.bank.account': 'Bank account',
   'books.bank.lines': 'Statement lines',

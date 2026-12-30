@@ -68,10 +68,12 @@ export async function takeDelivery(ctx: Ctx, hook: Pick<Webhook, 'source' | 'job
  * is stored, or refused as not something we can take. `note` says why, and is shown on the status screen. */
 export type DeliveryOutcome = { outcome: 'done' | 'held' | 'stale' | 'refused'; note: string };
 
-/** Why a payload can't be taken, from what failed to parse it: never the body's own text, which may be personal. */
+/** Why a payload can't be taken: a plain sentence, then the field paths for whoever repairs it (no logger reaches a job).
+ * Never the body's own text, which may be personal. */
+const UNREAD = 'What the provider sent couldn’t be read.';
 const refusalOf = (e: unknown): string | null => e instanceof z.ZodError
-  ? `The payload isn't the shape expected: ${e.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')}`.slice(0, 500)
-  : e instanceof SyntaxError ? 'The payload is not valid JSON' : null;
+  ? `${UNREAD} (${e.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`).join('; ')})`.slice(0, 500)
+  : e instanceof SyntaxError ? UNREAD : null;
 
 /** A stored delivery by its id, for a person's release of what its job held (ADR-013 §5); null when none is stored. */
 export async function webhookDeliveryById(ctx: Ctx, id: string): Promise<WebhookDelivery | null> {

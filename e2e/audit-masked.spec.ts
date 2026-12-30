@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, changePerson, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSession, changePerson, seedPerson, seedRole, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -19,23 +19,25 @@ let itemId = '';
 const send = (method: 'post' | 'patch', url: string, data: unknown) =>
   api[method](url, { headers: { 'idempotency-key': randomUUID() }, data });
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  const a = await apiSignIn(baseURL, who.email);
+  const a = await apiSession(baseURL, who.email);
   await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
 async function itemRows(page: Page) {
   await page.goto('/admin/audit');
   await page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((k) => k.startsWith('__reactFiber')));
-  await page.getByRole('form').getByLabel('Table', { exact: true }).fill('items');
+  await page.getByRole('form').getByLabel('Kind of record').selectOption('items');
+  await page.getByRole('form').getByLabel('Record id').fill(itemId);
   await page.getByRole('form').getByRole('button', { name: 'Show' }).click();
-  return page.getByRole('row').filter({ hasText: itemId });
+  // Not by the id's text: the trail names the record, or says only "an item".
+  return page.locator('tr[data-row]');
 }
 
 test.beforeAll(async ({ baseURL }) => {
   await seedRole(ROLE, 'E2E audit, no cost', ['session:read', 'audit:read']);
   admin = await seedPerson('admin', { name: `E2E Admin ${R}` });
   viewer = await seedPerson(ROLE, { name: `E2E Viewer ${R}` });
-  api = await apiSignIn(baseURL!, admin.email);
+  api = await apiSession(baseURL!, admin.email);
   const category = await send('post', '/api/item-categories', { name: `E2E cat ${R}` });
   expect(category.status(), await category.text()).toBe(200);
   const units = ((await (await api.get('/api/units-of-measure?input=%7B%7D')).json()) as { units: { code: string }[] }).units;
@@ -57,7 +59,8 @@ test('without cost:read the audit trail shows a price as "Hidden", never as the 
   await expect(change.locator('dd').filter({ hasText: '→' })).toContainText(/Hidden.*→.*Hidden/s);
   await expect(rows.filter({ hasText: 'Added' })).toContainText('Hidden');
   // Ids out, and this run's tag (it's in the item's SKU and name): either can hold digits like 1300 (auditor's NIT).
-  const text = (await rows.allInnerTexts()).join('\n').replace(UUID, '<id>').replaceAll(R, '<run>');
+  // textContent, so the folded fields are read too.
+  const text = (await rows.allTextContents()).join('\n').replace(UUID, '<id>').replaceAll(R, '<run>');
   expect(text).not.toMatch(/1,?250|1,?300/);
   expect(text).not.toContain('masked');
   await expectAccessible(page);
@@ -68,4 +71,38 @@ test('with cost:read the same rows show the values', async ({ page, baseURL }) =
   const change = (await itemRows(page)).filter({ hasText: 'Changed' });
   await expect(change).toContainText(/1,250\.50\s*→\s*₹1,300\.00/);
   await expect(change).not.toContainText('Hidden');
+});
+
+for (const width of [320, 390]) test(`at ${width} px the filters fold behind "Filters", and still filter once opened`, async ({ page, baseURL }) => {
+  await page.setViewportSize({ width, height: 640 });
+  await signedIn(page, baseURL!, admin);
+  await page.goto('/admin/audit');
+  await page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((k) => k.startsWith('__reactFiber')));
+  const kind = page.getByRole('form').getByLabel('Kind of record');
+  await expect(kind).toBeHidden();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await kind.selectOption('items');
+  await page.getByRole('form').getByLabel('Record id').fill(itemId);
+  await page.getByRole('form').getByRole('button', { name: 'Show' }).click();
+  await expect(page.locator('tr[data-row]')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Filters (on)' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  // The opened filters have the whole bar, not one of its two columns.
+  expect((await kind.boundingBox())!.width).toBeGreaterThan(width * 0.6);
+  await expectAccessible(page);
+});
+
+test('at 1280 px no filter\u2019s label lies over its box, on either tab', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await signedIn(page, baseURL!, admin);
+  await page.goto('/admin/audit');
+  await page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((k) => k.startsWith('__reactFiber')));
+  for (const tab of ['Changes', 'Security events']) {
+    await page.getByRole('tab', { name: tab }).click();
+    for (const name of ['From', 'To']) {
+      const box = page.getByRole('form').getByLabel(name, { exact: true });
+      const [label, input] = [await box.locator('xpath=..').locator('label').boundingBox(), await box.boundingBox()];
+      expect(label!.y + label!.height, `${tab}: ${name}`).toBeLessThanOrEqual(input!.y + 1);
+    }
+  }
 });

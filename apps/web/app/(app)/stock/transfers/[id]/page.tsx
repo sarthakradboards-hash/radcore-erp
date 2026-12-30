@@ -31,7 +31,7 @@ export default function StockTransferPage() {
   const remove = useApiMutation(deleteStockTransfer, { invalidates: [listStockTransfers, stockTransferApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const tr = q.data;
-  if (q.error !== null) return <Missing back={<p><Link href="/stock/transfers">{t('stock.transfer.back')}</Link></p>} text={t('stock.transfer.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/stock/transfers">{t('stock.transfer.back')}</Link></p>} text={t('stock.transfer.missing')} error={q.error} retry={q.refetch} />;
   if (tr === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = tr.status === 'draft';
@@ -46,7 +46,7 @@ export default function StockTransferPage() {
         <dt>{t('stock.date')}</dt><dd>{formatDate(tr.businessDate)}</dd>
         <dt>{t('stock.reason')}</dt><dd>{tr.reason}</dd>
       </dl>
-      <Table caption={t('stock.lines')} rows={tr.lines} rowKey={(l) => l.id} columns={[
+      <Table caption={t('stock.lines')} rows={tr.lines} rowKey={(l) => l.id} stack columns={[
         { header: t('stock.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('stock.transfer.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
         { header: t('stock.line.batch'), cell: (l) => l.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asWritten(b.qty)})`).join(', ') },

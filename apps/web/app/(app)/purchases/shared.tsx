@@ -73,7 +73,7 @@ export const showCosts = (xs: readonly (string | null | Masked)[], how: (v: stri
 export function OrderLines({ number, lines, texts }: { number: string | null; lines: Order['lines']; texts: Order['texts'] }) {
   type L = Order['lines'][number];
   return (
-    <Table caption={number === null ? t('purchases.lines') : t('purchases.lines.of', { number })} rows={withTexts(lines, texts)} rowKey={(e) => e.id} columns={[
+    <Table caption={number === null ? t('purchases.lines') : t('purchases.lines.of', { number })} rows={withTexts(lines, texts)} rowKey={(e) => e.id} stack columns={[
       { header: t('purchases.line.item'), cell: (e) => (e.line === undefined ? textCell(e.text) : <>{e.line.name} ({e.line.sku})</>) },
       { header: t('purchases.line.qty'), numeric: true, cell: onLine<L>((l) => <>{asWritten(l.qty)} {l.unit}</>) },
       { header: t('purchases.line.received'), numeric: true, cell: onLine<L>((l) => asWritten(l.received)) },

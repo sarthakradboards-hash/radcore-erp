@@ -225,6 +225,9 @@ test('every day: an expense on credit, and one in cash past the day’s limit th
   await open(page, '/accounts/expenses/approvals');
   await btn(page, new RegExp(`^Review request \\d+, by ${people.accounts.name}`)).click();
   await expect(main(page).locator('dl[aria-label="What approving posts"]')).toContainText('₹15,000.00');
+  // Its lines fit beside the figures at this width, so they are a table: the page's own table width rule must not turn them into cards.
+  await expect(main(page).locator('.kit-table-stack')).toHaveCount(1);
+  await expect(main(page).locator('.kit-table-carded')).toHaveCount(0);
   await checkScreen(page, 'the owner’s expense approval');
   await btn(page, 'Approve and post').click();
   await btn(dialog(page), 'Approve and post').click();
@@ -375,6 +378,19 @@ test('filed on the portal: GSTR-1 is marked filed; GSTR-3B waits for the tax to 
     swipes: Array.from(document.querySelectorAll('.kit-table-scroll'), (s) => s.scrollWidth - s.clientWidth).filter((more) => more > 1),
   }))).toEqual({ broken: [], swipes: [] });
   await page.setViewportSize(size);
+  // On a small phone each of the cancel dialog's buttons reads on one line (RAD-277).
+  const phone = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.getByRole('button', { name: /^Cancel payment/ }).first().click();
+  for (const name of ['Keep the payment', 'Cancel the payment']) {
+    expect(await dialog(page).getByRole('button', { name, exact: true }).evaluate((b) => {
+      const words = document.createRange();
+      words.selectNodeContents(b);
+      return words.getClientRects().length;
+    }), name).toBe(1);
+  }
+  await dialog(page).getByRole('button', { name: 'Keep the payment' }).click();
+  await page.setViewportSize(phone);
 
   await markFiled(page, 'GSTR-3B', `AA27${u}0002`);
   await said(page, `GSTR-3B for ${MONTH} is marked filed.`);

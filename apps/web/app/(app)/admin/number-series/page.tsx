@@ -4,6 +4,7 @@
 // A year keeps the prefix its first number drew, so a change for next year takes effect from next year's first day, and
 // one for this year is offered only while no number has been drawn in it (the server holds the same line: series_in_use).
 // A series that never resets (the Service No, ADR-011 §3) keeps its prefix; an admin moves its next number forward.
+import { ReadFailure } from '../../../../components/ui/page-state.tsx';
 import { listNumberSeries, setSeriesNext, setSeriesPrefix } from '@radcore/lib-platform/contract';
 import { formatDate } from '@radcore/lib-common';
 import { useState } from 'react';
@@ -38,7 +39,7 @@ export default function NumberSeriesPage() {
   const [moving, setMoving] = useState<Series | null>(null);
   const data = q.data;
 
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (q.error !== null) return <ReadFailure error={q.error} retry={q.refetch} />;
   if (data === undefined) return <p>{t('loading')}</p>;
   const { thisYear, nextYear } = data;
   const fromNext = t('admin.series.fromNext', { when: formatDate(nextYear.start), year: nextYear.label });

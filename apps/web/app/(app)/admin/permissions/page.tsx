@@ -2,6 +2,7 @@
 // The permission matrix (RAD-57, M1-18): every role side by side, permissions grouped by module. Read-only since
 // RAD-83: a role's permissions are changed on its own page (roles/[key]), grouped by screen, so there is one editor.
 // The server marks which roles may be changed (`editable`: never admin, never your own role).
+import { FailedNote, ReadFailure } from '../../../../components/ui/page-state.tsx';
 import { getPermissionMatrix } from '@radcore/lib-platform/contract';
 import Link from 'next/link';
 import { useId } from 'react';
@@ -27,16 +28,15 @@ export default function PermissionsPage() {
   const q = useApiQuery(getPermissionMatrix, {});
   const mayChange = useMe().permissions.includes('roles:write');
   const m = q.data;
+  // Nothing to show at all: the card, not a Loading that never ends (nine roles may not read the matrix).
+  if (q.error !== null && m === undefined) return <ReadFailure error={q.error} retry={q.refetch} />;
 
   return (
     <>
       <h1>{t('admin.perms.title')}</h1>
       <p>{t('admin.perms.intro')}</p>
       {q.error === null ? null : (
-        <div role="alert" className="kit-form-alert">
-          {t('error.title')}{' '}
-          <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-        </div>
+        <FailedNote error={q.error} retry={q.refetch} />
       )}
       {m === undefined ? <p>{t('loading')}</p> : (
         <div className="kit-table">

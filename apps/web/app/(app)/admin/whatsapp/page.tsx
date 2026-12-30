@@ -2,6 +2,7 @@
 // WhatsApp templates and messages (RAD-202, integrations:manage): the templates the system may send (their approval comes from
 // WhatsApp), a test send, and the messages it has sent with their status. A message whose outcome is unknown is sent again
 // or marked sent by a person, never assumed not sent (RC-184).
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import {
   createMessageTemplate, listMessages, listMessageTemplates, markMessageSent, sendMessageAgain, sendTestMessage, syncMessageTemplates,
   updateMessageTemplate,
@@ -20,6 +21,7 @@ import { Form } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
+import { readFailure } from '../../../../lib/api/read-failure.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 
 const CODES = ['template_taken', 'unknown_template', 'template_not_approved', 'wrong_params', 'opted_out', 'daily_limit', 'not_unknown'] as const;
@@ -58,7 +60,7 @@ export default function WhatsappPage() {
   const toHeading = () => setTimeout(() => heading.current?.focus(), 0);
   const [problem, setProblem] = useState<string | null>(null);
   const rows = templates.data?.templates ?? [];
-  const run = (go: () => Promise<unknown>) => () => { setProblem(null); go().catch((e: { code?: string; message?: string }) => setProblem(MESSAGES[e.code ?? ''] ?? e.message ?? t('error.title'))); };
+  const run = (go: () => Promise<unknown>) => () => { setProblem(null); go().catch((e: { code?: string }) => setProblem(MESSAGES[e.code ?? ''] ?? readFailure(e).words)); };
   const templateColumns: Column<Template>[] = [
     { id: 'name', header: t('whatsapp.col.name'), cell: (x) => x.name },
     { id: 'language', header: t('whatsapp.col.language'), cell: (x) => x.language },
@@ -81,7 +83,7 @@ export default function WhatsappPage() {
       ]} />
     )) },
   ];
-  if (!may) return <><h1>{t('whatsapp.title')}</h1><p className="admin-notice">{t('whatsapp.cannot')}</p></>;
+  if (!may) return <PageState title={t('whatsapp.title')} action={<HomeLink />}><p>{t('whatsapp.cannot')}</p></PageState>;
   return (
     <>
       <h1 ref={heading} tabIndex={-1}>{t('whatsapp.title')}</h1>

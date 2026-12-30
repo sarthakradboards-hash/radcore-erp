@@ -38,7 +38,7 @@ export async function toPayPage(ctx: Ctx, { filter: { due }, after, limit }: In<
   const ids = [...new Set([...[...balances].filter(([, b]) => !b.isZero()).map(([id]) => id), ...bills.keys()])];
   const names = ids.length === 0 ? [] : await tx.select({ id: parties.id, name: parties.name }).from(parties).where(inArray(parties.id, ids));
   const rows = names.map((p) => ({ partyId: p.id, name: p.name, sums: sumsOf(balances.get(p.id) ?? nil, bills.get(p.id) ?? [], on) }))
-    .toSorted((a, b) => b.sums.overdue.cmp(a.sums.overdue) || b.sums.outstanding.cmp(a.sums.outstanding) || a.name.localeCompare(b.name));
+    .toSorted((a, b) => b.sums.overdue.cmp(a.sums.overdue) || b.sums.outstanding.cmp(a.sums.outstanding) || a.name.localeCompare(b.name) || a.partyId.localeCompare(b.partyId));
   const totals = sumsOf([...balances.values()].reduce((t, b) => t.plus(b), nil), [...bills.values()].flat(), on);
   const kept = due === undefined ? rows : rows.filter((r) => (due === 'overdue' ? r.sums.overdue : r.sums.dueThisWeek).gt(0));
   const start = after === undefined ? 0 : Number(after);

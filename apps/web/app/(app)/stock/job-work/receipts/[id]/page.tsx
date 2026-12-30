@@ -30,7 +30,7 @@ export default function JobWorkReceiptPage() {
   const cancel = useApiMutation(cancelJobWorkReceipt, { invalidates: [getJobWorkReceipt, listJobWorkReceipts, getJobWorkChallan, listJobWorkChallans] });
   const [cancelling, setCancelling] = useState(false);
   const r = q.data;
-  if (q.error !== null) return <Missing back={<p><Link href="/stock/job-work/receipts">{t('stock.jobWork.receipt.back')}</Link></p>} text={t('stock.jobWork.receipt.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/stock/job-work/receipts">{t('stock.jobWork.receipt.back')}</Link></p>} text={t('stock.jobWork.receipt.missing')} error={q.error} retry={q.refetch} />;
   if (r === undefined) return <p>{t('loading')}</p>;
   return (
     <>
@@ -46,7 +46,7 @@ export default function JobWorkReceiptPage() {
         {r.notes === null ? null : <><dt>{t('stock.jobWork.notes')}</dt><dd>{r.notes}</dd></>}
         {r.cancelReason === null ? null : <><dt>{t('stock.jobWork.cancelReason')}</dt><dd>{r.cancelReason}</dd></>}
       </dl>
-      <Table caption={t('stock.lines')} rows={r.lines} rowKey={(l) => l.id} columns={[
+      <Table caption={t('stock.lines')} rows={r.lines} rowKey={(l) => l.id} stack columns={[
         { header: t('stock.jobWork.receipt.input'), cell: (l) => <>{l.input.name} ({l.input.sku})</> },
         { header: t('stock.jobWork.receipt.made'), cell: (l) => l.made === null ? '' : [`${l.made.name} (${l.made.sku}) ${asWritten(l.made.qty)}`, ...l.made.serials].join(', ') },
         { header: t('stock.jobWork.receipt.charge'), numeric: true, cell: (l) => l.made === null ? '' : formatMoney(l.made.charge) },

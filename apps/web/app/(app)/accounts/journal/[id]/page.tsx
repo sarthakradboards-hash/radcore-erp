@@ -47,7 +47,7 @@ export default function EntryPage() {
   const [reversing, setReversing] = useState(false);
   const e = q.data;
 
-  if (q.error !== null) return <Missing back={<p><Link href="/accounts/journal">{t('books.entry.back')}</Link></p>} text={t('books.entry.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/accounts/journal">{t('books.entry.back')}</Link></p>} text={t('books.entry.missing')} error={q.error} retry={q.refetch} />;
   if (e === undefined) return <p>{t('loading')}</p>;
   // Only a manual journal is reversed here; a document's entry is undone by cancelling its document.
   const manual = e.kind === 'manual';

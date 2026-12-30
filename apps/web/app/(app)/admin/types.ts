@@ -18,7 +18,6 @@ export type Role = z.output<typeof listRoles.output>['roles'][number];
 export type Matrix = z.output<typeof getPermissionMatrix.output>;
 export type AdminSession = Items<typeof listSessions>;
 export type AuditRow = Items<typeof listAuditTrail>;
-export type AuditOp = AuditRow['op'];
 export type SecurityEvent = Items<typeof listSecurityEvents>;
 export type SecurityEventKind = SecurityEvent['kind'];
 export type StockLocation = Items<typeof listLocations>;

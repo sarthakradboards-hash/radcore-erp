@@ -3,6 +3,7 @@
 // grouped by screen (Sarthak, 14 Nov: a role gets a screen by holding the key that opens it). Every change takes a
 // typed reason. The server decides: `editable` (never admin, never your own role), only what you hold yourself, the
 // signed-in basics kept, pay for admin and owner only; the screen greys out what it can tell and words every refusal.
+import { ReadFailure } from '../../../../../components/ui/page-state.tsx';
 import {
   deleteRole, getPermissionMatrix, listRoles, resetRole, setRolePermissions, updateRole,
 } from '@radcore/lib-platform/contract';
@@ -44,12 +45,7 @@ export default function RolePage() {
 
   const error = roles.error ?? matrix.error;
   if (error !== null) {
-    return (
-      <div role="alert" className="kit-form-alert">
-        {t('error.title')}{' '}
-        <button type="button" className="kit-button" onClick={() => { void roles.refetch(); void matrix.refetch(); }}>{t('error.retry')}</button>
-      </div>
-    );
+    return <ReadFailure error={error} retry={() => { void roles.refetch(); void matrix.refetch(); }} />;
   }
   const m = matrix.data;
   if (roles.data === undefined || m === undefined) return <p>{t('loading')}</p>;

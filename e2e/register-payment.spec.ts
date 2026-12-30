@@ -239,6 +239,19 @@ const recorded = async (doc: Doc) => (await api<{ items: unknown[] }>(setup, 'ge
 const submit = (page: Page) => pay(page).getByRole('button', { name: 'Register payment' }).click();
 const amountBox = (page: Page) => pay(page).getByLabel('Amount', { exact: true });
 
+test('on an invoice paid in full while the form is open, the form stays and says nothing is owed', async ({ page, browser, baseURL }) => {
+  test.setTimeout(120_000);
+  const doc: Doc = { partyId: dealerId, kind: 'receipt', table: 'invoices', id: (await invoiceFor(setup, '1')).id };
+  await page.goto(`/sales/invoices/${doc.id}`);
+  await open(page).click();
+  await account(page, /bank/i);
+  await elsewhere(browser, baseURL!, doc, '1050.00');
+  const before = await recorded(doc);
+  await submit(page);
+  await expect(pay(page)).toContainText('₹0.00 is now owed');
+  expect(await recorded(doc)).toBe(before);
+});
+
 test('on an invoice, the balance is read anew on the press, not from a read already on its way', async ({ page, browser, baseURL }) => {
   test.setTimeout(120_000);
   const doc: Doc = { partyId: dealerId, kind: 'receipt', table: 'invoices', id: (await invoiceFor(setup, '1')).id };
