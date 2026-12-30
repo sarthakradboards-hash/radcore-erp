@@ -9,7 +9,7 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 .bill-main section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
 .bill-main > .kit-button { justify-self: start; }
 /* Less room above the panel, so its total and button are on the screen before any scrolling. */
-#main:has(.bill) > :is(h1, p), .kit-form:has(.bill) h2 { margin-block: var(--space-1); }
+#main:has(.bill) :is(h1, h1 ~ p), .kit-form:has(.bill) .kit-form-controls > h2 { margin-block: var(--space-1); }
 .bill-top { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); align-items: start; }
 .bill-top > fieldset { grid-column: 1 / -1; }
 
@@ -40,7 +40,7 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
   border: 1px solid var(--border-field); border-radius: var(--radius-pill); background: var(--surface-raised); cursor: pointer; }
 .bill-pick .admin-grant:has(input:checked) { border: 2px solid var(--accent); background: var(--surface-selected); font-weight: 700; }
 
-.bill-pay { grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr)); align-items: start; }
+.bill-pay { grid-template-columns: repeat(auto-fit, minmax(min(7.5rem, 100%), 1fr)); align-items: start; }
 .bill-chips { justify-content: flex-start; }
 .bill-chips .kit-button { border-radius: var(--radius-pill); }
 
