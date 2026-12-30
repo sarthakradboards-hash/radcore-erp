@@ -37,7 +37,7 @@ const MAY_IMPORT = {
   'packages/lib-payroll': [...BASE, 'lib-hr', 'lib-accounts'],
   'packages/lib-purchasing': [...BASE, 'lib-stock', 'lib-accounts', 'lib-gst'],
   'packages/lib-sales': [...BASE, 'lib-stock', 'lib-accounts', 'lib-gst', 'lib-crm', 'lib-integrations'],
-  'packages/lib-service': [...BASE, 'lib-sales', 'lib-stock', 'lib-accounts', 'lib-purchasing', 'lib-ops'],
+  'packages/lib-service': [...BASE, 'lib-sales', 'lib-stock', 'lib-accounts', 'lib-purchasing', 'lib-ops', 'lib-crm'],
   'apps/api': ['lib-common', 'lib-platform', ...MODULES],
   'apps/worker': ['lib-common', 'lib-platform', ...MODULES],
 };

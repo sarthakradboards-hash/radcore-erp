@@ -37,9 +37,10 @@ describe.skipIf(!url || !superUrl)('search and Home numbers', { timeout: 30_000 
     }
   }
   const person = (permissions: string[], own: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions, ownScope: own });
-  const ALL = ['parties:read', 'items:read', 'sales:read', 'jobs:read'];
+  const ALL = ['parties:read', 'items:read', 'sales:read', 'jobs:read', 'purchasing:read', 'leads:read'];
+  const KINDS = ['bill', 'delivery', 'item', 'job', 'lead', 'order', 'party', 'purchaseOrder', 'quote'];
 
-  /** One of each kind, all carrying `w` in their name or number; the job belongs to `technician`. */
+  /** One of each kind but an invoice, all carrying `w` in their name or number, and `technician`'s own. */
   async function seed(w: string, technician: string) {
     const [party] = await owner<{ id: string }>("insert into radcore.parties (name, customer, state_code, city) values ($1, true, '27', 'Pune') returning id", [`Party ${w}`]);
     const [cat] = await owner<{ id: string }>("insert into radcore.item_categories (name) values ($1) returning id", [`Cat ${w}`]);
@@ -49,17 +50,35 @@ describe.skipIf(!url || !superUrl)('search and Home numbers', { timeout: 30_000 
       values ($1, $2, current_date, 'sent', $3, '27', 0, 0, 0, 0, 0, 0)`,
       [`QT-${w}`, party?.id, `user:${technician}`], `user:${technician}`);
     await owner("insert into radcore.jobs (number, status, model_text, issue, warranty, technician_id) values ($1, 'at_counter', 'Test model', 'no power', 'warranty', $2)", [`J-${w}`, `user:${technician}`]);
+    const me = `user:${technician}`;
+    const [place] = await owner<{ id: string }>("insert into radcore.locations (name, kind, code) values ($1, 'store', $2) returning id", [`Place ${w}`, `P-${w}`]);
+    const [order] = await owner<{ id: string }>(`insert into radcore.sales_orders (number, party_id, business_date, status, created_by, place_of_supply, taxable, cgst, sgst, igst, round_off, total)
+      values ($1, $2, current_date, 'confirmed', $3, '27', 0, 0, 0, 0, 0, 0) returning id`, [`SO-${w}`, party?.id, me], me);
+    const [dn] = await owner<{ id: string }>(`insert into radcore.deliveries (order_id, party_id, location_id, business_date, owner)
+      values ($1, $2, $3, current_date, $4) returning id`, [order?.id, party?.id, place?.id, me], me);
+    await owner("update radcore.deliveries set status = 'posted', number = $2 where id = $1", [dn?.id, `DN-${w}`], me);
+    await owner("insert into radcore.purchase_orders (number, party_id, business_date, status, close_reason) values ($1, $2, current_date, 'cancelled', 'test')",
+      [`PO-${w}`, party?.id], me);
+    await owner(`insert into radcore.purchase_bills (party_id, business_date, supplier_invoice_number, supplier_invoice_date, stated_total)
+      values ($1, current_date, $2, current_date, 1)`, [party?.id, `SUP-${w}`], me);
+    // Nobody else's: `me` owns it. Its phone and email are what no search may find or show.
+    await owner("insert into radcore.leads (name, phone, email, owner, last_enquiry_at) values ($1, $2, $3, $4, now())",
+      [`Lead ${w}`, `+9198${String(randomBytes(4).readUInt32BE() % 1e8).padStart(8, '0')}`, `${w}@example.test`, me], me);
   }
 
   it('finds one of each kind by name or number for someone who may read them all', async () => {
     const w = word();
     await seed(w, randomUUID());
     const { hits } = await as(person(ALL), (ctx) => searchAll(ctx, { q: w }));
-    expect(hits.map((h) => h.kind).sort()).toEqual(['item', 'job', 'party', 'quote']);
+    expect(hits.map((h) => h.kind).sort()).toEqual(KINDS);
+    expect(['order', 'delivery', 'purchaseOrder', 'bill', 'lead'].map((k) => hits.find((h) => h.kind === k)?.title))
+      .toEqual([`SO-${w}`, `DN-${w}`, `PO-${w}`, `SUP-${w}`, `Lead ${w}`]);
     expect(hits.find((h) => h.kind === 'job')?.title).toBe(`J-${w}`);
     // The party's city is pii(), masked on the party read: search shows the name only.
     expect(hits.find((h) => h.kind === 'party')).toMatchObject({ title: `Party ${w}`, detail: null });
     expect(JSON.stringify(hits)).not.toContain('Pune');
+    expect(JSON.stringify(hits)).not.toMatch(/[+]9198|@example/);
+    for (const text of [`${w}@example.test`, '+9198']) expect((await as(person(ALL), (ctx) => searchAll(ctx, { q: text }))).hits.filter((h) => h.kind === 'lead')).toEqual([]);
   });
 
   it('shows nothing of a kind the person has no key for, and a person with no keys sees nothing', async () => {
@@ -74,9 +93,10 @@ describe.skipIf(!url || !superUrl)('search and Home numbers', { timeout: 30_000 
     const w = word();
     const me = randomUUID();
     await seed(w, me);
-    const mine: Principal = { kind: 'user', userId: me, permissions: ALL, ownScope: ['sales:read', 'jobs:read'] };
-    expect((await as(mine, (ctx) => searchAll(ctx, { q: w }))).hits.map((h) => h.kind).sort()).toEqual(['item', 'job', 'party', 'quote']);
-    const other = person(ALL, ['sales:read', 'jobs:read']);
+    const OWN = ['sales:read', 'jobs:read', 'purchasing:read', 'leads:read'];
+    const mine: Principal = { kind: 'user', userId: me, permissions: ALL, ownScope: OWN };
+    expect((await as(mine, (ctx) => searchAll(ctx, { q: w }))).hits.map((h) => h.kind).sort()).toEqual(KINDS);
+    const other = person(ALL, OWN);
     expect((await as(other, (ctx) => searchAll(ctx, { q: w }))).hits.map((h) => h.kind).sort()).toEqual(['item', 'party']);
   });
 

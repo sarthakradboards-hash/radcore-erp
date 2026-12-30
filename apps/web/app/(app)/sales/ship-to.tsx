@@ -72,7 +72,7 @@ export function ShipFact({ shipTo }: { shipTo: SavedShip }) {
   return (
     <>
       <dt>{t('sales.invoice.shipTo')}</dt>
-      <dd>{shipTo.name === null ? null : `${shipTo.name}, `}{shipTo.address === null ? null : <><Pii value={shipTo.address} />, </>}
+      <dd>{shipTo.name === null ? null : `${shipTo.name}, `}{shipTo.address === null || shipTo.address === '' ? null : <><Pii value={shipTo.address} />, </>}
         {stateName(shipTo.stateCode) ?? shipTo.stateCode}</dd>
     </>
   );

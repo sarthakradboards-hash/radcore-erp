@@ -1,6 +1,6 @@
 'use client';
-// Search across the app (RAD-208): a button in the top bar and Ctrl+K open one box that finds a party, invoice, quote, job or
-// item by name or number and jumps to it. The server answers only what the person may read (POST /search/find, a read).
+// Search across the app (RAD-208): a button in the top bar and Ctrl+K open one box that finds a party, item, job, lead or
+// document by name or number and jumps to it. The server answers only what the person may read (POST /search/find, a read).
 import { search } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -8,8 +8,10 @@ import { useApiQuery } from '../../lib/api/query.ts';
 import { t, wordedStatus } from '../../lib/i18n/index.ts';
 import { Dialog } from '../ui/dialog/dialog.tsx';
 
-const STATUS: Record<string, string> = { invoice: 'sales.invoice.status', quote: 'sales.quote.status', job: 'jobs.status' };
-const HREF = { party: '/admin/parties', invoice: '/sales/invoices', quote: '/sales/quotes', job: '/workshop/jobs', item: '/admin/items' } as const;
+const STATUS: Record<string, string> = { invoice: 'sales.invoice.status', quote: 'sales.quote.status', order: 'sales.order.status',
+  delivery: 'sales.delivery.status', purchaseOrder: 'purchases.status', bill: 'purchases.bill.status', lead: 'crm.stage', job: 'jobs.status' };
+const HREF = { party: '/admin/parties', invoice: '/sales/invoices', quote: '/sales/quotes', order: '/sales/orders', delivery: '/sales/deliveries',
+  purchaseOrder: '/purchases/orders', bill: '/purchases/bills', lead: '/crm/leads', job: '/workshop/jobs', item: '/admin/items' } as const;
 
 export function Search() {
   const [open, setOpen] = useState(false);

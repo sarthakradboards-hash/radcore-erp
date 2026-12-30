@@ -15,7 +15,7 @@ import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx'
 import { SelectField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { ApiError } from '../../../../../lib/api-client.ts';
-import { keyOf, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
+import { readAnew, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { issueWords } from '../../../sales/issue-words.ts';
@@ -99,7 +99,6 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
   const work = useApiQuery(getJobWork, { id }, { enabled: ready });
   // Without estimates:read the total can't be read, and the bill is still made: the amount is left empty.
   const mayRead = useMe().permissions.includes('estimates:read');
-  const estimate = useApiQuery(getEstimate, { id }, { enabled: false });
   const client = useQueryClient();
   const refresh = { invalidates: [getJob, getJobWork] };
   const bill = useApiMutation(handBackRepaired, refresh);
@@ -120,12 +119,10 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
   const openBill = async () => {
     if (opening) return;
     setOpening(true);
-    // A read already on its way may have been asked before the job was ready, and refetch would wait for that one.
-    if (mayRead) await client.cancelQueries({ queryKey: keyOf(getEstimate, { id }) });
-    const asked = mayRead ? await estimate.refetch() : undefined;
+    const asked = mayRead ? await readAnew(client, getEstimate, { id }).catch(() => undefined) : undefined;
     setOpening(false);
     setRefused(false);
-    setOpen({ due: asked?.error === null ? asked.data?.amountDue : undefined });
+    setOpen({ due: asked?.amountDue });
   };
   const total = open === null ? undefined : open.due === undefined ? t('jobs.bill.totalUnread')
     : open.due === null ? t('jobs.bill.noTotal') : t('jobs.bill.body', { total: formatMoney(open.due) });

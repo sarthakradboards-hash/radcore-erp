@@ -76,7 +76,7 @@ async function checkedDueDate(ctx: Ctx, partyId: string, businessDate: string, d
   }
   const { creditDays } = await getPartyById(ctx, { id: partyId });
   if (dueDate > addDays(businessDate, creditDays ?? ctx.settings.get(DEFAULT_CREDIT_DAYS)) && !ctx.can('invoices:extend_due')) {
-    throw new AppError('forbidden', 'A due date past the customer’s credit days needs invoices:extend_due',
+    throw new AppError('forbidden', 'A due date past the customer’s credit days needs permission to give longer credit',
       [{ path: ['dueDate'], code: 'forbidden', message: 'Choose a date within their credit days' }]);
   }
   return dueDate;

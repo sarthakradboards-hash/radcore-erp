@@ -18,6 +18,7 @@ export const stock = {
   'stock.col.status': 'Status',
   'stock.place': 'Place',
   'stock.place.pick': 'Choose a place',
+  'stock.place.hint': 'Search by name or code.',
   'stock.filter.search': 'Search by number or place',
   'stock.date': 'Date',
   'stock.reason': 'Reason',
