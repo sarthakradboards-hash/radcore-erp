@@ -42,7 +42,7 @@ export function about(kind: string, row: Row) {
   const ref = a.ref === null ? null : REFS.includes(kind) ? t(`approvals.ref.${kind}` as Key, { ref: a.ref }) : a.ref;
   const date = a.date === null ? null : kind === 'filingUndo' ? a.date.slice(0, 7) : formatDate(a.date);
   const line = [a.name === null ? null : doc, ref, date].filter((x) => x !== null).join(', ');
-  return { doc, cash, line, title: [a.name ?? doc, ref, date].filter((x) => x !== null).join(', ') };
+  return { doc, cash, line, title: [a.name, doc, ref, date].filter((x) => x !== null).join(', ') };
 }
 
 export function About({ kind, row }: { kind: string; row: Row }) {
