@@ -30,7 +30,7 @@ export function newPassword(): void {
 
 let passwords: ReturnType<typeof createPasswords> | undefined;
 
-async function withDb<T>(work: (db: pg.Client) => Promise<T>): Promise<T> {
+export async function withDb<T>(work: (db: pg.Client) => Promise<T>): Promise<T> {
   const db = new pg.Client({ connectionString: SEED_DATABASE_URL });
   await db.connect();
   try {
