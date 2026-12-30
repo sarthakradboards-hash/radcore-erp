@@ -112,3 +112,5 @@ div.kit-field[data-required] > label::after, .kit-field[data-required] > legend:
 .kit-check-row label { font-weight: 400; }
 /* The workshop desk's signature pad (RAD-180): a canvas the finger or pen draws on, so it must not scroll the page. */
 .signature-pad { border: 1px solid var(--border-field); border-radius: var(--radius-md); touch-action: none; max-inline-size: 100%; background: #fff; }
+/* On a very short screen nothing is stuck over the form: the foot would leave no room to type in. */
+@media (max-height: 30rem) { .kit-form-foot, .kit-dialog .kit-form-controls > .kit-actions { position: static; } }

@@ -21,6 +21,7 @@ import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { useMoneyAccounts } from '../../../sales/money-accounts.ts';
 import { afterDelete, EXPENSE_MESSAGES, expenseTitle, namingLine } from '../expense-values.ts';
 import { LinesTable } from '../lines-table.tsx';
+import { assignQuietly } from '../../../../../components/ui/form/leave-guard.ts';
 
 type Dialogs = 'post' | 'delete' | 'cancel' | null;
 const cancelSchema = z.object({ businessDate: dateString(), reason: reasonString() });
@@ -32,7 +33,7 @@ function BillFile({ id }: { id: string }) {
     <>
       <button type="button" className="kit-button" onClick={() => {
         setProblem('');
-        callContract(expenseBillFiles.downloadLink, { id }, { idempotencyKey: crypto.randomUUID() }).then(({ url }) => window.location.assign(url))
+        callContract(expenseBillFiles.downloadLink, { id }, { idempotencyKey: crypto.randomUUID() }).then(({ url }) => assignQuietly(url))
           .catch((e: unknown) => setProblem(e instanceof ApiError ? e.envelope.message : t('books.expense.file.failed')));
       }}>{t('books.expense.file.download')}</button>
       {problem === '' ? null : <span role="alert" className="kit-form-alert">{problem}</span>}
