@@ -205,8 +205,11 @@ export async function apiSession(baseURL: string, email: string): Promise<APIReq
   return request.newContext({ baseURL, extraHTTPHeaders: { origin: new URL(baseURL).origin }, storageState: state });
 }
 
-/** Where global-setup.ts saved the signed-in browser state of the seeded person with `role`. */
-export const stateFor = (role: string): string => file(`state-${role}.json`);
+/** Where global-setup.ts saved the signed-in browser state of the seeded person with `role`. Each worker has an admin of
+ * its own: most specs are the admin, and one shared by all workers passed the api's 600 requests a minute a person
+ * (PERSON_LIMIT) and was answered 429. */
+export const stateFor = (role: string, worker = process.env['TEST_PARALLEL_INDEX'] ?? '0'): string =>
+  file(`state-${role}${role === 'admin' && worker !== '0' ? `-${worker}` : ''}.json`);
 /** The address of the seeded person with `role`. */
 export const roleEmail = (role: string): string => `${role}@e2e.test`;
 

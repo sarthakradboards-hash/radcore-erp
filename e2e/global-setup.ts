@@ -15,6 +15,13 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
     await api.storageState({ path: stateFor(key) });
     await api.dispose();
   }
+  // The other workers' admins (stateFor in people.ts); the first worker's is the one above.
+  for (let worker = 1; worker < config.workers; worker++) {
+    const { email } = await seedPerson('admin', { email: `admin-w${worker}@e2e.test`, name: 'E2E Admin' });
+    const api = await apiSignIn(baseURL, email);
+    await api.storageState({ path: stateFor('admin', String(worker)) });
+    await api.dispose();
+  }
   // The books check after each test (RAD-95, fixtures.ts) reads as its own person, who can only read the journal.
   await seedBooksChecker();
   const books = await apiSignIn(baseURL, roleEmail(BOOKS_ROLE));
