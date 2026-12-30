@@ -59,7 +59,7 @@ async function make(baseURL: string, more: object = FULL) {
 }
 /** What is really stored, from the database itself: the API masks a phone for any request that isn't from the app's own page. */
 async function stored(_baseURL: string, id: string) {
-  const [row] = await sql(`select code, name, phone, designation, joined_on::text as "joinedOn" from employees where id = $1`, [id]); return row;
+  const [row] = await sql(`select code, name, phone, designation, joined_on::text as "joinedOn" from radcore.employees where id = $1`, [id]); return row;
 }
 const edit = async (p: Page, id: string) => { await p.goto(`/hr/employees/${id}`); await expect(button(p)).toBeVisible(); await button(p).click(); await expect(dialog(p)).toBeVisible(); await expect(box(p, 'Employee code')).toBeEnabled(); };
 const inner = (p: Page) => dialog(p).evaluate((d) => d.scrollWidth - d.clientWidth);
