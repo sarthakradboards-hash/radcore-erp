@@ -138,7 +138,11 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense', 
     }
   }
   await page.setViewportSize({ width: 1366, height: 800 });
-  await page.emulateMedia({ colorScheme: 'dark' });
+  // The app goes dark by the person's stored choice, not the system's.
+  await page.evaluate(() => localStorage.setItem('radcore-theme', 'dark'));
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(bill(page, second)).toBeVisible();
   await expectAccessible(page);
   await page.screenshot({ path: 'e2e/pictures/to-pay-supplier-1366-dark.png', fullPage: true });
 });
