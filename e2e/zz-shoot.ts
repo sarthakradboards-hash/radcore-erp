@@ -5,7 +5,7 @@ import { test } from '@playwright/test';
 /** How much of its place each line table has to spare, judged as columns, whether or not it is drawn as cards. */
 export async function room(page: Page, name: string) {
   await page.waitForTimeout(500);
-  const found = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('#main .kit-table table')].map((table) => {
+  const found = await page.evaluate(() => [...document.querySelectorAll<HTMLTableElement>('#main .kit-table table')].map((table) => {
     const el = table.closest<HTMLElement>('.kit-table')!, scroll = table.closest<HTMLElement>('.kit-table-scroll')!;
     if (el.clientWidth === 0) return null;
     const carded = el.classList.contains('kit-table-carded'), css = getComputedStyle(scroll);
