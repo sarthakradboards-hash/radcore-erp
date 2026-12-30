@@ -8,7 +8,7 @@ import { getEmployee, giveSignIn } from '@radcore/lib-hr/contract';
 import { listRoles } from '@radcore/lib-platform/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -21,10 +21,8 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { HR_MESSAGES } from '../../shared.ts';
 import { EmployeeForm } from '../employee-form.tsx';
-import { EmailAddress } from './email-address.tsx';
 import { Leaving } from './leaving.tsx';
 import { PaySection } from './pay.tsx';
-import { StatutoryDetails } from './statutory-details.tsx';
 
 const signInSchema = z.object({ email: giveSignIn.input.shape.email, role: z.string().min(1, t('hr.signIn.role.pick')) });
 
@@ -32,8 +30,8 @@ function SignIn({ id }: { id: string }) {
   const roles = useApiQuery(listRoles, {}).data?.roles ?? [];
   const give = useApiMutation(giveSignIn, { invalidates: [getEmployee] });
   return (
-    <section aria-labelledby="sign-in-title">
-      <h2 id="sign-in-title">{t('hr.signIn.title')}</h2>
+    <section className="kit-card" aria-labelledby="sign-in-title">
+      <h2 className="kit-card-title" id="sign-in-title">{t('hr.signIn.title')}</h2>
       <p>{t('hr.signIn.intro')}</p>
       <Form schema={signInSchema} defaultValues={{ email: '', role: '' }} saved={false} messages={HR_MESSAGES} onSubmit={async (v) => {
         await give.submit({ id, ...v });
@@ -59,29 +57,46 @@ export default function EmployeePage() {
     return <Missing back={<Link href="/hr/employees">{t('hr.employees.title')}</Link>} text={t('hr.profile.notFound')} error={q.error} retry={q.refetch} />;
   }
   if (e === undefined) return <p role="status">{t('loading')}</p>;
-  const none = t('hr.none');
+  const date = (d: string | null) => (d === null ? null : formatDate(d));
+  const masked = (v: typeof e.pan) => (v === null ? null : <Pii value={v} />);
+  // A fact that isn't filled in takes no line.
+  const cards: [string, string, [string, ReactNode][]][] = [
+    ['work', t('hr.profile.work'), [
+      [t('hr.col.designation'), e.designation],
+      [t('hr.profile.department'), e.department],
+      [t('hr.profile.joined'), date(e.joinedOn)],
+      [t('hr.profile.manager'), e.manager === null ? null : <Link href={`/hr/employees/${e.manager.id}`}>{e.manager.name}</Link>],
+      [t('hr.profile.status'), t(e.active ? 'hr.profile.active' : 'hr.profile.inactive')],
+      [t('hr.exit.title'), e.exit === null ? null : `${t(`hr.exit.${e.exit.kind}`)}, ${formatDate(e.exit.lastDay)}`],
+      [t('hr.profile.signIn'), t(e.signIn ? 'hr.profile.signIn.yes' : 'hr.profile.signIn.no')],
+    ]],
+    ['contact', t('hr.profile.contact'), [[t('hr.col.phone'), masked(e.phone)], [t('hr.col.email'), masked(e.email)]]],
+    ['payroll', t('hr.profile.payroll'), [
+      [t('hr.profile.state'), e.workState === null ? null : stateName(e.workState) ?? e.workState],
+      [t('hr.profile.pan'), masked(e.pan)], [t('hr.profile.uan'), masked(e.uan)], [t('hr.profile.esic'), masked(e.esicNumber)],
+    ]],
+  ];
   return (
     <>
       <PageHead title={`${e.name} (${e.code})`}
         actions={permissions.includes('employees:write') ? <button type="button" className="kit-button" onClick={() => setEditing(true)}>{t('hr.employees.edit')}</button> : null} />
       {editing ? <EmployeeForm employee={e} onClose={() => setEditing(false)} /> : null}
-      <dl className="admin-facts" aria-label={t('hr.profile.facts')}>
-        <dt>{t('hr.col.designation')}</dt><dd>{e.designation ?? none}</dd>
-        <dt>{t('hr.profile.department')}</dt><dd>{e.department ?? none}</dd>
-        <dt>{t('hr.profile.joined')}</dt><dd>{e.joinedOn === null ? none : formatDate(e.joinedOn)}</dd>
-        <dt>{t('hr.profile.manager')}</dt><dd>{e.manager === null ? none : <Link href={`/hr/employees/${e.manager.id}`}>{e.manager.name}</Link>}</dd>
-        <dt>{t('hr.profile.state')}</dt><dd>{e.workState === null ? none : stateName(e.workState) ?? e.workState}</dd>
-        <dt>{t('hr.col.phone')}</dt><dd><Pii value={e.phone ?? none} /></dd>
-        <dt>{t('hr.col.email')}</dt><dd><Pii value={e.email ?? none} /></dd>
-        <dt>{t('hr.profile.pan')}</dt><dd><Pii value={e.pan ?? none} /></dd>
-        <dt>{t('hr.profile.uan')}</dt><dd><Pii value={e.uan ?? none} /></dd>
-        <dt>{t('hr.profile.esic')}</dt><dd><Pii value={e.esicNumber ?? none} /></dd>
-        <dt>{t('hr.profile.status')}</dt><dd>{t(e.active ? 'hr.profile.active' : 'hr.profile.inactive')}</dd>
-        {e.exit === null ? null : <><dt>{t('hr.exit.title')}</dt><dd>{t(`hr.exit.${e.exit.kind}`)}, {formatDate(e.exit.lastDay)}</dd></>}
-        <dt>{t('hr.profile.signIn')}</dt><dd>{t(e.signIn ? 'hr.profile.signIn.yes' : 'hr.profile.signIn.no')}</dd>
-      </dl>
-      {!e.signIn && permissions.includes('users:write') && permissions.includes('roles:read') ? <SignIn id={e.id} /> : null}
-      {permissions.includes('employees:write') ? <><EmailAddress id={e.id} /><StatutoryDetails e={e} /></> : null}
+      <div className="admin-fact-cards">
+        {cards.map(([key, title, facts]) => {
+          const filled = facts.filter(([, v]) => v !== null);
+          return (
+            <section key={key} className="kit-card" aria-labelledby={`${key}-title`}>
+              <h2 id={`${key}-title`} className="kit-card-title">{title}</h2>
+              {filled.length === 0 ? <p className="kit-hint">{t('hr.profile.empty')}</p> : (
+                <dl className="admin-facts" aria-label={title}>
+                  {filled.map(([label, v]) => <Fragment key={label}><dt>{label}</dt><dd>{v}</dd></Fragment>)}
+                </dl>
+              )}
+            </section>
+          );
+        })}
+        {!e.signIn && permissions.includes('users:write') && permissions.includes('roles:read') ? <SignIn id={e.id} /> : null}
+      </div>
       <Leaving e={e} />
       <PaySection id={e.id} name={e.name} />
     </>

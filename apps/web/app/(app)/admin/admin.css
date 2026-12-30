@@ -83,3 +83,7 @@
 .quick-tile img { inline-size: 100%; block-size: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-sm); }
 /* A full-width tile on a phone stays short enough to show whole above a held Save button. */
 .quick-tile img, .quick-tile .admin-card-blank { max-block-size: 8rem; }
+/* A record's facts in cards side by side (RAD-277). A card's own button stays where it is, not stuck to the screen's foot. */
+.admin-fact-cards { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); align-items: start; }
+.admin-fact-cards h2 { margin: 0; }
+.admin-fact-cards .kit-form-foot { position: static; justify-content: flex-start; padding: 0; border: 0; background: none; }

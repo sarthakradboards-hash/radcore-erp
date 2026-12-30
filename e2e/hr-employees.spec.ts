@@ -77,7 +77,7 @@ test('an employee is added, found by code, and listed under Left once they have 
 test('an employee’s details are corrected on their page, sending only what changed', async ({ page, browserName, pageProblems }) => {
   const u = randomBytes(3).toString('hex').toUpperCase();
   const dialog = page.getByRole('dialog');
-  const facts = page.locator('.admin-facts');
+  const facts = page.locator('.admin-fact-cards');
   const make = async (code: string) => {
     await page.goto('/hr/employees');
     await page.getByRole('button', { name: 'Add employee' }).first().click();
