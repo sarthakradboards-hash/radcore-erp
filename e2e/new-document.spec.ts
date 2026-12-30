@@ -104,3 +104,22 @@ test('a draft whose item has no GST rate says so at the first press, naming the 
   await expect(said.getByRole('link', { name: 'Open GST rates' })).toHaveAttribute('href', '/admin/gst-rates');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 });
+
+// Typing before React has the page is lost and is this spec's to work round; typing after it must never be.
+for (const [path, label] of [['/sales/quotes/new', 'Item'], ['/sales/invoices/new-items', 'Customer']] as const) {
+  test(`${path}: text typed once the page is live stays when the late answers come`, async ({ page }) => {
+    const parties = [{ id: id(101), name: 'Made-up dealer 1', gstin: null }];
+    await page.route(/\/api\/parties\/find/, (route) => route.fulfill({ json: { items: parties, next: null } }));
+    let release = () => {};
+    const held = new Promise<void>((done) => { release = done; });
+    await page.route(/\/api\//, async (route) => { await held; await route.fallback(); });
+    await page.goto(path);
+    const box = page.getByRole('combobox', { name: label, exact: true });
+    await expect.poll(() => box.evaluate((e) => Object.keys(e).some((k) => k.startsWith('__reactProps')))).toBe(true);
+    await box.pressSequentially('made');
+    release();
+    await expect(page.getByRole('listbox').filter({ visible: true }).getByRole('option', { name: /^Made-up/ }).first()).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    await expect(box).toHaveValue('made');
+  });
+}
