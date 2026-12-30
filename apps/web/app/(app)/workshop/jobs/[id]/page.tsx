@@ -30,8 +30,6 @@ type Job = z.output<typeof getJob.output>;
 
 function Overview({ job, holder }: { job: Job; holder: string | undefined }) {
   const pairs: [string, ReactNode][] = [
-    // The bar shows the stages on the way; this names the one the job is in, which includes those off it (waiting for parts, returned).
-    [t('jobs.queue.col.status'), t(`jobs.status.${job.status}` as MessageKey)],
     [t('jobs.card.customer'), job.customer ?? '—'],
     ...(holder === undefined ? [] : [[t('jobs.register.col.technician'), holder] as [string, ReactNode]]),
     [t('jobs.card.model'), job.model],
@@ -50,18 +48,21 @@ function Overview({ job, holder }: { job: Job; holder: string | undefined }) {
       receiver: t(job.signatureIds.receiver === null ? 'jobs.card.no' : 'jobs.card.yes') })],
   ];
   return (
-    <>
-      <dl className="admin-facts">
-        {pairs.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
-      </dl>
-      <h2>{t('jobs.card.history')}</h2>
-      <ol>
-        {job.events.map((e, i) => (
-          <li key={i}>{t('jobs.card.history.row', { at: formatMoment(e.at), to: t(`jobs.status.${e.to}` as MessageKey), by: e.by.displayName ?? e.by.id })}
-            {e.reason === null ? '' : ` — ${e.reason}`}</li>
-        ))}
-      </ol>
-    </>
+    <dl className="admin-facts">
+      {pairs.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
+    </dl>
+  );
+}
+
+/** Its own tab, so the checklist is on the first screen. */
+function History({ job }: { job: Job }) {
+  return (
+    <ol>
+      {job.events.map((e, i) => (
+        <li key={i}>{t('jobs.card.history.row', { at: formatMoment(e.at), to: t(`jobs.status.${e.to}` as MessageKey), by: e.by.displayName ?? e.by.id })}
+          {e.reason === null ? '' : ` — ${e.reason}`}</li>
+      ))}
+    </ol>
   );
 }
 
@@ -73,6 +74,7 @@ const TABS: readonly { key: string; label: MessageKey; perm: string; render: (jo
   { key: 'diagnosis', label: 'service.tab.diagnosis', perm: 'jobs:read', render: (job) => <DiagnosisTab id={job.id} status={job.status} /> },
   // W5 (RAD-184): prices are seen under estimates:read and worked under estimates:write.
   { key: 'estimate', label: 'service.tab.estimate', perm: 'estimates:read', render: (job) => <EstimateTab id={job.id} status={job.status} /> },
+  { key: 'history', label: 'jobs.card.history', perm: 'jobs:read', render: (job) => <History job={job} /> },
 ];
 
 const STEPS = ['at_counter', 'diagnosis', 'quote', 'approval', 'repair', 'ready', 'handed_back'] as const;

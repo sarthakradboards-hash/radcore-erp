@@ -5,7 +5,6 @@
 // signatures. The server holds every rule; saving numbers the job and opens it.
 import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { findParties } from '@radcore/lib-accounts/contract';
-import { listItems } from '@radcore/lib-stock/contract';
 import { ITEMS_LEFT, WARRANTIES, findJobDevice, listJobModels, takeInJob } from '@radcore/lib-service/contract';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -18,7 +17,7 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { ApiError, callContract } from '../../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery, useApiSearch } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
-import { customerMasters, itemMasters } from '../../../masters-create.tsx';
+import { customerMasters } from '../../../masters-create.tsx';
 import { PickedField } from '../../../sales/picked-field.tsx';
 import { PhotoPicker, SignaturePad } from '../../intake/uploads.tsx';
 
@@ -36,14 +35,23 @@ const BLANK: z.input<typeof schema> = { partyId: '', itemId: '', productTypeId: 
 const orNull = (s: string) => (s === '' ? null : s);
 
 const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
-const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
+/** Only the models the workshop services (the server refuses any other), matched by name or SKU. */
+function useModels(query: string) {
+  const q = useApiQuery(listJobModels, {});
+  const wanted = query.trim().toLowerCase();
+  const items = (q.data?.items ?? []).filter((m) => `${m.name} ${m.sku}`.toLowerCase().includes(wanted))
+    .map((m) => ({ id: m.itemId, name: m.name, sku: m.sku }));
+  return { items, isFetching: q.isFetching, error: q.error };
+}
 
 /** The unit's details: its product type when its model has none, and the warranty its serial and model give, set as they are typed. */
 function Unit() {
   const { control, setValue } = useFormContext<z.input<typeof schema>>();
   const [itemId, serialNo, warranty] = useWatch({ control, name: ['itemId', 'serialNo', 'warranty'] });
   const models = useApiQuery(listJobModels, {});
-  const typeKnown = itemId === '' || models.data === undefined || models.data.items.find((m) => m.itemId === itemId)?.productTypeId != null;
+  const fromModel = models.data?.items.find((m) => m.itemId === itemId)?.productTypeId ?? null;
+  // A model's own type is not the desk's to choose: the server refuses one sent beside it.
+  useEffect(() => { if (fromModel !== null) setValue('productTypeId', ''); }, [fromModel, setValue]);
   const [worked, setWorked] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   // Only the latest lookup's answer is applied; a slow earlier one must not overwrite it.
@@ -56,16 +64,21 @@ function Unit() {
         setProblem(null);
         setWorked(d.warranty);
         setValue('warranty', d.warranty);
-        later(t(`jobs.warranty.${d.warranty}` as MessageKey));
       }, (e: unknown) => { if (latest) setProblem(e instanceof ApiError ? e.envelope.message : t('jobs.err.offline')); });
     }, 500);
     return () => { latest = false; clearTimeout(wait); };
   }, [itemId, serialNo, setValue]);
   return (
     <>
-      {typeKnown ? null : (
+      {/* In its place from the start, so choosing a model moves nothing. */}
+      {fromModel === null ? (
         <SelectField name="productTypeId" label={t('jobs.intake.productType')} placeholder={t('jobs.intake.productType.pick')}
           options={(models.data?.types ?? []).map((x) => ({ value: x.id, label: x.name }))} />
+      ) : (
+        <div className="kit-field">
+          <label htmlFor="unit-type">{t('jobs.intake.productType')}</label>
+          <input id="unit-type" type="text" readOnly value={models.data?.types.find((x) => x.id === fromModel)?.name ?? ''} />
+        </div>
       )}
       <TextField name="serialNo" label={t('jobs.intake.serial')} autoComplete="off" />
       {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
@@ -98,8 +111,8 @@ export default function NewJobPage() {
         }}>
         <PickedField name="partyId" label={t('jobs.new.party')} hint={t('jobs.new.party.hint')} initial={null} useSearch={useParties}
           optionLabel={(p) => p.name} masters={customerMasters} />
-        <PickedField name="itemId" label={t('jobs.new.unit')} hint={t('jobs.new.unit.hint')} initial={null} useSearch={useItems}
-          optionLabel={(i) => i.name} optionDetail={(i) => i.sku} masters={itemMasters} />
+        <PickedField name="itemId" label={t('jobs.new.unit')} hint={t('jobs.new.unit.hint')} initial={null} useSearch={useModels}
+          optionLabel={(i) => i.name} optionDetail={(i) => i.sku} />
         <Unit />
         <TextAreaField name="issue" label={t('jobs.intake.issue')} rows={3} />
         <TextAreaField name="note" label={t('jobs.intake.note')} rows={2} />

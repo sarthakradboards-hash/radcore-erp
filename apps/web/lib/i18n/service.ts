@@ -4,6 +4,8 @@ export const service = {
   'service.track.made': 'Tracking link made.',
   'service.track.address': 'Tracking link',
   'service.track.once': 'Shown once: copy it now.',
+  'service.track.copy': 'Copy', 'service.track.copied': 'Copied',
+  'service.track.copyFailed': 'Could not copy. Select the link and copy it.',
   'service.public.title': 'Your repair',
   'service.public.title.number': 'Your repair: job {number}',
   'service.public.status.diagnosis': 'We are checking your device.',

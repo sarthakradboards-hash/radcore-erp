@@ -30,6 +30,8 @@ function Blocked() {
     { id: 'model', header: t('blocked.col.model'), cell: (j) => j.model },
     { id: 'parts', header: t('blocked.col.parts'), cell: (j) => j.orders.map((o) => t('blocked.part', { name: o.name, n: String(o.count), late: o.late ? ` (${t('supply.late')})` : '' })).join(', ') },
   ];
+  // Nothing blocked is one line, not an empty table.
+  if (q.data?.jobs.length === 0) return <p>{t('blocked.none')}</p>;
   return <DataTable caption={t('blocked.title')} columns={columns} rowKey={(j) => j.id} empty={t('blocked.none')} list={wholeList(q, (d) => d.jobs)} />;
 }
 
@@ -43,12 +45,12 @@ function JobQueue() {
   const columns: Column<Row>[] = [
     { id: 'number', header: t('jobs.queue.col.number'), cell: (j) => <Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link> },
     { id: 'customer', header: t('jobs.queue.col.customer'), cell: (j) => j.customer ?? '—' },
-    { id: 'model', header: t('jobs.queue.col.model'), cell: (j) => j.model },
+    { id: 'model', header: t('jobs.queue.col.model'), cell: (j) => <span className="kit-nowrap">{j.model}</span> },
     { id: 'issue', header: t('jobs.queue.col.issue'), cell: (j) => j.issue },
-    { id: 'warranty', header: t('jobs.queue.col.warranty'), cell: (j) => t(`jobs.warranty.${j.warranty}` as MessageKey) },
+    { id: 'warranty', header: t('jobs.queue.col.warranty'), cell: (j) => <span className="kit-nowrap">{t(`jobs.warranty.${j.warranty}` as MessageKey)}</span> },
     { id: 'status', header: t('jobs.queue.col.status'), cell: (j) => status(j.status) },
     { id: 'deadline', header: t('jobs.queue.col.deadline'), numeric: true, cell: (j) => <TimeLeft clock={j.clock} /> },
-    { id: 'open', header: t('jobs.queue.col.open'), cell: (j) => <OpenFor open={j.daysOpen} /> },
+    { id: 'open', header: t('jobs.queue.col.open'), cell: (j) => <span className="kit-nowrap"><OpenFor open={j.daysOpen} /></span> },
     { id: 'received', header: t('jobs.queue.col.received'), cell: (j) => formatMoment(j.receivedAt) },
   ];
   if (!may) return <PageState title={t('jobs.queue.title')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
@@ -59,10 +61,11 @@ function JobQueue() {
         counts={q.data === undefined ? undefined : Object.fromEntries(q.data.counts.map((c) => [c.status, c.n]))}
         add={{ may: 'jobs:intake', href: '/workshop/jobs/new', label: t('jobs.new') }}
         actions={<ViewSwitch on="list" list="/workshop/jobs" board="/workshop/jobs/board" />} columns={columns} empty={t('jobs.queue.empty')}
-        list={wholeList(q, (d) => d.jobs.filter((j) => show === 'all' || j.status === show))}>
-        <p>{overdueOnly ? <Link href="/workshop/jobs">{t('jobs.queue.showAll')}</Link> : <Link href="/workshop/jobs?show=overdue">{t('jobs.queue.overdue', { n: String(q.data?.overdue ?? 0) })}</Link>}</p>
-      </DocList>
-      <Blocked />
+        list={wholeList(q, (d) => d.jobs.filter((j) => show === 'all' || j.status === show))}
+        narrowed={overdueOnly} onUnnarrow={() => chooseInUrl({ show: undefined })}
+        tools={<span className="admin-choices"><button type="button" className="kit-button" aria-pressed={overdueOnly}
+          onClick={() => chooseInUrl({ show: overdueOnly ? undefined : 'overdue' })}>{t('jobs.queue.overdue', { n: String(q.data?.overdue ?? 0) })}</button></span>} />
+      <div className="jobs-blocked"><Blocked /></div>
     </>
   );
 }

@@ -73,6 +73,7 @@ export const technicians = {
   'tech.assign.choose': 'Choose a technician',
   'tech.assign.outside': 'Assigned. This person isn’t set up for the job’s product type, so the history marks it.',
   'tech.assign.done': 'Assigned.',
+  'tech.assign.outsideHint': 'This person isn’t set up for the job’s product type: the history will mark it.',
   'tech.err.cannot_work_jobs': 'That person’s role doesn’t work jobs.',
   'tech.err.unknown_product_type': 'One of the product types no longer exists.',
   'tech.err.has_open_jobs': 'This technician still has open jobs: reassign them first.',

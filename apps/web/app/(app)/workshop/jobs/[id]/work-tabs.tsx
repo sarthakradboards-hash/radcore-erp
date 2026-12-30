@@ -91,15 +91,14 @@ export function ChecklistTab({ id, status }: Tab) {
             const now = ticks[l.text] ?? l.ok;
             return (
               <li key={l.text}>
-                <fieldset disabled={!editable || !l.listed}>
-                  <legend>{l.text}{l.listed ? '' : ` ${t('service.checklist.removed')}`}</legend>
-                  <div className="kit-actions">
-                    <label><input type="radio" name={`check-${l.text}`} checked={now === true}
-                      onChange={() => setTicks({ ...ticks, [l.text]: true })} /> {t('service.ok')}</label>
-                    <label><input type="radio" name={`check-${l.text}`} checked={now === false}
-                      onChange={() => setTicks({ ...ticks, [l.text]: false })} /> {t('service.notOk')}</label>
-                  </div>
-                </fieldset>
+                {/* The name and its answers on one row, on a phone too. */}
+                <div role="group" aria-label={l.text} className="kit-actions">
+                  <span>{l.text}{l.listed ? '' : ` ${t('service.checklist.removed')}`}</span>
+                  <label><input type="radio" name={`check-${l.text}`} checked={now === true} disabled={!editable || !l.listed}
+                    onChange={() => setTicks({ ...ticks, [l.text]: true })} /> {t('service.ok')}</label>
+                  <label><input type="radio" name={`check-${l.text}`} checked={now === false} disabled={!editable || !l.listed}
+                    onChange={() => setTicks({ ...ticks, [l.text]: false })} /> {t('service.notOk')}</label>
+                </div>
               </li>
             );
           })}

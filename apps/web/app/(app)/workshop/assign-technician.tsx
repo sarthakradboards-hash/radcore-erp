@@ -3,6 +3,7 @@
 // Technicians page. The server holds the rules; the button shows only on a received job that is still open.
 import { getJob, getJobQueue, getTechnicians, OPEN_JOB_STATUSES, reassignJob } from '@radcore/lib-service/contract';
 import { useState } from 'react';
+import { useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { useMe } from '../../../components/shell/session-provider.tsx';
 import { Dialog } from '../../../components/ui/dialog/dialog.tsx';
@@ -22,6 +23,14 @@ const schema = z.object({ userId: z.string().min(1, t('tech.assign.choose')), re
 // A holder whose role no longer works jobs isn't among the people; the technicians list may still name them.
 const holderName = (data: Data, id: string) =>
   data.people.find((p) => p.id === id)?.name ?? data.technicians.find((x) => x.userId === id)?.name ?? t('tech.assign.someone');
+
+/** Said before the press: the server's rule for flagging an assignment (switched off, or not set up for the job's type). */
+function Outside({ data, jobId }: { data: Data; jobId: string }) {
+  const userId = useWatch({ name: 'userId' }) as string;
+  const type = data.jobs.find((j) => j.id === jobId)?.productTypeId;
+  const set = data.technicians.some((x) => x.userId === userId && x.active && x.productTypeIds.includes(type ?? ''));
+  return userId === '' || type === undefined || set ? null : <p role="status">{t('tech.assign.outsideHint')}</p>;
+}
 
 export function AssignDialog({ job, data, onClose, onDone }: {
   job: Job | null; data: Data | undefined; onClose: () => void; onDone: (said: string) => void;
@@ -43,6 +52,7 @@ export function AssignDialog({ job, data, onClose, onDone }: {
           }}>
           <SelectField name="userId" label={t('tech.reassign.to')} placeholder={t('tech.reassign.to')}
             options={people.filter((p) => p.id !== job.technicianId).map((p) => ({ value: p.id, label: p.name }))} />
+          {data === undefined ? null : <Outside data={data} jobId={job.id} />}
           <TextAreaField name="reason" label={t('tech.reassign.reason')} hint={t('tech.reassign.reason.hint')} rows={3} />
           <FormActions cancel={t('tech.cancel')} submit={t(held ? 'tech.reassign' : 'tech.assign')} />
         </Form>
