@@ -122,7 +122,7 @@ export const test = base.extend<Options & Fixtures>({
       }`);
       context.on('requestfailed', (r) => {
         const error = r.failure()?.errorText ?? '';
-        if (!isCutOnPurpose(error)) problems.push(`request failed: ${r.method()} ${r.url()} (${error})`);
+        if (!isCutOnPurpose(error)) problems.push(`request failed: ${r.method()} ${r.url()} (${error}) navigation=${r.isNavigationRequest()}`);
       });
       context.on('response', (r) => {
         if (r.status() >= 400 && !expected(r.status())) problems.push(`HTTP ${r.status()}: ${r.request().method()} ${r.url()}`);
