@@ -50,6 +50,7 @@ test('pictures', async ({ browser, baseURL }) => {
     await full('unsold');
     const narrow = await browser.newContext({ storageState: stockOnly, colorScheme, viewport: { width, height }, baseURL });
     await narrow.addInitScript((theme) => localStorage.setItem('radcore-theme', theme), colorScheme);
+    await narrow.addInitScript(() => addEventListener('DOMContentLoaded', () => document.documentElement.style.setProperty('--font-sans', '"Liberation Sans", sans-serif')));
     const other = await narrow.newPage();
     await other.goto(unit.path);
     await other.getByRole('heading', { level: 2 }).first().waitFor();
