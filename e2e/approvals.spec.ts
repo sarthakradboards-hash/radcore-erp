@@ -141,6 +141,13 @@ test('cash past the limit is approved by another person, by keyboard at 320 px',
   // The opened card says whose it is and how much, so two like rows can't be mistaken.
   const card = page.getByRole('group', { name: new RegExp(`Approvals customer ${R}.*2,50,000\\.00`) });
   await expect(card).toBeFocused();
+  await expect(card).toBeInViewport();
+  // Close puts the keyboard back on the row's button, which opens it again.
+  await press(page, 'button', new RegExp(`^Close: ${CASH}.*${asker.name}`));
+  await expect(card).toHaveCount(0);
+  await expect(review).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(card).toBeFocused();
   const facts = page.getByLabel('What approving posts');
   await expect(facts).toContainText(`Approvals customer ${R}`);
   await expect(facts).toContainText('2,50,000.00');

@@ -67,10 +67,10 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
       {children?.(a)}
       {a.status !== 'pending' ? <p>{t(`${p}.status.${a.status}`)}</p> : hideActions === true ? null : (
         <div className="kit-actions">
+          <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t(`${p}.reject`)}</button>
           {may ? (
             <button ref={approveButton} type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t(`${ap}.approve`)}</button>
           ) : null}
-          <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t(`${p}.reject`)}</button>
         </div>
       )}
       <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={messages} title={t(`${ap}.approve.title`)}
