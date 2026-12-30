@@ -6,7 +6,7 @@
 //   RAD-109).
 // - A follow-up that falls due tells its owner once a day's run finds it (crm.follow_up_due), never the whole number.
 import {
-  after, crmTx, followUpPlanSteps, followUpPlans, leadActivities, leadLostReasons, leads, notInNonEmpty, quickReplies,
+  after, crmTx, followUpPlanSteps, followUpPlans, leadActivities, leadLostReasons, leads, notInNonEmpty, quickReplies, searchWords,
 } from '@radcore/db/crm';
 import { addDays, type In, maskOf, normaliseEmail, type Out } from '@radcore/lib-common';
 import {
@@ -47,6 +47,15 @@ export async function listLeadsPage(ctx: Ctx, input: In<typeof listLeads>): Prom
       lastEnquiryAt: isoMoment(r.lastEnquiryAt) })),
     next,
   };
+}
+
+/** Search across the app (RAD-261): leads by name only, never a phone or email, within the scope of the leads list. */
+export async function findLeads(ctx: Ctx, text: string, limit: number): Promise<{ id: string; title: string; detail: string }[]> {
+  const words = searchWords([leads.name], text);
+  if (words === undefined || !ctx.can('leads:read')) return [];
+  const rows = await crmTx(ctx).select({ id: leads.id, title: leads.name, detail: leads.stage }).from(leads)
+    .where(and(words, unownedToo(ctx, listScope(ctx, 'leads:read', leads.owner)))).orderBy(desc(leads.lastEnquiryAt), desc(leads.id)).limit(limit);
+  return rows.flatMap((r) => (r.title === null ? [] : [{ ...r, title: r.title }]));
 }
 
 /** A list's scope, widened to the unowned leads for a holder of leads:unassigned; every lead (undefined) stays so. */

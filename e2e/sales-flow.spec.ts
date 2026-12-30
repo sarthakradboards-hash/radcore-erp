@@ -393,7 +393,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await page.goto('/stock/transfers/new');
   for (const [label, place] of [['From', PLACE], ['To', other]] as const) {
     await page.getByRole('combobox', { name: label, exact: true }).fill(place);
-    await page.getByRole('option', { name: place, exact: true }).click();
+    await page.getByRole('option').filter({ has: page.getByText(place, { exact: true }) }).click();
   }
   await page.getByLabel('Reason').fill('E2E: refused on purpose');
   await page.getByRole('combobox', { name: 'Item' }).fill(ITEM);
