@@ -57,11 +57,44 @@ test('839-1 a box that can create: the match comes first, and with no match the 
   for (let i = 0; i < 7; i += 1) await page.keyboard.press('Backspace'); await expect(shown(page).first()).toContainText(BUYER); await expect(shown(page).last()).toContainText('Search more'); await onlyLit(page, box, BUYER);
   await page.keyboard.press('Enter'); await expect(box).toHaveValue(BUYER); expect(made).toBe(0);
 });
-test('839-1 probe: Enter while the longer text is still being searched', async ({ page }) => {
-  await page.goto('/sales/orders/new'); await customer(page, 'Customer'); const box = line(page); let slow = false;
+/* ---------- 1b. Enter before the answer is in: the right one or nothing, never another ---------- */
+const BOXES = [
+  { name: 'order item', path: '/sales/orders/new', box: line, right: PLAIN, sku: `OBPLAIN-${u}` },
+  { name: 'order customer', path: '/sales/orders/new', box: who, right: BUYER, sku: null },
+  { name: 'invoice customer', path: '/sales/invoices/new-items', box: who, right: BUYER, sku: null },
+  { name: 'purchase item', path: '/purchases/orders/new', box: line, right: PLAIN, sku: `OBPLAIN-${u}` },
+] as const;
+for (const b of BOXES) test(`839-1b ${b.name}: Enter while the search is out picks the right one or nothing`, async ({ page }) => {
+  test.setTimeout(180_000);
+  let slow = false; let made = 0; const sent: string[] = []; const seen: Record<string, unknown> = {};
+  page.on('request', (r) => { if (r.method() === 'POST' && /\/api\/(parties|items)$/.test(r.url())) made += 1; if (r.method() === 'POST' && !/\/find$/.test(r.url())) sent.push(new URL(r.url()).pathname); });
   await page.route('**/api/**', async (r) => { if (slow) await new Promise((d) => setTimeout(d, 1500)); await r.continue(); });
-  await box.focus(); await page.keyboard.type('OB '); await expect.poll(() => shown(page).count()).toBeGreaterThan(2); await page.waitForTimeout(500);
-  slow = true; await page.keyboard.type(PLAIN.slice(3)); const before = await lit(page).allInnerTexts(); await page.keyboard.press('Enter'); await page.waitForTimeout(400); N('Enter during the search', { typed: PLAIN, lit: before, picked: await box.inputValue() });
+  const check = async (what: string, typed: string) => {
+    const atOnce = await b.box(page).inputValue(); await page.waitForTimeout(2600); const then = await b.box(page).inputValue(); const rows = await shown(page).allInnerTexts();
+    seen[what] = { atOnce, then, rows: rows.length }; expect.soft([typed, b.right], `${what}: right away`).toContain(atOnce); expect.soft([typed, b.right], `${what}: once the answer is in`).toContain(then); expect.soft(made, `${what}: nothing created`).toBe(0); expect.soft(new URL(page.url()).pathname).toBe(b.path);
+    // Nothing was picked: the right one is on offer, and the next Enter takes it.
+    if (then === typed && typed !== b.right) { await expect(lit(page)).toContainText(b.right); await page.keyboard.press('Enter'); await expect(b.box(page)).toHaveValue(b.right); }
+  };
+  const fresh = async () => { slow = false; await page.goto(b.path); await expect(b.box(page)).toBeEnabled(); await page.waitForTimeout(500); await b.box(page).focus(); };
+  // An old list is on the screen, the rest is typed fast, and Enter comes before the answer.
+  for (const delay of [0, 30]) { await fresh(); await page.keyboard.type('OB '); await expect.poll(() => shown(page).count()).toBeGreaterThan(0); await page.waitForTimeout(700); slow = true; await page.keyboard.type(b.right.slice(3), { delay }); await page.keyboard.press('Enter'); await check(`typed on, ${delay} ms a key`, b.right); }
+  // The same after an arrow moved the highlight in the old list.
+  await fresh(); await page.keyboard.type('OB '); await expect.poll(() => shown(page).count()).toBeGreaterThan(0); await page.waitForTimeout(700); await page.keyboard.press('ArrowDown'); slow = true; await page.keyboard.type(b.right.slice(3)); await page.keyboard.press('Enter'); await check('an arrow, then typed on', b.right);
+  // Enter in the moment between the last key and the search going out, with the server at its usual speed.
+  await fresh(); await page.keyboard.type('OB '); await expect.poll(() => shown(page).count()).toBeGreaterThan(0); await page.waitForTimeout(700); await page.keyboard.type(b.right.slice(3)); await page.keyboard.press('Enter'); await check('typed on, usual speed', b.right);
+  // A scanner: every character and Enter at once, into an empty box, over an old list, and over a picked name.
+  for (const code of b.sku === null ? [b.right] : [b.sku, b.right]) for (const wait of [false, true]) {
+    await fresh(); slow = wait; await page.keyboard.type(`${code}\n`); await check(`scanned ${code === b.sku ? 'the SKU' : 'the name'}, empty box, slow ${wait}`, code);
+    await fresh(); await page.keyboard.type('OB '); await expect.poll(() => shown(page).count()).toBeGreaterThan(0); await page.waitForTimeout(700); await b.box(page).selectText(); slow = wait; await page.keyboard.type(`${code}\n`); await check(`scanned ${code === b.sku ? 'the SKU' : 'the name'}, over an old list, slow ${wait}`, code);
+  }
+  N(`${b.name}, Enter during the search`, seen); N(`${b.name}, posted`, sent.filter((x) => !/find$/.test(x)));
+});
+
+test('839-1b offline: typed on and Enter picks nothing wrong, and the search comes back online', async ({ page, context, pageProblems }) => {
+  await page.goto('/sales/orders/new'); await customer(page, 'Customer'); const box = line(page); await box.focus(); await page.keyboard.type('OB '); await expect.poll(() => shown(page).count()).toBeGreaterThan(2); await page.waitForTimeout(700);
+  await context.setOffline(true); await page.waitForTimeout(500); await page.keyboard.type(PLAIN.slice(3)); await page.waitForTimeout(700); const rows = await shown(page).count(), on = await lit(page).allInnerTexts(); await page.keyboard.press('Enter'); await page.waitForTimeout(500); const got = await box.inputValue(); N('offline', { rows, lit: on, got });
+  await context.setOffline(false); pageProblems.splice(0); expect([PLAIN]).toContain(got);
+  await page.waitForTimeout(1500); await box.fill(''); await page.keyboard.type(PLAIN); await expect(shown(page).filter({ hasText: PLAIN })).toHaveCount(1); await onlyLit(page, box, PLAIN); await page.keyboard.press('Enter'); await expect(box).toHaveValue(PLAIN); pageProblems.splice(0);
 });
 
 /* ---------- 2. a box that was left ---------- */
