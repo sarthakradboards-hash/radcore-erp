@@ -1,4 +1,5 @@
 // RAD-277: a half-filled form asks before it is lost, and nothing else asks. An empty ticket's button says what is missing.
+import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
@@ -44,23 +45,18 @@ test('a filter never asks', async ({ page }) => {
   const asked = answers(page, false);
   await page.goto('/accounts/journal');
   await page.getByLabel('From', { exact: true }).fill('2026-04-01');
-  await page.getByRole('navigation', { name: 'You are here' }).getByRole('link').first().click();
+  await page.locator('header .shell-apps').click();
   await expect(page).not.toHaveURL(/\/accounts\/journal/);
   expect(asked).toEqual([]);
 });
 
-test('no question after a save', async ({ page }) => {
+test('no question after a save', async ({ page, baseURL }) => {
+  const res = await page.request.post('/api/parties', { headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL!).origin }, data: {
+    name: `Leave ${randomUUID().slice(0, 8)}`, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null,
+    addressLine1: null, addressLine2: null, city: null, pincode: null } });
+  expect(res.status(), await res.text()).toBe(200);
   const asked = answers(page, false);
-  await page.goto('/admin/parties');
-  await page.getByRole('button', { name: 'New party' }).click();
-  const dialog = page.getByRole('dialog', { name: 'New party' });
-  const name = `Leave ${Date.now()}`;
-  await dialog.getByLabel('Name').fill(name);
-  await dialog.getByRole('checkbox', { name: 'Customer' }).check();
-  await dialog.getByLabel('State', { exact: true }).selectOption('27');
-  await dialog.getByRole('button', { name: 'Save party' }).click();
-  await expect(dialog).toBeHidden();
-  await page.getByRole('link', { name }).click();
+  await page.goto(`/admin/parties/${((await res.json()) as { id: string }).id}`);
   await page.getByLabel('Phone').fill('9800000000');
   await page.getByRole('button', { name: 'Save party' }).click();
   await expect(page.getByText('The party is saved').first()).toBeAttached();
@@ -75,7 +71,7 @@ test('an empty ticket’s button says what is missing and sends nothing', async 
   await page.goto('/sales/quick-bill');
   await page.getByRole('button', { name: 'Go to payment' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'The ticket is empty' })).toBeVisible();
-  await page.goto('/sales/invoices/new');
+  await page.goto('/sales/invoices/new-items');
   await page.getByRole('button', { name: 'Save the invoice' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'The ticket is empty' })).toBeVisible();
   expect(sent.filter((u) => /quick-bill|invoices|bills/.test(u) && !/preview/.test(u))).toEqual([]);
