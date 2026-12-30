@@ -263,7 +263,19 @@ test.describe('as someone who may leave the Counter customer a balance', () => {
     await expect(atList).toHaveValue('100.00');
     await btn(page, 'Go to payment').click();
     await expect(page.getByText('Billed to the Counter customer')).toBeVisible();
-    await page.getByRole('radio', { name: 'Hold it for approval, then complete' }).check();
+    // Typing an amount has the figures read again: the hold choice stands through it.
+    const read = (amount: string) => page.waitForResponse((r) => r.url().includes('/sales/quick-bills/preview') && (r.request().postData() ?? '').includes(`"${amount}"`));
+    await btn(page, 'Add cash').click();
+    const amount = page.getByRole('group', { name: /^Payment 1:/ }).getByLabel('Amount');
+    const first = read('10.00');
+    await amount.fill('10.00');
+    await first;
+    const hold = page.getByRole('radio', { name: 'Hold it for approval, then complete' });
+    await hold.check();
+    const second = read('20.00');
+    await amount.fill('20.00');
+    await second;
+    await expect(hold).toBeChecked();
     await page.getByRole('group', { name: 'A walk-in who leaves a balance' }).getByLabel('Mobile number').fill(PHONE);
     await btn(page, 'Use this customer').click();
     await expect(page.getByRole('combobox', { name: 'Named customer' })).toHaveValue(DEALER);
@@ -271,6 +283,28 @@ test.describe('as someone who may leave the Counter customer a balance', () => {
     await btn(page, 'Go to payment').click();
     await expect(page.getByText(`Billed to ${DEALER}`)).toBeVisible();
   });
+});
+
+// quick-bill is not one of the WebKit project's files, so this one opens WebKit itself and keeps this file's seed.
+test('in WebKit a ticket line’s remove button covers no other control, and a large amount is not cut on a phone', async ({ playwright, baseURL }) => {
+  const webkit = await playwright.webkit.launch();
+  const page = await (await webkit.newContext({ storageState: stateFor('admin'), baseURL: baseURL!, viewport: { width: 360, height: 740 } })).newPage();
+  await startBill(page, '100.00');
+  const covered = await page.getByRole('group', { name: PLAIN }).evaluate((line) => {
+    const x = line.querySelector('.bill-x')!.getBoundingClientRect();
+    return [...line.querySelectorAll('input, select, label')].filter((o) => {
+      const r = o.getBoundingClientRect();
+      return r.width > 1 && x.left < r.right && r.left < x.right && x.top < r.bottom && r.top < x.bottom;
+    }).map((o) => o.textContent || o.getAttribute('name'));
+  });
+  expect(covered).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await btn(page, 'Go to payment').click();
+  await btn(page, 'Add cash').click();
+  const amount = page.getByRole('group', { name: /^Payment 1:/ }).getByLabel('Amount');
+  await amount.fill('1000000.00');
+  expect(await amount.evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(0);
+  await webkit.close();
 });
 
 test('scan a tracked unit by its chassis number and split the payment between cash and UPI', async ({ page }) => {
