@@ -12,8 +12,7 @@ import { dec, type In, type Money, type Out, quantityString, roundMoney, roundRa
 import { CUT_OVER_DATE, OPENING_CLOSED_ON, holdPeriod, JOURNAL_SERIES, lockPeriod, OPENING_SERIES, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import {
   amountCell, AppError, type ApprovalSpec, type Ctx, cursorOf, found, holdSeries, insertOne, importOf, type ImportRow, isoMoment, MOMENT_PAGE_KEY,
-  nextNumber, pageRows, principalId, principalsOf, requestApproval, type RowError, uncommitImport, versionHash,
-} from '@radcore/lib-platform';
+  nextNumber, pageRows, principalId, principalsOf, requestApproval, type RowError, uncommitImport, versionHash, aboutEach } from '@radcore/lib-platform';
 import { and, asc, count, desc, eq, gt, inArray, sum } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getOpeningBalance, listOpeningBalanceLines, listOpeningBalances } from '../contract/opening.ts';
@@ -217,6 +216,9 @@ export const openingApprovalSpec: ApprovalSpec<OpeningVersion> = {
   kind: 'opening-balances',
   table: 'opening_balances',
   parts: ['opening_balance_lines', 'opening_balance_accounts'],
+  async about(ctx, rows) {
+    return ctx.can('reports:read') ? aboutEach(rows, true, (v) => ({ date: v.businessDate, why: [{ code: v.kind, amount: null }] })) : new Map();
+  },
   lockFirst: async (ctx) => { await lockPeriod(ctx); },
   async version(ctx, id, { forUpdate }) {
     const sel = stockTx(ctx).select().from(openingBalances).where(eq(openingBalances.id, id));

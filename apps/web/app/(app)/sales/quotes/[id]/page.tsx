@@ -68,7 +68,6 @@ export default function QuotePage() {
 
   return (
     <>
-      <p><Link href="/sales/quotes">{t('sales.back')}</Link></p>
       <FormView
         actions={(
           <>

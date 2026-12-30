@@ -11,7 +11,7 @@ import { Dialog } from '../ui/dialog/dialog.tsx';
 const STATUS: Record<string, string> = { invoice: 'sales.invoice.status', quote: 'sales.quote.status', order: 'sales.order.status',
   delivery: 'sales.delivery.status', purchaseOrder: 'purchases.status', bill: 'purchases.bill.status', lead: 'crm.stage', job: 'jobs.status' };
 const HREF = { party: '/admin/parties', invoice: '/sales/invoices', quote: '/sales/quotes', order: '/sales/orders', delivery: '/sales/deliveries',
-  purchaseOrder: '/purchases/orders', bill: '/purchases/bills', lead: '/crm/leads', job: '/workshop/jobs', item: '/admin/items' } as const;
+  purchaseOrder: '/purchases/orders', bill: '/purchases/bills', lead: '/crm/leads', job: '/workshop/jobs', unit: '/stock/units', item: '/admin/items' } as const;
 
 export function Search() {
   const [open, setOpen] = useState(false);

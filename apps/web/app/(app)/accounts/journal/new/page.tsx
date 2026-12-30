@@ -5,7 +5,6 @@
 // and whether its year is open are the server's to say (journal:post, with the second factor).
 import { dateString, formatMoney, indiaDate, moneyString, reason, sum } from '@radcore/lib-common';
 import { listAccounts, listJournal, postJournal } from '@radcore/lib-accounts/contract';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -81,7 +80,6 @@ export default function NewJournalPage() {
 
   return (
     <>
-      <p><Link href="/accounts/journal">{t('books.entry.back')}</Link></p>
       <h1 id="new-journal">{t('books.new.title')}</h1>
       <p>{t('books.new.intro')}</p>
       {control.length === 0 ? null : <p>{t('books.new.control', { names: control.join(', ') })}</p>}

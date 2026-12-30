@@ -8,6 +8,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
+import { PageHead } from '../../../../components/ui/page/page-head.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { Pii } from '../../../../components/ui/masked.tsx';
@@ -46,13 +47,10 @@ export default function PartiesPage() {
 
   return (
     <>
-      <div className="page-head">
-        <h1>{t('admin.parties.title')}</h1>
-        {mayWrite ? (
+      <PageHead title={t('admin.parties.title')} intro={t('admin.parties.intro')}
+        actions={mayWrite ? (
           <button type="button" className="kit-button kit-button-primary" onClick={() => setAdding(true)}>{t('admin.parties.add')}</button>
-        ) : null}
-      </div>
-      <p className="page-intro">{t('admin.parties.intro')}</p>
+        ) : null} />
       <DataTable main rowFilter={false} caption={t('admin.parties.title')} columns={columns} rowKey={(p) => p.id} list={list} empty={t('admin.parties.empty')}
         tools={<>
           <SearchBox compact label={t('admin.parties.search')} action={t('admin.audit.apply')} onSearch={setSearch} />

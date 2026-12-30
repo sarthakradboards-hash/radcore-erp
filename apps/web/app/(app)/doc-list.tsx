@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useState, type ReactNode, type Ref } from 'react';
 import { t } from '../../lib/i18n/index.ts';
 import { useMe } from '../../components/shell/session-provider.tsx';
+import { PageHead } from '../../components/ui/page/page-head.tsx';
 import { DataTable, type Column } from '../../components/ui/table/data-table.tsx';
 import { ListFilter, type ListFilterValue } from '../../components/ui/table/list-filter.tsx';
 import { ChoiceButtons } from './admin/shared.tsx';
@@ -40,10 +41,8 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
   const n = (s: string): number | undefined => (counts === undefined ? undefined : (counts[s] ?? 0));
   return (
     <>
-      {/* The main action sits at the top right of the page header (RAD-207). */}
-      <div className="page-head"><h1 ref={heading} tabIndex={heading === undefined ? undefined : -1}>{title}</h1>
-        {actions === undefined ? null : <span className="kit-wide-only">{actions}</span>}{addLink}</div>
-      <p>{intro}</p>
+      <PageHead title={title} intro={intro} heading={heading}
+        actions={<>{actions === undefined ? null : <span className="kit-wide-only">{actions}</span>}{addLink}</>} />
       {children}
       <ChoiceButtons<V | 'all'> label={label} value={show} onChange={onShow}
           options={[

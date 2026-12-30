@@ -7,8 +7,7 @@ import { holdPeriod, JOURNAL_SERIES, lockPeriod } from '@radcore/lib-accounts';
 import { dec, type In, type Out, quantityString, type UnitCondition } from '@radcore/lib-common';
 import {
   AppError, type ApprovalSpec, awaitingApproval, type Ctx, defineSeries, holdSeries, insertOne, listScope, nextNumber, requestApproval,
-  rowOf, withdrawPending, wrongStatus,
-} from '@radcore/lib-platform';
+  rowOf, withdrawPending, wrongStatus, aboutEach, readableIds } from '@radcore/lib-platform';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type {
   cancelStockAdjustment, createStockAdjustment, deleteStockAdjustment, getStockAdjustment, listStockAdjustments,
@@ -165,6 +164,12 @@ export const adjustmentApprovalSpec: ApprovalSpec<AdjustmentVersion> = {
     const [a] = forUpdate ? await sel.for('update') : await sel;
     if (a === undefined || (!ctx.can('stock:count', { owner: a.createdBy }) && !ctx.can('stock:approve', { owner: a.createdBy }))) return null;
     return { locationId: a.locationId, businessDate: a.businessDate, reason: a.reason, lines: (await linesOf(ctx, id)).map((l) => l.line) };
+  },
+  async about(ctx, rows) {
+    const made = await stockTx(ctx).select({ id: stockAdjustments.id, owner: stockAdjustments.createdBy }).from(stockAdjustments)
+      .where(inArray(stockAdjustments.id, rows.map((r) => r.recordId)));
+    const names = await placeNames(ctx, rows.map((r) => r.version.locationId));
+    return aboutEach(rows, readableIds(made, (owner) => ctx.can('stock:read', { owner })), (v) => ({ name: names.get(v.locationId) ?? null, date: v.businessDate, note: v.reason }));
   },
   approved: postAdjustment,
   // A refused adjustment stays a draft, for its maker to change or throw away.

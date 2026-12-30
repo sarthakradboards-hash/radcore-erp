@@ -149,6 +149,9 @@ a conditional update on its status, so two moves can't both win.
   bill that charged it, and a later job on that device finds it the same way. A device we didn't sell has no warranty
   unless `jobs:warranty` sets it, with a reason; so does any decision against the worked-out one.
 - **Under warranty, a line costs ₹0.** Its estimate and bill lines are marked `warranty`, at rate 0.
+- **A unit's page** shows its sale, warranty and jobs from lib-service (`GET /service/units/:id`, `stock:read`), worked
+  out as the desk does. Its buyer and documents show only to someone who may read that sale, its jobs only within
+  `jobs:read`.
 
 ### 5. Keys and their default roles
 

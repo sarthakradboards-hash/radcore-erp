@@ -8,7 +8,7 @@ import { holdPeriod, JOURNAL_SERIES, moneyAccountRefusal, postEntry, reverseEntr
 import { dec, period, roundMoney, sum } from '@radcore/lib-common';
 import { encashableHalves, exitOf, namesOf, paidDaysOf, RULES_CONFIRMED, setMonthClosed, settings as hrSettings,
   LATES_PER_HALF_DAY, WEEKLY_OFF, WEEKLY_OFF_NEEDS_PRESENCE } from '@radcore/lib-hr';
-import { AppError, holdSeries, principalId, requestApproval, today, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
+import { AppError, holdSeries, principalId, requestApproval, today, type ApprovalSpec, type Ctx, aboutEach } from '@radcore/lib-platform';
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
@@ -244,6 +244,13 @@ export const monthSpec: ApprovalSpec = {
       code: who.get(s.employeeId)?.code ?? '', name: who.get(s.employeeId)?.name ?? '', paidDays: days(s.paidHalves), basic: s.basic, hra: s.hra,
       otherAllowances: s.otherAllowances, adjustment: s.adjustment, encashment: s.encashment, adjustmentReason: s.adjustmentReason, tds: s.tds,
       advanceRecovered: s.advanceRecovered, ...statutoryOf(s), net: s.net })) };
+  },
+  async about(ctx, rows) {
+    if (!ctx.can('pay:read')) return new Map();
+    return aboutEach(rows, true, (version) => {
+      const v = version as { month: string; payslips: { net: string }[] };
+      return { date: `${v.month}-01`, amount: roundMoney(sum(v.payslips.map((s) => s.net))) };
+    });
   },
   async lockFirst(ctx, id) {
     if (!ctx.can('pay:read')) throw new AppError('pay_read_needed', 'You need pay-reading rights to approve a payroll month');

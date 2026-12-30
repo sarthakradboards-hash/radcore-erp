@@ -48,7 +48,6 @@ export default function DeliveryReturnPage() {
 
   return (
     <>
-      <p><Link href="/sales/delivery-returns">{t('sales.back')}</Link></p>
       <h1>{ret.number === null ? t('sales.return.title.draft') : t('sales.return.title', { number: ret.number })}</h1>
       <StatusBar label={t('sales.status.step')} steps={returnSteps(ret.status)} current={ret.status} />
       <RelatedRecords label={t('sales.related')} links={[{ label: t('sales.return.delivery'), href: `/sales/deliveries/${ret.deliveryId}` }]} />
