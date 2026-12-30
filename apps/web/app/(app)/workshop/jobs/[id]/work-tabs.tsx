@@ -104,8 +104,12 @@ export function ChecklistTab({ id, status }: Tab) {
         </ul>
       )}
       {editable ? (
-        <button type="button" className="kit-button kit-button-primary" aria-disabled={Object.keys(ticks).length === 0 || save.isPending}
-          onClick={() => { if (Object.keys(ticks).length > 0 && !save.isPending) void run(Object.entries(ticks).map(([text, ok]) => ({ text, ok }))); }}>
+        <button type="button" className="kit-button kit-button-primary" aria-disabled={save.isPending}
+          onClick={() => {
+            if (save.isPending) return;
+            if (Object.keys(ticks).length === 0) setError(t('service.checklist.none'));
+            else void run(Object.entries(ticks).map(([text, ok]) => ({ text, ok })));
+          }}>
           {t('service.checklist.save')}
         </button>
       ) : null}

@@ -100,7 +100,7 @@ div.kit-field[data-required] > label::after, .kit-field[data-required] > legend:
 .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) .kit-form-foot { margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding-inline: var(--space-5); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 @media (max-width: 48rem) {
   .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) .kit-form-foot { margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4)); padding-inline: var(--space-4); }
-  .kit-form-foot > .kit-button-primary { flex: 1 1 0; min-inline-size: 0; white-space: normal; }
+  .kit-form-foot > .kit-button-primary { flex: 1 1 auto; min-inline-size: 0; white-space: normal; }
 }
 .kit-form-cancel { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
 .kit-dialog .kit-form-cancel, .kit-actions .kit-form-cancel, .kit-save-bar .kit-form-cancel { display: none; }

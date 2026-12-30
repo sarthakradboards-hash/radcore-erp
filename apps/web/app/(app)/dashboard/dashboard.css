@@ -8,6 +8,8 @@
   gap: var(--space-4);
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
 }
+/* Six tiles go three and three, not five and one. */
+@media (min-width: 64rem) { .dash-kpis:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .dash-charts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); grid-auto-flow: dense; }
 
 .dash-card {
@@ -40,6 +42,8 @@
 .dash-svg { display: block; width: 100%; height: auto; }
 .dash-axis { stroke: var(--border-field); stroke-width: 1; }
 .dash-tick { fill: var(--text-muted); font-size: 13px; }
+/* A phone draws the chart small: fewer, bigger labels. */
+@media (max-width: 48rem) { .dash-tick[data-thin] { display: none; } .dash-thin .dash-tick { font-size: 28px; } }
 .dash-tone-1 { fill: var(--chart-1); background: var(--chart-1); }
 .dash-tone-2 { fill: var(--chart-2); background: var(--chart-2); }
 .dash-tone-3 { fill: var(--chart-3); background: var(--chart-3); }

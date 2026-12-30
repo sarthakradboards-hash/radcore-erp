@@ -42,7 +42,7 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
   return (
     <>
       <PageHead title={title} intro={intro} heading={heading}
-        actions={<>{actions === undefined ? null : <span className="kit-wide-only">{actions}</span>}{addLink}</>} />
+        actions={<>{actions === undefined ? null : <div className="kit-wide-only">{actions}</div>}{addLink}</>} />
       {children}
       <ChoiceButtons<V | 'all'> label={label} value={show} onChange={onShow}
           options={[
@@ -61,7 +61,7 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
           {tools}
         </>} />
       {/* On a phone the header keeps to the title and the main button; the rest sit under the list. */}
-      {actions === undefined ? null : <p className="kit-narrow-only">{actions}</p>}
+      {actions === undefined ? null : <div className="kit-narrow-only">{actions}</div>}
     </>
   );
 }
