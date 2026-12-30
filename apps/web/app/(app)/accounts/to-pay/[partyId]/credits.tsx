@@ -24,7 +24,9 @@ type Supplier = Out<typeof getToPay>;
 type Credit = Supplier['credits'][number];
 
 // A refusal here is about a credit, not a receipt or a payment.
-const CREDIT_MESSAGES = { ...SUPPLIER_MESSAGES, date_before_source: t('books.toPay.err.date_before_source') };
+const CREDIT_MESSAGES = { ...SUPPLIER_MESSAGES, date_before_source: t('books.toPay.err.date_before_source'),
+  document_not_posted: t('books.toPay.err.document_not_posted'), party_mismatch: t('books.toPay.err.party_mismatch'),
+  side_mismatch: t('books.toPay.err.side_mismatch'), not_allocatable: t('books.toPay.err.not_allocatable') };
 
 const refresh = [getToPay, listToPay, ageingContract, getPurchaseBill, listPurchaseBills, getExpense, listExpenses] as const;
 
@@ -103,7 +105,8 @@ export function Credits({ supplier }: { supplier: Supplier }) {
               <tbody>
                 {supplier.credits.map((c) => (
                   <tr key={`${c.table}:${c.id}`}>
-                    <td>{t(`books.toPay.credit.${c.table}`)} {c.number ?? c.entryNumber}</td>
+                    <td>{t(`books.toPay.credit.${c.table}`)} {c.number ?? c.entryNumber}
+                      <span className="to-pay-under">{formatDate(c.date)} · {t('books.collect.bills.col.amount')} {showCost(c.amount)}</span></td>
                     <td data-wide className="kit-date">{formatDate(c.date)}</td>
                     <td data-wide className="kit-numeric">{showCost(c.amount)}</td>
                     <td className="kit-numeric to-pay-figure">{showCost(c.left)}</td>
