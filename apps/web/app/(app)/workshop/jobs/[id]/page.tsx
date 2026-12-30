@@ -21,7 +21,7 @@ import { EstimateTab } from './estimate-tab.tsx';
 import { Supply } from './supply.tsx';
 import { useJobSteps } from './steps.tsx';
 import { HandBack, isHeld, type Mark } from './hand-back.tsx';
-import { TrackingLink } from './tracking-link.tsx';
+import { useTrackingLink } from './tracking-link.tsx';
 import { ChecklistTab, DiagnosisTab, PartsTab } from './work-tabs.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
@@ -96,7 +96,10 @@ export default function JobCardPage() {
   useCrumb(q.data?.number ?? null);
   const hidden = q.data !== undefined && ((mark?.kind === 'billed' && q.data.status === 'ready') || (q.data.status === 'ready' && isHeld(mark, work.data)));
   const steps = useJobSteps({ id, status: q.data?.status ?? '', hidden, toHeading });
-  const assign = useAssign(id, q.data?.status ?? '');
+  const track = useTrackingLink(id);
+  // With no step or bill next, giving the job to somebody is the main thing to do.
+  const assignIsMain = q.data?.status !== 'repair' && q.data?.status !== 'ready';
+  const assign = useAssign(id, q.data?.status ?? '', assignIsMain);
   if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   // A failed background refresh keeps the job drawn, so what was typed in a tab and the steps already taken stay.
   if (q.data === undefined && q.error !== null) {
@@ -110,15 +113,16 @@ export default function JobCardPage() {
         actions={(
           <>
             <PrintButtons contract={printJobReceipt} id={job.id} papers={['a4']} label={t('jobs.card.receipt')} />
-            {assign === null ? null : <>{assign.held ? null : assign.button}{assign.rest}</>}
+            {track?.button}
             {steps.actions}
             <HandBack id={job.id} status={job.status} warranty={job.warranty === 'warranty'} toHeading={toHeading} mark={mark} onMark={setMark} />
+            {assign === null ? null : <>{assign.held || !assignIsMain ? null : assign.button}{assign.rest}</>}
           </>
         )}
-        more={[...(assign?.held === true ? [assign.more] : []), ...steps.more]}
+        more={[...(assign !== null && (assign.held || !assignIsMain) ? [assign.more] : []), ...steps.more]}
         badge={t(`jobs.status.${job.status}` as MessageKey)}
         status={<StatusBar label={t('jobs.card.step')} steps={STEPS.map((key) => ({ key, label: t(`jobs.status.${key}` as MessageKey) }))} current={job.status} />}
-        linked={<TrackingLink id={job.id} />}
+        linked={track?.rest}
         title={t('jobs.card.title', { number: job.number ?? '' })} fields={<Overview job={job} holder={assign?.holder} />} tabsLabel={t('jobs.card.tabs')}
         tabs={TABS.filter((x) => permissions.includes(x.perm)).map((x) => ({ key: x.key, label: t(x.label), content: x.render(job) }))} />
     </>

@@ -53,7 +53,7 @@ export function AssignDialog({ job, data, onClose, onDone }: {
 
 /** Who holds a job and the button that gives it away, for a card or a page's header. A held job's change is rare enough for the
  * header's menu (`more`), the first assignment is not. */
-export function useAssign(jobId: string, status: string) {
+export function useAssign(jobId: string, status: string, primary = false) {
   const may = useMe().permissions.includes('jobs:assign');
   // A counter form isn't received yet, so it has no technician to give.
   const received = status !== 'at_counter' && (OPEN_JOB_STATUSES as readonly string[]).includes(status);
@@ -67,11 +67,11 @@ export function useAssign(jobId: string, status: string) {
     held: job.technicianId !== null,
     holder: job.technicianId === null ? t('tech.unassigned') : t('tech.assign.now', { name: holderName(q.data, job.technicianId) }),
     button: (
-      <button type="button" className="kit-button" onClick={ask}>
+      <button type="button" className={primary ? 'kit-button kit-button-primary' : 'kit-button'} onClick={ask}>
         {t(job.technicianId === null ? 'tech.assign' : 'tech.change')}<span className="visually-hidden"> {job.number}</span>
       </button>
     ),
-    more: { label: t('tech.change'), onSelect: ask },
+    more: { label: t(job.technicianId === null ? 'tech.assign' : 'tech.change'), onSelect: ask },
     rest: (
       <>
         {notice === '' ? null : <p role="status">{notice}</p>}
