@@ -4,7 +4,8 @@
 // returns. The unbilled part goes back against Goods Received Not Billed first, the billed part against its bills latest
 // first at their rates; the debit note is applied to them, and undoing the return opens them again.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addParty, allocatePayment, journalEntryById, journalPage, openFinancialYear, paidOf, recordPayment } from '@radcore/lib-accounts';
+import { addParty, allocatePayment, applyCredit, journalEntryById, journalPage, openFinancialYear, paidOf, recordPayment,
+  reverseCreditApplication } from '@radcore/lib-accounts';
 import { gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -168,6 +169,28 @@ describe.skipIf(!url || !superUrl)('debit notes', { timeout: 60_000 }, () => {
       .toEqual(['0.000', [[billId, '1.000', '62000.00', '1550.00']], '65100.00', '65100.00']);
     expect([r.applications.map((a) => [a.documentId, a.amount, a.reversed]), await paid(at, billId)]).toEqual([[[billId, '65100.00', false]], '65100.00']);
     expect(getSupplierReturn.output.safeParse(r).error).toBeUndefined();
+  });
+
+  // RAD-275: what a return couldn't use on its own bill goes to another; while it's there the return can't be cancelled,
+  // since that would reopen a bill the cancel never locked.
+  it('refuses to cancel a return while its credit is on a bill it didn’t debit, and cancels once that’s undone', async () => {
+    const at = await setup('2', '1');
+    const other = await bill(at, '2', '62000');
+    const debited = await bill(at, '1', '63000');
+    await run(async (ctx) => {
+      const bank = (await su.query<{ id: string }>("select id from radcore.accounts where system_key = 'bank'")).rows[0]?.id ?? '';
+      const { id: paymentId } = await recordPayment(ctx, { kind: 'payment', partyId: at.supplierId, businessDate: DATE,
+        amount: moneyString().parse('66150'), accountId: bank });
+      await allocatePayment(ctx, { id: paymentId, businessDate: DATE,
+        lines: [{ documentTable: 'purchase_bills', documentId: debited, amount: moneyString().parse('66150') }] });
+    }, at.staff);
+    const { id } = await giveBack(at, '1');
+    const { id: applied } = await run((ctx) => applyCredit(ctx, { creditTable: 'supplier_returns', creditId: id, documentTable: 'purchase_bills',
+      documentId: other, amount: moneyString().parse('100'), businessDate: DATE }), at.staff);
+    const cancel = () => run((ctx) => cancelReturnNow(ctx, { id, businessDate: DATE, reason: 'Entered in error' }), at.staff);
+    expect(await code(cancel())).toBe('still_applied');
+    await run((ctx) => reverseCreditApplication(ctx, { id: applied, businessDate: DATE, reason: 'Applied in error' }), at.staff);
+    expect([await code(cancel()), await paid(at, other)]).toEqual(['ok', '0.00']);
   });
 
   // §8: unbilled first. 2 accepted and 2 rejected; the bill takes the 2 accepted and 1 reject. Two rejects back: 1 still

@@ -17,6 +17,7 @@ import { showCost } from '../../../purchases/shared.tsx';
 import { useSupplierPayment } from '../../../sales/invoices/register-payment.tsx';
 import { documentHref } from '../../collect/document-href.ts';
 import { owedCards } from '../owed-cards.ts';
+import { Credits } from './credits.tsx';
 import '../to-pay.css';
 
 export default function SupplierToPayPage() {
@@ -88,6 +89,7 @@ export default function SupplierToPayPage() {
           </div>
         </div>
       )}
+      <Credits supplier={s} />
     </div>
   );
 }

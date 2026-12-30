@@ -102,7 +102,7 @@ export default function SupplierReturnPage() {
           <ul>
             {r.applications.map((a) => (
               <li key={a.id}>
-                {t('purchases.return.appliedTo', { number: a.documentNumber ?? t('purchases.bill.status.draft'), amount: costWords(a.amount), date: formatDate(a.businessDate) })}
+                {t('purchases.return.appliedTo', { number: a.documentNumber ?? t('purchases.return.otherBill'), amount: costWords(a.amount), date: formatDate(a.businessDate) })}
                 {a.reversed ? `, ${t('purchases.return.reversed')}` : ''}
               </li>
             ))}

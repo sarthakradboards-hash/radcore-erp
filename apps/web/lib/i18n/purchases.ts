@@ -265,6 +265,7 @@ export const purchases = {
   'purchases.return.debitOnPost': 'Numbered when the return posts',
   'purchases.return.applied': 'Applied to',
   'purchases.return.appliedTo': '{number}: {amount}, on {date}',
+  'purchases.return.otherBill': 'another bill',
   'purchases.return.reversed': 'reversed',
   'purchases.return.post': 'Post it',
   'purchases.return.post.title': 'Post this return?',

@@ -118,6 +118,7 @@ export const payments = {
   'books.pay.err.looks_like_card_number': 'That looks like a card number. Type the approval code, UTR or cheque number, never the card’s digits.',
   'books.pay.err.exceeds_payment': 'That is more than is left of the receipt.',
   'books.pay.err.exceeds_document': 'That is more than is left to pay on a bill.',
+  'books.pay.err.exceeds_credit': 'That is more than is left of the credit.',
   'books.pay.err.party_mismatch': 'A receipt applies only to its own customer’s bills.',
   'books.pay.err.side_mismatch': 'A receipt pays a customer’s bill, and a payment a supplier’s.',
   'books.pay.err.document_not_posted': 'A receipt applies only to a posted bill.',
