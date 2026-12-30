@@ -1,5 +1,6 @@
 'use client';
 // A request to undo a filed return under review (RAD-272): its own page and Approvals both open it from here.
+import { FailedNote } from '../../../../../../components/ui/page-state.tsx';
 import { formatDate, formatMoment } from '@radcore/lib-common';
 import { filingUndoApproval, listGstFilings } from '@radcore/lib-accounts/contract';
 import { useContext, useEffect, useId, useRef, useState } from 'react';
@@ -37,7 +38,7 @@ export function Review({ request }: { request: Pending }) {
     if (hadApprove.current && !mayApprove) heading.current?.focus();
     hadApprove.current = mayApprove;
   }, [mayApprove]);
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
   return (
     <section aria-labelledby={headingId}>

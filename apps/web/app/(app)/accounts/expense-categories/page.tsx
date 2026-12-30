@@ -3,6 +3,7 @@
 // accounts it may post to. Read under journal:read, like the chart; added, edited and switched off or on under
 // accounts:write, each change with a reason. A new one starts blocked, ADR-009 §2's strict default. The server checks the
 // accounts (and the database holds them to ordinary expense accounts); the screen only offers those.
+import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { createExpenseCategory, listAccounts, listExpenseCategories, setExpenseCategory } from '@radcore/lib-accounts/contract';
 import { useMemo, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -132,10 +133,7 @@ export default function ExpenseCategoriesPage() {
       <h1>{t('books.categories.title')}</h1>
       <p>{t('books.categories.intro')}</p>
       {!mayRead ? <p>{t('books.categories.none')}</p> : failed !== null ? (
-        <div role="alert" className="kit-form-alert">
-          {t('error.title')}{' '}
-          <button type="button" className="kit-button" onClick={() => { void list.refetch(); void chart.refetch(); }}>{t('error.retry')}</button>
-        </div>
+        <FailedNote error={failed} retry={() => { void list.refetch(); void chart.refetch(); }} />
       ) : list.data === undefined || chart.data === undefined ? <p>{t('loading')}</p> : (
         <>
           {mayWrite ? (

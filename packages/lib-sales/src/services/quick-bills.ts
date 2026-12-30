@@ -33,7 +33,7 @@ type Lines = In<typeof createQuickBill>['lines'];
 /** Refuses a principal without every stage's key, naming them all, before anything is written (the architect). */
 function needKeys(ctx: Ctx): void {
   const missing = KEYS.filter((k) => !ctx.can(k));
-  if (missing.length > 0) throw new AppError('forbidden', `A quick bill needs ${missing.join(', ')}`);
+  if (missing.length > 0) throw new AppError('forbidden', 'A quick bill needs permission to write sales, deliveries and invoices. Ask an admin if you need to.');
 }
 
 type Courier = Extract<NonNullable<In<typeof createQuickBill>['handover']>, { to: 'sent' }>['courier'] | null;
@@ -201,9 +201,9 @@ async function buyerParty(ctx: Ctx, input: In<typeof holdQuickBill>): Promise<st
       [{ path: ['buyer'], code: 'buyer_for_walk_in_only', message: 'Remove the buyer, or the party' }]);
   }
   const missing = ['sales:counter_credit', 'parties:write'].filter((k) => !ctx.can(k));
-  if (missing.length > 0) throw new AppError('forbidden', `Leaving a balance on a counter sale needs ${missing.join(', ')}`);
+  if (missing.length > 0) throw new AppError('forbidden', 'You can’t leave a balance on a counter sale. Ask an admin if you need to.');
   // It can't check for a duplicate by a phone it may not see (the architect on #318).
-  if (!ctx.shows('whole', 'parties:contact')) throw new AppError('forbidden', 'Naming a buyer at the counter needs parties:contact');
+  if (!ctx.shows('whole', 'parties:contact')) throw new AppError('forbidden', 'You can’t name a buyer at the counter. Ask an admin if you need to.');
   if (await partyWithPhone(ctx, b.phone) !== null) {
     throw new AppError('buyer_has_party', 'A customer with this phone exists already: choose them, so their own limit and history apply',
       [{ path: ['buyer', 'phone'], code: 'buyer_has_party', message: 'Choose the customer with this phone' }]);

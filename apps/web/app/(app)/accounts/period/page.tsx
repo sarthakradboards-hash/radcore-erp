@@ -3,6 +3,7 @@
 // forward here at once, and a move back or a reopen is asked for here and decided on the unlock approvals page by someone
 // else holding books:unlock (D-06). A year closes in order, with every year-end checklist item ticked. The server checks
 // the order, the dates and the books; the screen only offers the likely action and words its refusals.
+import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { financialYear, formatDate, formatMoment, indiaDate } from '@radcore/lib-common';
 import { askUnlockContract, closeYearContract, getPeriodContract, lockPeriodContract, periodUnlockApproval } from '@radcore/lib-accounts/contract';
 import { useId, useRef, useState } from 'react';
@@ -135,10 +136,7 @@ export default function PeriodPage() {
   const p = q.data;
   const body = !mayLock ? <p>{t('books.period.none')}</p>
     : q.error !== null ? (
-      <div role="alert" className="kit-form-alert">
-        {t('error.title')}{' '}
-        <button type="button" className="kit-button" onClick={() => void q.refetch()}>{t('error.retry')}</button>
-      </div>
+      <FailedNote error={q.error} retry={q.refetch} />
     )
     : p === undefined ? <p>{t('loading')}</p>
     : (

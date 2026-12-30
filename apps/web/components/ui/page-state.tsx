@@ -1,6 +1,7 @@
 // The one look of a screen that is not the screen asked for (RAD-277): what happened, in plain words, and one way on.
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { readFailure } from '../../lib/api/read-failure.ts';
 import { t } from '../../lib/i18n/index.ts';
 import './form/form.css';
 
@@ -19,3 +20,21 @@ export function PageState({ title, titleId, level = 1, action, children }: {
 }
 
 export const HomeLink = () => <Link className="kit-button kit-button-primary" href="/">{t('notFound.home')}</Link>;
+
+const again = (retry: () => unknown) => <button type="button" className="kit-button" onClick={() => void retry()}>{t('error.retry')}</button>;
+
+/** A whole screen whose read failed: a refusal offers the way home, anything else another try. */
+export function ReadFailure({ error, retry }: { error: unknown; retry: () => unknown }) {
+  const f = readFailure(error);
+  return (
+    <PageState title={t(f.refused ? 'state.noAccess' : 'state.failed')} action={f.refused ? <HomeLink /> : again(retry)}>
+      <p role="alert">{f.words}</p>
+    </PageState>
+  );
+}
+
+/** The same, for a part of a screen that has its own heading. */
+export function FailedNote({ error, retry }: { error: unknown; retry?: (() => unknown) | undefined }) {
+  const f = readFailure(error);
+  return <div role="alert" className="kit-form-alert">{f.words}{f.refused || retry === undefined ? null : <> {again(retry)}</>}</div>;
+}

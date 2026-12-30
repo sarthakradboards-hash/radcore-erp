@@ -2,7 +2,7 @@
 // The chart of accounts (RAD-100 on RAD-86's routes): every account, by type, with the account it sits under. A control
 // account (receivables, payables, stock, GST) is posted only by its documents, never by a manual journal (M2-03); the
 // screen says which they are, and the manual journal doesn't offer them.
-import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
+import { HomeLink, PageState, ReadFailure } from '../../../../components/ui/page-state.tsx';
 import { createAccount, listAccounts } from '@radcore/lib-accounts/contract';
 import { ACCOUNT_TYPES } from '@radcore/lib-common';
 import { useState } from 'react';
@@ -55,7 +55,7 @@ export default function ChartPage() {
   const [adding, setAdding] = useState(false);
   const accounts = q.data?.items;
   if (!mayRead) return <PageState title={t('books.chart.title')} action={<HomeLink />}><p>{t('books.chart.none')}</p></PageState>;
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('error.title')}</p>;
+  if (q.error !== null) return <ReadFailure error={q.error} retry={q.refetch} />;
   if (accounts === undefined) return <p>{t('loading')}</p>;
   const nameOf = (id: string) => accounts.find((a) => a.id === id)?.name ?? '';
   return (

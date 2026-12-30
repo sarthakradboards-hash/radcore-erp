@@ -187,8 +187,8 @@ async function refundLeft(ctx: Ctx, b: { id: string; partyId: string },
   }
   const key = dec(r.amount).eq(left) ? 'bookings:refund_full' : 'bookings:refund_part';
   if (!ctx.can(key)) {
-    throw new AppError('forbidden', key === 'bookings:refund_full' ? 'Refunding all of what’s left needs bookings:refund_full'
-      : 'Refunding part of the advance needs bookings:refund_part');
+    throw new AppError('forbidden', key === 'bookings:refund_full' ? 'You can’t refund all of what’s left. Ask an admin if you need to.'
+      : 'You can’t refund part of the advance. Ask an admin if you need to.');
   }
   const refunds: Out<typeof refundBooking>['refunds'] = [];
   let rest = dec(r.amount);

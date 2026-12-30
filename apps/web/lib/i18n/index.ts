@@ -201,6 +201,8 @@ export const core = {
   'bell.more': 'Show more',
   'enrol.qrAlt': 'QR code to add RadCore to your authenticator app',
   'enrol.typeKey': 'Can’t scan it? Type this key into the app instead:',
+  'error.refused': 'You can’t see this. Ask an admin if you need to.',
+  'error.server': 'RadCore could not answer. Try again, and if it keeps happening, tell your admin.',
   'error.offline': 'RadCore could not be reached. Check the connection, then try again.',
   'auth.signOut': 'Sign out',
   'auth.signOutFailed': 'Couldn’t sign out: RadCore could not be reached. Check the connection, then try again.',

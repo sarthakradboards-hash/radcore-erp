@@ -1,6 +1,7 @@
 'use client';
 // What the report screens share (RAD-169 on RAD-160's reports): the reports:read gate, the dates kept in the address,
 // loading and retry, and a read-only table whose first column names the row.
+import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { dec, formatMoney } from '@radcore/lib-common';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useId, useRef, type ReactNode } from 'react';
@@ -63,10 +64,7 @@ export function Loaded<T>({ q, children }: {
   return (
     <div ref={box} role="group" aria-label={t('reports.results')} tabIndex={-1}>
       {q.error !== null ? (
-        <div role="alert" className="kit-form-alert">
-          {t('error.title')}{' '}
-          <button type="button" className="kit-button" onClick={() => { box.current?.focus(); void q.refetch(); }}>{t('error.retry')}</button>
-        </div>
+        <FailedNote error={q.error} retry={() => { box.current?.focus(); void q.refetch(); }} />
       ) : q.data === undefined ? <p>{t('loading')}</p> : children(q.data)}
     </div>
   );

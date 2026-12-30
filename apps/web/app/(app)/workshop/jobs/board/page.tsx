@@ -31,7 +31,7 @@ export default function JobBoardPage() {
         {OPEN_JOB_STATUSES.map((s) => {
           const jobs = (q.data?.jobs ?? []).filter((j) => j.status === s);
           return (
-            <BoardColumn key={s} stage={s} title={t(`jobs.status.${s}` as MessageKey)} failed={failed} pending={q.data === undefined && !failed}
+            <BoardColumn key={s} stage={s} title={t(`jobs.status.${s}` as MessageKey)} failed={failed ? q.error : null} pending={q.data === undefined && !failed}
               count={jobs.length} empty={t('jobs.board.empty')}>
               {jobs.map((j) => (
                 <li key={j.id} className="board-card">
