@@ -277,11 +277,12 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.1
 .approvals > div > .kit-table :is(caption, thead) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
 .approvals .kit-table table { inline-size: 100%; }
 .approvals tr:has([aria-expanded="true"]) { background: var(--surface); }
-.approvals [aria-expanded="true"] { background: var(--accent); color: var(--on-accent); }
 /* The opened request: a card under its table, spaced as on its own page. */
 .approvals-panel { scroll-margin-block-start: calc(var(--shell-header-h) + var(--space-3)); }
 .approvals-panel, .approvals-panel section { display: grid; gap: var(--space-4); min-inline-size: 0; }
 .approvals-panel :is(h2, h3, p, ul) { margin-block: 0; }
+/* Who asked and when sits quietly under the card's own title. */
+.approvals .approvals-panel section > :is(h2, h3):first-child { font-size: var(--text-sm); font-weight: 400; color: var(--text-muted); }
 .approvals-panel .kit-table-scroll { box-shadow: none; }
 .approvals-panel-title { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-2) var(--space-4);
   font-size: var(--text-md); overflow-wrap: anywhere; }
