@@ -10,7 +10,7 @@ const R = randomBytes(3).toString('hex').toUpperCase();
 const CODE = `E2E-${R}`;
 const NAME = `Added person ${R}`;
 
-test('an employee is added, found by code, and listed under Left once they have left', async ({ page, baseURL }) => {
+test('an employee is added, found by code, and listed under Left once they have left', async ({ page, baseURL, pageProblems }) => {
   await page.goto('/hr/employees');
   const table = page.getByRole('table');
   const dialog = page.getByRole('dialog');
@@ -36,6 +36,7 @@ test('an employee is added, found by code, and listed under Left once they have 
   await add();
   await expect(dialog.getByLabel('Employee code')).toHaveAttribute('aria-invalid', 'true');
   await expect(dialog.getByLabel('Employee code')).toHaveAccessibleDescription(/Choose another code/);
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/hr\/employees$/)]);
   await page.keyboard.press('Escape');
 
   const search = page.getByRole('searchbox', { name: 'Search by code or name' });
