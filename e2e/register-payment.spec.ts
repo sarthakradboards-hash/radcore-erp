@@ -16,7 +16,6 @@ const today = indiaDate(new Date());
 const first14 = `27AAAAA${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}A1Z`;
 const GSTIN = `${first14}${gstinCheckChar(first14)}`;
 const enc = (o: unknown) => encodeURIComponent(JSON.stringify(o));
-const invoices: { id: string; number: string }[] = [];
 let dealerId = '';
 let itemId = '';
 let locationId = '';
@@ -56,7 +55,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
   ({ id: itemId } = await api<{ id: string }>(r, 'post', '/items', { sku: `PY-${u}`, name: `Pay part ${u}`, categoryId, hsn: '9503', unit: 'NOS',
     barcode: null, serialised: false, hasChassis: false, purchasePrice: '500' }));
   ({ id: locationId } = await api<{ id: string }>(r, 'post', '/stock/locations', { code: `PAY-${u}`, name: `Pay store ${u}`, kind: 'store' }));
-  batchId = (await receiveStock([{ itemId, qty: '10', rate: '500' }], locationId, today))[itemId]!;
+  batchId = (await receiveStock([{ itemId, qty: '100', rate: '500' }], locationId, today))[itemId]!;
   dealerId = (await api<{ id: string }>(r, 'post', '/parties', { name: `Pay dealer ${u}`, kinds: ['customer', 'dealer'], gstin: null, pan: null, composition: false,
     stateCode: '27', phone: null, email: null, addressLine1: `${u} Estate`, addressLine2: null, city: 'Pune', pincode: '411001' })).id;
   await api(r, 'put', `/parties/${dealerId}/credit`, { id: dealerId, creditDays: 30, creditLimit: '1000000.00', reason: 'E2E: terms' });
@@ -74,8 +73,6 @@ test.beforeAll(async ({ browser, baseURL }) => {
   } finally {
     await owner.close();
   }
-  // Two invoices: 1,000.00 + 5% = 1,050.00 and 2,000.00 + 5% = 2,100.00.
-  for (const qty of ['1', '2']) invoices.push(await invoiceFor(r, qty));
 });
 test.afterAll(async () => { await setup?.dispose(); });
 
@@ -88,9 +85,11 @@ const account = async (page: Page, name: RegExp) => {
   await select.selectOption({ label: (await select.locator('option', { hasText: name }).first().textContent())! });
 };
 
+// Each test makes its own invoices: a retry seeds everything again, so nothing may lean on an earlier test's money.
 test('one receipt against two invoices, with warnings for money that has not reached a bill', async ({ page }) => {
   test.setTimeout(120_000);
-  const [first, second] = [invoices[0]!, invoices[1]!];
+  // 1,000.00 + 5% = 1,050.00 and 2,000.00 + 5% = 2,100.00.
+  const [first, second] = [await invoiceFor(setup, '1'), await invoiceFor(setup, '2')];
   await page.goto(`/sales/invoices/${first.id}`);
   await expect(main(page).getByText('Not paid', { exact: true })).toBeVisible();
   await open(page).click();
@@ -121,9 +120,9 @@ test('one receipt against two invoices, with warnings for money that has not rea
   await page.goto('/sales/invoices');
   const row = (n: string) => main(page).getByRole('row').filter({ hasText: n });
   await expect(row(first.number)).toContainText('Partially paid');
-  await main(page).getByRole('group', { name: 'Payment status' }).getByRole('button', { name: 'Not paid' }).click();
+  await main(page).getByRole('combobox', { name: 'Payment', exact: true }).selectOption({ label: 'Not paid' });
   await expect(row(first.number)).toHaveCount(0);
-  await main(page).getByRole('group', { name: 'Payment status' }).getByRole('button', { name: 'Partially paid' }).click();
+  await main(page).getByRole('combobox', { name: 'Payment', exact: true }).selectOption({ label: 'Partially paid' });
   await expect(row(second.number)).toContainText('Partially paid');
   await expectAccessible(page);
   await page.goto(`/sales/invoices/${second.id}`);
@@ -146,9 +145,10 @@ test('one receipt against two invoices, with warnings for money that has not rea
 });
 
 // auditor-3 on #719: a refresh that fails after a payment keeps the old amount due, so paying must not be offered on it.
-test('after a payment whose refresh failed, offers nothing until a read works; unreadable warnings are said', async ({ page, pageProblems }) => {
+test('after a payment whose refresh failed, offers nothing until a read works; unreadable warnings are said', async ({ page, browser, baseURL, pageProblems }) => {
   test.setTimeout(120_000);
-  const second = invoices[1]!;
+  const second = await invoiceFor(setup, '2');
+  await elsewhere(browser, baseURL!, { partyId: dealerId, kind: 'receipt', table: 'invoices', id: second.id }, '2000.00');
   await page.goto(`/sales/invoices/${second.id}`);
   await open(page).click();
   // A refresh that fails under an open dialog keeps it; closing it then must not leave focus on the body.
@@ -203,6 +203,20 @@ test('a refused receipt reads Not approved in Payments, in the list and on its p
   await expect(main(page).getByRole('heading', { level: 1, name: 'Receipt not approved' })).toBeVisible();
   await page.goto('/accounts/payments');
   await expect(main(page).getByRole('row').filter({ hasText: '2,10,000.00' })).toContainText('Not approved');
+});
+
+// A phone's card leaves some columns out; a cancelled invoice must still say so.
+test('a cancelled invoice says so on its phone card', async ({ page, browser, baseURL }) => {
+  const gone = await invoiceFor(setup, '1');
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+  try {
+    await api(owner.request, 'post', `/sales/invoices/${gone.id}/cancel`, { id: gone.id, businessDate: today, reason: 'E2E: raised by mistake' });
+  } finally {
+    await owner.close();
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/sales/invoices');
+  await expect(main(page).getByRole('row').filter({ hasText: gone.number }).getByText('Cancelled', { exact: true })).toBeVisible();
 });
 
 // RAD-265: someone else takes or makes a payment after this page read the balance. Pressing Register payment reads it anew.
@@ -435,8 +449,9 @@ test('after a failed read the heading takes the keyboard from main too, and a ba
 });
 
 test('a range typed backwards in the address is no range, and the old-browser notice is not the first heading', async ({ page }) => {
+  const doc = await invoiceFor(setup, '1');
   await page.goto('/sales/invoices?from=2030-01-02&to=2030-01-01');
-  await expect(main(page).getByRole('row').filter({ hasText: invoices[0]!.number })).toBeVisible();
+  await expect(main(page).getByRole('row').filter({ hasText: doc.number })).toBeVisible();
   // RAD-269: Next reads the first h1 out on a page change. The notice stays a level-1 heading for who is shown it.
   await expect(page.locator('h1', { hasText: 'Please update your browser' })).toHaveCount(0);
   await expect(page.locator('.browser-floor [role="heading"][aria-level="1"]')).toHaveText('Please update your browser');
@@ -446,12 +461,13 @@ test('a range typed backwards in the address is no range, and the old-browser no
 test.describe('without receivables:read', () => {
   // Signed out to start with: a sign-in carrying the admin's cookie would end the admin's session.
   test.use({ storageState: { cookies: [], origins: [] } });
-  test('without receivables:read: the badge and no amount due; a failed refresh clears on retry', async ({ page, context, baseURL, pageProblems }) => {
+  test('without receivables:read: the badge and no amount due; a failed refresh clears on retry', async ({ page, context, browser, baseURL, pageProblems }) => {
+    const second = await invoiceFor(setup, '2');
+    await elsewhere(browser, baseURL!, { partyId: dealerId, kind: 'receipt', table: 'invoices', id: second.id }, '500.00');
     await seedRole('sales_looker', 'E2E sales looker', ['sales:read', 'session:read']);
     const own = await apiSignIn(baseURL!, (await seedPerson('sales_looker')).email);
     await context.addCookies((await own.storageState()).cookies);
     await own.dispose();
-    const second = invoices[1]!;
     await page.goto(`/sales/invoices/${second.id}`);
     await expect(main(page).getByText('Partially paid', { exact: true })).toBeVisible();
     await expect(fact(page, 'Amount due')).toHaveCount(0);

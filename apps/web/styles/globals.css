@@ -116,6 +116,10 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-no
   .shell-menu-button { display: block; }
 }
 @media (max-width: 48rem) { .shell-header { padding-inline: var(--space-2); gap: var(--space-2); } }
+/* Hidden means hidden: no display rule, however specific, may show it (folded rows drawn as cards did). */
+[hidden] { display: none !important; }
+/* A link drawn as a button stands as tall as one, its words in the middle. */
+a.kit-button { display: inline-flex; align-items: center; justify-content: center; }
 @media (max-width: 30rem) {
   .shell-app { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   /* The bell is its icon and count here: with the word, a two-digit count pushed Find off the row (target-size at 320 px). */
@@ -233,6 +237,7 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.1
 /* The notifications bell (RAD-128): the unread count beside its label, and the list it opens. Unread reads "New" in
    words too, never by colour alone. */
 .bell { display: inline-flex; align-items: center; gap: var(--space-1); }
+.bell .shell-icon { fill: currentColor; }
 .bell-count { min-inline-size: 1.5em; padding: 0 var(--space-1); border-radius: 999px; background: var(--accent); color: var(--surface-raised); font-size: var(--text-sm); font-weight: 600; text-align: center; }
 .bell-list { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); padding: 0; list-style: none; max-block-size: 60vh; overflow-y: auto; }
 .bell-list li { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: baseline; padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
