@@ -22,7 +22,9 @@ const schema = z.object({ status: z.enum(DAY_STATUSES), late: z.boolean(), reaso
 
 export default function PersonAttendancePage() {
   const employeeId = String(useParams()['id']);
-  const month = useSearchParams().get('month') ?? indiaDate(new Date()).slice(0, 7);
+  const asked = useSearchParams().get('month');
+  // A bad or missing month in the address shows this month.
+  const month = asked !== null && attendanceMonth.input.safeParse({ month: asked }).success ? asked : indiaDate(new Date()).slice(0, 7);
   const q = useApiQuery(attendanceDays, { employeeId, month });
   const save = useApiMutation(correctDay, { invalidates: [attendanceDays, attendanceMonth] });
   const [fixing, setFixing] = useState<string | null>(null);
