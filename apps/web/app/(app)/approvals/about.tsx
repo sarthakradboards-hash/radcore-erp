@@ -1,0 +1,63 @@
+'use client';
+// What a waiting request is about, in words (RAD-272): from the pending list's `about`, which is null for a person who
+// may decide the request but may not read its record.
+import { financialYear, formatDate, formatMoment, formatMoney } from '@radcore/lib-common';
+import type { approvalContracts } from '@radcore/lib-platform/contract';
+import type { z } from 'zod';
+import { t } from '../../../lib/i18n/index.ts';
+import { issueWords } from '../sales/issue-words.ts';
+
+export type Row = z.output<ReturnType<typeof approvalContracts<string>>['listPending']['output']>['items'][number];
+type Why = NonNullable<Row['about']>['why'][number];
+type Key = Parameters<typeof t>[0];
+
+/** Kinds with one reason for waiting, whatever the record says. */
+const FIXED = ['purchaseOrder', 'purchaseBill', 'expenseCash', 'cashLimit'];
+/** What a number that isn't the record's own belongs to. */
+const REFS = ['overrideDelivery', 'creditNote', 'purchaseBill', 'expenseCash'];
+
+function reason(key: string, w: Why, date: string | null): string {
+  switch (key) {
+    case 'creditNote':
+      return w.code === 'refund' ? t('approvals.why.refund', { amount: formatMoney(w.amount ?? '0') }) : t('approvals.why.late');
+    case 'cashLimit': return t(`books.pay.kind.short.${w.code}` as Key);
+    case 'filingUndo': return t(`gst.fil.return.${w.code}` as Key);
+    case 'openingBalances': return t(`books.opening.kind.${w.code}` as Key);
+    case 'periodUnlock':
+      return w.code === 'reopen_year' && date !== null ? t('books.unlocks.kind.reopen_year', { year: financialYear(date).label }) : t('books.unlocks.kind.move_back');
+    default:
+      return w.code === 'over_limit' && w.amount !== null ? t('approvals.why.over_limit', { amount: formatMoney(w.amount) }) : issueWords(w.code);
+  }
+}
+
+export const who = (r: Row) => r.requestedBy.displayName ?? '—';
+
+/** What the request is (name, kind, number, date), as far as this person may see it. */
+export function about(kind: string, row: Row) {
+  const a = row.about;
+  // A cash entry is named by what it is (receipt, payment or refund), which is then not said again as its reason.
+  const cash = kind === 'cashLimit' ? a?.why[0] : undefined;
+  const doc = cash === undefined ? t(`approvals.doc.${kind}` as Key) : reason(kind, cash, null);
+  if (a === null) return { doc, cash, line: '', title: doc };
+  const ref = a.ref === null ? null : REFS.includes(kind) ? t(`approvals.ref.${kind}` as Key, { ref: a.ref }) : a.ref;
+  const date = a.date === null ? null : kind === 'filingUndo' ? a.date.slice(0, 7) : formatDate(a.date);
+  const line = [a.name === null ? null : doc, ref, date].filter((x) => x !== null).join(', ');
+  return { doc, cash, line, title: [a.name, doc, ref, date].filter((x) => x !== null).join(', ') };
+}
+
+export function About({ kind, row }: { kind: string; row: Row }) {
+  const a = row.about;
+  const { doc, cash, line } = about(kind, row);
+  const asked = <span className="approvals-asked">{t('approvals.asked', { who: who(row), when: formatMoment(row.requestedAt) })}</span>;
+  if (a === null) return <div className="approvals-what"><strong>{doc}</strong><span>{t('approvals.hidden')}</span>{asked}</div>;
+  const why = [...(FIXED.includes(kind) ? [t(`approvals.fixed.${kind}` as Key)] : []), ...a.why.filter((w) => w !== cash).map((w) => reason(kind, w, a.date))];
+  return (
+    <div className="approvals-what">
+      <strong>{a.name ?? doc}</strong>
+      {line === '' ? null : <span>{line}</span>}
+      {why.length === 0 ? null : <span>{why.join('; ')}</span>}
+      {a.note === null ? null : <span>{a.note}</span>}
+      {asked}
+    </div>
+  );
+}

@@ -14,6 +14,21 @@ type Sold = {
   today: () => string;
 };
 
+/** Pairs of texts in one card or row whose boxes cross; a screen reader's hidden names don't count. */
+const overlaps = (page: Page) => page.evaluate(() => [...document.querySelectorAll('.unit-rows tbody tr, .kit-card')].flatMap((card) => {
+  const texts: { text: string; r: DOMRect }[] = [];
+  const walk = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) {
+    const text = n.textContent ?? '';
+    if (text.trim() === '' || n.parentElement?.closest('.unit-label') !== null) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    texts.push(...Array.from(range.getClientRects(), (r) => ({ text, r })));
+  }
+  const cross = (a: DOMRect, b: DOMRect) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 2;
+  return texts.flatMap((a, i) => texts.slice(i + 1).filter((b) => cross(a.r, b.r)).map((b) => `${a.text} / ${b.text}`));
+}));
+
 export function unitPageTests({ run, u, BUYER, SOLD, CHASSIS, api, fact, heading, today }: Sold): void {
   let unitPath = '';
 
@@ -57,6 +72,7 @@ export function unitPageTests({ run, u, BUYER, SOLD, CHASSIS, api, fact, heading
         .map((e) => e.scrollWidth - e.clientWidth).filter((over) => over > 0));
       expect(wide, `sideways at ${width}`).toEqual([]);
       expect(await dates.evaluateAll((all) => all.filter((d) => d.getClientRects().length !== 1).map((d) => d.textContent)), `split at ${width}`).toEqual([]);
+      if (width === 320) expect(await overlaps(page), 'texts printed over each other').toEqual([]);
     }
     await page.setViewportSize({ width: 1280, height: 720 });
 
