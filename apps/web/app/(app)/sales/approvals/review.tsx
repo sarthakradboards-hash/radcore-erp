@@ -67,9 +67,9 @@ function Issues({ version }: { version: unknown }) {
 }
 
 export function Review({ kind, request }: { kind: Kind; request: Pending }) {
-  const { getApproval, decide, listPending } = kind.approval;
+  const { getApproval, decide, listPending, countPending } = kind.approval;
   const q = useApiQuery(getApproval, { id: request.id });
-  const decided = useApiMutation(decide, { invalidates: [listPending, getApproval, ...kind.refresh] });
+  const decided = useApiMutation(decide, { invalidates: [listPending, countPending, getApproval, ...kind.refresh] });
   const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
   const close = (open: boolean) => { if (!open) setActing(null); };
   const a = q.data;

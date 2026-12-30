@@ -1,52 +1,81 @@
 'use client';
-// Approvals (RAD-253): everything waiting for a yes that this person may give, one table per kind, oldest first. It only
-// lists who asked and when, and links: each is decided on its own page, where what changes is shown and checked.
-import { formatMoment } from '@radcore/lib-common';
+// Approvals (RAD-253, RAD-272): everything waiting for a yes that this person may give, one table per kind, oldest first.
+// Each row says what is being approved, and Review opens here the same panel, with the same checks, as the kind's own page.
+import { formatMoney } from '@radcore/lib-common';
 import Link from 'next/link';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useMe } from '../../../components/shell/session-provider.tsx';
+import { PageHead } from '../../../components/ui/page/page-head.tsx';
 import { DataTable } from '../../../components/ui/table/data-table.tsx';
-import { useApiList, useApiQuery } from '../../../lib/api/query.ts';
+import { useApiList } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
 import { kindsFor, type ApprovalKind } from '../approval-kinds.ts';
+import { About, who, type Row } from './about.tsx';
+import { reviewFor } from './reviews.tsx';
 
 const name = (kind: ApprovalKind) => t(`home.waiting.${kind.key}` as 'home.waiting.quotesDraft');
+type Open = { kind: string; row: Row } | null;
 
-function Requests({ kind }: { kind: ApprovalKind }) {
-  const list = useApiList(kind.approval.listPending, { filter: {} });
-  return (
-    <DataTable caption={name(kind)} rowKey={(r) => r.id} list={list} empty={t('approvals.none')} columns={[
-      { id: 'when', header: t('approvals.col.when'), cell: (r) => formatMoment(r.requestedAt) },
-      { id: 'who', header: t('approvals.col.who'), cell: (r) => r.requestedBy.displayName ?? '—' },
-      { id: 'open', header: t('approvals.col.actions'), cell: (r) => (
-        <Link className="kit-button" href={kind.record?.(r.recordId) ?? kind.href} aria-label={t('approvals.open.for', {
-          kind: name(kind), n: String(list.items.findIndex((x) => x.id === r.id) + 1), who: r.requestedBy.displayName ?? '—', when: formatMoment(r.requestedAt),
-        })}>{t('approvals.open')}</Link>
-      ) },
-    ]} />
-  );
+/** The opened request's panel; the keyboard goes to it. */
+function Panel({ children }: { children: React.ReactNode }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => { panel.current?.focus(); }, []);
+  return <div ref={panel} tabIndex={-1}>{children}</div>;
 }
 
-/** A kind with nothing waiting draws nothing; one that can't be counted says so, and the others still show. */
-function Kind({ kind }: { kind: ApprovalKind }) {
-  const q = useApiQuery(kind.approval.countPending, {} as never);
-  if (q.error !== null) return <p role="alert" className="kit-form-alert">{t('approvals.failed', { kind: name(kind) })}</p>;
-  if (q.data === undefined) return <p>{t('loading')}</p>;
-  return (q.data as { pending: number }).pending === 0 ? null : <Requests kind={kind} />;
+/** A kind with nothing waiting draws nothing; one that can't be read says so, and the others still show. */
+function Kind({ kind, open, setOpen, heading }: { kind: ApprovalKind; open: Open; setOpen: (o: Open) => void; heading: RefObject<HTMLHeadingElement | null> }) {
+  const list = useApiList(kind.approval.listPending, { filter: {} });
+  const review = reviewFor(kind.key, useMe().permissions);
+  const table = useRef<HTMLDivElement>(null);
+  const mine = open?.kind === kind.key ? open.row : null;
+  // A decided request leaves the list: its panel closes and the keyboard goes to the table, or the heading if that went too.
+  const gone = mine !== null && !list.isPending && list.error === null && !list.items.some((r) => r.id === mine.id);
+  const left = list.items.length;
+  useEffect(() => {
+    if (!gone) return;
+    setOpen(null);
+    // After the decision's dialog has closed and given focus back.
+    setTimeout(() => (left === 0 ? heading.current : table.current?.querySelector<HTMLElement>('.kit-table-scroll'))?.focus(), 50);
+  }, [gone, left, setOpen, heading]);
+  if (list.error !== null && left === 0) return <p role="alert" className="kit-form-alert">{t('approvals.failed', { kind: name(kind) })}</p>;
+  if (list.isPending) return <p>{t('loading')}</p>;
+  if (left === 0 && !list.hasNextPage) return null;
+  const label = (r: Row, words: 'approvals.open.for' | 'approvals.review.for') =>
+    t(words, { kind: name(kind), n: String(list.items.findIndex((x) => x.id === r.id) + 1), who: who(r) });
+  return (
+    <div ref={table}>
+      <h2>{name(kind)}</h2>
+      <DataTable main caption={name(kind)} rowKey={(r) => r.id} list={list} empty={t('approvals.none')} rowFilter={false} columns={[
+        { id: 'what', header: t('approvals.col.what'), cell: (r) => <About kind={kind.key} row={r} /> },
+        { id: 'amount', header: t('approvals.col.amount'), numeric: true, cell: (r) => (r.about?.amount == null ? '' : formatMoney(r.about.amount)) },
+        { id: 'open', header: t('approvals.col.actions'), cell: (r) => (review === undefined ? (
+          <Link className="kit-button" href={kind.record?.(r.recordId) ?? kind.href} aria-label={label(r, 'approvals.open.for')}>{t('approvals.open')}</Link>
+        ) : (
+          <button type="button" className="kit-button" aria-pressed={mine?.id === r.id} onClick={() => setOpen({ kind: kind.key, row: r })}
+            aria-label={label(r, 'approvals.review.for')}>{t('approvals.review')}</button>
+        )) },
+      ]} />
+      {mine === null || review === undefined ? null : <Panel key={mine.id}>{review(mine)}</Panel>}
+    </div>
+  );
 }
 
 export default function ApprovalsPage() {
   const { permissions } = useMe();
   const mine = kindsFor(permissions);
+  // One Review open at a time across the page.
+  const [open, setOpen] = useState<Open>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   // Its queue is left out without pay:read, so a waiting month mustn't read as nothing waiting.
   const monthHidden = permissions.includes('payroll:approve') && !permissions.includes('pay:read');
   return (
     <>
-      <h1>{t('approvals.title')}</h1>
-      <p>{t('approvals.intro')}</p>
+      <PageHead title={t('approvals.title')} intro={t('approvals.intro')} heading={heading} />
       {monthHidden ? <p className="admin-notice">{t('hr.err.pay_read_needed')}</p> : null}
       {mine.length === 0 ? <p>{t('approvals.cannot')}</p> : (
         <div className="approvals">
-          {mine.map((k) => <Kind key={k.key} kind={k} />)}
+          {mine.map((k) => <Kind key={k.key} kind={k} open={open} setOpen={setOpen} heading={heading} />)}
           <p className="approvals-none">{t('approvals.none')}</p>
         </div>
       )}

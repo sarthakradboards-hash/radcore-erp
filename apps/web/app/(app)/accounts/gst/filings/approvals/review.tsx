@@ -9,13 +9,13 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../../admin/shared.tsx';
 import { readUndo, returnName, UNDO_MESSAGES } from '../filing-values.ts';
 
-export const { listPending, getApproval, decide } = filingUndoApproval;
+export const { listPending, getApproval, decide, countPending } = filingUndoApproval;
 export type Pending = { id: string; requestedAt: string; requestedBy: { displayName: string | null } };
 export const who = (p: Pending['requestedBy']) => p.displayName ?? t('books.period.someone');
 
 export function Review({ request }: { request: Pending }) {
   const q = useApiQuery(getApproval, { id: request.id });
-  const decided = useApiMutation(decide, { invalidates: [listPending, getApproval, listGstFilings] });
+  const decided = useApiMutation(decide, { invalidates: [listPending, countPending, getApproval, listGstFilings] });
   const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);

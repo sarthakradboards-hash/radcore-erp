@@ -32,7 +32,7 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
   children?: (a: Request) => ReactNode;
 }) {
   const q = useApiQuery(approval.getApproval, { id });
-  const decided = useApiMutation(approval.decide, { invalidates: [approval.listPending, approval.getApproval, ...refresh] });
+  const decided = useApiMutation(approval.decide, { invalidates: [approval.listPending, approval.countPending, approval.getApproval, ...refresh] });
   const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);

@@ -20,6 +20,7 @@ let paymentId = '';
 type State = Awaited<ReturnType<APIRequestContext['storageState']>>;
 let both: State;
 let cashOnly: State;
+let askers: State;
 
 async function send<T>(api: APIRequestContext, path: string, data: unknown, method: 'post' | 'put' = 'post'): Promise<T> {
   const res = await api[method](`/api${path}`, { data, headers: { 'idempotency-key': randomUUID() } });
@@ -54,6 +55,7 @@ test.beforeAll(async ({ baseURL }) => {
   asker = await seedPerson('admin', { name: `E2E Asker ${R}` });
   const r = await apiSignIn(baseURL!, asker.email);
   try {
+    askers = await r.storageState();
     const party = await send<{ id: string }>(r, '/parties', { name: `Approvals customer ${R}`, kinds: ['customer'], gstin: null, pan: null, composition: false,
       stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
     const accounts = (await (await r.get(`/api/money-accounts?input=${enc({})}`)).json()) as { items: { id: string; cash: boolean }[] };
@@ -96,10 +98,25 @@ test.describe('when one kind fails to load', () => {
   test.use({ expectedStatuses: [500] });
   test('it says which, and the others still show', async ({ page }) => {
     await signedIn(page, both);
-    await page.route('**/api/approval-counts/price-list*', (route) => route.fulfill({ status: 500, json: { code: 'internal', message: 'no' } }));
+    await page.route('**/api/approvals/price-list?*', (route) => route.fulfill({ status: 500, json: { code: 'internal', message: 'no' } }));
     await page.goto('/approvals');
     await expect(page.getByRole('alert').filter({ hasText: `Couldn’t load: ${PRICES}` })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('table', { name: CASH })).toBeVisible();
+  });
+});
+
+test.describe('their own request', () => {
+  test.use({ expectedStatuses: [422] });
+  test('the person who asked is still refused here', async ({ page }) => {
+    await signedIn(page, askers);
+    await page.goto('/approvals');
+    await press(page, 'button', new RegExp(`^Review: ${CASH}.*${asker.name}`));
+    await press(page, 'button', 'Approve and post');
+    const dialog = page.getByRole('dialog');
+    const confirm = dialog.getByRole('button', { name: 'Approve and post' });
+    await confirm.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('alert')).toContainText('You asked for this, so someone else decides it.');
   });
 });
 
@@ -110,9 +127,16 @@ test('cash past the limit is approved by another person, by keyboard at 320 px',
   const noSideways = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   await expect(page.getByRole('table', { name: CASH })).toBeVisible();
   expect(await noSideways()).toBe(true);
-  await press(page, 'link', new RegExp(`^Open: ${CASH}.*${asker.name}`));
-  await expect(page).toHaveURL(/\/accounts\/payments\/approvals$/);
-  await press(page, 'button', new RegExp(`^Review request .*${asker.name}`));
+  // The row says whose money it is and how much, before anything is opened.
+  const row = page.getByRole('row').filter({ hasText: `Approvals customer ${R}` });
+  await expect(row).toContainText('2,50,000.00');
+  await expect(row).toContainText('Cash past the day’s limit');
+  // Review is on screen without scrolling the table sideways.
+  const review = page.getByRole('button', { name: new RegExp(`^Review: ${CASH}.*${asker.name}`) });
+  const box = (await review.boundingBox())!;
+  expect(box.x + box.width).toBeLessThanOrEqual(320);
+  await press(page, 'button', new RegExp(`^Review: ${CASH}.*${asker.name}`));
+  await expect(page).toHaveURL(/\/approvals$/);
   const facts = page.getByLabel('What approving posts');
   await expect(facts).toContainText(`Approvals customer ${R}`);
   await expect(facts).toContainText('2,50,000.00');
@@ -123,6 +147,10 @@ test('cash past the limit is approved by another person, by keyboard at 320 px',
   await confirm.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByText('Approved', { exact: true })).toBeVisible();
+  // The row leaves, its panel closes, and the keyboard isn't left on the body.
+  await expect(row).toHaveCount(0);
+  await expect(facts).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.activeElement !== document.body)).toBe(true);
   const paid = (await (await page.request.get(`/api/payments/${paymentId}?input=${enc({ id: paymentId })}`)).json()) as { status: string };
   expect(paid.status).toBe('posted');
 });
