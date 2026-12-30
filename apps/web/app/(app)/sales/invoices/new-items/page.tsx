@@ -30,11 +30,11 @@ function Customer() {
   const partyId = useWatch({ control: useFormContext<QuickBillInput>().control, name: 'partyId' });
   const chosen = usePartyName(partyId);
   return (
-    <>
+    <div>
       <PickedField name="partyId" label={t('sales.party')} hint={t('sales.quick.party.hint')} initial={chosen} useSearch={useParties}
         optionLabel={(p) => p.name} masters={customerMasters} />
       {partyId === '' ? null : <Balance partyId={partyId} />}
-    </>
+    </div>
   );
 }
 
