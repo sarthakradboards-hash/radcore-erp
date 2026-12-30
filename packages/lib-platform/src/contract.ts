@@ -204,6 +204,7 @@ export const listAuditTrail = sessionContract('GET', '/admin/audit', 'audit:read
     recordId: z.string().max(64).optional(),
     principal: z.string().max(80).optional(), // a user id, "system:<name>" or a link id (ADR-001 §6a)
     op: auditOp.optional(),
+    number: z.string().trim().min(1).max(64).optional(), // a document's exact number (RAD-277)
   })),
   output: listOf(z.object({
     id: idString(), occurredAt: momentString(), principal: principalOut,
@@ -211,6 +212,9 @@ export const listAuditTrail = sessionContract('GET', '/admin/audit', 'audit:read
     // insert: new only; update: old and new for each changed column; delete: old only
     changed: z.record(z.string(), z.object({ old: z.json().optional(), new: z.json().optional() })),
     reason: z.string().nullable(), // why, as the admin typed it, when the change asked (RAD-36)
+    ownerId: z.string().nullable(), // what a line belongs to
+    // The kind of each id on the row, and its name or number only for a viewer who may open that kind (RAD-277).
+    refs: z.record(z.string(), z.object({ table: z.string(), label: z.string().nullable() })),
   })),
   errors: ['range_too_long'],
 });

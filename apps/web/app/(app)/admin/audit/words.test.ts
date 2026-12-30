@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { auditValue, columnName, tableName } from './words.ts';
+import { aKind, recordHref, repeats, auditValue, columnName, tableName } from './words.ts';
 
 describe('the audit trail\u2019s words', () => {
   it('names a table and a column, written or made readable', () => {
@@ -21,10 +21,35 @@ describe('the audit trail\u2019s words', () => {
     expect([say('business_date', '2026-11-07'), say('posted_at', '2026-11-07T10:00:00.123456+00:00'), say('status', 'pending_approval'),
       say('notes', 'pending_approval'), say('active', false)])
       .toEqual(['07-11-2026', '07-11-2026 15:30', 'Pending approval', 'pending_approval', 'No']);
-    expect([say('notes', null), say('notes', ''), say('notes', undefined), say('detail', { a: 1 })]).toEqual(['blank', 'blank', 'blank', '{"a":1}']);
+    expect([say('notes', null), say('notes', ''), say('notes', undefined), say('detail', { a: 1 })]).toEqual(['blank', 'blank', 'blank', 'A: 1']);
+    expect(say('picks', [{ batchId: '00000000-0000-4000-8000-000000000001', qty: 2 }, { qty: 1, note: null }]))
+      .toBe('Batch: a record, Quantity: 2; Quantity: 1, Note: blank');
   });
 });
 
-it('says a redacted value as "Hidden", and address columns as the forms do (RAD-277)', () => {
+it('says a redacted value as "Hidden", not the stored word (RAD-277)', () => {
   expect([auditValue('parties', 'phone', '[redacted]'), columnName('ship_address_line1')]).toEqual(['Hidden', 'Shipping address']);
+});
+
+it('says the kind of a record it may not name, and links only the kinds with a page (RAD-277)', () => {
+  expect(['invoices', 'purchase_bills', 'items', 'hsn_codes', 'users', 'units'].map(aKind))
+    .toEqual(['an invoice', 'a purchase bill', 'an item', 'an HSN code', 'a user', 'a unit']);
+  expect([recordHref('invoices', 'x'), recordHref('gst_rates', 'x'), recordHref('constructor', 'x')]).toEqual(['/sales/invoices/x', null, null]);
+});
+
+it('words codes only where a column is known to hold them, and keeps every price\u2019s comma', () => {
+  expect([auditValue('jobs', 'outcome', 'not_repaired'), auditValue('', 'how', 'reset'), auditValue('', 'reason', 'second_factor'),
+    auditValue('items', 'reason', 'second_factor')]).toEqual(['Not repaired', 'Reset', 'Second factor', 'second_factor']);
+  expect([auditValue('items', 'purchase_price', 1024.1), columnName('fileId')]).toEqual(['₹1,024.10', 'File ID']);
+});
+
+it('leaves out a matching form only beside the column it is made from (RAD-277)', () => {
+  expect([repeats('sku_key', { sku: 1 }), repeats('batch_key', { batch_no: 1 }), repeats('sku_key', {}), repeats('store_key', { name: 1 }),
+    repeats('sku', { sku: 1 })]).toEqual([true, true, false, false, false]);
+});
+
+it('words codes by the column’s ending, and a table’s name as its kind (RAD-277)', () => {
+  expect([auditValue('journal_entries', 'entry_kind', 'statutory_payment'), auditValue('accounts', 'system_key', 'card_fees'),
+    auditValue('payment_allocations', 'document_table', 'opening_payments'), auditValue('items', 'notes', 'card_fees')])
+    .toEqual(['Statutory payment', 'Card fees', 'Opening payment', 'card_fees']);
 });
