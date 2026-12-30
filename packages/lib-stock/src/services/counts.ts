@@ -7,8 +7,7 @@ import { holdPeriod, lockPeriod } from '@radcore/lib-accounts';
 import { dec, type In, type Out, quantityString, roundQty } from '@radcore/lib-common';
 import {
   AppError, type ApprovalSpec, awaitingApproval, type Ctx, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
-  withdrawPending, wrongStatus,
-} from '@radcore/lib-platform';
+  withdrawPending, wrongStatus, aboutEach, readableIds } from '@radcore/lib-platform';
 import { and, asc, eq, inArray, isNull, lte } from 'drizzle-orm';
 import type {
   cancelStockCount, createStockCount, deleteStockCount, getStockCount, listStockCounts, requestStockCountApproval, updateStockCount,
@@ -227,6 +226,12 @@ export const countApprovalSpec: ApprovalSpec<CountVersion> = {
     return { locationId: c.locationId, countedAt: c.countedAt, businessDate: c.businessDate, reason: c.reason,
       lines: worked.map((w) => ({ itemId: w.row.itemId, batchId: w.row.batchId, found: w.row.found, serials: w.line.serials, book: w.book,
         difference: w.difference })) };
+  },
+  async about(ctx, rows) {
+    const made = await stockTx(ctx).select({ id: stockCounts.id, owner: stockCounts.createdBy }).from(stockCounts)
+      .where(inArray(stockCounts.id, rows.map((r) => r.recordId)));
+    const names = await placeNames(ctx, rows.map((r) => r.version.locationId));
+    return aboutEach(rows, readableIds(made, (owner) => ctx.can('stock:read', { owner })), (v) => ({ name: names.get(v.locationId) ?? null, date: v.businessDate, note: v.reason }));
   },
   approved: postCount,
   // A refused count stays a draft, for its counter to change or throw away.

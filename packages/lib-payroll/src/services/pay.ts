@@ -1,8 +1,9 @@
 // Salary history and bank details (ADR-014 §3, RAD-213): a change is a new row from a date, proposed by one person
 // with pay:write and approved by another (maker-checker, RAD-38). Approving makes it count; nothing is ever rewritten.
+import { roundMoney, sum } from '@radcore/lib-common';
 import { bankAccounts, payrollMonths, payrollTx, salaryHistory } from '@radcore/db/payroll';
 import { employeeProfile, signInOf } from '@radcore/lib-hr';
-import { AppError, requestApproval, versionHash, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
+import { AppError, requestApproval, versionHash, type ApprovalSpec, type Ctx, aboutEach } from '@radcore/lib-platform';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { getPay, proposeBank, proposeSalary, showAccount } from '../contract.ts';
@@ -65,6 +66,13 @@ export const salarySpec: ApprovalSpec = {
     return { employeeId: e.id, code: e.code, name: e.name, fromDate: s.fromDate, basic: s.basic, hra: s.hra,
       otherAllowances: s.otherAllowances, pfOnFullBasic: s.pfOnFullBasic };
   },
+  async about(ctx, rows) {
+    if (!ctx.can('pay:read')) return new Map();
+    return aboutEach(rows, true, (version) => {
+      const v = version as { name: string; fromDate: string; basic: string; hra: string; otherAllowances: string };
+      return { name: v.name, date: v.fromDate, amount: roundMoney(sum([v.basic, v.hra, v.otherAllowances])) };
+    });
+  },
   approved: decided(salaryHistory, 'approved'),
   rejected: decided(salaryHistory, 'rejected'),
 };
@@ -79,6 +87,13 @@ export const bankSpec: ApprovalSpec = {
     const e = await employeeProfile(ctx, { id: b.employeeId });
     return { employeeId: e.id, code: e.code, name: e.name, fromDate: b.fromDate, holder: b.holder, accountEnds: b.accountNumber.slice(-4),
       account: versionHash(b.accountNumber), ifsc: b.ifsc };
+  },
+  async about(ctx, rows) {
+    if (!ctx.can('pay:read')) return new Map();
+    return aboutEach(rows, true, (version) => {
+      const v = version as { name: string; fromDate: string };
+      return { name: v.name, date: v.fromDate };
+    });
   },
   approved: decided(bankAccounts, 'approved'),
   rejected: decided(bankAccounts, 'rejected'),
