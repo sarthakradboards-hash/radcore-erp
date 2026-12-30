@@ -15,7 +15,7 @@ test.beforeAll(async ({ baseURL }) => {
 
 const FORMS = ['/sales/quotes/new', '/sales/orders/new', '/sales/invoices/new', '/purchases/returns/new', '/stock/adjustments/new',
   '/stock/counts/new', '/stock/transfers/new', '/stock/job-work/new', '/stock/job-work/receipts/new', '/accounts/journal/new',
-  '/purchases/bills/new', '/purchases/orders/new', '/crm/leads/new', '/sales/bookings/new'];
+  '/purchases/bills/new', '/purchases/orders/new', '/crm/leads/new', '/sales/bookings/new', '/accounts/transfers/new'];
 
 test.describe('the permission matrix', () => {
   test.use({ expectedStatuses: [403] });
@@ -24,6 +24,13 @@ test.describe('the permission matrix', () => {
     await page.goto('/admin/permissions');
     await expect(page.getByRole('heading', { level: 1, name: 'You can’t open this' })).toBeVisible();
   });
+});
+
+test('/accounts/expenses/new says the person may not, with no form', async ({ page }) => {
+  await page.context().addCookies(state.cookies);
+  await page.goto('/accounts/expenses/new');
+  await expect(page.getByRole('heading', { level: 1, name: 'You can’t open this' })).toBeVisible();
+  await expect(page.getByRole('main').locator('form')).toHaveCount(0);
 });
 
 for (const path of FORMS) {
