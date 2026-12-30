@@ -24,3 +24,7 @@ describe('the audit trail\u2019s words', () => {
     expect([say('notes', null), say('notes', ''), say('notes', undefined), say('detail', { a: 1 })]).toEqual(['blank', 'blank', 'blank', '{"a":1}']);
   });
 });
+
+it('says a redacted value as "Hidden", and address columns as the forms do (RAD-277)', () => {
+  expect([auditValue('parties', 'phone', '[redacted]'), columnName('ship_address_line1')]).toEqual(['Hidden', 'Shipping address']);
+});

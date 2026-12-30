@@ -50,6 +50,8 @@ const MOMENT = z.iso.datetime({ offset: true });
 export function auditValue(table: string, column: string, v: unknown): string | Masked {
   if (v === undefined || v === null || v === '') return t('admin.audit.none');
   if (isMasked(v)) return v;
+  // What the trail stores in place of personal data and secrets (lib-platform's audit-trail).
+  if (v === '[redacted]') return t('admin.audit.hidden');
   if (typeof v === 'boolean') return t(v ? 'admin.audit.yes' : 'admin.audit.no');
   if (typeof v === 'number') {
     const kind = kindOf(table, column);

@@ -179,7 +179,7 @@ export const admin = {
   'admin.sessions.empty': 'No live sessions.',
 
   'admin.audit.title': 'Audit trail',
-  'admin.audit.intro': 'Every change saved in RadCore, newest first. Personal data you may not see stays masked.',
+  'admin.audit.intro': 'Every change saved in RadCore, newest first. Personal data you may not see shows as Hidden.',
   'admin.audit.filters': 'Filters',
   'admin.audit.from': 'From',
   'admin.audit.to': 'To',
@@ -207,6 +207,7 @@ export const admin = {
   'admin.events.noAccount': 'No matching account',
   'admin.audit.empty': 'No changes in this range.',
   'admin.audit.none': 'blank',
+  'admin.audit.hidden': 'Hidden',
   'admin.audit.yes': 'Yes',
   'admin.audit.no': 'No',
   'admin.audit.tab.changes': 'Changes',
