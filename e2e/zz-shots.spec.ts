@@ -24,16 +24,18 @@ test.beforeAll(async ({ browser, baseURL }) => {
   await admin.close();
 });
 
-for (const [width, height] of [[1366, 768], [320, 640]] as const) {
-  test(`audit ${width}`, async ({ page }) => {
+for (const [width, height, scheme] of [[1366, 768, 'light'], [320, 640, 'light'], [1366, 768, 'dark']] as const) {
+  test(`audit ${width} ${scheme}`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    const name = scheme === 'dark' ? `${width}-dark` : `${width}`;
     await page.setViewportSize({ width, height });
     await page.goto('/admin/audit');
     await expect(page.getByRole('row').filter({ hasText: 'Item' }).first()).toBeVisible();
-    await page.screenshot({ path: `shots/audit-changes-${width}.png` });
+    await page.screenshot({ path: `shots/audit-changes-${name}.png` });
     await page.getByRole('row').filter({ hasText: 'Item' }).first().scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `shots/audit-rows-${width}.png` });
+    await page.screenshot({ path: `shots/audit-rows-${name}.png` });
     await page.getByRole('tab', { name: 'Security events' }).click();
     await expect(page.getByRole('row').nth(1)).toBeVisible();
-    await page.screenshot({ path: `shots/audit-security-${width}.png` });
+    await page.screenshot({ path: `shots/audit-security-${name}.png` });
   });
 }
