@@ -9,6 +9,7 @@ import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { keepWhole } from '../../../../components/ui/table/keep-whole.tsx';
 import '../../../../components/ui/table/table.css';
 import { t } from '../../../../lib/i18n/index.ts';
 import { askedDates } from './asked-dates.ts';
@@ -79,8 +80,8 @@ export function ReportTable({ caption, cols, rows, foot }: {
   caption: string; cols: readonly Col[]; rows: readonly { key: string; cells: ReactNode[] }[]; foot?: ReactNode[];
 }) {
   const id = useId();
-  const line = (cells: ReactNode[]) => cells.map((c, i) => (i === 0 ? <th key={i} scope="row">{c}</th>
-    : <td key={i} className={cols[i]?.numeric ? 'kit-numeric' : undefined}>{c}</td>));
+  const line = (cells: ReactNode[]) => cells.map((c, i) => (i === 0 ? <th key={i} scope="row">{keepWhole(c)}</th>
+    : <td key={i} className={cols[i]?.numeric ? 'kit-numeric' : undefined}>{keepWhole(c)}</td>));
   return (
     <div className="kit-table">
       <div className="kit-table-scroll" role="region" aria-labelledby={id} tabIndex={0}>
