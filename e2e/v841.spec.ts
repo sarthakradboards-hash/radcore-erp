@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { sql } from './o3.ts';
 import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
 
 const WRITER = 'x_emp_writer', READER = 'x_emp_reader', MASKED = 'x_emp_masked';
@@ -56,11 +57,9 @@ async function make(baseURL: string, more: object = FULL) {
   const { request } = await import('@playwright/test'); const r = await request.newContext({ baseURL, storageState: stateFor(WRITER) });
   const c = code(); const { id } = await send(r, 'post', '/hr/employees', { code: c, name: `Asha ${c}`, ...more }); await r.dispose(); return { id, code: c, name: `Asha ${c}` };
 }
-/** What is really stored, as the writer (pii:read) sees it. */
-async function stored(baseURL: string, id: string) {
-  const { request } = await import('@playwright/test'); const r = await request.newContext({ baseURL, storageState: stateFor(WRITER) });
-  const res = await r.get(`/api/hr/employees/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`); expect(res.status(), await res.text()).toBe(200); const out = await res.json() as Record<string, unknown>; await r.dispose();
-  return { code: out['code'], name: out['name'], phone: out['phone'], designation: out['designation'], joinedOn: out['joinedOn'] };
+/** What is really stored, from the database itself: the API masks a phone for any request that isn't from the app's own page. */
+async function stored(_baseURL: string, id: string) {
+  const [row] = await sql(`select code, name, phone, designation, joined_on::text as "joinedOn" from employees where id = $1`, [id]); return row;
 }
 const edit = async (p: Page, id: string) => { await p.goto(`/hr/employees/${id}`); await expect(button(p)).toBeVisible(); await button(p).click(); await expect(dialog(p)).toBeVisible(); await expect(box(p, 'Employee code')).toBeEnabled(); };
 const inner = (p: Page) => dialog(p).evaluate((d) => d.scrollWidth - d.clientWidth);
@@ -114,7 +113,7 @@ test('841-5 a full date typed key by key, Enter once: saved', async ({ page, bas
 test('841-5 their own code in another case, and Escape or Keep it, which save nothing', async ({ page, baseURL, browserName }) => {
   const e = await make(baseURL!); const sent = patches(page);
   for (const how of ['Escape', 'Keep it']) { await edit(page, e.id); await box(page, 'Name').fill('Not kept'); if (how === 'Escape') await page.keyboard.press('Escape'); else await dialog(page).getByRole('button', { name: 'Keep it', exact: true }).click(); await expect(dialog(page)).toHaveCount(0); if (browserName !== 'webkit') await expect(button(page)).toBeFocused(); await button(page).click(); await expect(box(page, 'Name')).toHaveValue(e.name); }
-  expect(sent).toHaveLength(0); await box(page, 'Employee code').fill(e.code.toLowerCase()); await save(page).click(); await expect(dialog(page)).toHaveCount(0); expect(sent).toHaveLength(1); N('own code in lower case is stored as', (await stored(baseURL!, e.id)).code);
+  expect(sent).toHaveLength(0); await box(page, 'Employee code').fill(e.code.toLowerCase()); await save(page).click(); await expect(dialog(page)).toHaveCount(0); expect(sent).toHaveLength(1); N('own code in lower case is stored as', (await stored(baseURL!, e.id))!['code']);
 });
 test('841-5 someone who has left can be corrected, and stays left', async ({ page }) => {
   await edit(page, ids['gone']!); await box(page, 'Designation').fill('Was here'); await save(page).click(); await expect(dialog(page)).toHaveCount(0); await expect(fact(page, 'Designation')).toHaveText('Was here'); await page.goto('/hr/employees?status=inactive'); await find(page, `gone-${R}`); await expect(table(page).getByRole('cell', { name: GONE, exact: true })).toBeVisible();
@@ -129,7 +128,7 @@ test.describe('without employees:write', () => {
 for (const [size, width, height] of [['wide', 1280, 800], ['320 px', 320, 640]] as const) test.describe(`without pii:read, ${size}`, () => {
   test.use({ storageState: stateFor(MASKED), viewport: { width, height } });
   test(`841-7 ${size}: a masked phone is never written back; typed, it is replaced`, async ({ page, baseURL }) => {
-    const e = await make(baseURL!); const sent = patches(page); const now = async () => (await stored(baseURL!, e.id)).phone;
+    const e = await make(baseURL!); const sent = patches(page); const now = async () => (await stored(baseURL!, e.id))!['phone'];
     await edit(page, e.id); await expect(box(page, 'Phone')).toHaveValue(''); N(`${size} masked phone's hint`, await box(page, 'Phone').evaluate((i) => (i.getAttribute('aria-describedby') ?? '').split(' ').map((x) => document.getElementById(x)?.innerText).join(' '))); expect(await wide(page)).toBeLessThanOrEqual(0); expect(await inner(page)).toBeLessThanOrEqual(0); await expectAccessible(page);
     await save(page).click(); await expect(dialog(page)).toHaveCount(0); expect(sent).toHaveLength(0); expect(await now()).toBe('+919000011111');
     await button(page).click(); await box(page, 'Phone').focus(); await page.keyboard.press('Tab'); await box(page, 'Name').fill(`Dev ${e.code}`); await box(page, 'Designation').fill('Painter'); await save(page).click(); await expect(dialog(page)).toHaveCount(0); expect(sent).toEqual([{ name: `Dev ${e.code}`, designation: 'Painter' }]); expect(await now()).toBe('+919000011111');

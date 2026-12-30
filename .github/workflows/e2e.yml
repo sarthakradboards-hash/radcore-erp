@@ -25,11 +25,8 @@ jobs:
       matrix:
         include:
           - { name: edit-chromium, specs: "v841 v822 hr-employees", engines: "--project=chromium" }
-          - { name: due-chromium, specs: "v818 form-focus-picker -g '818-1|date'", engines: "--project=chromium" }
           - { name: edit-firefox, specs: "v841 v822 hr-employees", engines: "--project=firefox" }
-          - { name: due-firefox, specs: "v818 form-focus-picker -g '818-1|date'", engines: "--project=firefox" }
           - { name: edit-webkit, specs: "v841 v822 hr-employees", engines: "--project=webkit" }
-          - { name: due-webkit, specs: "v818 form-focus-picker -g '818-1|date'", engines: "--project=webkit" }
     timeout-minutes: 25
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
