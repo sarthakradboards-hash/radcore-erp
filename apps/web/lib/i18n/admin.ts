@@ -120,7 +120,6 @@ export const admin = {
   'admin.roles.dropped.title': 'Not copied',
   'admin.roles.dropped.permission_not_for_role': '“{permission}” stays with the roles it’s kept for (pay stays with admin and owner), so the copy doesn’t get it.',
   'admin.roles.missing': 'There’s no such role. It may have been deleted.',
-  'admin.roles.back': 'All roles',
   'admin.roles.facts': 'About this role',
   'admin.roles.people': '{count} people hold it',
   'admin.roles.people.one': '1 person holds it',

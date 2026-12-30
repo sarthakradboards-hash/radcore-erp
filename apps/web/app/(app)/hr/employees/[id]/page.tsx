@@ -56,7 +56,6 @@ export default function EmployeePage() {
   const none = t('hr.none');
   return (
     <>
-      <p><Link href="/hr/employees">{t('hr.profile.back')}</Link></p>
       <h1>{e.name} ({e.code})</h1>
       <dl className="admin-facts" aria-label={t('hr.profile.facts')}>
         <dt>{t('hr.col.designation')}</dt><dd>{e.designation ?? none}</dd>
