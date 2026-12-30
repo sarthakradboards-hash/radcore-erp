@@ -36,9 +36,7 @@ const FIREFOX = [
   'invoice-new',
   'kit',
   'leave-guard',
-  'new-row-focus',
   'list-tools',
-  'table-fit',
 ];
 const WEBKIT = [
   'auth-[a-z-]+',
@@ -49,9 +47,7 @@ const WEBKIT = [
   'half-date',
   'kit',
   'leave-guard',
-  'new-row-focus',
   'list-tools',
-  'table-fit',
 ];
 const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${specs.join('|')})\\.spec\\.ts$`);
 
@@ -76,8 +72,8 @@ export default defineConfig({
   // self-checks stay Chromium-only; some check Chromium's own error texts.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: inEngine(FIREFOX) },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: inEngine(WEBKIT) },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   // Never reuse a server already on a port: it may be another checkout's code. A busy port fails the run instead.
   webServer: [
