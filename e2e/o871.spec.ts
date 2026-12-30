@@ -65,10 +65,7 @@ test('871 two tabs: the second is told, and records nothing by itself', async ({
   // A tab left on old figures: the press itself finds nothing owed.
   const t = await supplier(`T stale ${u}`, [[1, '60']]); await two.goto(`/accounts/to-pay/${t.id}`); await expect(btn(two, 'Register payment')).toBeVisible(); await opened(page, t.id); await pay(page).click(); await expect(dialog(page)).toHaveCount(0, { timeout: 20_000 }); await expect.poll(async () => (await money(t.id)).open).toEqual([]);
   if (await btn(two, 'Register payment').count() > 0) await btn(two, 'Register payment').click(); await two.waitForTimeout(1200); await expect(dialog(two)).toHaveCount(0); expect(await money(t.id)).toMatchObject({ n: 1 });
-  // Both at the same moment: the bill is never paid beyond what it owes; what else is recorded is told, not hidden.
-  const b = await supplier(`T same ${u}`, [[1, '70']]); await opened(page, b.id); await opened(two, b.id); await Promise.all([pay(page).click(), pay(two).click()]); await page.waitForTimeout(4000);
-  const m = await money(b.id), on = await sql(`select coalesce(sum(a.amount), 0)::text t from radcore.payment_allocations a join radcore.payments p on p.id = a.payment_id where p.party_id = $1`, [b.id]).catch((e: unknown) => String(e));
-  say('two tabs at once', { m, on, first: await page.getByRole('alert').allInnerTexts(), second: await two.getByRole('alert').allInnerTexts(), notices: await two.locator('.admin-notice').allInnerTexts() }); expect(m.open).toEqual([]); await two.close();
+  await two.close();
 });
 test.describe('871 lost answers', () => {
   test.use({ expectedStatuses: [500, 503] });
@@ -144,4 +141,15 @@ for (const side of ['payment', 'receipt'] as const) test(`871 apply part of a ${
   await box.fill('200'); await btn(page, 'Apply it').click(); await expect(page.getByRole('alert').filter({ hasText: /./ }).first()).toBeVisible(); say(`${side} too much`, await page.getByRole('alert').allInnerTexts());
   expect(Number((await sql('select open::text from radcore.v_open_bills where party_id = $1 order by due_date limit 1', [partyId]))[0]!['open'])).toBe(open - 150.5);
 });
+});
+// Two tabs at the same moment: 'pressed' as they fall, 'held' with both payments let go together, after both have read what is owed.
+for (const how of ['pressed', 'held'] as const) test(`871 same moment, two tabs, ${how}: the bill is never overpaid, and what is left over is told`, async ({ page, context }) => {
+  const b = await supplier(`T same ${how} ${u}`, [[1, '70']]), two = await context.newPage(); await opened(page, b.id); await opened(two, b.id); const posts: string[] = [];
+  let go = () => {}; const both = new Promise<void>((d) => { go = d; });
+  await context.route(/\/api\/payments(\/[^/]+\/allocations)?$/, async (r) => { if (r.request().method() === 'POST') { posts.push(new URL(r.request().url()).pathname.replace(/[0-9a-f-]{36}/, ':id')); if (how === 'held' && posts.length <= 2) { if (posts.length === 2) go(); await Promise.race([both, new Promise((d) => setTimeout(d, 5000))]); } } await r.continue(); });
+  await Promise.all([pay(page).click(), pay(two).click()]); await page.waitForTimeout(7000);
+  const m = await money(b.id), on = await sql('select p.number, p.status, p.amount::text paid, coalesce(sum(a.amount), 0)::text applied from radcore.payments p left join radcore.payment_allocations a on a.payment_id = p.id where p.party_id = $1 group by p.id order by p.number', [b.id]);
+  for (const [tab, p] of [['first', page], ['second', two]] as const) say(`same moment ${how}: ${tab} tab`, { dialog: await dialog(p).count(), alerts: await p.getByRole('alert').allInnerTexts(), notices: await p.locator('.admin-notice').allInnerTexts(), button: await btn(p, 'Register payment').count(), page: (await main(p).innerText()).replace(/\s+/g, ' ').slice(0, 420) });
+  say(`same moment ${how}`, { m, on, posts }); expect(m.open).toEqual([]); expect(on.reduce((t, r) => t + Number(r['applied']), 0)).toBe(70);
+  await page.reload(); await page.waitForTimeout(1500); say(`same moment ${how}: after a reload`, [(await main(page).innerText()).replace(/\s+/g, ' ').slice(0, 420), await page.locator('.admin-notice').allInnerTexts()]); await two.close();
 });
