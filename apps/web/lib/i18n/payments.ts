@@ -239,6 +239,7 @@ export const payments = {
   'books.pay.waiting.split': 'The amounts typed for the other bills weren’t saved.',
   'books.pay.nothingOwed': 'Nothing is owed on this any more.',
   'books.pay.changed': 'The balance changed while this was open: {due} is now owed. Nothing has been recorded. Change the amount, or press Register payment again to record it as it is; what’s over stays on account.',
+  'books.pay.nothingLeft': 'There’s nothing left to pay here. Nothing has been recorded.',
   'books.pay.changed.other': 'Another bill’s balance changed while this was open, and {due} is now owed on this one. Nothing has been recorded. Lower or clear the amount against that bill, then press Register payment again.',
   'books.pay.recorded': '{number} is recorded. Nothing was owed, so it isn’t applied to anything.',
   'books.pay.unsure.receipt': 'Receipt {number} is recorded, but it may not have been applied. Check it before recording anything more.',
