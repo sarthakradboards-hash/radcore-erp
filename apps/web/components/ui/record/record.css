@@ -51,7 +51,7 @@
 .record-line > legend { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* Wider, the line is one row and the heading row shows each box's name; the label stays for a screen reader. */
 @media (min-width: 48rem) {
-  .record-lines .record-line { grid-template-columns: minmax(0, 3fr) repeat(var(--line-cols), minmax(0, 1fr)) var(--tap);
+  .record-lines .record-line[data-cols] { grid-template-columns: minmax(0, 3fr) repeat(var(--line-cols), minmax(0, 1fr)) var(--tap);
     align-items: start; padding: 0 0 var(--space-2); border-width: 0 0 1px; border-radius: 0; }
   .record-line > legend + *, .record-line > .record-name { grid-column: 1; }
   .record-line > .kit-field:last-of-type { grid-column: auto; }
