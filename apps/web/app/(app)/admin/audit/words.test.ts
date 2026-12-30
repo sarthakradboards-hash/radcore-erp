@@ -32,7 +32,8 @@ it('says a redacted value as "Hidden", not the stored word (RAD-277)', () => {
 });
 
 it('says the kind of a record it may not name, and links only the kinds with a page (RAD-277)', () => {
-  expect(['invoices', 'purchase_bills', 'items', 'hsn_codes'].map(aKind)).toEqual(['an invoice', 'a purchase bill', 'an item', 'a HSN code']);
+  expect(['invoices', 'purchase_bills', 'items', 'hsn_codes', 'users', 'units'].map(aKind))
+    .toEqual(['an invoice', 'a purchase bill', 'an item', 'an HSN code', 'a user', 'a unit']);
   expect([recordHref('invoices', 'x'), recordHref('gst_rates', 'x'), recordHref('constructor', 'x')]).toEqual(['/sales/invoices/x', null, null]);
 });
 

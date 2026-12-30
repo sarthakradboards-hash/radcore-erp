@@ -157,7 +157,7 @@ function refused(error: Error | null): ReactNode {
 
 function Filters({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <section aria-labelledby={id} className="admin-audit-bar">
+    <section aria-labelledby={id} className="admin-toolbar admin-audit-bar">
       <h2 id={id} className="visually-hidden">{t('admin.audit.filters')}</h2>
       {children}
     </section>

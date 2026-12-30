@@ -54,7 +54,8 @@ const MOMENT = z.iso.datetime({ offset: true });
 /** "an invoice": a record this viewer may not open, or one with no number. */
 export const aKind = (table: string): string => {
   const name = tableName(table).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
-  return `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
+  // By sound: "a user", "a unit", but "an HSN code".
+  return `${/^([aeio]|u(?!ni|se)|[FHLMNRSX][A-Z])/.test(name) ? 'an' : 'a'} ${name}`;
 };
 
 // The app's page for a record of a table, where it has one.
