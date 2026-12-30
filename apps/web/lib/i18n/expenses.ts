@@ -36,7 +36,7 @@ export const expenses = {
   'books.categories.accounts.hint': 'Only switched-on expense accounts are offered, never Bank, Cash, a control account or an income account.',
   'books.categories.accounts.none': 'The chart has no switched-on expense account yet. Add one to the chart first.',
   'books.categories.save': 'Save',
-  'books.categories.keep': 'Keep it',
+  'books.categories.keep': 'Cancel',
   'books.categories.err.name_taken': 'Another category has this name. Choose another.',
   'books.categories.err.not_an_expense_account': 'Pick only switched-on expense accounts. Untick any marked switched off, or switch it on in the chart.',
   'books.categories.err.name': 'Name it',

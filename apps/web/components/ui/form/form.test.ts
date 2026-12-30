@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
 import { SelectField } from './fields.tsx';
-import { Form } from './form.tsx';
+import { Form, requiredNames } from './form.tsx';
 
 // A pick made in the server's HTML went back to the default when the form took over (e2e-playwright on #549).
 it('takes no pick, typing or press in the server’s HTML, which the form would write over', () => {
@@ -18,4 +18,10 @@ it('takes no pick, typing or press in the server’s HTML, which the form would 
   const [inside, after] = rest.split('</fieldset>');
   expect(inside).toMatch(/<select\b[\s\S]*<button\b/);
   expect(`${before}${after}`).not.toMatch(/<(select|input|textarea|button)\b/);
+});
+
+it('stars only the fields an untouched form is refused for', () => {
+  const blankToNull = z.string().transform((v) => (v === '' ? null : v));
+  const schema = z.object({ name: z.string().min(1), kinds: z.array(z.string()).min(1), gstin: blankToNull, composition: z.boolean(), date: z.iso.date() });
+  expect([...requiredNames(schema, { name: '', kinds: [], gstin: '', composition: false, date: '2026-12-30' })].sort()).toEqual(['date', 'kinds', 'name']);
 });

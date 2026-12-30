@@ -58,19 +58,19 @@ export function Tiles({ onPick }: { onPick: (item: Tile) => void }) {
   return (
     <section aria-labelledby="quick-tiles">
       <h2 id="quick-tiles">{t('sales.quick.tiles')}</h2>
-      <div className="kit-actions">
-        <label>
-          {t('sales.quick.tiles.search')}
-          <input ref={box} type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" aria-describedby="quick-scan-hint"
+      <div className="kit-search">
+        <div className="kit-field">
+          <label htmlFor="quick-search">{t('sales.quick.tiles.search')}</label>
+          <input id="quick-search" ref={box} type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" aria-describedby="quick-scan-hint"
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(); } }} />
-        </label>
-        <label>
-          {t('sales.quick.tiles.category')}
-          <select value={category} onChange={(e) => setCategory(e.target.value)}>
+        </div>
+        <div className="kit-field">
+          <label htmlFor="quick-category">{t('sales.quick.tiles.category')}</label>
+          <select id="quick-category" value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="">{t('sales.quick.tiles.category.all')}</option>
             {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
-        </label>
+        </div>
       </div>
       <p id="quick-scan-hint" className="kit-field-hint">{t('sales.quick.tiles.hint')}</p>
       {note === '' ? null : <p role="alert" className="kit-form-alert">{note}</p>}
@@ -84,7 +84,7 @@ export function Tiles({ onPick }: { onPick: (item: Tile) => void }) {
               <li key={i.id}>
                 <button type="button" className="quick-tile" onClick={() => onPick(i)}>
                   {/* Decorative: the button's own text names the item. */}
-                  {picture === null ? <span className="admin-card-blank" aria-hidden="true" /> : <Image src={picture} alt="" width={240} height={160} unoptimized />}
+                  {picture === null ? null : <Image src={picture} alt="" width={240} height={160} unoptimized />}
                   <span>{i.name}</span>
                   <span className="kit-field-hint">{i.sku}</span>
                 </button>

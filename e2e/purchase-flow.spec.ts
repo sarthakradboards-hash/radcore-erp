@@ -129,7 +129,7 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   await expect(created.getByLabel('Name')).toHaveValue(SUPPLIER);
   await created.getByLabel('State', { exact: true }).selectOption('27');
   await created.getByLabel(/^GSTIN/).fill(NEW_GSTIN);
-  await created.getByRole('button', { name: 'New party' }).click();
+  await created.getByRole('button', { name: 'Save party' }).click();
   await expect(created).toHaveCount(0);
   await expect(supplier).toHaveValue(SUPPLIER);
   await line(page).getByRole('combobox', { name: 'Item' }).fill(ITEM);
