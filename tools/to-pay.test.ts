@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import {
   addExpense, addExpenseCategory, addParty, ageing, allocatePayment, applyCredit, cancelExpenseNow, cancelPayment, openFinancialYear, postEntry,
   postExpenseNow, recordPayment, reverseAllocation,
-  reverseCreditApplication,
+  reverseCreditApplication, reverseEntry,
 } from '@radcore/lib-accounts';
 import { createExpense, getToPay, listToPay } from '@radcore/lib-accounts/contract';
 import { dec, isMasked, moneyString, requestFor, type Contract } from '@radcore/lib-common';
@@ -245,17 +245,20 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     // A recorded payment applied to a Vyapar opening bill. The browser journey can't make one: the suite shares one set of
     // books, and any opening document there marks step 5 of the move from Vyapar as done.
     const paid = await payment(named, '2.00');
-    await run((ctx) => allocatePayment(ctx, { id: paid, businessDate: '2026-11-30',
+    const { ids: [allocation] } = await run((ctx) => allocatePayment(ctx, { id: paid, businessDate: '2026-11-30',
       lines: [{ documentTable: 'opening_bills', documentId: one.bills[0]?.id ?? '', amount: m('2.00') }] }));
     expect((await get(getToPay, { id: named })).body).toMatchObject({ outstanding: '73.00',
       bills: [{ table: 'opening_bills', open: '3.00' }, { table: 'expenses', open: '70.00' }] });
+    // Taken back: the other tests read this supplier too, in any order.
+    await run((ctx) => reverseAllocation(ctx, { id: allocation ?? '', businessDate: '2026-11-30', reason: 'Test clean-up' }));
+    await run((ctx) => cancelPayment(ctx, { id: paid, businessDate: '2026-11-30', reason: 'Test clean-up' }));
   });
 
   it('lists a supplier’s unused credit and what was applied of it, and undoing puts every figure back', async () => {
     const { named } = made(own.ids);
     const advance = (await owner<{ id: string }>(`insert into radcore.opening_payments (party_id, business_date, number, document_date, total)
       values ($1, '2026-04-10', 'MADE-UP-ADV', '2026-02-01', 8) returning id`, [named]))[0]?.id ?? '';
-    await run((ctx) => postEntry(ctx, { kind: 'opening', businessDate: '2026-04-10', source: { table: 'opening_payments', id: advance },
+    const posted = await run((ctx) => postEntry(ctx, { kind: 'opening', businessDate: '2026-04-10', source: { table: 'opening_payments', id: advance },
       lines: [{ account: { system: 'creditors' }, partyId: named, debit: m('8.00') }, { account: { system: 'sales' }, credit: m('8.00') }] }));
     const read = async (who?: Principal) => (await get<Party>(getToPay, { id: named }, who)).body;
     const before = await read();
@@ -273,5 +276,7 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     expect([isMasked(masked.credits[0]?.left), isMasked(masked.applied[0]?.amount)]).toEqual([true, true]);
     await run((ctx) => reverseCreditApplication(ctx, { id, businessDate: '2026-11-30', reason: 'Applied in error' }));
     expect(await read()).toEqual(before);
+    // The advance goes too, for the same reason.
+    await run((ctx) => reverseEntry(ctx, { entryId: posted.id, businessDate: '2026-11-30', reason: 'Test clean-up' }));
   });
 });
