@@ -353,12 +353,12 @@ const layout = (page: Page) => page.evaluate(() => {
 test('850-8 how it lies at 1366, 768, 360 and 320 px, light and dark', async ({ page, pageProblems, browserName }) => {
   const odd: string[] = [];
   let pictures = 0;
-  for (const k of ['sold', 'old', 'returned'] as const) for (const width of [1366, 1024, 768, 360, 320]) {
+  for (const k of ['sold', 'old', 'returned'] as const) for (const width of [1366, 1024, 800, 768, 360, 320]) {
     await page.setViewportSize({ width, height: 800 });
     await show(page, units[k]);
     await page.waitForLoadState('networkidle');
     odd.push(...(await layout(page)).map((o) => `${k} at ${width}: ${o}`));
-    if (width !== 1024 && width !== 768) {
+    if (![1024, 800, 768].includes(width)) {
       await expectAccessible(page);
       if (k !== 'returned') {
         await theme(page, 'Dark');
