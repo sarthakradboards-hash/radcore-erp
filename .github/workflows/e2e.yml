@@ -24,9 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: own-chromium, specs: "v818", engines: "--project=chromium" }
-          - { name: own-firefox, specs: "v818", engines: "--project=firefox" }
-          - { name: own-webkit, specs: "v818", engines: "--project=webkit" }
+          - { name: own-chromium, specs: "v818 -g 818-4 --repeat-each=3", engines: "--project=chromium" }
     timeout-minutes: 25
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).

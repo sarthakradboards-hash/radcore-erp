@@ -147,6 +147,7 @@ async function walk(p: Page, box: Locator, what: string, many: string, one: stri
   await expect(box, 'the cursor stays in the box').toBeFocused();
   await fresh(); await expect(box).toBeEnabled(); await box.focus(); await toFoot(); await p.keyboard.type(one); await expect(p.getByRole('option', { name: re(one) }).first()).toBeVisible(); await p.waitForTimeout(600); await ok(p, `${what}: one match`);
   await toFoot(); const off = await seen(p); await p.keyboard.press('ArrowDown'); await ok(p, `${what}: an arrow brings it back`); await p.keyboard.press('ArrowUp'); await expect(active).toContainText(re(one));
+  await p.waitForTimeout(500); // the arrow's own scroll first: axe scans from the top of the page
   await expectAccessible(p); await p.keyboard.press('Enter'); await expect(box).toHaveValue(re(one)); N(`320 ${what}`, { options: n, first, last: down.at(-1), offBeforeArrow: off.ok === false });
 }
 test.describe('320x640', () => {
