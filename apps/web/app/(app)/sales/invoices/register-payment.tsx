@@ -3,7 +3,7 @@
 // the supplier, in one dialog, applied to this document and to any of the party's other open ones (BRD AC-03). Recording and
 // applying are two saves; if the second is refused the money stands recorded, so the screen names it and links to it, and
 // nothing is recorded twice. It warns of the party's money already waiting for approval or not yet applied.
-import { allocatePaymentContract, getPartyStatement, listPaymentsContract, recordPaymentContract } from '@radcore/lib-accounts/contract';
+import { allocatePaymentContract, getPartyStatement, getToPay, listPaymentsContract, listToPay, recordPaymentContract } from '@radcore/lib-accounts/contract';
 import { dec, formatMoney, indiaDate, isMasked, looksLikeCardNumber, moneyString } from '@radcore/lib-common';
 import { getPurchaseBill, listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import { getInvoice, listInvoices } from '@radcore/lib-sales/contract';
@@ -27,7 +27,9 @@ import { paymentSplit, splitSchema, type OpenDoc } from './split.ts';
 import type { Invoice } from './shared.ts';
 
 type Side = 'receipt' | 'payment';
-type Target = { side: Side; table: 'invoices' | 'purchase_bills'; id: string; partyId: string; date: string; due: string | null; others: readonly OpenDoc[] };
+type Target = { side: Side; table: string; id: string; partyId: string; date: string; due: string | null; others: readonly OpenDoc[];
+  /** Said in the dialog where the page isn't about one document. */
+  about?: string };
 
 const shape = recordPaymentContract.input.shape;
 /** The payment screen's rules for these boxes: more than nothing, an account, never card digits; and the split within what's open. */
@@ -63,7 +65,7 @@ function PaymentDialog({ target, warnings, onClose, onSubmit }: {
     <FormDialog open onOpenChange={(isOpen) => { if (!isOpen) onClose(); }} title={t('sales.invoice.pay')} schema={paySchema(target.others, target)}
       messages={receipt ? PAYMENT_MESSAGES : SUPPLIER_MESSAGES}
       defaultValues={{ amount: target.due, accountId: '', businessDate: indiaDate(new Date()), reference: '', split: target.others.map(() => '') }}
-      description={t(receipt ? 'sales.invoice.pay.over' : 'books.pay.split.over.payment')}
+      description={[target.about, t(receipt ? 'sales.invoice.pay.over' : 'books.pay.split.over.payment')].filter(Boolean).join(' ')}
       cancel={t('sales.cancel')} action={t('sales.invoice.pay')} onSubmit={(v) => onSubmit(v, () => mounted.current)}>
       {warnings}
       <TextField name="amount" label={t('sales.invoice.pay.amount')} inputMode="decimal" autoComplete="off" />
@@ -111,7 +113,7 @@ type Balance = Pick<Target, 'due' | 'others'>;
 /** A read behind what's offered: a failed refresh keeps the old figures, and paying them again would pay twice. */
 type Read = { error: unknown; refetch: () => unknown };
 
-function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read[], read: () => Promise<Balance>) {
+function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read[], read: (on: Target) => Promise<Balance>) {
   const stale = reads.some((r) => r.error !== null);
   // The notice is announced, and when a retry clears it the button that had focus goes with it.
   const retried = useRef(false);
@@ -122,7 +124,7 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
     else if (retried.current) { retried.current = false; toHeading(); }
   }, [stale]);
   const { permissions } = useMe();
-  const invalidates = [listPaymentsContract, getPartyStatement, getPurchaseBill, listPurchaseBills, getInvoice, listInvoices];
+  const invalidates = [listPaymentsContract, getPartyStatement, getPurchaseBill, listPurchaseBills, getInvoice, listInvoices, getToPay, listToPay];
   const record = useApiMutation(recordPaymentContract, { invalidates });
   const allocate = useApiMutation(allocatePaymentContract, { invalidates });
   const loose = useLoose(target);
@@ -145,7 +147,7 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
     if (asking) return;
     setAsking(true);
     try {
-      const { due, others } = await read();
+      const { due, others } = await read(on);
       if (due !== null && dec(due).gt(0)) setOpen({ ...on, due, others });
       else {
         later(t('books.pay.nothingOwed'));
@@ -197,7 +199,7 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
           <PaymentDialog target={open} warnings={warnings} onClose={() => { setOpen(null); if (stale) toHeading(); }} onSubmit={async (v, stillOpen) => {
             const { reference, split, ...values } = v;
             // Read again before any money is recorded. What was typed stays; a second press records it on the new figures.
-            const now = await read();
+            const now = await read(open);
             if (!stillOpen()) return;
             const due = now.due ?? '0.00';
             const others = open.others.map((d) => ({ ...d, open: now.others.find((o) => o.id === d.id)?.open ?? '0.00' }));
@@ -288,4 +290,23 @@ export function useBillPayment(bill: Bill | undefined, page: Read) {
     return { due: owed(now), others: rest(rows) };
   };
   return { due, ...usePayment(target, !list.isPending, [page, list], read) };
+}
+
+/** The same from a supplier's To pay page (RAD-274): it starts on the bill due first and offers the others in the split.
+ * Without cost:read the amounts are masked, so there is nothing to pay from here. */
+export function useSupplierPayment(page: z.output<typeof getToPay.output> | undefined, read: Read) {
+  const client = useQueryClient();
+  type Bills = NonNullable<typeof page>['bills'];
+  const payable = (bills: Bills) => bills.flatMap((b) => (typeof b.open === 'string' && dec(b.open).gt(0)
+    ? [{ table: b.table, id: b.id, label: b.number ?? b.entryNumber, open: b.open, date: b.date }] : []));
+  // What the document `id` is owed in these bills (none left: paid), and the others still open.
+  const balance = (bills: Bills, id: string): Balance => {
+    const open = payable(bills);
+    // shortcut: one save applies to 50 documents at most; the rest are applied from the payment's page.
+    return { due: open.find((b) => b.id === id)?.open ?? '0.00', others: open.filter((b) => b.id !== id).slice(0, 49) };
+  };
+  const [first] = payable(page?.bills ?? []);
+  const target: Target | null = page === undefined || first === undefined ? null : { side: 'payment', table: first.table, id: first.id,
+    partyId: page.party.id, date: first.date, ...balance(page.bills, first.id), about: t('books.toPay.pay.about', { bill: first.label }) };
+  return usePayment(target, true, [read], async (on) => balance((await readAnew(client, getToPay, { id: on.partyId })).bills, on.id));
 }

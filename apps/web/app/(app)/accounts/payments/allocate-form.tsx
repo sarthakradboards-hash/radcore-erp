@@ -5,7 +5,7 @@
 // left of each bill and of the money, the date, and whether the bill is posted are the server's to say; the screen shows the amounts
 // entered next to the money's own, and words the refusals. It can be left unapplied and applied later.
 import { dec, formatDate, formatMoney, indiaDate, sum } from '@radcore/lib-common';
-import { allocatePaymentContract, getPartyStatement, getPaymentContract, listPaymentsContract } from '@radcore/lib-accounts/contract';
+import { allocatePaymentContract, getPartyStatement, getPaymentContract, getToPay, listPaymentsContract, listToPay } from '@radcore/lib-accounts/contract';
 import { listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
@@ -39,7 +39,7 @@ function Entered({ amount }: { amount: string }) {
 
 function Bills({ paymentId, amount, bills, messages, onDone }: Omit<Props, 'partyId'> & { bills: readonly Bill[]; messages: Partial<Record<string, string>> }) {
   const today = indiaDate(new Date());
-  const allocate = useApiMutation(allocatePaymentContract, { invalidates: [getPaymentContract, listPaymentsContract] });
+  const allocate = useApiMutation(allocatePaymentContract, { invalidates: [getPaymentContract, listPaymentsContract, getToPay, listToPay] });
   if (bills.length === 0) return <p>{t('books.pay.allocate.none')}</p>;
   return (
     <Form schema={allocateSchema} saved={false} messages={messages}
@@ -76,7 +76,7 @@ function CustomerBills({ paymentId, partyId, amount, onDone }: Props) {
 // shortcut: the first 100 bills with something open are offered; more than that shows a note to apply to those and open this again.
 const SUPPLIER_BILLS = 100;
 
-function SupplierBills({ paymentId, partyId, amount, onDone }: Props) {
+function PurchaseBills({ paymentId, partyId, amount, onDone }: Props) {
   const { permissions } = useMe();
   const may = permissions.includes('purchasing:read') && permissions.includes('cost:read');
   const list = useApiList(listPurchaseBills, { filter: { supplierId: partyId, open: true } }, { limit: SUPPLIER_BILLS, enabled: may });
@@ -93,6 +93,23 @@ function SupplierBills({ paymentId, partyId, amount, onDone }: Props) {
       <Bills paymentId={paymentId} amount={amount} bills={bills} messages={SUPPLIER_MESSAGES} onDone={onDone} />
     </>
   );
+}
+
+/** With reports:read and cost:read, every open bill the supplier has, expenses and Vyapar's opening bills too (RAD-274);
+ * without them, the purchase bills alone. */
+function SupplierBills(props: Props) {
+  const { permissions } = useMe();
+  return permissions.includes('reports:read') && permissions.includes('cost:read') ? <OwedBills {...props} /> : <PurchaseBills {...props} />;
+}
+
+function OwedBills({ paymentId, partyId, amount, onDone }: Props) {
+  const owed = useApiQuery(getToPay, { id: partyId });
+  if (owed.error !== null) return <p role="alert" className="kit-form-alert">{t('books.pay.allocate.err.read.pay')}</p>;
+  if (owed.data === undefined) return <p>{t('loading')}</p>;
+  const bills = owed.data.bills.flatMap((b) => (typeof b.open !== 'string' || !dec(b.open).gt(0) ? [] : [{ table: b.table, id: b.id,
+    label: `${b.number ?? b.entryNumber} (${t('books.pay.allocate.due')} ${formatDate(b.due)}, ${t('books.pay.allocate.open')} ${formatMoney(b.open)})` }]));
+  // shortcut: one save applies to 50 documents at most; the rest once these are paid.
+  return <Bills paymentId={paymentId} amount={amount} bills={bills.slice(0, 50)} messages={SUPPLIER_MESSAGES} onDone={onDone} />;
 }
 
 /** The form: a receipt goes to the customer's bills, a payment to the supplier's. */

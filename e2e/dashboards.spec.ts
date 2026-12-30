@@ -252,7 +252,7 @@ test('each linked figure opens a list that adds up to it', async ({ page, baseUR
   await opens(page, '/dashboard', linked('Income'), total('Income'));
   await opens(page, '/dashboard', linked('Collections'), (p) => foot(p, 'Amount'));
   await opens(page, '/dashboard', linked('To collect'), after('Balance'));
-  await opens(page, '/dashboard', linked('To pay'), after('Balance'));
+  await opens(page, '/dashboard', linked('To pay'), after('Owed'));
   await opens(page, '/dashboard', linked('Stock value'), valuation);
   await opens(page, '/dashboard', linked('Open service jobs'), rowsOf('Jobs'));
   await opens(page, '/dashboard/sales', linked(`Invoiced, ${month}`), (p) => foot(p, 'Invoice total'));
