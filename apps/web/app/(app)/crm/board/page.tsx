@@ -53,7 +53,9 @@ function Card({ lead, meId, mayWrite, onMove, onDrag }: { lead: Lead } & Props) 
       <p><Pii value={lead.phone} /></p>
       <p className="kit-field-hint">{ownerText(lead.owner, meId)}</p>
       {mayWrite ? (
-        <Menu label={t('crm.board.moveFor', { name })} items={LEAD_STAGES.filter((s) => s !== lead.stage)
+        <Menu
+          // Seen as "Move to…"; the lead's name is for speech, so each card's button still reads differently.
+          label={<>{t('crm.board.move')} <span className="visually-hidden">{name} </span>{t('crm.board.moveEnd')}</>} items={LEAD_STAGES.filter((s) => s !== lead.stage)
           .map((s) => ({ label: t('crm.board.moveTo', { stage: stageName(s) }), onSelect: () => onMove(lead, s) }))} />
       ) : null}
     </li>

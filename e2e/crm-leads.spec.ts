@@ -66,6 +66,9 @@ async function quickAdd(page: Page, number: string, name: string) {
   const form = page.getByRole('form', { name: 'Quick add a lead' });
   await form.getByLabel('Phone').fill(number);
   await form.getByLabel('Name').fill(name);
+  // The column is narrow: one box under the other, never two side by side (RAD-277).
+  const boxes = await Promise.all([form.getByLabel('Phone').boundingBox(), form.getByLabel('Name').boundingBox()]);
+  expect(boxes[1]!.y).toBeGreaterThanOrEqual(boxes[0]!.y + boxes[0]!.height);
   await form.getByRole('button', { name: 'Add the lead' }).click();
   await column(page, 'New').getByRole('link', { name, exact: true }).click();
   await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
