@@ -94,6 +94,7 @@ for (const [name, open] of Object.entries(SCREENS)) {
         await page.setViewportSize({ width, height });
         await open(page);
         await page.waitForTimeout(1500);
+        if (width === 1366 && scheme === 'light') console.log('BOXES ' + name + ' ' + await page.evaluate(() => [...document.querySelectorAll('#main > *, #main h1, #main h1 ~ p, #main h2, .bill-side')].map((e) => { const r = e.getBoundingClientRect(); const c = getComputedStyle(e); return [e.tagName + '.' + e.className, Math.round(r.top + scrollY), Math.round(r.height), c.marginTop, c.marginBottom, c.display].join(' '); }).join(' | ')));
         await page.screenshot({ path: `shots/${name}-${width}-${scheme}.png` });
         const wide = await page.evaluate(() => {
           const w = document.documentElement.clientWidth;
