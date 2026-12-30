@@ -52,12 +52,13 @@ test.beforeAll(async ({ browser, baseURL }) => {
     const { id: typeId } = await call<{ id: string }>(r, 'post', '/service/product-types', { name: `OB type ${u}` });
     await call(r, 'put', `/service/models/${item('scooter').id}`, { productTypeId: typeId, warrantyMonths: 1 });
     const b1 = await batchId(item('scooter').id, 'B1'), b0 = await batchId(item('scooter').id, 'B0');
-    Object.assign(old, await chain(r, `S${oldChassis}`, b0, OLD_DAY, true));
     const s = await sell(r, item('scooter').id, ids.store, b1, '1', [`S${CHASSIS[0]!}`]);
     sold.invoice = await doc(r, '/sales/invoices', s.invoice.id); sold.delivery = await doc(r, '/sales/deliveries', s.delivery.id);
     going.delivery = (await chain(r, `S${CHASSIS[1]!}`, b1, today, false)).delivery;
     for (const issue of [ISSUE, 'Bell is loose']) jobs.push(await call<Doc>(r, 'post', '/jobs', { partyId: ids.buyer, customer: null, itemId: item('scooter').id, modelText: null, productTypeId: null, serialNo: `S${CHASSIS[0]!}`, colour: null,
       issue, note: null, itemsLeft: [], warranty: 'warranty', warrantyReason: null, photoIds: [], customerSignatureId: await seedReadyFile('job_signature'), receiverSignatureId: await seedReadyFile('job_signature') }));
+    // Last: with a bill past its credit days, the next sale would rightly need an override.
+    Object.assign(old, await chain(r, `S${oldChassis}`, b0, OLD_DAY, true));
   });
   await sql(`update radcore.jobs set status = 'approval' where id = $1`, [jobs[0]!.id], true); // the longest stage name, for the layout only
   const rows = await sql('select id, serial_no, chassis_no from radcore.stock_units where item_id = $1', [item('scooter').id]);
