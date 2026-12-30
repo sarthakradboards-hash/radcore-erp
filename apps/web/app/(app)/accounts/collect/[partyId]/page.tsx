@@ -13,7 +13,7 @@ import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import '../../../../../components/ui/table/table.css';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
-import { keepWhole } from '../../../../components/ui/table/keep-whole.tsx';
+import { keepWhole } from '../../../../../components/ui/table/keep-whole.tsx';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { kindText } from '../../shared.tsx';
 import { documentHref } from '../document-href.ts';

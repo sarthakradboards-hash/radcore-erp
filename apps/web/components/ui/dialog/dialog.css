@@ -48,7 +48,7 @@
 /* Two buttons that don't fit one row on a phone take a row each, never a squeezed word (RAD-277). */
 @media (max-width: 48rem) { .kit-dialog .kit-actions .kit-form-foot > .kit-button-primary { flex: 1 1 auto; min-inline-size: auto; } }
 /* A question with no boxes is as tall as its words: no band under the buttons, and one line over them. */
-.kit-dialog > .kit-form:not(:has(.kit-field)) { min-block-size: auto; border-block-start: 0; }
+.kit-dialog > .kit-form:not(:has(.kit-field)) { flex-shrink: 0; min-block-size: auto; border-block-start: 0; }
 /* The WhatsApp row and the buttons after it. */
 .kit-dialog > section + .kit-actions { margin-block-start: var(--space-2); }
 /* "Same as billing" governs the shipping boxes, so it has its own row and they pair as the billing address does. */
