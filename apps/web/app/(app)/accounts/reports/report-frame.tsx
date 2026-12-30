@@ -43,7 +43,7 @@ export function DatesForm<T extends Record<string, string>>({ schema, values, fi
 }) {
   const router = useRouter();
   return (
-    <Form schema={schema} saved={false} defaultValues={values as DefaultValues<T>}
+    <Form schema={schema} saved={false} filter defaultValues={values as DefaultValues<T>}
       onSubmit={async (v: T) => {
         // The page's other choices (Ageing's side) stay in the address.
         router.replace(`?${new URLSearchParams({ ...Object.fromEntries(new URLSearchParams(window.location.search)), ...v }).toString()}`);

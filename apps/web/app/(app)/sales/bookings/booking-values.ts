@@ -10,7 +10,7 @@ const advance = shape.advance.shape;
 
 export const bookingSchema = z.object({
   orderLineId: z.string().min(1, t('sales.booking.form.line.none')).pipe(shape.orderLineId),
-  serialNo: shape.serialNo,
+  serialNo: z.string().trim().min(1, t('sales.booking.form.serial.none')).pipe(shape.serialNo),
   // The enquiry it follows, if any: an empty box means none.
   leadId: z.string().transform((s) => (s === '' ? undefined : s)).pipe(shape.leadId),
   amount: advance.amount,

@@ -211,12 +211,12 @@ export default function InvoicePage() {
         onAskOverride={async () => { await override.submit({ id }); return t('sales.invoice.overridden'); }} />
 
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={SALES_MESSAGES} title={t('sales.invoice.delete.title')}
-        body={t('sales.invoice.delete.body')} action={t('sales.delete')} done={t('sales.invoice.deleted')}
+        body={t('sales.invoice.delete.body')} action={t('sales.delete')} keep done={t('sales.invoice.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/invoices'); }} />
 
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('sales.invoice.cancel.title', { number: invoice.number ?? '' })}
         description={t('sales.invoice.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={INVOICE_CANCEL_MESSAGES} cancel={t('sales.cancel')} action={t('sales.invoice.cancel')}
+        messages={INVOICE_CANCEL_MESSAGES} keep cancel={t('kit.reason.keep')} action={t('sales.invoice.cancel')}
         onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.invoice.cancelled')); }}>
         <TextField name="businessDate" label={t('sales.invoice.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('sales.reason')} />
