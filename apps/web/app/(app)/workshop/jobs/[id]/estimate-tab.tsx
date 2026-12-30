@@ -30,16 +30,20 @@ const answerSchema = z.object({ how: z.enum(['phone', 'in_person']), result: z.e
 const reasonSchema = z.object({ reason: markNotWorthRepairing.input.shape.reason });
 
 /** The lines being priced: held here until saved, since each save sends them whole. */
-function Editor({ id, version, start, warranty, charges }: { id: string; version: number | null; start: Row[]; warranty: boolean; charges: { itemId: string; name: string }[] }) {
+function Editor({ id, version, start, warranty, charges, error, setError }: {
+  id: string; version: number | null; start: Row[]; warranty: boolean; charges: { itemId: string; name: string }[];
+  /** Held by the tab: a first save redraws this editor, and a refused send must still say why. */
+  error: string | null; setError: (e: string | null) => void;
+}) {
   const [rows, setRows] = useState<Row[]>(start);
   const [charge, setCharge] = useState('');
-  const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const [bad, setBad] = useState<Record<string, string>>({});
   const save = useApiMutation(putEstimate, { invalidates: refresh });
   const send = useApiMutation(sendEstimate, { invalidates: refresh });
   const body = () => ({ id, lines: rows.map((l) => ({ kind: l.kind, itemId: l.itemId, count: l.count, rate: warranty ? '0' : l.rate })) });
   const set = (n: number, change: Partial<Row>) => setRows(rows.map((r, i) => (i === n ? { ...r, ...change } : r)));
+  const clearService = () => setBad((b) => { const rest = { ...b }; delete rest['service']; return rest; });
   const run = async (go: () => Promise<unknown>, done: string) => {
     if (save.isPending || send.isPending) return;
     setError(null);
@@ -99,7 +103,7 @@ function Editor({ id, version, start, warranty, charges }: { id: string; version
       <label>{t('estimate.service.add')}{' '}
         <select id="add-service" value={charge} aria-invalid={bad['service'] !== undefined}
           aria-describedby={bad['service'] === undefined ? undefined : 'add-service-error'}
-          onChange={(e) => { setCharge(e.target.value); setBad({}); }}>
+          onChange={(e) => { setCharge(e.target.value); clearService(); }}>
           <option value="" />
           {charges.map((c) => <option key={c.itemId} value={c.itemId}>{c.name}</option>)}
         </select></label>{' '}
@@ -108,7 +112,7 @@ function Editor({ id, version, start, warranty, charges }: { id: string; version
           const c = charges.find((x) => x.itemId === charge);
           // The button is never greyed: pressed with nothing chosen, it says what is missing.
           if (c === undefined) { setBad({ service: t('estimate.err.not_a_charge') }); document.getElementById('add-service')?.focus(); return; }
-          setRows([...rows, { kind: 'service', itemId: c.itemId, count: 1, rate: '0', warranty, name: c.name }]); setCharge(''); setBad({});
+          setRows([...rows, { kind: 'service', itemId: c.itemId, count: 1, rate: '0', warranty, name: c.name }]); setCharge(''); clearService();
         }}>
         {t('estimate.service.addButton')}
       </button>
@@ -168,6 +172,7 @@ function Answer({ id, version }: { id: string; version: number }) {
 export function EstimateTab({ id, status }: { id: string; status: string }) {
   const may = useMe().permissions.includes('estimates:write');
   const q = useApiQuery(getEstimate, { id });
+  const [error, setError] = useState<string | null>(null);
   const data = q.data;
   // After a send, revise, answer or not-worth, the panel takes focus so the new state is read out, not lost with the button.
   const panel = useRef<HTMLDivElement>(null);
@@ -186,7 +191,7 @@ export function EstimateTab({ id, status }: { id: string; status: string }) {
   const editing = may && status === 'quote';
   return (
     <div ref={panel} tabIndex={-1}>
-      {editing ? <Editor key={`${String(data.version)}-${data.status ?? ''}`} id={id} version={data.version} start={rows} warranty={data.warranty} charges={data.charges} /> : (
+      {editing ? <Editor key={`${String(data.version)}-${data.status ?? ''}`} id={id} version={data.version} start={rows} warranty={data.warranty} charges={data.charges} error={error} setError={setError} /> : (
         <>
           {data.lines.length === 0 ? <p>{t('estimate.none')}</p> : (
             <ul>{data.lines.map((l, n) => <li key={n}>{t('estimate.line', { name: l.name, n: String(l.count), amount: formatMoney(l.amount) })}{l.warranty ? ` ${t('estimate.warranty.tag')}` : ''}</li>)}</ul>
