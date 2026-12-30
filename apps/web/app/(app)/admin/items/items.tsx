@@ -14,13 +14,14 @@ import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
 import { FormActions, FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form } from '../../../../components/ui/form/form.tsx';
+import { PageHead } from '../../../../components/ui/page/page-head.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useSavedView } from '../../../../components/ui/table/saved-view.ts';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons, MESSAGES } from '../shared.tsx';
+import { ChoiceSelect, MESSAGES } from '../shared.tsx';
 import type { ItemCategory, StockItem } from '../types.ts';
 import { costField } from './cost-field.ts';
 import { ItemFields, newItemSchema } from './item-fields.tsx';
@@ -57,38 +58,37 @@ export function Items({ initialView }: { initialView: ItemView }) {
   const columns: Column<StockItem>[] = [
     { id: 'sku', header: t('admin.items.sku'), cell: (i) => <Link href={`/admin/items/${i.id}`}>{i.sku}</Link> },
     { id: 'name', header: t('admin.items.name'), cell: (i) => i.name },
-    { id: 'category', header: t('admin.items.category'), cell: (i) => categoryName(i.categoryId) },
-    { id: 'unit', header: t('admin.items.unit'), cell: (i) => i.unit },
-    { id: 'hsn', header: t('admin.items.hsn'), cell: (i) => i.hsn },
-    { id: 'status', header: t('admin.locations.col.status'), cell: (i) => t(i.active ? 'admin.locations.active' : 'admin.locations.inactive') },
+    { id: 'category', minor: true, header: t('admin.items.category'), cell: (i) => categoryName(i.categoryId) },
+    { id: 'unit', minor: true, header: t('admin.items.unit'), cell: (i) => i.unit },
+    { id: 'hsn', minor: true, header: t('admin.items.hsn'), cell: (i) => i.hsn },
+    { id: 'status', header: t('admin.locations.col.status'), cell: (i) => t(i.active ? 'admin.locations.active' : 'admin.locations.inactive'),
+    badge: (i) => (i.active ? 'ok' : 'neutral') },
   ];
   const items = list.items;
   const editingCategory = acting?.kind === 'category' ? acting.category : undefined;
 
+  const tools = (
+    <>
+      <SearchBox compact label={t('admin.items.search')} action={t('admin.audit.apply')} onSearch={setSearch} />
+      <ChoiceSelect<Show> label={t('admin.locations.col.status')} value={show} onChange={setShow} options={[
+        { value: 'active', label: t('admin.locations.active') }, { value: 'inactive', label: t('admin.locations.inactive') },
+        { value: 'all', label: t('admin.locations.all') },
+      ]} />
+      <ChoiceSelect<ItemView> label={t('admin.items.view')} value={view} onChange={setView}
+        options={ITEM_VIEWS.map((v) => ({ value: v, label: t(`admin.items.view.${v}`) }))} />
+    </>
+  );
+
   return (
     <>
-      <h1>{t('admin.items.title')}</h1>
-      <p>{t('admin.items.intro')}</p>
-      <div className="admin-toolbar">
-        <SearchBox label={t('admin.items.search')} action={t('admin.audit.apply')} onSearch={setSearch} />
-        {mayWrite ? (
+      <PageHead title={t('admin.items.title')} intro={t('admin.items.intro')}
+        actions={mayWrite ? (
           <button type="button" className="kit-button kit-button-primary" onClick={() => setActing({ kind: 'add' })}>
             {t('admin.items.add')}
           </button>
-        ) : null}
-      </div>
-      <div className="admin-toolbar">
-        <ChoiceButtons<Show> label={t('admin.locations.col.status')} value={show} onChange={setShow} options={[
-          { value: 'active', label: t('admin.locations.active') }, { value: 'inactive', label: t('admin.locations.inactive') },
-          { value: 'all', label: t('admin.locations.all') },
-        ]} />
-        <ChoiceButtons<ItemView> label={t('admin.items.view')} value={view} onChange={setView}
-          options={ITEM_VIEWS.map((v) => ({ value: v, label: t(`admin.items.view.${v}`) }))} />
-      </div>
-      {view === 'list' ? (
-        <DataTable caption={t('admin.items.title')} columns={columns} rowKey={(i) => i.id} list={list} empty={t('admin.items.empty')} />
-      ) : (
-        <>
+        ) : null} />
+      <DataTable main rowFilter={false} filtersOn={search !== '' || show !== 'active'} caption={t('admin.items.title')} columns={columns} rowKey={(i) => i.id}
+        list={list} empty={t('admin.items.empty')} tools={tools} instead={view === 'list' ? undefined : <>
           <ul aria-label={t('admin.items.title')} className="admin-cards">
             {items.map((i) => {
               const picture = i.pictures[0]?.url ?? null;
@@ -109,8 +109,7 @@ export function Items({ initialView }: { initialView: ItemView }) {
               {t('admin.items.more')}
             </button>
           ) : null}
-        </>
-      )}
+        </>} />
 
       <h2 id="categories-title">{t('admin.items.categories')}</h2>
       {mayWrite ? (
