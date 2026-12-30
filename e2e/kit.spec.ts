@@ -145,7 +145,7 @@ test('a group of checkboxes is one labelled group, sends what is ticked, and say
   expect(JSON.parse((await lastSent(page).textContent()) ?? '{}')).toMatchObject({ deals: ['Wholesale'] });
   await deals.getByRole('checkbox', { name: 'Wholesale' }).uncheck();
   await save(page).click();
-  await expect(deals).toHaveAccessibleDescription('Choose at least one');
+  await expect(deals).toHaveAccessibleDescription('Required Choose at least one');
 });
 
 test('a masked value reads "Hidden", or "Hidden, ends …" for a last-4 field; the bullets are hidden from screen readers', async ({ page }) => {
@@ -227,6 +227,7 @@ test.describe('the menu and dialogs', () => {
       await page.getByRole('menuitem', { name: 'Cancel invoice' }).click();
       const dialog = page.getByRole('dialog', { name: 'Cancel invoice INV-0042' });
       await dialog.getByLabel('Reason').fill('Typed but not sent');
+      page.once('dialog', (d) => void d.accept()); // typed and not sent, so it asks first (RAD-277)
       if (how === 'Escape') await page.keyboard.press('Escape');
       else await dialog.getByRole('button', { name: how, exact: true }).click();
       await expect(dialog).toHaveCount(0);

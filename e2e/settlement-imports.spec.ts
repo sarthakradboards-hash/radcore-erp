@@ -109,6 +109,7 @@ test('a card machine file and a store payout file: what is booked, what is held,
   await page.getByRole('dialog').getByLabel('Reason').fill('E2E: too late');
   await page.getByRole('dialog').getByRole('button', { name: 'Close payout', exact: true }).click();
   await expect(page.getByRole('dialog').getByRole('alert')).toContainText('already closed');
+  page.once('dialog', (d) => void d.accept()); // the reason was never sent, so closing asks (RAD-277)
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(line).toBeFocused();

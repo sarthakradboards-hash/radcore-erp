@@ -75,11 +75,13 @@ type FormProps<I extends FieldValues, O extends FieldValues> = {
   /** Puts a refusal's issue paths where this form's fields are named, when the two differ (a form that mixes two kinds of rows
    * in one array, whose server counts them apart): called with the issues and the form's values as typed. */
   mapIssues?: (issues: readonly Issue[], values: I) => readonly Issue[];
+  /** A filter or a lookup: nothing typed there is lost by leaving, so it doesn't ask. */
+  filter?: boolean;
   children: ReactNode;
 };
 
 export function Form<I extends FieldValues, O extends FieldValues>(
-  { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, children, ...aria }: FormProps<I, O>,
+  { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, filter = false, children, ...aria }: FormProps<I, O>,
 ) {
   const [names] = useState<Names>(() => ({ mounted: new Set(), masked: new Set(), required: requiredNames(schema, defaultValues) }));
   const check = zodResolver(schema);
@@ -99,7 +101,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     },
   });
 
-  const guard = useLeaveGuard(form.formState.isDirty);
+  const guard = useLeaveGuard(form.formState.isDirty, form.getValues, !filter);
 
   // Bumped by each refused save, so the first invalid control in page order gets the cursor once its error is drawn (React Hook
   // Form's own focus goes to the first field registered, which isn't the first on the page once a row is added above).
@@ -119,9 +121,11 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   }, [refused]);
 
   const submit = form.handleSubmit(async (values) => {
+    const refusedSave = guard.saving(form.getValues());
     try {
       await onSubmit(values);
     } catch (e) {
+      refusedSave();
       if (!(e instanceof ApiError)) {
         form.setError('root.server', { type: 'offline', message: OFFLINE });
         return;
@@ -134,7 +138,6 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       setRefused((n) => n + 1);
       return;
     }
-    guard.saved();
     if (saved !== false) announce(saved);
   }, () => setRefused((n) => n + 1));
 
@@ -149,7 +152,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   return (
     <FormProvider {...form}>
       <NamesContext.Provider value={names}>
-        <form ref={element} className="kit-form" noValidate onPointerDownCapture={guard.acted} onKeyDownCapture={guard.acted} onSubmit={(event) => {
+        <form ref={element} className="kit-form" noValidate onPointerDownCapture={guard.acted} onKeyDownCapture={guard.acted} onInputCapture={guard.acted} onSubmit={(event) => {
           event.preventDefault();
           // A form in a dialog opened from a form (a picker's "Create and edit…") is its React child, portal or not.
           event.stopPropagation();
@@ -198,6 +201,8 @@ function useTabClear() {
  * missing, and it says what when pressed (RAD-277). */
 export function ActButton({ children, missing, primary = false, onClick }: { children: ReactNode; missing: string | undefined; primary?: boolean; onClick: () => void }) {
   const [pressed, setPressed] = useState(false);
+  // Gone once nothing is missing, so it isn't said again unasked.
+  if (pressed && missing === undefined) setPressed(false);
   return (
     <>
       <button type="button" className={primary ? 'kit-button kit-button-primary' : 'kit-button'}
@@ -213,6 +218,7 @@ export function ActButton({ children, missing, primary = false, onClick }: { chi
 export function SubmitButton({ children, disabled = false, missing }: { children: ReactNode; disabled?: boolean; missing?: string | undefined }) {
   const { formState: { isSubmitting } } = useFormContext();
   const [pressed, setPressed] = useState(false);
+  if (pressed && missing === undefined) setPressed(false);
   useTabClear();
   // A page that makes something new (…/new) goes back to its list by Cancel, left of the save; a dialog has its own.
   const path = usePathname();

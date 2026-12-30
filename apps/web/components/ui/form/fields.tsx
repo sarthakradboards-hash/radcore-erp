@@ -3,6 +3,7 @@
 import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { isMasked } from '@radcore/lib-common';
 import { useFormContext, type FieldError } from 'react-hook-form';
+import { t } from '../../../lib/i18n/index.ts';
 import { Pii } from '../masked.tsx';
 import { useFieldName, useRequired } from './form.tsx';
 
@@ -93,8 +94,10 @@ export function CheckboxesField({ name, label, hint, options }: Common & {
 }) {
   const { id, error, required, control } = useField(name);
   return (
-    <fieldset data-required={required || undefined} className="kit-field kit-radios" aria-describedby={described(id, hint, error)} aria-invalid={error !== undefined}>
+    <fieldset data-required={required || undefined} className="kit-field kit-radios" aria-describedby={[required ? `${id}-required` : undefined, described(id, hint, error)].filter(Boolean).join(' ') || undefined} aria-invalid={error !== undefined}>
       <legend>{label}</legend>
+      {/* A group of boxes takes no aria-required, so its description says it (hidden text is still read as one). */}
+      {required && <span id={`${id}-required`} hidden>{t('kit.form.required')}</span>}
       {hint !== undefined && <p id={`${id}-hint`} className="kit-field-hint">{hint}</p>}
       {options.map((o) => (
         <label key={o.value} className="kit-radio">
@@ -115,9 +118,11 @@ export function RadioField({ name, label, hint, options }: Common & {
 }) {
   const { id, error, required, control } = useField(name);
   return (
-    <fieldset data-required={required || undefined} className="kit-field kit-radios" aria-describedby={described(id, hint, error)}
+    <fieldset data-required={required || undefined} className="kit-field kit-radios" aria-describedby={[required ? `${id}-required` : undefined, described(id, hint, error)].filter(Boolean).join(' ') || undefined}
       aria-invalid={error !== undefined}>
       <legend>{label}</legend>
+      {/* A group of boxes takes no aria-required, so its description says it (hidden text is still read as one). */}
+      {required && <span id={`${id}-required`} hidden>{t('kit.form.required')}</span>}
       {hint !== undefined && <p id={`${id}-hint`} className="kit-field-hint">{hint}</p>}
       {options.map((o) => (
         <label key={o.value} className="kit-radio">

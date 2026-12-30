@@ -1,6 +1,6 @@
 'use client';
 // Leaving a half-filled form asks first (RAD-277): a form the person touched and changed, and has not saved.
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { t } from '../../../lib/i18n/index.ts';
 
 /** Whether this click on a link takes the page away from what is on it. */
@@ -11,27 +11,57 @@ function leaves(e: MouseEvent): boolean {
   return link.href.split('#')[0] !== location.href.split('#')[0];
 }
 
-export function useLeaveGuard(dirty: boolean): { acted: () => void; saved: () => void } {
+/** The unsaved forms of the dialog they are in, so closing it asks too. */
+export const LeaveContext = createContext<Set<() => boolean> | null>(null);
+
+/** Whether the dialog holding these forms may close: nothing unsaved, or the person said yes. */
+export function mayClose(forms: ReadonlySet<() => boolean>): boolean {
+  return ![...forms].some((unsaved) => unsaved()) || window.confirm(t('kit.form.leave'));
+}
+
+// A download or signing out moves the window without losing anything worth asking about.
+let quietUntil = 0;
+export function assignQuietly(url: string) {
+  quietUntil = Date.now() + 2000;
+  window.location.assign(url);
+}
+
+/** `values` reads what is in the boxes; `on` is false for a filter, which holds nothing to lose. */
+export function useLeaveGuard(dirty: boolean, values: () => unknown, on: boolean) {
   // A value the screen fills in by itself is not the person's typing, so nothing is asked until they act on the form.
   const touched = useRef(false);
-  const [actions] = useState(() => ({ acted: () => { touched.current = true; }, saved: () => { touched.current = false; } }));
+  // What the last save sent: boxes that still hold it have nothing to lose, though they differ from the defaults.
+  const sent = useRef<string | undefined>(undefined);
+  const dialog = useContext(LeaveContext);
+  const [actions] = useState(() => ({
+    acted: () => { touched.current = true; },
+    /** Called as a save starts, so a screen that moves on from inside it isn't asked about. Returns the undo for a refusal. */
+    saving: (now: unknown) => {
+      const before = sent.current;
+      sent.current = JSON.stringify(now);
+      return () => { sent.current = before; };
+    },
+  }));
   useEffect(() => {
-    if (!dirty) return;
-    const unload = (e: BeforeUnloadEvent) => { if (touched.current) e.preventDefault(); };
+    if (!dirty || !on) return;
+    const unsaved = () => touched.current && JSON.stringify(values()) !== sent.current;
+    const unload = (e: BeforeUnloadEvent) => { if (Date.now() > quietUntil && unsaved()) e.preventDefault(); };
     // Ahead of Next's own link handler, which keeps to a cancelled click.
-    // shortcut: links, reload and close only; the browser's Back button and router.push are not asked about. Add when Next has a
-    // way to hold a navigation.
+    // shortcut: links, a dialog's close, reload and tab close; not the browser's Back button or router.push. Add when Next has
+    // a way to hold a navigation.
     const click = (e: MouseEvent) => {
-      if (!touched.current || !leaves(e)) return;
+      if (!unsaved() || !leaves(e)) return;
       if (window.confirm(t('kit.form.leave'))) touched.current = false;
       else e.preventDefault();
     };
     window.addEventListener('beforeunload', unload);
     document.addEventListener('click', click, true);
+    dialog?.add(unsaved);
     return () => {
       window.removeEventListener('beforeunload', unload);
       document.removeEventListener('click', click, true);
+      dialog?.delete(unsaved);
     };
-  }, [dirty]);
+  }, [dirty, on, values, dialog]);
   return actions;
 }
