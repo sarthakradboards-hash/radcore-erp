@@ -20,8 +20,8 @@ type Found<T> = { items: readonly T[]; isFetching: boolean; error: Error | null 
 
 const noMasters: Masters = () => ({ actions: [], dialog: null });
 
-export function PickedField<T extends { id: string }>({ name, label, hint, initial, useSearch, optionLabel, optionDetail, masters = noMasters }: {
-  name: string; label: string; hint?: string; initial: T | null;
+export function PickedField<T extends { id: string }>({ name, label, hint, placeholder, initial, useSearch, optionLabel, optionDetail, masters = noMasters }: {
+  name: string; label: string; hint?: string; placeholder?: string; initial: T | null;
   /** A hook: the screen's search over the record's list, from `useApiSearch`. */
   useSearch: (query: string) => Found<T>;
   optionLabel: (option: T) => string;
@@ -41,7 +41,7 @@ export function PickedField<T extends { id: string }>({ name, label, hint, initi
   const extra = masters(label, query.trim(), (record) => { setPicked(record as unknown as T); field.onChange(record.id); setQuery(''); });
   return (
     <div>
-      <Picker required={required} label={label} {...(hint === undefined ? {} : { hint })} query={query} onQueryChange={setQuery} options={found.items}
+      <Picker required={required} label={label} {...(hint === undefined ? {} : { hint })} placeholder={placeholder} query={query} onQueryChange={setQuery} options={found.items}
         loading={found.isFetching} error={found.error} value={shownOption(picked, initial, field.value)} optionKey={(o) => o.id} optionLabel={optionLabel}
         {...(optionDetail === undefined ? {} : { optionDetail })}
         onChange={(option) => { setPicked(option); field.onChange(option.id); }} actions={extra.actions}
