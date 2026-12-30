@@ -36,7 +36,7 @@
 .kit-list-bar .kit-search { flex: 100 1 auto; min-inline-size: 0; align-items: center; gap: var(--space-2); }
 .kit-list-bar .kit-field { display: flex; align-items: center; gap: var(--space-2); }
 .kit-list-bar .kit-search > :first-child input, .kit-list-bar .kit-table-filter input { flex: 1; inline-size: 10rem; min-inline-size: 0; min-block-size: var(--field-h); padding: var(--space-2); border-radius: var(--radius-sm); }
-.kit-list-bar input[type="date"] { inline-size: 8.5rem; }
+.kit-list-bar input[type="date"] { inline-size: 10rem; }
 .kit-list-bar .kit-search > :first-child, .kit-list-bar .kit-table-filter { flex: 1 1 10rem; min-inline-size: 0; }
 .kit-list-group { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-sm); color: var(--text-muted); }
 .kit-list-group select { min-block-size: var(--field-h); padding: 0 var(--space-3); border-radius: var(--radius-sm); }
