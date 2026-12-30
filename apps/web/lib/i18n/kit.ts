@@ -15,6 +15,8 @@ export const kit = {
   'kit.table.error': 'The list could not be loaded.',
   'kit.table.retry': 'Try again',
   'kit.table.shown': '{count} shown',
+  'kit.table.shownOf': '{count} of {total} shown',
+  'kit.table.filters': 'Filters',
   'kit.table.more': 'Show more',
   'kit.table.groupBy': 'Group by',
   'kit.table.groupNone': 'Nothing',
