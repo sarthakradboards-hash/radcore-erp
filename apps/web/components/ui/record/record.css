@@ -33,6 +33,32 @@
 .record-note { white-space: pre-wrap; overflow-wrap: anywhere; }
 .record-add { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .record-total { justify-self: end; font-variant-numeric: tabular-nums; }
+/* The line table (RAD-277). On a phone a line is a card of two rows: the item, then its boxes with their labels. */
+.record-list { display: grid; gap: var(--space-2); justify-self: stretch; list-style: none; margin: 0; padding: 0; }
+.record-lines .record-line { display: grid; position: relative; justify-self: stretch; align-items: end; gap: var(--space-2);
+  margin: 0; min-inline-size: 0; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.record-line[data-cols="2"] { --line-cols: 2; }
+.record-line[data-cols="3"] { --line-cols: 3; }
+.record-lines .record-line { grid-template-columns: repeat(var(--line-cols), minmax(0, 1fr)) var(--tap); }
+.record-line > legend + *, .record-line > .record-name { grid-column: 1 / -1; }
+.record-line > * { min-inline-size: 0; }
+.record-line input { inline-size: 100%; }
+.record-line .record-x { grid-column: -2; padding: 0; min-block-size: var(--field-h); font-size: var(--text-lg); }
+.record-name { overflow-wrap: anywhere; }
+.record-lines .record-heads { display: none; }
+.record-line > legend { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Wider, the line is one row and the heading row shows each box's name; the label stays for a screen reader. */
+@media (min-width: 48rem) {
+  .record-lines .record-line { grid-template-columns: minmax(0, 3fr) repeat(var(--line-cols), minmax(0, 1fr)) var(--tap);
+    align-items: start; padding: 0 0 var(--space-2); border-width: 0 0 1px; border-radius: 0; }
+  .record-line > legend + *, .record-line > .record-name { grid-column: 1; }
+  .record-lines .record-heads { display: grid; color: var(--text-muted); font-size: var(--text-sm); font-weight: 600; }
+  .record-name { align-self: center; }
+  .record-line .kit-field > label, .record-line .kit-field-hint { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap; }
+  .record-line .kit-picker [cmdk-label] { position: absolute !important; inline-size: 1px !important; block-size: 1px !important;
+    overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important; }
+}
 @media (min-width: 64rem) {
   .record-fields > dl { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
   .record-lines fieldset { grid-template-columns: minmax(14rem, 3fr) repeat(auto-fit, minmax(7rem, 1fr)); }

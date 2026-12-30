@@ -10,7 +10,7 @@ import { useRef } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { SelectField, TextAreaField, TextField } from '../../../components/ui/form/fields.tsx';
-import { AddTextButtons, InlineLines } from '../../../components/ui/record/inline-lines.tsx';
+import { AddTextButtons, InlineLines, RemoveLine } from '../../../components/ui/record/inline-lines.tsx';
 import { Form, SubmitButton } from '../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
@@ -107,7 +107,7 @@ function Lines() {
   const removeAt = (i: number) => { remove(i); focusSoon(fields.length < 2 ? '[data-add]' : `[data-row="${Math.min(i, fields.length - 2)}"]`); };
   const numberOf = (i: number) => String(rows.slice(0, i + 1).filter((r) => r.kind === rows[i]?.kind).length);
   return (
-    <InlineLines lines={items} actions={(
+    <InlineLines lines={items} heads={[t('sales.line.item'), t('sales.line.qty'), t('sales.line.rate'), t('sales.line.discount')]} actions={(
       <>
         {fields.length < 250 ? <button type="button" className="kit-button" onClick={() => append(blankLine)}>{t('sales.line.add')}</button> : null}
         <AddTextButtons onSection={() => append({ kind: 'section', text: '' })} onNote={() => append({ kind: 'note', text: '' })} />
@@ -122,14 +122,14 @@ function Lines() {
           );
         }
         return (
-          <fieldset key={f.id} data-row={i} tabIndex={-1}>
+          <fieldset key={f.id} className="record-line" data-cols="3" data-row={i} tabIndex={-1}>
             <legend>{t('sales.line', { n })}</legend>
             <ItemBox index={i} />
             <TextField name={`lines.${i}.qty`} label={t('sales.line.qty')} inputMode="decimal" autoComplete="off" />
             <TextField name={`lines.${i}.rate`} label={t('sales.line.rate')} inputMode="decimal" autoComplete="off" />
             <TextField name={`lines.${i}.discountPercent`} label={t('sales.line.discount')} inputMode="decimal" autoComplete="off" />
             {items.length > 1 ? (
-              <button type="button" className="kit-button" onClick={() => removeAt(i)}>{t('sales.line.remove', { n })}</button>
+              <RemoveLine label={t('sales.line.remove', { n })} onClick={() => removeAt(i)} />
             ) : null}
           </fieldset>
         );

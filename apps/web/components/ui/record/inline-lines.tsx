@@ -1,5 +1,6 @@
 'use client';
-// Lines edited in place (RAD-221): each line's fieldset becomes a row on a wide screen, with the total underneath.
+// Lines edited in place (RAD-221, table in RAD-277): one heading row, a row a line, the total underneath. A line stays a
+// named group and each box keeps its own label, which only a phone shows.
 // Amounts are decimal strings added with lib-common, never floats; the server works out the ones that count.
 import { dec, formatMoney, roundMoney, sum } from '@radcore/lib-common';
 import type { ReactNode } from 'react';
@@ -27,10 +28,23 @@ export function AddTextButtons({ onSection, onNote }: { onSection: () => void; o
   );
 }
 
-/** `lines` are the item lines only. `actions` are the add buttons, laid in a row that wraps at 320 px. */
-export function InlineLines({ lines, children, actions }: { lines: Parameters<typeof untaxed>[0]; children: ReactNode; actions?: ReactNode }) {
+/** A line's remove button: a cross in the last column, named in full. */
+export function RemoveLine({ label, onClick }: { label: string; onClick: () => void }) {
+  return <button type="button" className="kit-button record-x" aria-label={label} onClick={onClick}><span aria-hidden="true">×</span></button>;
+}
+
+/** `lines` are the item lines only. `heads` name the columns, the item's first. `actions` are the add buttons, laid in a
+ * row that wraps at 320 px. An item line is a `record-line` with `data-cols` for the columns after the item. */
+export function InlineLines({ lines, heads, children, actions }: {
+  lines: Parameters<typeof untaxed>[0]; heads: readonly string[]; children: ReactNode; actions?: ReactNode;
+}) {
   return (
     <div className="record-lines">
+      {lines.length === 0 ? null : (
+        <div className="record-line record-heads" data-cols={heads.length - 1} aria-hidden="true">
+          {heads.map((h) => <span key={h}>{h}</span>)}
+        </div>
+      )}
       {children}
       {actions === undefined ? null : <div className="record-add">{actions}</div>}
       <p className="record-total">{t('kit.record.untaxed')} <strong>{formatMoney(untaxed(lines))}</strong></p>

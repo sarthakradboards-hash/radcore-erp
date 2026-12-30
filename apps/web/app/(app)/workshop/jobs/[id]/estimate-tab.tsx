@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
-import { InlineLines } from '../../../../../components/ui/record/inline-lines.tsx';
+import { InlineLines, RemoveLine } from '../../../../../components/ui/record/inline-lines.tsx';
 import { SelectField, TextAreaField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -71,22 +71,26 @@ function Editor({ id, version, start, warranty, charges }: { id: string; version
       {error === null ? null : <div role="alert" className="kit-form-alert">{error}</div>}
       <p className="kit-field-hint">{version === null ? t('estimate.draft.new') : t('estimate.draft.version', { n: String(version) })}</p>
       {warranty ? <p className="kit-field-hint">{t('estimate.warranty.note')}</p> : null}
-      <InlineLines lines={rows.map((r) => ({ qty: String(r.count), rate: warranty ? '0' : r.rate }))}>
-      <ul className="kit-list">
+      <InlineLines lines={rows.map((r) => ({ qty: String(r.count), rate: warranty ? '0' : r.rate }))} heads={[t('sales.line.item'), t('sales.line.qty'), t('sales.line.rate')]}>
+      <ul className="record-list">
         {rows.map((r, n) => (
-          <li key={n}>
-            {r.name}{' '}
-            <label>{t('estimate.count', { name: r.name })}{' '}
+          <li key={n} className="record-line" data-cols="2">
+            <span className="record-name">{r.name}</span>
+            <div className="kit-field">
+              <label htmlFor={`count-${String(n)}`}>{t('estimate.count', { name: r.name })}</label>
               <input id={`count-${String(n)}`} type="number" min={1} max={99} value={r.count === 0 ? '' : r.count} aria-invalid={bad[`${String(n)}.count`] !== undefined}
                 aria-describedby={bad[`${String(n)}.count`] === undefined ? undefined : `count-${String(n)}-error`}
-                onChange={(e) => set(n, { count: Math.max(0, Math.min(99, Math.trunc(Number(e.target.value)))) })} /></label>
-            {bad[`${String(n)}.count`] === undefined ? null : <p id={`count-${String(n)}-error`} className="kit-field-error">{bad[`${String(n)}.count`]}</p>}{' '}
-            <label>{t('estimate.rate', { name: r.name })}{' '}
+                onChange={(e) => set(n, { count: Math.max(0, Math.min(99, Math.trunc(Number(e.target.value)))) })} />
+              {bad[`${String(n)}.count`] === undefined ? null : <p id={`count-${String(n)}-error`} className="kit-field-error">{bad[`${String(n)}.count`]}</p>}
+            </div>
+            <div className="kit-field">
+              <label htmlFor={`rate-${String(n)}`}>{t('estimate.rate', { name: r.name })}</label>
               <input id={`rate-${String(n)}`} type="text" inputMode="decimal" value={warranty ? '0' : r.rate} readOnly={warranty} aria-invalid={bad[`${String(n)}.rate`] !== undefined}
                 aria-describedby={bad[`${String(n)}.rate`] === undefined ? undefined : `rate-${String(n)}-error`}
-                onChange={(e) => set(n, { rate: e.target.value })} /></label>
-            {bad[`${String(n)}.rate`] === undefined ? null : <p id={`rate-${String(n)}-error`} className="kit-field-error">{bad[`${String(n)}.rate`]}</p>}{' '}
-            <button type="button" className="kit-button" aria-label={t('estimate.remove', { name: r.name })} onClick={() => { setBad({}); setRows(rows.filter((_, i) => i !== n)); }}>{t('estimate.removeShort')}</button>
+                onChange={(e) => set(n, { rate: e.target.value })} />
+              {bad[`${String(n)}.rate`] === undefined ? null : <p id={`rate-${String(n)}-error`} className="kit-field-error">{bad[`${String(n)}.rate`]}</p>}
+            </div>
+            <RemoveLine label={t('estimate.remove', { name: r.name })} onClick={() => { setBad({}); setRows(rows.filter((_, i) => i !== n)); }} />
           </li>
         ))}
       </ul>
