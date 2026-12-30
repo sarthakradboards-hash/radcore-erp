@@ -35,8 +35,8 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
   .bill-top:not(:has(> fieldset:not(.kit-radios))) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .bill-top > .kit-radios { grid-column: 1 / span 2; }
 }
-.bill-top > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); align-content: start; }
-.bill-top > div > p { color: var(--text-muted); }
+.bill-top > div:not(.kit-field) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); align-content: start; }
+.bill-top > div:not(.kit-field) > p { color: var(--text-muted); }
 
 /* The panel is as tall as the screen: its lines scroll inside it, so the total and the button stay where they are. */
 .bill-side { position: sticky; inset-block-start: calc(var(--shell-header-h) + var(--space-3)); block-size: calc(100dvh - 17rem); min-block-size: 24rem;
