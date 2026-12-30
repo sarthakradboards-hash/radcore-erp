@@ -1,5 +1,6 @@
 /* Quick bill and New invoice (RAD-277 step 7): the tiles, and the ticket panel beside them. */
-.kit-form:has(.bill) { max-inline-size: none; }
+/* The screen draws its own cards, so the form isn't one. */
+form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; box-shadow: none; }
 .bill { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 1fr) 22rem; align-items: start; }
 .bill-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-content: start; min-inline-size: 0; }
 .bill-card { min-inline-size: 0; padding: var(--space-4); border-radius: var(--radius-lg); background: var(--surface-raised);
