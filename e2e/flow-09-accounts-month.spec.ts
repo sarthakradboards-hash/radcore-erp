@@ -366,6 +366,19 @@ test('filed on the portal: GSTR-1 is marked filed; GSTR-3B waits for the tax to 
   await field(page, 'SGST paid').fill('1890');
   await btn(page, 'Record the payment').click();
   await said(page, /^Payment \S+ is recorded\./);
+  // On a small phone each of the cancel dialog's buttons reads on one line (RAD-277).
+  const phone = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.getByRole('button', { name: /^Cancel payment/ }).first().click();
+  for (const name of ['Keep the payment', 'Cancel the payment']) {
+    expect(await dialog(page).getByRole('button', { name, exact: true }).evaluate((b) => {
+      const words = document.createRange();
+      words.selectNodeContents(b);
+      return words.getClientRects().length;
+    }), name).toBe(1);
+  }
+  await dialog(page).getByRole('button', { name: 'Keep the payment' }).click();
+  await page.setViewportSize(phone);
 
   await markFiled(page, 'GSTR-3B', `AA27${u}0002`);
   await said(page, `GSTR-3B for ${MONTH} is marked filed.`);
