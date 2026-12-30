@@ -5,8 +5,7 @@
 import { accounts, accountsTx, parties, payments, paymentTds } from '@radcore/db/accounts';
 import { dec, looksLikeCardNumber, moneyString, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
 import {
-  AppError, awaitingApproval, defineSeries, defineSetting, found, nextNumber, principalId, requestApproval, today, type ApprovalSpec, type Ctx,
-} from '@radcore/lib-platform';
+  AppError, awaitingApproval, defineSeries, defineSetting, found, nextNumber, principalId, requestApproval, today, type ApprovalSpec, type Ctx, aboutEach, readableIds } from '@radcore/lib-platform';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { cancelPaymentContract, recordPaymentContract } from '../contract.ts';
@@ -15,7 +14,7 @@ import { takesMoney } from './money-accounts.ts';
 import { cashPaidOn } from './expense-cash.ts';
 import { holdPeriod, lockPeriod, postEntry, reverseEntry, type JournalLine } from './journal.ts';
 import { refuseIfMatched } from './bank-matching.ts';
-import { holdParty } from './parties.ts';
+import { holdParty, partyNames } from './parties.ts';
 import { bookTds, reverseTds } from './tds-booking.ts';
 
 export const RECEIPT_SERIES = defineSeries('accounts.receipt', 'RV', { label: 'Receipts' });
@@ -177,6 +176,13 @@ export const cashLimitSpec: ApprovalSpec<{ kind: string; partyId: string; busine
       amount: payments.amount, accountId: payments.accountId }).from(payments).where(eq(payments.id, id)).limit(1);
     const [row] = forUpdate ? await q.for('update') : await q;
     return row === undefined ? null : { ...row, amount: roundMoney(row.amount) };
+  },
+  async about(ctx, rows) {
+    const made = await accountsTx(ctx).select({ id: payments.id, owner: payments.createdBy }).from(payments)
+      .where(inArray(payments.id, rows.map((r) => r.recordId)));
+    const names = await partyNames(ctx, rows.map((r) => r.version.partyId));
+    return aboutEach(rows, readableIds(ctx, 'payments:read', made), (v) => ({ name: names.get(v.partyId) ?? null, date: v.businessDate,
+      amount: v.amount, why: [{ code: v.kind, amount: null }] }));
   },
   // The period's locks first, before the engine locks the payment (the architect on RAD-114), refusing nothing: a
   // reject must go through whatever the period says, and an approval's post() checks the date under the same locks.

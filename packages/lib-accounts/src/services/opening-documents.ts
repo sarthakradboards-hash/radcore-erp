@@ -82,3 +82,11 @@ export async function openingInvoiceToCredit(ctx: Ctx, id: string, forUpdate = f
   const lines = await tx.select().from(openingInvoiceLines).where(eq(openingInvoiceLines.documentId, id)).orderBy(asc(openingInvoiceLines.lineNo));
   return { ...inv, lines };
 }
+
+/** The numbers of these opening invoices, in one read (the credit notes' approval queue, RAD-272). */
+export async function openingInvoiceNumbers(ctx: Ctx, ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await accountsTx(ctx).select({ id: openingInvoices.id, number: openingInvoices.number }).from(openingInvoices)
+    .where(inArray(openingInvoices.id, [...ids]));
+  return new Map(rows.map((r) => [r.id, r.number]));
+}

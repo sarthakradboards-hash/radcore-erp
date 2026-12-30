@@ -12,14 +12,13 @@ import { dec, roundMoney, type Decimal, type In, type Money, type Out } from '@r
 import { creditFrom, gstRateFor, inputCredit, isReverseCharge, lineTax, rcmRulesOn, supplierKind, type Credit } from '@radcore/lib-gst';
 import {
   AppError, awaitingApproval, cursorOf, DATED_PAGE_KEY, defineSeries, holdSeries, isoMoment, listScope, nextNumber, pageRows, principalId,
-  readyFile, requestApproval, rowOf, today, withdrawPending, wrongStatus, type ApprovalSpec, type Ctx,
-} from '@radcore/lib-platform';
+  readyFile, requestApproval, rowOf, today, withdrawPending, wrongStatus, type ApprovalSpec, type Ctx, aboutEach, readableIds } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { cancelExpense, createExpense, dropExpense, getExpense, listExpenses, postExpense, replaceExpense } from '../contract-expenses.ts';
 import { getCompanyProfile } from './company.ts';
 import { holdPeriod, JOURNAL_SERIES, lockPeriod, postEntry, reverseEntry, type JournalLine } from './journal.ts';
 import { refuseIfMatched } from './bank-matching.ts';
-import { holdParty, partyNames } from './parties.ts';
+import { holdParty, partyNames, partyNames } from './parties.ts';
 import { listFilterOf } from './list-filter.ts';
 import { cashPaidOn } from './expense-cash.ts';
 import { bookTds, defaultTdsSection, reverseTds } from './tds-booking.ts';
@@ -289,6 +288,13 @@ export const expenseCashSpec: ApprovalSpec<Version> = {
       supplierGstin: e.supplierGstin, supplierInvoiceNumber: e.supplierInvoiceNumber, supplierInvoiceDate: e.supplierInvoiceDate,
       lines: lines.map((l) => ({ categoryId: l.categoryId, accountId: l.accountId, taxable: m(l.taxable), cgst: m(l.cgst), sgst: m(l.sgst), igst: m(l.igst),
         tdsSectionId: l.tdsSectionId })) };
+  },
+  async about(ctx, rows) {
+    const made = await accountsTx(ctx).select({ id: expenses.id, owner: expenses.createdBy }).from(expenses)
+      .where(inArray(expenses.id, rows.map((r) => r.recordId)));
+    const names = await partyNames(ctx, rows.flatMap((r) => r.version.partyId ?? []));
+    return aboutEach(rows, readableIds(ctx, 'expenses:read', made), (v) => ({ name: names.get(v.partyId ?? '') ?? null, ref: v.supplierInvoiceNumber,
+      date: v.businessDate, amount: v.statedTotal }));
   },
   // The period's locks first, before the engine locks the expense, refusing nothing; posting checks under the same locks.
   lockFirst: async (ctx) => { await lockPeriod(ctx); },

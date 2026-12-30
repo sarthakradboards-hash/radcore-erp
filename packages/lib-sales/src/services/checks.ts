@@ -10,11 +10,11 @@
 //   with no cost at all needs it too.
 // The arithmetic is checks-rules.ts's. An override goes through defineApproval (RAD-38) with overrideApproval below.
 import { deliveries, invoices, salesOrders, salesTx } from '@radcore/db/sales';
-import { dec, type DecimalInput, type Money } from '@radcore/lib-common';
-import { DEFAULT_CREDIT_DAYS, getPartyById, partyReceivable } from '@radcore/lib-accounts';
-import { AppError, roleOf, versionHash, type ApprovalSpec, type ApprovalVersion, type Ctx } from '@radcore/lib-platform';
+import { dec, roundMoney, type DecimalInput, type Money } from '@radcore/lib-common';
+import { DEFAULT_CREDIT_DAYS, getPartyById, partyNames, partyReceivable } from '@radcore/lib-accounts';
+import { aboutEach, AppError, readableIds, roleOf, versionHash, type ApprovalSpec, type ApprovalVersion, type Ctx } from '@radcore/lib-platform';
 import { averageCost, purchasePrices, unstockedItems } from '@radcore/lib-stock';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { saleCheck } from '../contract/checks.ts';
 import { costResult, creditResult, discountPercent, issuesOf, noListRate, overDiscount, type CheckIssue } from './checks-rules.ts';
@@ -131,10 +131,15 @@ export function overrideApproval(o: Readonly<{
   kind: string;
   table: string;
   parts?: readonly string[];
-  read: (ctx: Ctx, documentId: string, opts: { forUpdate: boolean }) => Promise<{ figures: ApprovalVersion; sale: SaleCheck } | null>;
+  /** `total` is the amount the queue's row shows (RAD-272). */
+  read: (ctx: Ctx, documentId: string, opts: { forUpdate: boolean }) => Promise<{ figures: ApprovalVersion; sale: SaleCheck; total: DecimalInput } | null>;
+  /** A number that exists while each document waits, for its row (a delivery's order). */
+  refs?: (ctx: Ctx, documentIds: readonly string[]) => Promise<ReadonlyMap<string, string | null>>;
   approved?: ApprovalSpec<OverrideVersion>['approved'];
   rejected?: ApprovalSpec<OverrideVersion>['rejected'];
 }>): ApprovalSpec<OverrideVersion> & { judged(ctx: Ctx, id: string): Promise<Judged | null> } {
+  // What each version's row says, kept from working it out, so the list never runs checkSale twice (RAD-272).
+  const said = new WeakMap<OverrideVersion, { partyId: string; date: string; total: Money; over: Money }>();
   const spec: ApprovalSpec<OverrideVersion> & { judged(ctx: Ctx, id: string): Promise<Judged | null> } = {
     kind: o.kind,
     table: o.table,
@@ -142,7 +147,28 @@ export function overrideApproval(o: Readonly<{
     async version(ctx, id, opts) {
       const doc = await o.read(ctx, id, opts);
       if (doc === null) return null;
-      return { figures: doc.figures, issues: (await checkSale(ctx, doc.sale)).issues };
+      const r = await checkSale(ctx, doc.sale);
+      const version = { figures: doc.figures, issues: r.issues };
+      said.set(version, { partyId: doc.sale.partyId, date: doc.sale.on, total: roundMoney(doc.total),
+        over: roundMoney(dec(r.credit.after).minus(dec(r.credit.limit ?? '0'))) });
+      return version;
+    },
+    async about(ctx, rows) {
+      const record = RECORDS[o.table];
+      if (record === undefined) return new Map();
+      const ids = rows.map((r) => r.recordId);
+      // An order is its maker's; a delivery and an invoice name their owner (ADR-007 §1, §7).
+      const owned = await salesTx(ctx).select({ id: record.id, owner: 'owner' in record ? record.owner : record.createdBy })
+        .from(record).where(inArray(record.id, ids));
+      const names = await partyNames(ctx, rows.flatMap((r) => said.get(r.version)?.partyId ?? []));
+      const refs = await o.refs?.(ctx, ids);
+      // What it's over its limit by tells what the customer owes, so it needs the all-parties key.
+      const mayOwe = ctx.can('receivables:read', { owner: '' });
+      return aboutEach(rows, readableIds(ctx, 'sales:read', owned), (version, id) => {
+        const f = said.get(version);
+        return f === undefined ? {} : { name: names.get(f.partyId) ?? null, ref: refs?.get(id) ?? null, date: f.date, amount: f.total,
+          why: [...new Set(version.issues.map((i) => i.code))].map((code) => ({ code, amount: code === 'over_limit' && mayOwe ? f.over : null })) };
+      });
     },
     /** What approving records on the document: the version's hash, and what the party would owe after it (RAD-135).
      * shortcut: the figure is the decision's, worked out as it's decided, not the one the approver was shown, so a

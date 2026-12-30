@@ -8,8 +8,7 @@ import { holdPeriod, lockPeriod } from '@radcore/lib-accounts';
 import { type In, type Out, type Quantity, quantityString, roundMoney, type UnitCondition } from '@radcore/lib-common';
 import {
   AppError, type ApprovalSpec, approvedFor, awaitingApproval, type Ctx, defineSeries, defineSetting, insertOne, listScope, nextNumber,
-  requestApproval, rowOf, withdrawPending, wrongStatus,
-} from '@radcore/lib-platform';
+  requestApproval, rowOf, withdrawPending, wrongStatus, aboutEach, readableIds } from '@radcore/lib-platform';
 import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
@@ -144,6 +143,13 @@ export const transferApprovalSpec: ApprovalSpec<TransferVersion> = {
     const lines = await stockTx(ctx).select().from(stockTransferLines).where(eq(stockTransferLines.transferId, id)).orderBy(asc(stockTransferLines.lineNo));
     return { fromId: t.fromId, toId: t.toId, businessDate: t.businessDate, reason: t.reason,
       lines: lines.map((l) => ({ itemId: l.itemId, qty: quantityString().parse(l.qty), picks: picksOf<string>(l.picks) })) };
+  },
+  async about(ctx, rows) {
+    const made = await stockTx(ctx).select({ id: stockTransfers.id, owner: stockTransfers.createdBy }).from(stockTransfers)
+      .where(inArray(stockTransfers.id, rows.map((r) => r.recordId)));
+    const names = await placeNames(ctx, rows.flatMap((r) => [r.version.fromId, r.version.toId]));
+    return aboutEach(rows, readableIds(ctx, 'stock:read', made), (v) => ({ name: `${names.get(v.fromId) ?? ''} → ${names.get(v.toId) ?? ''}`,
+      date: v.businessDate, note: v.reason }));
   },
   approved: async (ctx, id) => { await postTransfer(ctx, id); },
   // A refused transfer stays a draft, for its maker to throw away or send again.

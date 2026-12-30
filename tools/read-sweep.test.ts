@@ -675,8 +675,9 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       releaseStaged: async () => undefined, deleteStaged: async () => undefined, verifyUpload: async () => { throw new Error('not used here'); }, putFile: async () => { throw new Error('not used here'); },
       readFile: async () => { throw new Error('not used here'); },
     };
+    let reader = who;
     const server = await listen(createApp(cfg, { info: () => undefined, error: () => undefined },
-      { db, authenticate: async () => who, routes, secrets: createSecrets(cfg.secrets), files: links }), 0, '127.0.0.1');
+      { db, authenticate: async () => reader, routes, secrets: createSecrets(cfg.secrets), files: links }), 0, '127.0.0.1');
     const broken: string[] = [];
     const unreached: string[] = [];
     try {
@@ -704,6 +705,47 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         }
         if (!reached && !(key in NOT_REACHED)) unreached.push(`${key}: ${calls.length === 0 ? 'no id seeded' : why.join(' | ')}`);
       }
+      // What each waiting request is about (RAD-272), through every kind's real list: said to a reader who may read the
+      // record, and to nobody else. tools/payroll-run.test.ts has the payroll month's.
+      const lists = routes.map((x) => x.contract.path).filter((p) => /^\/approvals\/[a-z-]+$/.test(p) && !p.endsWith('/payroll-month'));
+      type About = Record<string, unknown> | null;
+      const listed = async (as: Principal, path: string): Promise<About[]> => {
+        reader = as;
+        const res = await fetch(`http://127.0.0.1:${server.port}${path}?filter=%7B%7D&limit=200`,
+          { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } });
+        if (res.status >= 500) broken.push(`GET ${path} as ${as.kind}: ${res.status}`);
+        return res.status === 200 ? ((await res.json()) as { items: { about: About }[] }).items.map((i) => i.about) : [];
+      };
+      const without = (p: Principal & { kind: 'user' }, keys: readonly string[]) => ({ ...p, permissions: p.permissions.filter((k) => !keys.includes(k)) });
+      const full = who.kind === 'user' ? { ...who, permissions: [...who.permissions, 'pay:read'] } : undefined;
+      const other = await person();
+      if (full === undefined || other.kind !== 'user') throw new Error('not a user');
+      const READ = ['sales:read', 'purchasing:read', 'expenses:read', 'payments:read', 'stock:read', 'prices:read', 'books:unlock', 'reports:read', 'pay:read'];
+      // Of each kind: what its row must say.
+      const SAYS: Record<string, readonly string[]> = {
+        'sales-order-override': ['name', 'date', 'amount'], 'sales-delivery-override': ['name', 'ref', 'date', 'amount'],
+        'sales-invoice-override': ['name', 'date', 'amount'], 'credit-note': ['name', 'ref', 'date', 'amount', 'note'],
+        'purchase-order': ['name', 'date', 'amount'], 'purchase-bill': ['name', 'ref', 'date', 'amount'], 'expense-cash': ['date', 'amount'],
+        'cash-limit': ['name', 'date', 'amount'], 'stock-transfer': ['name', 'date'], 'stock-count': ['name', 'date'],
+        'stock-adjustment': ['name', 'date'], 'price-list': ['name'], 'period-unlock': ['date'], 'gst-filing-undo': ['date'],
+        'opening-balances': ['date'], 'salary-change': ['name', 'date', 'amount'], 'bank-change': ['name', 'date'],
+      };
+      // Their own-scope key can be held over one's own records only; the rest are all-or-nothing.
+      const SCOPED = ['sales-order-override', 'sales-delivery-override', 'sales-invoice-override', 'credit-note', 'purchase-order',
+        'purchase-bill', 'expense-cash', 'stock-transfer', 'stock-count', 'stock-adjustment'];
+      const wrong: string[] = [];
+      for (const path of lists) {
+        const kind = path.slice('/approvals/'.length);
+        const all = await listed(full, path);
+        const says = SAYS[kind] ?? [];
+        if (all.length === 0 || all.some((a) => a === null || says.some((k) => a[k] === null))) wrong.push(`${kind}: ${JSON.stringify(all.slice(0, 3))}`);
+        if ((await listed(without(full, READ), path)).some((a) => a !== null)) wrong.push(`${kind}: said without its read key`);
+        if (SCOPED.includes(kind) && (await listed({ ...other, ownScope: READ }, path)).some((a) => a !== null)) wrong.push(`${kind}: said outside own scope`);
+        if (kind.startsWith('purchase-') && (await listed(without(full, ['cost:read']), path)).some((a) => a?.['name'] === null || a?.['amount'] !== null)) {
+          wrong.push(`${kind}: amount said without cost:read`);
+        }
+      }
+      expect({ kinds: lists.length, wrong }).toEqual({ kinds: Object.keys(SAYS).length, wrong: [] });
     } finally {
       await server.stop();
     }

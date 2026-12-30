@@ -7,17 +7,15 @@
 // Debtors for the total, the round-off, and for goods back Dr Stock in Hand, Cr COGS at the value they went out at,
 // their units `returned` (RC-128). The note then applies to its invoice, as far as the invoice is unpaid, and pays the
 // counter refund drafted with it (F26).
-import { creditNoteLines, creditNotes, salesTx } from '@radcore/db/sales';
+import { creditNoteLines, creditNotes, salesTx, invoices } from '@radcore/db/sales';
 import {
-  applyCredit, getPartyById, holdParty, holdPeriod, JOURNAL_SERIES, lockPeriod, PAYMENT_SERIES, postEntry, refundCredit, reverseEntriesOf, type JournalLine,
-} from '@radcore/lib-accounts';
+  applyCredit, getPartyById, holdParty, holdPeriod, JOURNAL_SERIES, lockPeriod, PAYMENT_SERIES, postEntry, refundCredit, reverseEntriesOf, type JournalLine, openingInvoiceNumbers, partyNames } from '@radcore/lib-accounts';
 import { dec, type In, type Out, quantityString, roundMoney, roundRate } from '@radcore/lib-common';
 import {
   AppError, type ApprovalSpec, awaitingApproval, type Ctx, defineSeries, defineSetting, found, holdSeries, nextNumber, principalId,
-  requestApproval, today, withdrawPending, wrongStatus,
-} from '@radcore/lib-platform';
+  requestApproval, today, withdrawPending, wrongStatus, aboutEach, readableIds } from '@radcore/lib-platform';
 import { checkPlace, holdStock, postStock, reverseStock, type PostedMovement } from '@radcore/lib-stock';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { cancelCreditNote, deleteCreditNote, getCreditNote, requestCreditNoteApproval } from '../contract.ts';
 import { isLate, isMonthDay, refundRoom } from './credit-note-rules.ts';
@@ -144,6 +142,17 @@ export const creditNoteApprovalSpec: ApprovalSpec<NoteVersion> = {
   // a reject goes through whatever the period says, and posting checks the note's date under the same locks.
   async lockFirst(ctx) {
     await lockPeriod(ctx);
+  },
+  async about(ctx, rows) {
+    const found = await salesTx(ctx).select({ id: creditNotes.id, owner: creditNotes.owner, partyId: creditNotes.partyId, invoice: invoices.number })
+      .from(creditNotes).leftJoin(invoices, eq(invoices.id, creditNotes.invoiceId)).where(inArray(creditNotes.id, rows.map((r) => r.recordId)));
+    const names = await partyNames(ctx, found.map((n) => n.partyId));
+    const openings = await openingInvoiceNumbers(ctx, rows.flatMap((r) => r.version.openingInvoiceId ?? []));
+    const byId = new Map(found.map((n) => [n.id, n]));
+    return aboutEach(rows, readableIds(ctx, 'sales:read', found), (v, id) => ({ name: names.get(byId.get(id)?.partyId ?? '') ?? null,
+      ref: v.openingInvoiceId === undefined ? byId.get(id)?.invoice ?? null : openings.get(v.openingInvoiceId) ?? null,
+      date: v.businessDate, amount: v.amounts?.total ?? null, note: v.reason,
+      why: [...(v.amounts?.late === true ? [{ code: 'late', amount: null }] : []), ...(v.refund === null ? [] : [{ code: 'refund', amount: v.refund.amount }])] }));
   },
   async version(ctx, id, { forUpdate }) {
     const sel = salesTx(ctx).select().from(creditNotes).where(eq(creditNotes.id, id));

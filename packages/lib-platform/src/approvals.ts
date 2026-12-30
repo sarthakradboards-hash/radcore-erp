@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { approvals, auditLog, platformTx, users } from '@radcore/db/platform';
 import { and, asc, desc, eq, gt, inArray, isNull, like, or, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
-import type { approvalContracts } from './approval-contracts.ts';
+import type { ApprovalAbout, approvalContracts } from './approval-contracts.ts';
 import { principalId, type Ctx } from './ctx.ts';
 import { AppError } from './errors.ts';
 import { principalsOf } from './principals.ts';
@@ -45,6 +45,11 @@ export type ApprovalSpec<V extends ApprovalVersion = ApprovalVersion> = {
    * re-run. Given a row's changed columns; parts are never excused.
    */
   notAChange?(changed: Record<string, unknown>): boolean;
+  /**
+   * What each listed record is about, read once for the whole list with the versions it already worked out (RAD-272). Only
+   * for a reader who may read that record: one left out reads `about: null`. It refuses nothing.
+   */
+  about?(ctx: Ctx, rows: readonly { recordId: string; version: V }[]): Promise<ReadonlyMap<string, ApprovalAbout>>;
   /** Refuses a viewer or decider who can't see what's approved (RAD-232: a PO's amounts need `cost:read`); runs before the view and the decision. */
   guard?(ctx: Ctx): void;
   /** The record takes effect, in the approval's transaction. */
@@ -63,6 +68,17 @@ export function versionHash(version: ApprovalVersion): string {
 
 const notFound = () => new AppError('not_found', 'Not found');
 const notPending = () => new AppError('not_pending', 'This request was already decided, or a newer one replaced it');
+
+const NOTHING: ApprovalAbout = { name: null, ref: null, date: null, amount: null, why: [], note: null };
+
+/** Of `owned` records, those this reader may read under `key`, respecting an own scope (RAD-272). */
+export const readableIds = (ctx: Ctx, key: string, owned: readonly { id: string; owner: string }[]): ReadonlySet<string> =>
+  new Set(owned.filter((o) => ctx.can(key, { owner: o.owner })).map((o) => o.id));
+
+/** A spec's `about`: what `of` says for each row in `readable` (true: every row), the rest left unsaid. */
+export const aboutEach = <V>(rows: readonly { recordId: string; version: V }[], readable: true | ReadonlySet<string>,
+  of: (version: V, recordId: string) => Partial<ApprovalAbout>): ReadonlyMap<string, ApprovalAbout> =>
+  new Map(rows.filter((r) => readable === true || readable.has(r.recordId)).map((r) => [r.recordId, { ...NOTHING, ...of(r.version, r.recordId) }]));
 
 /** Asks for a second person's approval of the record as it is now, superseding a pending request for it. */
 export async function requestApproval<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string,
@@ -95,8 +111,11 @@ async function pendingInScope<V extends ApprovalVersion>(ctx: Ctx, spec: Approva
     .from(approvals).where(and(eq(approvals.kind, spec.kind), isNull(approvals.decidedAt)))
     .orderBy(asc(approvals.createdAt), asc(approvals.id));
   const rows = await (limit === undefined ? q : q.limit(limit));
-  const inScope: typeof rows = [];
-  for (const r of rows) if (await spec.version(ctx, r.recordId, { forUpdate: false }) !== null) inScope.push(r);
+  const inScope: ((typeof rows)[number] & { version: V })[] = [];
+  for (const r of rows) {
+    const version = await spec.version(ctx, r.recordId, { forUpdate: false });
+    if (version !== null) inScope.push({ ...r, version });
+  }
   return inScope;
 }
 
@@ -106,8 +125,9 @@ export async function listPendingApprovals<V extends ApprovalVersion>(ctx: Ctx, 
   // outgrows a page (created_at's microseconds need the lists helpers' text key).
   const inScope = await pendingInScope(ctx, spec, limit);
   const principal = await principalsOf(ctx, inScope.map((r) => r.requestedBy));
-  return { items: inScope.map((r) => ({ ...r, requestedBy: principal(r.requestedBy), requestedAt: r.requestedAt.toISOString() })),
-    next: null };
+  const about = inScope.length === 0 ? undefined : await spec.about?.(ctx, inScope);
+  return { items: inScope.map(({ version: _, ...r }) => ({ ...r, requestedBy: principal(r.requestedBy), requestedAt: r.requestedAt.toISOString(),
+    about: about?.get(r.recordId) ?? null })), next: null };
 }
 
 /** How many requests the queue holds in the principal's scope: listPending's rows, all of them (RAD-194).

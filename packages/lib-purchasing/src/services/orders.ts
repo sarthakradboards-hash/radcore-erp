@@ -4,16 +4,15 @@
 // it. A placed PO's lines may change, but a raise past what was approved or the placer's limit is refused
 // (over_approved, the architect on RAD-136). It posts nothing to the books.
 import { after, purchaseOrderLines, purchaseOrderTexts, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
-import { listFilterOf, getCompanyProfile, getPartyById, holdPeriod, lockPeriod } from '@radcore/lib-accounts';
+import { listFilterOf, getCompanyProfile, getPartyById, holdPeriod, lockPeriod, partyNames } from '@radcore/lib-accounts';
 import { dec, type In, type Money, type Out } from '@radcore/lib-common';
 import { lineTax, placeOfSupply, totalsOf, type LineTax, type Totals } from '@radcore/lib-gst';
 import {
   AppError, awaitingApproval, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, rejectionOf, requestApproval, rowOf, today,
   withdrawPending, wrongStatus, type ApprovalSpec, type Ctx,
-  resolvedTexts,
-} from '@radcore/lib-platform';
+  resolvedTexts, aboutEach, readableIds } from '@radcore/lib-platform';
 import { checkQuantity, itemLabels } from '@radcore/lib-stock';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type {
   cancelPurchaseOrder, closePurchaseOrder, createPurchaseOrder, deletePurchaseOrder, getPurchaseOrder, listPurchaseOrders, placePurchaseOrder,
   updatePurchaseOrder,
@@ -137,6 +136,13 @@ export const orderApproval: ApprovalSpec<Version> = {
     const supplier = await getPartyById(ctx, { id: o.partyId });
     const amounts = await amountsOf(ctx, supplier, o.businessDate, lines).catch(() => null);
     return { supplierId: o.partyId, businessDate: o.businessDate, lines, total: amounts?.totals.total ?? null };
+  },
+  async about(ctx, rows) {
+    const made = await purchasingTx(ctx).select({ id: purchaseOrders.id, owner: purchaseOrders.createdBy }).from(purchaseOrders)
+      .where(inArray(purchaseOrders.id, rows.map((r) => r.recordId)));
+    const names = await partyNames(ctx, rows.map((r) => r.version.supplierId));
+    return aboutEach(rows, readableIds(ctx, 'purchasing:read', made), (v) => ({ name: names.get(v.supplierId) ?? null, date: v.businessDate,
+      amount: ctx.can('cost:read') && v.total !== null ? v.total : null }));
   },
   // The period's locks first, before the engine locks the PO (ADR-006 §1, the auditor on #340), refusing nothing: a
   // reject goes through whatever the period says, and approved() checks the date under the same locks.

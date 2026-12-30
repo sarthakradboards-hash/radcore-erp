@@ -10,12 +10,12 @@
 //     accrued; an accepted part's goes to stock across the sellable places holding the item, and to cost of goods sold
 //     for what's gone (ADR-006 §4); a billed reject's onto its rejects place
 import { purchaseBillLines, purchaseBills, purchasingTx } from '@radcore/db/purchasing';
-import { getPartyById, holdParty, holdPeriod, reverseTds, JOURNAL_SERIES, lockPeriod, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
+import { getPartyById, holdParty, holdPeriod, reverseTds, JOURNAL_SERIES, lockPeriod, postEntry, reverseEntriesOf, type JournalLine, partyNames } from '@radcore/lib-accounts';
 import { dec, roundMoney, roundQty, type Decimal, type In, type Out } from '@radcore/lib-common';
-import { AppError, holdSeries, nextNumber, principalId, requestApproval, today, wrongStatus, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
+import { AppError, holdSeries, nextNumber, principalId, requestApproval, today, wrongStatus, type ApprovalSpec, type Ctx, aboutEach, readableIds } from '@radcore/lib-platform';
 import { creditFrom, inputCredit, supplierKind } from '@radcore/lib-gst';
 import { holdStock, jobWorkLinesFor, postStock, quantitiesAt, revaluesOf, sellableOnHand, type StockRevalue } from '@radcore/lib-stock';
-import { eq } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import type { cancelPurchaseBill, postPurchaseBill } from '../contract.ts';
 import {
   amountsOf, BILL_SERIES, BILL_TOLERANCE, billOf, chargesPast, checkDraft, checkStated, heads, holdOrders, inputOf, linesOf, overPoRate, pastTolerance, refuseVyaparNumber,
@@ -276,6 +276,13 @@ export const billApproval: ApprovalSpec<Version> = {
       lines: lines.map((l) => ({ kind: l.kind, poLineId: l.poLineId, receiptLineId: l.receiptLineId, jobWorkReceiptLineId: l.jobWorkReceiptLineId,
         qty: l.qty, rate: l.rate, hsn: l.hsn, amount: l.amount, expenseCategoryId: l.expenseCategoryId, expenseAccountId: l.expenseAccountId,
         tdsSectionId: l.tdsSectionId })) };
+  },
+  async about(ctx, rows) {
+    const made = await purchasingTx(ctx).select({ id: purchaseBills.id, owner: purchaseBills.createdBy }).from(purchaseBills)
+      .where(inArray(purchaseBills.id, rows.map((r) => r.recordId)));
+    const names = await partyNames(ctx, rows.map((r) => r.version.supplierId));
+    return aboutEach(rows, readableIds(ctx, 'purchasing:read', made), (v) => ({ name: names.get(v.supplierId) ?? null, ref: v.supplierInvoiceNumber,
+      date: v.businessDate, amount: ctx.can('cost:read') ? roundMoney(v.statedTotal) : null }));
   },
   async lockFirst(ctx, id) {
     await lockPeriod(ctx);
