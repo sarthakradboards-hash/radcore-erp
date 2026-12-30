@@ -87,6 +87,7 @@ async function shoot(page: Page, name: string) {
         document.documentElement.dataset['theme'] = s;
         document.documentElement.style.setProperty('--font-sans', '"Liberation Sans"'); // GitHub's machine has no bold system font
       }, theme);
+      if (width < 700) expect.soft(await page.evaluate(() => [...document.querySelectorAll('.kit-table-main .kit-table-scroll')].every((x) => x.scrollWidth <= x.clientWidth)), `${name} table cut at ${String(width)}`).toBe(true);
       await page.screenshot({ path: `shots/${name}-${String(width)}-${theme}.png`, fullPage: true });
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth), `${name} at ${String(width)}`).toBeLessThanOrEqual(width);
     }
