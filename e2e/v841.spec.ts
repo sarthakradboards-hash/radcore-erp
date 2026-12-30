@@ -75,7 +75,7 @@ for (const [size, width, height] of [['wide', 1280, 800], ['320 px', 320, 640]] 
     await save(page).dblclick(); await expect(dialog(page)).toHaveCount(0); await expect(page.getByRole('heading', { level: 1, name: `Bina ${c} (${c})` })).toBeVisible(); await expect(fact(page, 'Phone')).toHaveText('+919000022222'); await expect(fact(page, 'Designation')).toHaveText('Sales'); await expect(fact(page, 'Joined')).toContainText('02-05-2025');
     await page.waitForTimeout(1000); expect(sent).toHaveLength(1); expect(await stored(baseURL!, e.id)).toEqual({ code: c, name: `Bina ${c}`, phone: '+919000022222', designation: 'Sales', joinedOn: '2025-05-02' }); expect(await wide(page)).toBeLessThanOrEqual(0); await expectAccessible(page);
     await page.reload(); await expect(page.getByRole('heading', { level: 1, name: `Bina ${c} (${c})` })).toBeVisible(); await button(page).click(); await expect(box(page, 'Name')).toHaveValue(`Bina ${c}`); await expect(box(page, 'Joining date')).toHaveValue('2025-05-02'); await page.keyboard.press('Escape'); await expect(dialog(page)).toHaveCount(0);
-    await page.getByRole('link', { name: /Employees|Back/ }).last().click(); await find(page, c); await expect(table(page).getByRole('cell', { name: `Bina ${c}`, exact: true })).toBeVisible();
+    await page.getByRole('navigation', { name: 'You are here' }).getByRole('link', { name: 'Employees', exact: true }).click(); await find(page, c); await expect(table(page).getByRole('cell', { name: `Bina ${c}`, exact: true })).toBeVisible();
   });
   test(`841-2 ${size}: only what changed is sent; emptied boxes are cleared; nothing changed sends nothing`, async ({ page, baseURL }) => {
     const e = await make(baseURL!); const sent = patches(page); await edit(page, e.id); await box(page, 'Name').fill(`Chand ${e.code}`); await box(page, 'Name').press('Enter'); await expect(dialog(page)).toHaveCount(0); expect(sent).toEqual([{ name: `Chand ${e.code}` }]);
@@ -137,4 +137,28 @@ for (const [size, width, height] of [['wide', 1280, 800], ['320 px', 320, 640]] 
     await button(page).click(); await box(page, 'Phone').fill('90'); await box(page, 'Phone').fill(''); await box(page, 'Designation').fill('Fitter'); await save(page).click(); await expect(dialog(page)).toHaveCount(0); expect(sent[1]).toEqual({ designation: 'Fitter' }); expect(await now()).toBe('+919000011111');
     await button(page).click(); await box(page, 'Phone').fill('9000044444'); await save(page).click(); await expect(dialog(page)).toHaveCount(0); expect(await now()).toBe('+919000044444'); await expect(fact(page, 'Phone')).toContainText('••••••4444'); await expect(page.locator('#main')).not.toContainText('9000044444');
   });
+});
+
+/* ---------- a colleague changes the same employee while Edit is open ---------- */
+async function colleague(baseURL: string, id: string, data: object) {
+  const { request } = await import('@playwright/test'); const r = await request.newContext({ baseURL, storageState: stateFor(WRITER) }); await send(r, 'patch', `/hr/employees/${id}`, { id, ...data }); await r.dispose();
+}
+/** Coming back to the window: the page asks the server again by itself. */
+async function comeBack(p: Page, id: string) {
+  const again = p.waitForResponse((r) => r.request().method() === 'GET' && r.url().includes(`/api/hr/employees/${id}`)); await p.evaluate(() => window.dispatchEvent(new Event('visibilitychange'))); await again; await p.waitForTimeout(500);
+}
+for (const who of [WRITER, MASKED]) test.describe(`a colleague’s change, saved by ${who}`, () => {
+  test.use({ storageState: stateFor(who) });
+  for (const refreshed of [false, true]) test(`841-8 ${who}, ${refreshed ? 'after the page refreshed itself behind the form' : 'with no refresh'}: saving does not undo it`, async ({ page, baseURL }) => {
+    const e = await make(baseURL!); const sent = patches(page); await edit(page, e.id); await box(page, 'Designation').fill('Mine');
+    const theirs = { name: `Theirs ${e.code}`, phone: '9000055555', joinedOn: '2023-07-08' }; await colleague(baseURL!, e.id, theirs); if (refreshed) await comeBack(page, e.id);
+    await expect(box(page, 'Designation'), 'what I typed is still there').toHaveValue('Mine'); N(`${who} refreshed ${refreshed}, form shows`, { name: await box(page, 'Name').inputValue(), phone: await box(page, 'Phone').inputValue() });
+    await save(page).click(); await page.waitForTimeout(2000); const after = await stored(baseURL!, e.id); N(`${who} refreshed ${refreshed}`, { sent, after, open: await dialog(page).count(), errors: await errors(page).catch(() => []) });
+    expect(after).toEqual({ code: e.code, name: theirs.name, phone: '+919000055555', designation: 'Mine', joinedOn: theirs.joinedOn }); expect(sent).toEqual([{ designation: 'Mine' }]);
+    await expect(dialog(page)).toHaveCount(0); await expect(page.getByRole('heading', { level: 1, name: new RegExp(theirs.name) })).toBeVisible();
+  });
+});
+test('841-8 a colleague clears the phone, or changes the code, while Edit is open', async ({ page, baseURL }) => {
+  const e = await make(baseURL!); const sent = patches(page); await edit(page, e.id); const c = code(); await colleague(baseURL!, e.id, { phone: null, code: c }); await comeBack(page, e.id); await box(page, 'Name').fill(`Mine ${c}`); await save(page).click(); await expect(dialog(page)).toHaveCount(0);
+  expect(await stored(baseURL!, e.id)).toEqual({ code: c, name: `Mine ${c}`, phone: null, designation: 'Mechanic', joinedOn: '2024-04-01' }); expect(sent).toEqual([{ name: `Mine ${c}` }]);
 });
