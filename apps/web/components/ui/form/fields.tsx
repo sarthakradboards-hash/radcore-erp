@@ -21,8 +21,8 @@ function Frame({ id, label, hint, error, required, children }: { id: string; lab
   return (
     <div className="kit-field" data-required={required || undefined}>
       <label htmlFor={id}>{label}</label>
-      {hint !== undefined && <p id={`${id}-hint`} className="kit-field-hint">{hint}</p>}
       {children}
+      {hint !== undefined && <p id={`${id}-hint`} className="kit-field-hint">{hint}</p>}
       {error?.message !== undefined && <p id={`${id}-error`} className="kit-field-error">{error.message}</p>}
     </div>
   );

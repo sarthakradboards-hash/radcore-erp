@@ -174,12 +174,11 @@ button, input, select, textarea {
 /* Grouped fields (RAD-277): a rule and a heading with even gaps under it, so a group inside a group is never a box in a box. */
 :where(fieldset:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-inline-size: 0; margin: 0; padding: var(--space-3) 0 0;
   border: 0; border-block-start: 1px solid var(--border-subtle); }
-:where(fieldset > legend) { padding: 0; padding-inline-end: var(--space-2); font-weight: 600; }
+/* Floated, so the heading sits under the rule as every group's does, not on it. */
+:where(fieldset > legend) { padding: 0; font-weight: 600; float: inline-start; inline-size: 100%; }
 :where(fieldset > button) { justify-self: start; }
-/* A group inside a group is a light panel. A form's own wrapper (.kit-form-controls) doesn't count as a group; the floated
-   legend is laid out inside the panel's padding rather than on its edge. */
+/* A group inside a group is a light panel. A form's own wrapper (.kit-form-controls) doesn't count as a group. */
 :where(fieldset:not(.kit-form-controls) fieldset:not(.kit-radios)) { padding: var(--space-3); border: 0; border-radius: var(--radius-md); background: var(--surface); }
-:where(fieldset:not(.kit-form-controls) fieldset:not(.kit-radios) > legend) { float: inline-start; inline-size: 100%; }
 
 /* Links inside text are underlined, so they are not told apart by colour alone (A6). */
 a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.15em; }
