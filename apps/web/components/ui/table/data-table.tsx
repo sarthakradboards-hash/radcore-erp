@@ -84,8 +84,10 @@ type Props<T, K extends string> = {
   tools?: ReactNode;
   /** How many records the list holds in all, where the server says: the foot then reads "8 of 24 shown". */
   inAll?: number | undefined;
-  /** The list is what the page is about: the page's heading names it (no caption shown) and a phone shows rows as cards. */
+  /** The list is what the page is about: the page's heading names it (no caption shown). */
   main?: boolean;
+  /** A phone shows rows as cards, so no amount, status or button hides off the side. False for a report or ledger, which scrolls. */
+  cards?: boolean;
   /** A filter is on: the phone's Filters button says so, as the filters themselves are folded away there. */
   filtersOn?: boolean;
   /** Drawn in place of the table (the items as picture cards), under the same tools, which so keep what was typed and focus. */
@@ -98,7 +100,7 @@ type Props<T, K extends string> = {
 };
 
 export function DataTable<T extends RowData, K extends string = string>(
-  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, inAll, main = false, filtersOn = false, instead, view, withTicked }: Props<T, K>,
+  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, inAll, main = false, cards = true, filtersOn = false, instead, view, withTicked }: Props<T, K>,
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
@@ -199,7 +201,7 @@ export function DataTable<T extends RowData, K extends string = string>(
   if (instead !== undefined) return <div className="kit-table">{bar}{instead}</div>;
 
   return (
-    <div className={main ? 'kit-table kit-table-main' : 'kit-table'}>
+    <div className={['kit-table', main && 'kit-table-main', cards && 'kit-table-cards'].filter(Boolean).join(' ')}>
       {bar}
       {filtering && list.items.length > 0 && shown.length === 0 ? <p role="status">{t('find.table.noMatch')}</p> : null}
       {/* Scrolls sideways on a narrow screen; focusable so a keyboard can scroll it too. */}
@@ -216,7 +218,7 @@ export function DataTable<T extends RowData, K extends string = string>(
                       <input type="checkbox" aria-label={t('kit.table.pickAll')} checked={allTicked}
                         ref={(el) => { if (el !== null) el.indeterminate = !allTicked && ticked.length > 0; }}
                         onChange={() => setPicked(allTicked ? new Set() : new Set([...picked, ...open.map(rowKey)]))} />
-                      <span className="kit-narrow-only">{t('kit.table.pickAllShort')}</span>
+                      <span>{t('kit.table.pickAllShort')}</span>
                     </label>
                   )}
                 </th>
@@ -260,7 +262,7 @@ export function DataTable<T extends RowData, K extends string = string>(
                 </td>
                 {columns.map((c) => (
                   <td key={c.id} id={c === columns[0] ? `${captionId}-r${encodeURIComponent(row.id)}` : undefined} className={c.numeric === true ? 'kit-numeric' : undefined}
-                    data-col={c.id} data-minor={(typeof c.minor === 'function' ? c.minor(row.original) : c.minor) === true ? true : undefined}>
+                    data-col={c.id} data-label={c.header} data-minor={(typeof c.minor === 'function' ? c.minor(row.original) : c.minor) === true ? true : undefined}>
                     {c.id === 'status' && statusOf(row.original) !== undefined
                       ? <span className="kit-badge" data-tone={toneOf(statusOf(row.original)!)}>{c.cell(row.original)}</span>
                       : c.badge !== undefined ? <span className="kit-badge" data-tone={c.badge(row.original)}>{c.cell(row.original)}</span> : keepWhole(c.cell(row.original))}

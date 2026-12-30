@@ -42,7 +42,7 @@ export default function OpeningDocumentPage() {
         <dt>{t('books.documents.col.open')}</dt><dd>{amountText(d.open)}</dd>
       </dl>
       {d.lines.length === 0 ? null : (
-        <div className="kit-table">
+        <div className="kit-table kit-table-stack">
           <div className="kit-table-scroll" role="region" aria-label={t('books.documents.lines')} tabIndex={0}>
             <table>
               <caption>{t('books.documents.lines')}</caption>
@@ -57,10 +57,10 @@ export default function OpeningDocumentPage() {
               <tbody>
                 {d.lines.map((l) => (
                   <tr key={l.id}>
-                    <td className="kit-numeric">{`${l.gstRate}%`}</td>
-                    <td className="kit-numeric">{amountText(l.taxable)}</td>
-                    <td className="kit-numeric">{amountText(l.tax)}</td>
-                    {l.left === null ? null : <td className="kit-numeric">{t('books.documents.left', { taxable: formatMoney(l.left.taxable), tax: formatMoney(l.left.tax) })}</td>}
+                    <td data-label={t('books.documents.col.rate')} className="kit-numeric">{`${l.gstRate}%`}</td>
+                    <td data-label={t('books.documents.col.taxable')} className="kit-numeric">{amountText(l.taxable)}</td>
+                    <td data-label={t('books.documents.col.tax')} className="kit-numeric">{amountText(l.tax)}</td>
+                    {l.left === null ? null : <td data-label={t('books.documents.col.left')} className="kit-numeric">{t('books.documents.left', { taxable: formatMoney(l.left.taxable), tax: formatMoney(l.left.tax) })}</td>}
                   </tr>
                 ))}
               </tbody>

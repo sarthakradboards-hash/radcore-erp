@@ -71,7 +71,7 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/reports/ageing', label: 'reports.nav.ageing', perm: 'reports:read', menu: 'menu.reporting' },
   { href: '/accounts/collect', label: 'books.nav.collect', perm: 'receivables:read' },
   { href: '/accounts/payments', label: 'books.nav.pay', perm: 'payments:read' },
-  { href: '/accounts/bank', label: 'books.nav.bank', perm: 'bank:read', also: 'money_accounts:read' },
+  { href: '/accounts/bank', label: 'books.nav.bank', perm: 'bank:read', also: 'money_accounts:read', menu: 'menu.more' },
   { href: '/accounts/bank/reconciliation', label: 'books.nav.reconciliation', perm: 'bank:read', also: 'money_accounts:read', menu: 'menu.more' },
   { href: '/accounts/payments/approvals', label: 'books.nav.payApprovals', perm: 'payments:approve', also: 'payments:read', menu: 'menu.approvals' },
   { href: '/accounts/transfers', label: 'books.nav.transfers', perm: 'payments:read', menu: 'menu.more' },

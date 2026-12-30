@@ -49,9 +49,18 @@ test('at 1280 px the menus sit beside the app name, and there is no Menu button'
   await expect(menu(page).getByRole('button', { name: 'Configuration' })).toBeFocused();
 });
 
+test('at 1366 px the menus of the accounts app stand on one row', async ({ page, baseURL }) => {
+  await open(page, baseURL!, 1366);
+  const rows = await page.locator('.shell-app-menus > li').evaluateAll((all) => new Set(all.map((li) => (li as HTMLElement).offsetTop)).size);
+  expect(rows).toBe(1);
+});
+
 test('at 320 px a two-digit bell count leaves every top-bar button a big enough target (RAD-208)', async ({ page, baseURL }) => {
   await page.route('**/api/me/notifications/unread*', (r) => r.fulfill({ json: { unread: 12 } }));
   await open(page, baseURL!, 320);
   await expect(page.locator('.bell-count')).toHaveText('12');
+  const edges = await page.locator('.shell-header button:visible').evaluateAll((all) => all.map((b) => b.getBoundingClientRect()).map((r) => [r.left, r.right] as const));
+  edges.slice(1).forEach(([left], i) => expect(left - edges[i]![1]).toBeGreaterThanOrEqual(8));
+  expect(edges.at(-1)![1]).toBeLessThanOrEqual(320);
   await expectAccessible(page);
 });

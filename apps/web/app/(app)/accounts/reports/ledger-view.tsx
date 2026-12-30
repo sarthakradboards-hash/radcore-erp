@@ -49,7 +49,7 @@ export function LedgerView({ caption, list, withAccount = false, withOtherSide =
           <dt>{t('reports.ledger.closing')}</dt><dd>{formatMoney(range.closing)}</dd>
         </dl>
       )}
-      <DataTable caption={caption} columns={columns} rowKey={(l) => l.journalLineId} list={list} empty={t('reports.ledger.empty')} />
+      <DataTable cards={false} caption={caption} columns={columns} rowKey={(l) => l.journalLineId} list={list} empty={t('reports.ledger.empty')} />
     </>
   );
 }
