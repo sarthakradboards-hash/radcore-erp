@@ -34,6 +34,9 @@ test.beforeAll(async ({ browser, baseURL }) => {
     const orders = async (name: string, count: number) => {
       const { id: supplierId } = await api<{ id: string }>(r, '/parties', { name, kinds: ['supplier'], gstin: null, pan: null, composition: false,
         stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
+      // A draft bill of one charge too (no receipt needed), for the menu-link test below.
+      await api(r, '/purchasing/bills', { supplierId, businessDate: today, supplierInvoiceNumber: `PS-${u}-${count}`, supplierInvoiceDate: today,
+        supplierGstin: null, statedTotal: '100.00', fileId: null, notes: null, lines: [{ kind: 'charge', charge: 'freight', description: 'Freight', hsn: '9965', amount: '100.00' }] });
       for (let n = 0; n < count; n += 1) {
         await api(r, '/purchasing/orders', { supplierId, businessDate: today, expectedBy: null, notes: null, lines: [{ itemId, qty: '1', rate: '100' }], texts: [] });
       }
@@ -55,4 +58,24 @@ test('a purchase order past the first page is found by its supplier’s name', a
   await expect(table.getByRole('cell', { name: OLD })).toHaveCount(1);
   await expect(table.getByRole('cell', { name: NEW })).toHaveCount(0);
   await expectAccessible(page);
+});
+
+// A dashboard or Home link opens a list on one status; the menu's plain link to the same page then shows every status again.
+test('the menu link shows every status again', async ({ page }) => {
+  for (const [path, link, status] of [['/purchases/orders', 'Purchase orders', 'Cancelled'], ['/purchases/bills', 'Bills', 'Cancelled']] as const) {
+    await page.goto(`${path}?status=${status.toLowerCase()}`);
+    const all = page.getByRole('button', { name: /^All\b/ });
+    await expect(page.getByRole('button', { name: new RegExp(`^${status}`) })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('cell', { name: 'Draft', exact: true })).toHaveCount(0);
+    await page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: link, exact: true }).click();
+    await expect(all).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('cell', { name: 'Draft', exact: true }).first()).toBeVisible();
+  }
+  // Bills' Paid filter is in the address too, so the menu link clears it with the rest.
+  await page.goto('/purchases/bills?paid=paid');
+  const any = page.getByRole('button', { name: 'Any payment', exact: true });
+  await expect(page.getByRole('button', { name: 'Paid', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Bills', exact: true }).click();
+  await expect(any).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('cell', { name: 'Draft', exact: true }).first()).toBeVisible();
 });

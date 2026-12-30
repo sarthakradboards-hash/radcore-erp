@@ -4,12 +4,12 @@
 // server's: the cards sum or compare them exactly (decimals), and never estimate. Stock value is on the stores dashboard.
 import { profitAndLossContract, ageingContract, balanceSheetContract, listMoneyAccounts } from '@radcore/lib-accounts/contract';
 import { getGstr3b } from '@radcore/lib-gst/contract';
-import { dec, formatDate, formatMoney, indiaDate, sum, type Span } from '@radcore/lib-common';
+import { dec, financialYear, formatDate, formatMoney, indiaDate, sum, type Span } from '@radcore/lib-common';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiQueries, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { Area, Bars, ChartCard, StackedBars } from '../charts.tsx';
-import { Card, Failed, lastMonths, monthName, Tabs } from '../parts.tsx';
+import { Card, Failed, lastMonths, monthName, Opens, Tabs } from '../parts.tsx';
 import '../dashboard.css';
 
 /** This month against last, from the server's two figures: words as well as the arrow, never colour alone. */
@@ -38,21 +38,23 @@ function BooksFigures({ months }: { months: Span[] }) {
   const [before, now] = pl.map((q) => q.data);
   const [last, current] = months.slice(-2).map(monthName) as [string, string];
   const failed = pl.some((q) => q.error !== null);
+  const month = months.at(-1)!;
+  const report = `/accounts/reports/profit-and-loss?from=${month.start}&to=${month.end}`;
   return (
     <>
       <Card tint={0} label={t('dash.salesMonth', { month: current })}>
-        {failed ? <Failed /> : now === undefined ? null : <p className="dash-kpi-value">{formatMoney(now.totals.income)}</p>}
+        {failed ? <Failed /> : now === undefined ? null : <p className="dash-kpi-value"><Opens href={report}>{formatMoney(now.totals.income)}</Opens></p>}
         {now !== undefined && before !== undefined ? <Change now={now.totals.income} before={before.totals.income} beforeMonth={last} /> : null}
       </Card>
       <Card tint={1} label={t('dash.profitMonth', { month: current })}>
-        {failed ? <Failed /> : now === undefined ? null : <p className="dash-kpi-value">{formatMoney(now.totals.profit)}</p>}
+        {failed ? <Failed /> : now === undefined ? null : <p className="dash-kpi-value"><Opens href={report}>{formatMoney(now.totals.profit)}</Opens></p>}
         {now !== undefined && before !== undefined ? <Change now={now.totals.profit} before={before.totals.profit} beforeMonth={last} /> : null}
       </Card>
-      {([['dash.toCollect', receivable, 2], ['dash.toPay', payable, 3]] as const).map(([label, q, tint]) => (
+      {([['dash.toCollect', receivable, 2, 'receivable'], ['dash.toPay', payable, 3, 'payable']] as const).map(([label, q, tint, side]) => (
         <Card key={label} tint={tint} label={t(label)}>
           {q.error !== null ? <Failed /> : q.data === undefined ? null : (
             <>
-              <p className="dash-kpi-value">{formatMoney(q.data.totals.balance)}</p>
+              <p className="dash-kpi-value"><Opens href={`/accounts/reports/ageing?side=${side}`}>{formatMoney(q.data.totals.balance)}</Opens></p>
               <p className="dash-kpi-note">{t('dash.overdue', { amount: formatMoney(overdue(q.data.totals)) })}</p>
             </>
           )}
@@ -102,16 +104,19 @@ function BooksCharts({ months }: { months: Span[] }) {
 
 /** Cash in hand and each bank: their balances on the balance sheet today. */
 function CashBank() {
+  const mayLedger = useMe().permissions.includes('journal:read');
   const accounts = useApiQuery(listMoneyAccounts, {});
   const sheet = useApiQuery(balanceSheetContract, {});
   if (accounts.error !== null || sheet.error !== null) return <Card tint={0} label={t('dash.cashBank')}><Failed /></Card>;
   if (accounts.data === undefined || sheet.data === undefined) return <Card tint={0} label={t('dash.cashBank')}>{null}</Card>;
   const ids = new Set(accounts.data.items.map((a) => a.id));
   const rows = sheet.data.assets.filter((a) => ids.has(a.accountId));
+  const today = indiaDate(new Date());
+  const ledger = (id: string) => (mayLedger ? `/accounts/reports/ledger?accountId=${id}&from=${financialYear(today).start}&to=${today}` : undefined);
   return (
     <Card tint={0} label={t('dash.cashBank')}>
       <p className="dash-kpi-value">{formatMoney(sum(rows.map((r) => r.amount)))}</p>
-      <ul className="dash-kpi-list">{rows.map((r) => <li key={r.accountId}>{r.name}: {formatMoney(r.amount)}</li>)}</ul>
+      <ul className="dash-kpi-list">{rows.map((r) => <li key={r.accountId}><span id={`cash-${r.accountId}`}>{r.name}</span>: <Opens also={`cash-${r.accountId}`} href={ledger(r.accountId)}>{formatMoney(r.amount)}</Opens></li>)}</ul>
     </Card>
   );
 }
@@ -126,7 +131,7 @@ function GstFigure({ month }: { month: Span }) {
     <Card tint={3} label={t('dash.gstDue', { month: monthName(month) })}>
       {q.error !== null ? <Failed /> : r === undefined ? null : (
         <>
-          <p className="dash-kpi-value">{formatMoney(sum(HEADS.map((h) => r.cash[h])))}</p>
+          <p className="dash-kpi-value"><Opens href={`/accounts/gst/gstr3b?month=${month.label}`}>{formatMoney(sum(HEADS.map((h) => r.cash[h])))}</Opens></p>
           <p className="dash-kpi-note">{t('dash.gstCarried', { amount: formatMoney(sum(HEADS.map((h) => r.carried[h]))) })}</p>
         </>
       )}

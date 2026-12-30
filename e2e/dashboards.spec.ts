@@ -1,7 +1,7 @@
 // RAD-211, in a real browser: the owner summary shows every tile and its numbers are the reports' own; a seller whose role sees
 // only their own records gets none of the others' figures and no costs; a stores role without cost:read sees quantities only.
 import { randomUUID } from 'node:crypto';
-import type { APIRequestContext, Page } from '@playwright/test';
+import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSession, seedOwnScope, seedPerson, seedRole, type Person } from './people.ts';
 import { seedMonthSales } from './seed-month.ts';
@@ -19,6 +19,7 @@ let owner: Person;
 let seller: Person;
 let stores: Person;
 let hr: Person;
+let books: Person;
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
   // Leave the page first: its reads that start after the cookies change (a place's valuation after the places list) would be refused.
@@ -39,12 +40,14 @@ const figure = (page: Page, label: string) => tile(page, label).locator('.dash-k
 
 test.beforeAll(async ({ baseURL }) => {
   await seedRole('dash_owner', 'E2E dashboards, owner', ['session:read', 'reports:read', 'payments:read', 'payments:write', 'cost:read', 'locations:read',
-    'stock:read', 'money_accounts:read', 'jobs:read', 'jobs:reports', 'sales:read', 'employees:read']);
+    'stock:read', 'money_accounts:read', 'jobs:read', 'jobs:reports', 'sales:read', 'employees:read', 'gst:returns', 'journal:read']);
   await seedRole('dash_seller', 'E2E dashboards, own sales', ['session:read', 'sales:read']);
   await seedOwnScope('dash_seller', 'sales:read');
   await seedRole('dash_hr', 'E2E dashboards, HR with pay', ['session:read', 'employees:read', 'pay:read']);
   await seedRole('dash_stores', 'E2E dashboards, stores without costs', ['session:read', 'reports:read', 'stock:read', 'locations:read']);
+  await seedRole('dash_books', 'E2E dashboards, books without the journal', ['session:read', 'reports:read', 'money_accounts:read']);
   hr = await seedPerson('dash_hr', { name: `E2E Dash HR ${R}` });
+  books = await seedPerson('dash_books', { name: `E2E Dash Books ${R}` });
   [owner, seller, stores] = [await seedPerson('dash_owner', { name: `E2E Dash Owner ${R}` }), await seedPerson('dash_seller', { name: `E2E Dash Seller ${R}` }),
     await seedPerson('dash_stores', { name: `E2E Dash Stores ${R}` })];
   const [sale] = await seedMonthSales(today, ['20000', '10000'], R);
@@ -182,4 +185,94 @@ test('no dashboard scrolls sideways at 320 px, with the longest period chosen', 
       expect(await wide(), path).toBeLessThanOrEqual(0);
     }
   }
+});
+
+// RAD-262: each linked figure against the list it opens.
+/** Every page of the list on screen. */
+async function everyPage(page: Page): Promise<void> {
+  const more = page.getByRole('button', { name: 'Show more', exact: true });
+  await page.waitForLoadState('networkidle');
+  while (await more.isVisible()) {
+    await more.click();
+    await page.waitForLoadState('networkidle');
+  }
+}
+const sumOf = async (cells: Locator) => (await cells.allTextContents()).reduce((s, c) => s + Number(num(c)), 0).toFixed(2);
+/** The list's own total under a column, all its pages read. */
+async function foot(page: Page, column: string): Promise<string> {
+  await everyPage(page);
+  const i = (await page.locator('thead th').allTextContents()).findIndex((h) => h.startsWith(column));
+  return (await page.locator('tfoot').count()) === 0 ? '0' : num(await page.locator('tfoot td').nth(i).textContent());
+}
+const rowsOf = (table: string) => async (page: Page) => {
+  await everyPage(page);
+  return String(await page.getByRole('table', { name: table, exact: true }).locator('tr[data-row]').count());
+};
+const after = (term: string) => async (page: Page) => num(await page.locator(`dt:text-is("${term}") + dd`).textContent());
+const total = (table: string) => async (page: Page) => num(await page.getByRole('table', { name: table, exact: true }).locator('tfoot td').last().textContent());
+const valuation = async (page: Page) => num(await page.locator('p', { hasText: 'Value of the stock listed' }).locator('strong').textContent());
+/** Clicks the figure and reads the list behind it: both again if another journey posted in between. */
+async function opens(page: Page, dashboard: string, link: (page: Page) => Locator, listed: (page: Page) => Promise<string>): Promise<void> {
+  await expect(async () => {
+    await page.goto(dashboard);
+    await page.waitForLoadState('networkidle');
+    const a = link(page);
+    const said = Number(num(await a.textContent({ timeout: 5_000 })));
+    const href = await a.getAttribute('href');
+    await a.click();
+    await expect(page).toHaveURL((u) => u.pathname === href!.split('?')[0]);
+    await page.waitForLoadState('networkidle');
+    expect(Number(await listed(page)), `${dashboard} → ${href}`).toBe(said);
+  }).toPass({ timeout: 45_000 });
+}
+const linked = (label: string) => (page: Page) => figure(page, label).getByRole('link');
+
+test('each linked figure opens a list that adds up to it', async ({ page, baseURL }) => {
+  test.setTimeout(600_000);
+  await signedIn(page, baseURL!, owner);
+  const month = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' }).format(new Date(`${monthStart}T00:00:00Z`));
+  // A link is named with its card's label, and its focus ring shows on the accent card.
+  await page.goto('/dashboard');
+  const income = linked('Income')(page);
+  await expect(income).toHaveAccessibleName(/^Income .*[0-9]/);
+  await income.focus();
+  const [ring, ink] = await income.evaluate((e) => [getComputedStyle(e).outlineColor, getComputedStyle(e.closest('.dash-kpi')!).color]);
+  expect(ring).toBe(ink);
+
+  // The list reads its choices from the address alone: a plain address, as the menu link gives, shows everything.
+  await linked('Collections')(page).click();
+  const receipt = page.getByRole('button', { name: 'Receipt', exact: true });
+  const fromBox = page.getByRole('search').locator('input[type="date"]').first();
+  await expect(receipt).toHaveAttribute('aria-pressed', 'true');
+  await expect(fromBox).toHaveValue(monthStart);
+  await page.evaluate(() => window.history.replaceState(null, '', window.location.pathname));
+  await expect(receipt).toHaveAttribute('aria-pressed', 'false');
+  await expect(fromBox).toHaveValue('');
+
+  await opens(page, '/dashboard', linked('Income'), total('Income'));
+  await opens(page, '/dashboard', linked('Collections'), (p) => foot(p, 'Amount'));
+  await opens(page, '/dashboard', linked('To collect'), after('Balance'));
+  await opens(page, '/dashboard', linked('To pay'), after('Balance'));
+  await opens(page, '/dashboard', linked('Stock value'), valuation);
+  await opens(page, '/dashboard', linked('Open service jobs'), rowsOf('Jobs'));
+  await opens(page, '/dashboard/sales', linked(`Invoiced, ${month}`), (p) => foot(p, 'Invoice total'));
+  await opens(page, '/dashboard/sales', linked('Invoiced, last 6 months'), (p) => foot(p, 'Invoice total'));
+  await opens(page, '/dashboard/sales', linked('Draft invoices'), rowsOf('Invoices'));
+  await opens(page, '/dashboard/sales', (p) => tile(p, 'Draft invoices').getByRole('link', { name: /draft deliver/ }), rowsOf('Deliveries'));
+  await opens(page, '/dashboard/accounts', linked(`Income, ${month}`), total('Income'));
+  await opens(page, '/dashboard/accounts', linked('To collect'), after('Balance'));
+  await opens(page, '/dashboard/accounts', (p) => tile(p, 'Cash and bank').getByRole('link').first(), after('Closing balance'));
+  await opens(page, '/dashboard/accounts', linked(`GST to pay in cash, ${month}`),
+    async (p) => sumOf(p.getByRole('table', { name: /^Table 6\.1/ }).locator('tbody td:last-child')));
+  await opens(page, '/dashboard/stores', linked('Stock value'), valuation);
+  await opens(page, '/dashboard/hr', linked('Headcount'), rowsOf('Employees'));
+  await opens(page, '/workshop/dashboard', linked('Open jobs'), rowsOf('Jobs'));
+  await opens(page, '/workshop/dashboard', linked('Overdue jobs'), rowsOf('Jobs'));
+  await opens(page, '/workshop/dashboard', linked('Estimates to prepare'), rowsOf('Jobs'));
+
+  // Figures whose list the person may not read stay plain text: a ledger needs journal:read.
+  await signedIn(page, baseURL!, books);
+  await page.goto('/dashboard/accounts');
+  await expect(tile(page, 'Cash and bank').locator('li').first()).toBeVisible();
+  await expect(tile(page, 'Cash and bank').getByRole('link')).toHaveCount(0);
 });

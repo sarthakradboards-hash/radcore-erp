@@ -28,6 +28,9 @@
 .dash-kpi[data-tint='4'] { background: var(--tint-4); }
 .dash-kpi-label { margin: 0; font-weight: 600; }
 .dash-kpi-value { margin: var(--space-2) 0 0; font-size: 1.6rem; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dash-kpi-value a, .dash-kpi-note a, .dash-kpi-list a { color: inherit; }
+/* The focus ring is the accent colour, which this card is filled with. */
+.dash-kpi[data-tint='0'] a:focus-visible { outline-color: var(--on-accent); }
 .dash-kpi-note, .dash-kpi-list { margin: var(--space-1) 0 0; }
 .dash-kpi-list { padding: 0; list-style: none; }
 .dash-kpi[data-tint='0'] .kit-form-alert { color: inherit; }

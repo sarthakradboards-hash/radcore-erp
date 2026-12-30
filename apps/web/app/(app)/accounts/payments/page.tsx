@@ -5,14 +5,13 @@
 import { formatDate, formatMoney } from '@radcore/lib-common';
 import { listPaymentsContract } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
-import { useState } from 'react';
 import type { z } from 'zod';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
-import type { ListFilterValue } from '../../../../components/ui/table/list-filter.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ChoiceButtons } from '../../admin/shared.tsx';
 import { DocList } from '../../doc-list.tsx';
+import { chooseInUrl, useListFilter, useShowFromUrl } from '../../show-from-url.ts';
 
 type Row = z.output<typeof listPaymentsContract.output>['items'][number];
 const KINDS = ['receipt', 'payment', 'refund'] as const;
@@ -30,17 +29,17 @@ const columns: Column<Row>[] = [
 ];
 
 export default function PaymentsPage() {
-  const [kind, setKind] = useState<(typeof KINDS)[number] | 'all'>('all');
-  const [status, setStatus] = useState<(typeof STATUSES)[number] | 'all'>('all');
-  const [filter, setFilter] = useState<ListFilterValue>({});
+  const kind = useShowFromUrl(KINDS, 'kind');
+  const status = useShowFromUrl(STATUSES);
+  const { filter, dates, onFilter } = useListFilter();
   const list = useApiList(listPaymentsContract, { filter: { ...(kind === 'all' ? {} : { kind }), ...(status === 'all' ? {} : { status }), ...filter } });
   return (
     <DocList title={t('books.pay.list.title')} intro={t('books.pay.list.intro')} label={t('books.pay.list.col.status')}
-      show={status} onShow={setStatus} all={t('books.pay.list.all')} statuses={STATUSES} name={(s) => t(`books.pay.status.${s}`)}
-      tools={<ChoiceButtons label={t('books.pay.list.col.kind')} value={kind} onChange={setKind} options={[
+      show={status} onShow={(s) => chooseInUrl({ status: s })} all={t('books.pay.list.all')} statuses={STATUSES} name={(s) => t(`books.pay.status.${s}`)}
+      tools={<ChoiceButtons label={t('books.pay.list.col.kind')} value={kind} onChange={(k) => chooseInUrl({ kind: k })} options={[
         { value: 'all', label: t('books.pay.list.all') }, ...KINDS.map((k) => ({ value: k, label: t(`books.pay.kind.short.${k}`) })),
       ]} />}
       add={{ may: 'payments:write', href: '/accounts/payments/new', label: t('books.pay.list.new') }}
-      onFilter={setFilter} list={list} columns={columns} empty={t('books.pay.list.empty')} />
+      onFilter={onFilter} dates={dates} list={list} columns={columns} empty={t('books.pay.list.empty')} />
   );
 }

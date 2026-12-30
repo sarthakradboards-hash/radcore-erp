@@ -9,7 +9,7 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { Bars, ChartCard } from '../charts.tsx';
-import { Card, Failed, Gate, Note, Tabs } from '../parts.tsx';
+import { Card, Failed, Gate, Note, Opens, Tabs } from '../parts.tsx';
 import { latestPaid } from '../payroll-months.ts';
 import '../dashboard.css';
 
@@ -21,7 +21,7 @@ function Headcount() {
   useEffect(() => { if (list.hasNextPage && !list.isFetchingNextPage) list.fetchNextPage(); });
   return (
     <Card tint={0} label={t('dash.headcount')}>
-      {list.error !== null ? <Failed /> : list.isPending || list.hasNextPage ? null : <p className="dash-kpi-value">{list.items.length}</p>}
+      {list.error !== null ? <Failed /> : list.isPending || list.hasNextPage ? null : <p className="dash-kpi-value"><Opens href="/hr/employees">{list.items.length}</Opens></p>}
       <Note>{t(list.items.length === 1 ? 'dash.activeEmployees.one' : 'dash.activeEmployees.other')}</Note>
     </Card>
   );

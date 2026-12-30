@@ -9,7 +9,7 @@ import { t } from '../../lib/i18n/index.ts';
 import { ChoiceButtons } from './admin/shared.tsx';
 
 const TONES = { not_paid: 'danger', partially_paid: 'warn', paid: 'ok', reversed: 'neutral' } as const;
-const STATUSES = ['not_paid', 'partially_paid', 'paid', 'reversed'] as const satisfies readonly PaymentStatus[];
+export const PAYMENT_STATES = ['not_paid', 'partially_paid', 'paid', 'reversed'] as const satisfies readonly PaymentStatus[];
 export type PaymentShow = PaymentStatus | 'all';
 
 export function PaymentBadge({ status }: { status: PaymentStatus }) {
@@ -19,7 +19,7 @@ export function PaymentBadge({ status }: { status: PaymentStatus }) {
 export function PaymentFilter({ value, onChange }: { value: PaymentShow; onChange: (value: PaymentShow) => void }) {
   return (
     <ChoiceButtons<PaymentShow> label={t('books.pay.paid.label')} value={value} onChange={onChange} options={[
-      { value: 'all', label: t('books.pay.paid.any') }, ...STATUSES.map((s) => ({ value: s, label: t(`books.pay.paid.${s}`) })),
+      { value: 'all', label: t('books.pay.paid.any') }, ...PAYMENT_STATES.map((s) => ({ value: s, label: t(`books.pay.paid.${s}`) })),
     ]} />
   );
 }

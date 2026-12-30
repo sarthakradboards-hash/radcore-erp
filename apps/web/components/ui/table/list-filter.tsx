@@ -2,18 +2,31 @@
 // A list's search box and date range (RAD-208), above the table. Applies on Submit, and its fields are uncontrolled for the
 // reason SearchBox's are: what was typed before the scripts loaded is still there, and the fields have no name, so nothing
 // typed reaches the address bar.
-import { useId, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import '../form/form.css';
 import { t } from '../../../lib/i18n/index.ts';
 
 export type ListFilterValue = { search?: string; dates?: { from?: string; to?: string } };
 
-export function ListFilter({ onChange, searchLabel = t('kit.filter.search') }: { onChange: (value: ListFilterValue) => void; searchLabel?: string | undefined }) {
+export function ListFilter({ onChange, searchLabel = t('kit.filter.search'), dates }: {
+  onChange: (value: ListFilterValue) => void; searchLabel?: string | undefined;
+  /** The range the page filters by, where it keeps it in its address: shown in the boxes, and followed. */
+  dates?: ListFilterValue['dates'];
+}) {
   const id = useId();
   const search = useRef<HTMLInputElement>(null);
   const from = useRef<HTMLInputElement>(null);
   const to = useRef<HTMLInputElement>(null);
   const unmark = () => to.current?.setCustomValidity('');
+  const [start, end] = [dates?.from, dates?.to];
+  // Only when the range changes, so a date typed before the scripts loaded stays.
+  const shown = useRef('|');
+  useEffect(() => {
+    const range = `${start ?? ''}|${end ?? ''}`;
+    if (range === shown.current) return;
+    shown.current = range;
+    [from.current!.value, to.current!.value] = [start ?? '', end ?? ''];
+  }, [start, end]);
   return (
     <form role="search" className="kit-search" onSubmit={(e) => {
       e.preventDefault();
