@@ -3,16 +3,15 @@
 import { randomBytes } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { apiSignIn, seedEmployee, seedPerson, seedSetting, type Person } from './people.ts';
+import { apiSignIn, changePerson, seedEmployee, seedPerson, seedSetting, type Person } from './people.ts';
 
 const R = randomBytes(3).toString('hex').toUpperCase();
 let boss: Person;
 let worker: Person;
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  await page.context().clearCookies();
   const a = await apiSignIn(baseURL, who.email);
-  await page.context().addCookies((await a.storageState()).cookies);
+  await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
 

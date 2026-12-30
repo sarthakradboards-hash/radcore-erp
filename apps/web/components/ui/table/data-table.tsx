@@ -8,6 +8,7 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import type { z } from 'zod';
 import '../form/form.css'; // .kit-button
 import './table.css';
+import { keepWhole } from './keep-whole.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import { Favourites, type Favourite } from './favourites.tsx';
 
@@ -261,7 +262,7 @@ export function DataTable<T extends RowData, K extends string = string>(
                     data-col={c.id} data-minor={(typeof c.minor === 'function' ? c.minor(row.original) : c.minor) === true ? true : undefined}>
                     {c.id === 'status' && statusOf(row.original) !== undefined
                       ? <span className="kit-badge" data-tone={toneOf(statusOf(row.original)!)}>{c.cell(row.original)}</span>
-                      : c.badge !== undefined ? <span className="kit-badge" data-tone={c.badge(row.original)}>{c.cell(row.original)}</span> : c.cell(row.original)}
+                      : c.badge !== undefined ? <span className="kit-badge" data-tone={c.badge(row.original)}>{c.cell(row.original)}</span> : keepWhole(c.cell(row.original))}
                   </td>
                 ))}
               </tr>
