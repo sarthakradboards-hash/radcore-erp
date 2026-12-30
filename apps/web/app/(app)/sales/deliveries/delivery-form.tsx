@@ -24,14 +24,15 @@ function AddOrder({ append, hasLines }: { append: (lines: LineInput[]) => void; 
   const { control, setValue } = useFormContext<DeliveryInput>();
   const chosen = useWatch({ control, name: 'orderId' });
   const [picked, setPicked] = useState<OrderRow | null>(null);
-  const order = useApiQuery(getOrder, { id: picked?.id ?? '' }, { enabled: picked !== null }).data;
+  const read = useApiQuery(getOrder, { id: picked?.id ?? '' }, { enabled: picked !== null });
+  const order = read.data;
   // A delivery goes against one order: once its lines are in, another order's can't be added until they are removed.
   if (chosen !== '' && hasLines) return null;
   return (
     <div className="kit-field">
       <DocPicker label={t('sales.delivery.form.order')} hint={t('sales.delivery.form.order.hint')} value={picked} onChange={setPicked}
         useSearch={useConfirmedOrders} optionLabel={(o) => t('sales.delivery.form.order.option', { number: o.number ?? '', party: o.partyName })} />
-      <ActButton missing={order === undefined ? t('kit.form.pickFirst', { what: t('sales.delivery.form.order') }) : undefined}
+      <ActButton missing={picked === null ? t('kit.form.pickFirst', { what: t('sales.delivery.form.order') }) : undefined} read={{ picked: picked?.id ?? '', query: read }}
         onClick={() => {
           if (order === undefined) return;
           setValue('orderId', order.id);

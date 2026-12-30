@@ -228,6 +228,11 @@ test('a part is ordered, the job waits, and receiving it resumes the repair', as
   await page.getByRole('tab', { name: 'Parts' }).click();
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Needs ordering' }).click();
+  // Half an expected date is refused, not ordered with no date (RAD-277).
+  await page.getByLabel('Expected on').pressSequentially('1');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Expected on')).toHaveAccessibleDescription('Type the whole date, or leave the box empty.');
+  await page.getByLabel('Expected on').fill('');
   await page.getByRole('combobox', { name: /^Part/ }).selectOption({ label: `E2E fitting part ${R} (E2E-${R}-P1)` });
   await page.getByLabel('How many').fill('1');
   // A date long past, so the order is late as soon as it is made.

@@ -81,7 +81,8 @@ function AddFromPo({ onAdd }: { onAdd: (lines: BillLineInput[]) => void }) {
   const placed = useApiList(listPurchaseOrders, { filter: { supplierId, status: 'placed' } }, { limit: 1, enabled: supplierId !== '' });
   const closed = useApiList(listPurchaseOrders, { filter: { supplierId, status: 'closed' } }, { limit: 1, enabled: supplierId !== '' });
   const [picked, setPicked] = useState<PoRow | null>(null);
-  const po = useApiQuery(getPurchaseOrder, { id: picked?.id ?? '' }, { enabled: picked !== null }).data;
+  const read = useApiQuery(getPurchaseOrder, { id: picked?.id ?? '' }, { enabled: picked !== null });
+  const po = read.data;
   const usePos = (query: string) => {
     const open = useApiSearch(listPurchaseOrders, query, { params: { filter: { supplierId, status: 'placed' } } });
     const done = useApiSearch(listPurchaseOrders, query, { params: { filter: { supplierId, status: 'closed' } } });
@@ -100,7 +101,7 @@ function AddFromPo({ onAdd }: { onAdd: (lines: BillLineInput[]) => void }) {
     <div className="admin-toolbar">
       <DocPicker label={t('purchases.bill.fromPo')} hint={t('purchases.pick.hint')} value={picked} onChange={setPicked} useSearch={usePos}
         optionLabel={(p) => (p.status === 'closed' ? t('purchases.bill.poClosed', { number: p.number ?? '' }) : p.number ?? '')} />
-      <ActButton missing={po === undefined ? t('kit.form.pickFirst', { what: t('purchases.bill.fromPo') }) : undefined}
+      <ActButton missing={picked === null ? t('kit.form.pickFirst', { what: t('purchases.bill.fromPo') }) : undefined} read={{ picked: picked?.id ?? '', query: read }}
         onClick={() => { if (po !== undefined) { onAdd(rowsAmong(po.lines, po.texts, (l): BillLineInput => ({ kind: 'goods', label: `${l.name} (${l.sku}), ${po.number ?? ''}`,
           poLineId: l.id, receiptId: '', receiptLineId: '', qty: '', rate: priceText(l.rate) }))); setPicked(null); } }}>
         {t('purchases.bill.addPoLines')}
@@ -119,7 +120,8 @@ function AddFromJobWork({ onAdd }: { onAdd: (lines: BillLineInput[]) => void }) 
   // without it sees none here.
   const receipts = useApiList(listJobWorkReceipts, { filter: { partyId: supplierId, status: 'posted' } }, { limit: 50, enabled: supplierId !== '' });
   const [receiptId, setReceiptId] = useState('');
-  const receipt = useApiQuery(getJobWorkReceipt, { id: receiptId }, { enabled: receiptId !== '' }).data;
+  const read = useApiQuery(getJobWorkReceipt, { id: receiptId }, { enabled: receiptId !== '' });
+  const receipt = read.data;
   const seen = useRef(supplierId);
   useEffect(() => { if (seen.current !== supplierId) { seen.current = supplierId; setReceiptId(''); } }, [supplierId]);
   const selectId = useId();
@@ -133,7 +135,8 @@ function AddFromJobWork({ onAdd }: { onAdd: (lines: BillLineInput[]) => void }) 
         {receipts.items.map((r) => <option key={r.id} value={r.id}>{r.number}, {r.challanNumber}</option>)}
       </select>
       {receipt !== undefined && made.length === 0 ? <p>{t('purchases.bill.jobWorkNothing')}</p> : null}
-      <ActButton missing={receipt === undefined ? t('kit.form.pickFirst', { what: t('purchases.bill.fromJobWork') }) : made.length === 0 ? t('purchases.bill.jobWorkNothing') : undefined}
+      <ActButton read={{ picked: receiptId, query: read }}
+        missing={receiptId === '' ? t('kit.form.pickFirst', { what: t('purchases.bill.fromJobWork') }) : receipt !== undefined && made.length === 0 ? t('purchases.bill.jobWorkNothing') : undefined}
         onClick={() => { if (receipt !== undefined) { onAdd(made.flatMap((l) => (l.made === null ? [] : [{ kind: 'job_work' as const,
           label: `${l.made.name} (${l.made.sku}), ${receipt.number}`, jobWorkReceiptLineId: l.id, qty: asWritten(l.made.qty),
           rate: asPrice(l.made.chargeRate), hsn: '' }]))); setReceiptId(''); } }}>
