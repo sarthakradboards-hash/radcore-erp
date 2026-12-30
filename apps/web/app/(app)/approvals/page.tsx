@@ -20,7 +20,7 @@ type Open = { kind: string; row: Row } | null;
 function Panel({ children }: { children: ReactNode }) {
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => { panel.current?.focus(); }, []);
-  return <div ref={panel} tabIndex={-1}>{children}</div>;
+  return <div ref={panel} tabIndex={-1} className="approvals-panel">{children}</div>;
 }
 
 /** A kind with nothing waiting draws nothing; one that can't be read says so, and the others still show. */
