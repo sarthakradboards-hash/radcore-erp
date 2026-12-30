@@ -91,8 +91,9 @@ function Lines() {
         <AddTextButtons onSection={() => append({ kind: 'section', text: '' })} onNote={() => append({ kind: 'note', text: '' })} />
       </>
     )}>
-      {fields.map((f, i) => (rows[i]?.kind ?? 'item') !== 'item' ? (
-        <TextRowFieldset key={f.id} name="lines" i={i} kind={rows[i]?.kind === 'section' ? 'section' : 'note'} n={numberOf(i)} count={fields.length}
+      {/* The row's own kind: the watched rows are a draw behind a new one, and a section drawn first as an item line lost the cursor. */}
+      {fields.map((f, i) => f.kind !== 'item' ? (
+        <TextRowFieldset key={f.id} name="lines" i={i} kind={f.kind} n={numberOf(i)} count={fields.length}
           move={move} removeAt={removeAt} />
       ) : (
         <fieldset key={f.id} className="record-line" data-cols="2" data-row={i} tabIndex={-1}>
@@ -100,7 +101,8 @@ function Lines() {
           <ItemBox index={i} />
           <TextField name={`lines.${i}.qty`} label={t('purchases.line.qty')} inputMode="decimal" autoComplete="off" />
           <TextField name={`lines.${i}.rate`} label={t('purchases.line.rate')} inputMode="decimal" autoComplete="off" />
-          <LineAmount line={rows[i] as Extract<Row, { kind: 'item' }>} />
+          {/* The watched row can still be the one that was here before a move or a removal: no amount for that draw. */}
+          <LineAmount line={rows[i]?.kind === 'item' ? rows[i] : undefined} />
           {items.length > 1 ? (
             <RemoveLine label={t('purchases.line.remove', { n: numberOf(i) })} onClick={() => removeAt(i)} />
           ) : null}
