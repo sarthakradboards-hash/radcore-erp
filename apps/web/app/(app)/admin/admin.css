@@ -15,7 +15,12 @@
 .admin-toolbar.admin-audit-bar .kit-form { flex: 1 1 40rem; max-inline-size: none; }
 .admin-audit-bar fieldset { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
 .admin-audit-bar fieldset > :not(button) { flex: 0 1 10rem; }
-@media (max-width: 48rem) { .admin-audit-bar, .admin-audit-bar fieldset { display: grid; grid-template-columns: minmax(0, 1fr); } }
+/* The label over its box: beside it (the tool row's way), 10rem has no room for both. */
+.admin-toolbar.admin-audit-bar .kit-field { display: grid; gap: var(--space-1); }
+@media (max-width: 48rem) {
+  .admin-audit-bar, .admin-audit-bar fieldset { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .admin-audit-bar { grid-column: 1 / -1; }
+}
 .admin-matrix th[scope="row"] { font-weight: 400; }
 .admin-matrix tbody th[scope="rowgroup"] { background-color: var(--surface); text-align: start; }
 .admin-matrix td { text-align: center; }

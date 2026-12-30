@@ -73,8 +73,8 @@ test('with cost:read the same rows show the values', async ({ page, baseURL }) =
   await expect(change).not.toContainText('Hidden');
 });
 
-test('at 320 px the filters fold behind "Filters", and still filter once opened', async ({ page, baseURL }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
+for (const width of [320, 390]) test(`at ${width} px the filters fold behind "Filters", and still filter once opened`, async ({ page, baseURL }) => {
+  await page.setViewportSize({ width, height: 640 });
   await signedIn(page, baseURL!, admin);
   await page.goto('/admin/audit');
   await page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((k) => k.startsWith('__reactFiber')));
@@ -86,6 +86,23 @@ test('at 320 px the filters fold behind "Filters", and still filter once opened'
   await page.getByRole('form').getByRole('button', { name: 'Show' }).click();
   await expect(page.locator('tr[data-row]')).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Filters (on)' })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  // The opened filters have the whole bar, not one of its two columns.
+  expect((await page.getByRole('form').getByLabel('From').boundingBox())!.width).toBeGreaterThan(width * 0.6);
   await expectAccessible(page);
+});
+
+test('at 1280 px no filter\u2019s label lies over its box, on either tab', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await signedIn(page, baseURL!, admin);
+  await page.goto('/admin/audit');
+  await page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((k) => k.startsWith('__reactFiber')));
+  for (const tab of ['Changes', 'Security events']) {
+    await page.getByRole('tab', { name: tab }).click();
+    for (const name of ['From', 'To']) {
+      const box = page.getByRole('form').getByLabel(name, { exact: true });
+      const [label, input] = [await box.locator('xpath=..').locator('label').boundingBox(), await box.boundingBox()];
+      expect(label!.y + label!.height, `${tab}: ${name}`).toBeLessThanOrEqual(input!.y + 1);
+    }
+  }
 });
