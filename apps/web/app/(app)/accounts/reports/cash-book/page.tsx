@@ -5,6 +5,7 @@ import { dateString, financialYear, idString, indiaDate } from '@radcore/lib-com
 import { cashBookExport, cashBookContract, listMoneyAccounts } from '@radcore/lib-accounts/contract';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
+import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { SelectField } from '../../../../../components/ui/form/fields.tsx';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiList, useApiQuery } from '../../../../../lib/api/query.ts';
@@ -23,7 +24,7 @@ function CashBook() {
   const dates = useAskedDates(asked, { accountId: '', from: financialYear(today).start, to: today });
   const list = useApiList(cashBookContract, { filter: dates }, { enabled: dates.accountId !== '' });
   if (!may) return <p>{t('reports.cash.needsAccounts')}</p>;
-  if (money.error !== null) return <p role="alert" className="kit-form-alert">{t('reports.cash.noAccounts')}</p>;
+  if (money.data === undefined && money.error !== null) return <FailedNote error={money.error} retry={money.refetch} />;
   // The select takes its value once its options are there.
   if (money.data === undefined) return <p>{t('loading')}</p>;
   const chosen = money.data.items.find((a) => a.id === dates.accountId);

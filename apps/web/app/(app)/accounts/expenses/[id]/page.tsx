@@ -57,7 +57,7 @@ export default function ExpensePage() {
   const toHeading = () => setTimeout(() => heading.current?.focus(), 0);
   const e = q.data;
   const back = <p><Link href="/accounts/expenses">{t('books.expense.back')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('books.expense.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={back} text={t('books.expense.missing')} error={q.error} retry={q.refetch} />;
   if (e === undefined) return <p>{t('loading')}</p>;
   const shut = (open: boolean) => { if (!open) setDialog(null); };
   const draft = e.status === 'draft';

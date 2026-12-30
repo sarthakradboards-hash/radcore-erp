@@ -179,7 +179,7 @@ async function stillFits(ctx: Ctx, lines: Awaited<ReturnType<typeof postingLines
  * batches its stock comes in (ADR-006 §1 for a batch-naming document), then the movements and the opening entry. Its
  * row is locked and judged a draft by the approval's approved(). */
 async function postOpening(ctx: Ctx, id: string, businessDate: string): Promise<void> {
-  if (!ctx.can('cost:read')) throw new AppError('cost_hidden', 'Approving opening stock needs cost:read: its values would be hidden from you');
+  if (!ctx.can('cost:read')) throw new AppError('cost_hidden', 'You can’t approve opening stock: its values would be hidden from you. Ask an admin if you need to.');
   await holdPeriod(ctx, businessDate);
   const lines = await postingLines(ctx, id);
   await stillFits(ctx, lines);

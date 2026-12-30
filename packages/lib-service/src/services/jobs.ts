@@ -131,7 +131,7 @@ async function receive(ctx: Ctx, input: Omit<In<typeof takeInJob>, 'customerSign
     throw new AppError('invalid_input', 'That serial is one of our sales: choose its model', [{ path: ['itemId'], code: 'invalid', message: 'Choose the model this serial belongs to' }]);
   }
   if (input.warranty !== device.warranty && (!ctx.can('jobs:warranty') || input.warrantyReason === null)) {
-    throw new AppError('warranty_override', `The sale date gives ${device.warranty.replaceAll('_', ' ')}: another answer needs jobs:warranty and a reason`,
+    throw new AppError('warranty_override', `The sale date gives ${device.warranty.replaceAll('_', ' ')}: another answer needs the permission to set a warranty, and a reason`,
       [{ path: ['warrantyReason'], code: 'warranty_override', message: 'Say why, or take the worked-out warranty' }]);
   }
   // What the customer already sent with the form: their photos take places, and their signature is the one drawn.

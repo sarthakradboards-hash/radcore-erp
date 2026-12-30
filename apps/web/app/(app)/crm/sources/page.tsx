@@ -3,6 +3,7 @@
 // campaign's QR, Google, Meta, WhatsApp) has its own, seeded; leads:setup adds more for leads taken by hand. A door's
 // source can be ignored: its new enquiries are kept and set aside, never made leads, and stopping brings none back
 // (RC-212). The server refuses ignoring one a person typed (source_not_ignorable); the screen offers it only on a door.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { createLeadSource, listLeadSources, updateLeadSource } from '@radcore/lib-crm/contract';
 import { useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -37,7 +38,7 @@ export default function LeadSourcesPage() {
       <Menu label={t('crm.actionsFor', { name: s.name })} items={[{ label: t('crm.edit'), onSelect: () => setEditing(s) }]} />
     ) },
   ];
-  if (!maySetUp) return <><h1>{t('crm.sources.title')}</h1><p className="admin-notice">{t('crm.setup.cannot')}</p></>;
+  if (!maySetUp) return <PageState title={t('crm.sources.title')} action={<HomeLink />}><p>{t('crm.setup.cannot')}</p></PageState>;
   return (
     <>
       <h1>{t('crm.sources.title')}</h1>
