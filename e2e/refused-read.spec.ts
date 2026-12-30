@@ -118,6 +118,9 @@ test.describe('when the server fails', () => {
       await expect(page.getByRole('main').getByRole('button', { name: 'Try again' }), at).toBeVisible({ timeout: 15_000 });
       await expect(page.getByRole('main').getByRole('heading', { level: 1 }), at).toBeVisible();
       await expect(page.getByRole('main'), at).not.toContainText(/permission|shown to you|can’t see/);
+      // Pressing it by keyboard keeps the place: not back to the top of the document.
+      await page.getByRole('main').getByRole('button', { name: 'Try again' }).press('Enter');
+      expect(await page.evaluate(() => document.activeElement?.closest('main') !== null), at).toBe(true);
     }
     pageProblems.length = 0; // the failures are this test's own
   });
