@@ -68,7 +68,7 @@ function Reason({ text }: { text: string | null }) {
 }
 
 const changeColumns: Column<AuditRow>[] = [
-  { id: 'when', header: t('admin.audit.col.when'), cell: (r) => formatMoment(r.occurredAt) },
+  { id: 'date', header: t('admin.audit.col.when'), cell: (r) => formatMoment(r.occurredAt) },
   { id: 'who', header: t('admin.audit.col.who'), cell: (r) => who(r.principal) },
   { id: 'what', header: t('admin.audit.col.what'), cell: (r) => `${tableName(r.tableName)} ${r.recordId}` },
   { id: 'op', header: t('admin.audit.col.op'), cell: (r) => t(`admin.audit.op.${r.op}`) },
@@ -82,7 +82,7 @@ const changeColumns: Column<AuditRow>[] = [
 ];
 
 const eventColumns: Column<SecurityEvent>[] = [
-  { id: 'when', header: t('admin.audit.col.when'), cell: (e) => formatMoment(e.occurredAt) },
+  { id: 'date', header: t('admin.audit.col.when'), cell: (e) => formatMoment(e.occurredAt) },
   { id: 'who', header: t('admin.audit.col.who'), cell: (e) => who(e.principal) },
   { id: 'kind', header: t('admin.events.col.kind'), cell: (e) => t(`admin.events.kind.${e.kind}`) },
   { id: 'device', header: t('admin.sessions.col.device'), cell: (e) => e.device },
