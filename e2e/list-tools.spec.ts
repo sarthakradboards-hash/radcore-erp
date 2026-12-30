@@ -6,10 +6,10 @@ import { stateFor } from './people.ts';
 test.use({ storageState: stateFor('admin') });
 
 test('the From and To boxes show the whole date, wide and on a phone', async ({ page }) => {
-  for (const [width, height] of [[1366, 768], [320, 640]] as const) {
+  for (const [width, height] of [[1366, 768], [360, 740], [320, 640]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto('/sales/invoices');
-    if (width === 320) {
+    if (width < 768) {
       // The button stays where it was when the filters open under it.
       const filters = page.getByRole('button', { name: 'Filters' });
       const before = (await filters.boundingBox())!;
