@@ -33,7 +33,51 @@
 .record-note { white-space: pre-wrap; overflow-wrap: anywhere; }
 .record-add { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .record-total { justify-self: end; font-variant-numeric: tabular-nums; }
+/* The line table (RAD-277). On a phone a line is a card: the item with the cross beside it, its boxes, then its amount. */
+.record-list { display: grid; gap: var(--space-2); justify-self: stretch; list-style: none; margin: 0; padding: 0; }
+.record-lines .record-line { display: grid; position: relative; justify-self: stretch; align-items: start; gap: var(--space-2);
+  margin: 0; min-inline-size: 0; padding: var(--space-2); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); }
+.record-lines .record-line[data-cols="2"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+.record-lines .record-line[data-cols="3"] { grid-template-columns: minmax(0, .8fr) minmax(0, 1.5fr) minmax(0, .9fr); }
+.record-line > legend + *, .record-line > .record-name { grid-column: 1 / -1; padding-inline-end: calc(var(--tap) + var(--space-2)); }
+.record-line > * { min-inline-size: 0; }
+/* A line's boxes fill their column, over the kit's cap on number boxes, with little padding so a rate in lakhs shows whole. */
+.record-line input { inline-size: 100%; max-inline-size: none; padding-inline: var(--space-1); }
+.record-line input[inputmode="decimal"], .record-line input[type="number"] { text-align: end; font-variant-numeric: tabular-nums; }
+/* Every label two lines tall, so the boxes line up and an error under one moves none. */
+.record-line .kit-field > label { display: grid; align-content: end; min-block-size: 2lh; font-size: var(--text-sm); }
+.record-line .record-x { position: absolute; inset-block-start: var(--space-2); inset-inline-end: var(--space-2); }
+.record-x, .record-text .record-add .kit-button { min-block-size: var(--field-h); padding: 0; border-color: transparent; background: none; font-size: var(--text-lg); }
+.record-amount { display: flex; grid-column: 1 / -1; justify-content: flex-end; gap: var(--space-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.record-name { display: grid; align-content: center; min-block-size: var(--field-h); overflow-wrap: anywhere; }
+.record-lines .record-heads { display: none; }
+.record-line > legend, .record-text > legend { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.record-line .kit-field-hint { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Wider, the line is one row and the heading row shows each box's name; the label stays for a screen reader. */
+@media (min-width: 48rem) {
+  .record-lines .record-line[data-cols="2"] { grid-template-columns: minmax(0, 1fr) 5.5rem 8rem 7rem var(--tap); }
+  .record-lines .record-line[data-cols="3"] { grid-template-columns: minmax(0, 1fr) 5.5rem 8rem 5.5rem 7rem var(--tap); }
+  .record-lines .record-line { padding: 0 0 var(--space-2); border-width: 0 0 1px; border-radius: 0; }
+  .record-line > legend + *, .record-line > .record-name { grid-column: 1; padding-inline-end: 0; }
+  .record-lines .record-heads { display: grid; color: var(--text-muted); font-size: var(--text-sm); font-weight: 600; }
+  .record-heads > :not(:first-child) { text-align: end; }
+  .record-line .record-x { position: static; }
+  .record-amount { grid-column: auto; align-items: center; min-block-size: var(--field-h); }
+  .record-amount > [aria-hidden] { display: none; }
+  .record-line .kit-field > label { position: absolute; min-block-size: 0; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .record-line .kit-picker [cmdk-label] { position: absolute !important; inline-size: 1px !important; block-size: 1px !important;
+    overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important; }
+}
 @media (min-width: 64rem) {
   .record-fields > dl { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
   .record-lines fieldset { grid-template-columns: minmax(14rem, 3fr) repeat(auto-fit, minmax(7rem, 1fr)); }
+}
+/* A section or a note is one row too: its box, then Up, Down and the cross. On a phone the buttons sit under the box. */
+fieldset.record-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); position: relative;
+  justify-self: stretch; margin: 0; min-inline-size: 0; padding: 0 0 var(--space-2); border: 0; border-block-end: 1px solid var(--border-subtle); }
+.record-text .record-add { justify-content: flex-end; }
+.record-text .record-add .kit-button { min-inline-size: var(--tap); }
+@media (min-width: 48rem) {
+  fieldset.record-text { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .record-text .kit-field > label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }

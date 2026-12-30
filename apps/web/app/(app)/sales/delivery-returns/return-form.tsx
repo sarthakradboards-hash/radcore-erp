@@ -36,14 +36,15 @@ function AddDelivery({ append, hasLines }: { append: (lines: ReturnLineInput[]) 
   const { control, setValue } = useFormContext<ReturnInput>();
   const chosen = useWatch({ control, name: 'deliveryId' });
   const [picked, setPicked] = useState<DeliveryRow | null>(null);
-  const delivery = useApiQuery(getDelivery, { id: picked?.id ?? '' }, { enabled: picked !== null }).data;
+  const read = useApiQuery(getDelivery, { id: picked?.id ?? '' }, { enabled: picked !== null });
+  const delivery = read.data;
   // A return takes goods back from one delivery: once its lines are in, another's can't be added until they are removed.
   if (chosen !== '' && hasLines) return null;
   return (
     <div className="kit-field">
       <DocPicker label={t('sales.return.form.delivery')} hint={t('sales.return.form.delivery.hint')} value={picked} onChange={setPicked}
         useSearch={usePostedDeliveries} optionLabel={(d) => t('sales.return.form.delivery.option', { number: d.number ?? '', party: d.partyName })} />
-      <ActButton missing={delivery === undefined ? t('kit.form.pickFirst', { what: t('sales.return.form.delivery') }) : undefined}
+      <ActButton missing={picked === null ? t('kit.form.pickFirst', { what: t('sales.return.form.delivery') }) : undefined} read={{ picked: picked?.id ?? '', query: read }}
         onClick={() => {
           if (delivery === undefined) return;
           setValue('deliveryId', delivery.id);

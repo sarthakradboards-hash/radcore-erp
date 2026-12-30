@@ -1,7 +1,7 @@
 'use client';
 // The audit trail (RAD-57, M1-12, M1-13): two tabs, every saved change and the security events (sign-ins, password
 // and second-factor changes, exports), each newest first, paged and filtered. Values arrive as the server sends them:
-// personal data this person may not see is already masked, and secrets read "[redacted]"; the screen never unmasks.
+// personal data this person may not see is already masked, and a redacted one says "Hidden"; the screen never unmasks.
 // Filters apply on "Show", so typing doesn't fetch, and each tab keeps its own while the other is open.
 import { listAuditedTables, listAuditTrail, listSecurityEvents, findUsers } from '@radcore/lib-platform/contract';
 import { addDays, dateString, formatMoment, indiaDate, isMasked } from '@radcore/lib-common';
@@ -17,7 +17,7 @@ import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query
 import { t } from '../../../../lib/i18n/index.ts';
 import { Pii } from '../../../../components/ui/masked.tsx';
 import { foldReason } from './fold.ts';
-import { auditValue } from './value.ts';
+import { auditValue, columnName, tableName } from './words.ts';
 import { ChoiceButtons, MESSAGES } from '../shared.tsx';
 import type { AdminUser, AuditOp, AuditRow, SecurityEvent, SecurityEventKind } from '../types.ts';
 
@@ -40,8 +40,8 @@ type Principal = AuditRow['principal'];
 const who = (p: Principal | null) => (p === null ? t('admin.events.noAccount') : p.kind === 'system' ? t('admin.audit.system', { name: p.id.replace(/^system:/, '') })
   : p.kind === 'link' ? t('admin.audit.link', { id: p.id }) : p.displayName ?? t('admin.audit.unknown'));
 
-/** One value, a mask shown as the kit's "Hidden" (value.ts). */
-const Value = ({ v }: { v: unknown }) => <Pii value={auditValue(v, t('admin.audit.none'))} />;
+/** One value in words, a mask shown as the kit's "Hidden" (words.ts). */
+const Value = ({ table = '', column, v }: { table?: string; column: string; v: unknown }) => <Pii value={auditValue(table, column, v)} />;
 
 function Pairs({ pairs }: { pairs: readonly (readonly [string, ReactNode])[] }) {
   return (
@@ -68,24 +68,29 @@ function Reason({ text }: { text: string | null }) {
 }
 
 const changeColumns: Column<AuditRow>[] = [
-  { id: 'when', header: t('admin.audit.col.when'), cell: (r) => formatMoment(r.occurredAt) },
+  { id: 'date', header: t('admin.audit.col.when'), cell: (r) => formatMoment(r.occurredAt) },
   { id: 'who', header: t('admin.audit.col.who'), cell: (r) => who(r.principal) },
-  { id: 'what', header: t('admin.audit.col.what'), cell: (r) => `${r.tableName} ${r.recordId}` },
+  { id: 'what', header: t('admin.audit.col.what'), cell: (r) => `${tableName(r.tableName)} ${r.recordId}` },
   { id: 'op', header: t('admin.audit.col.op'), cell: (r) => t(`admin.audit.op.${r.op}`) },
-  { id: 'changes', header: t('admin.audit.col.changes'), cell: (r) => <Pairs pairs={Object.entries(r.changed).map(
-    ([column, { old: before, new: after }]) => [column,
-      r.op === 'update' ? <><Value v={before} /> → <Value v={after} /></> : <Value v={r.op === 'insert' ? after : before} />] as const)} /> },
+  // A `_key` column is the matching form of the one beside it (sku_key of sku), so it isn't said twice.
+  { id: 'changes', header: t('admin.audit.col.changes'), cell: (r) => <Pairs pairs={Object.entries(r.changed)
+    .filter(([column]) => !(column.endsWith('_key') && column.slice(0, -4) in r.changed))
+    .map(([column, { old: before, new: after }]) => {
+      const value = (v: unknown) => <Value table={r.tableName} column={column} v={v} />;
+      return [columnName(column), r.op === 'update' ? <>{value(before)} → {value(after)}</> : value(r.op === 'insert' ? after : before)] as const;
+    })} /> },
   // Why, in the person's own words, when the change asked for a reason (RAD-36; e2e on #191 found it never showed).
   { id: 'reason', header: t('admin.audit.col.reason'), cell: (r) => <Reason text={r.reason} /> },
 ];
 
 const eventColumns: Column<SecurityEvent>[] = [
-  { id: 'when', header: t('admin.audit.col.when'), cell: (e) => formatMoment(e.occurredAt) },
+  { id: 'date', header: t('admin.audit.col.when'), cell: (e) => formatMoment(e.occurredAt) },
   { id: 'who', header: t('admin.audit.col.who'), cell: (e) => who(e.principal) },
   { id: 'kind', header: t('admin.events.col.kind'), cell: (e) => t(`admin.events.kind.${e.kind}`) },
-  { id: 'device', header: t('admin.sessions.col.device'), cell: (e) => e.device },
+  // lib-platform's word for a request that named no device: an empty cell says it without repeating it down the column.
+  { id: 'device', header: t('admin.sessions.col.device'), cell: (e) => (e.device === 'Unknown device' ? '' : e.device) },
   { id: 'detail', header: t('admin.events.col.detail'),
-    cell: (e) => <Pairs pairs={Object.entries(e.detail).map(([k, v]) => [k, <Value key={k} v={v} />] as const)} /> },
+    cell: (e) => <Pairs pairs={Object.entries(e.detail).map(([k, v]) => [columnName(k), <Value key={k} column={k} v={v} />] as const)} /> },
 ];
 
 /** The "changed by" filter: the kit's Picker over the people list, and a way back to everyone. */
