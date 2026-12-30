@@ -151,7 +151,6 @@ function Enrol({ aria, onCodes, onExpired }:
         <TextField name="code" label={t('signIn.totpCode')} hint={t('signIn.totpHint')} inputMode="numeric"
           autoComplete="one-time-code" maxLength={6} />
         <SubmitButton>{t('signIn.enrolConfirm')}</SubmitButton>
-        <FocusFirst />
       </Form>
     </>
   );
