@@ -6,7 +6,6 @@
 import { indiaDate } from '@radcore/lib-common';
 import { findParties } from '@radcore/lib-accounts/contract';
 import { createJobWorkChallan, getItem, listItems, listJobWorkChallans } from '@radcore/lib-stock/contract';
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
@@ -94,7 +93,6 @@ export default function NewJobWorkChallanPage() {
   const create = useApiMutation(createJobWorkChallan, { invalidates: [listJobWorkChallans] });
   return (
     <>
-      <p><Link href="/stock/job-work">{t('stock.jobWork.back')}</Link></p>
       <h1 id="new-challan">{t('stock.jobWork.new.title')}</h1>
       <Form aria-labelledby="new-challan" schema={challanSchema} saved={false} messages={STOCK_MESSAGES} mapIssues={unitsAsSerials}
         defaultValues={{ locationId: '', partyId: '', businessDate: indiaDate(new Date()), notes: '', lines: [blankLine()] }}

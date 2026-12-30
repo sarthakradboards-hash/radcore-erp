@@ -42,7 +42,6 @@ export default function LeadPage() {
   if (q.error !== null || listsQ.error !== null) {
     return (
       <>
-        <p><Link href="/crm/leads">{t('crm.back')}</Link></p>
         <div role="alert" className="kit-form-alert">
           {t('crm.missing')} <button type="button" className="kit-button" onClick={() => { void q.refetch(); void listsQ.refetch(); }}>{t('error.retry')}</button>
         </div>
@@ -81,7 +80,6 @@ export default function LeadPage() {
   ];
   return (
     <>
-      <p><Link href="/crm/leads">{t('crm.back')}</Link></p>
       {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       {quotes.error === null && orders.error === null ? null : <p role="alert" className="kit-form-alert">{t('crm.lead.docsFailed')}</p>}
       {lead.owner === null ? <p className="admin-notice">{t('crm.unowned')}</p> : null}

@@ -19,7 +19,6 @@ export default function NewArrivalPage() {
   if (!mayWrite) return <>{back}<p role="alert" className="kit-form-alert">{t('inward.err.forbidden')}</p></>;
   return (
     <>
-      {back}
       <h1 id="new-arrival">{t('inward.form.new.title')}</h1>
       <ArrivalForm labelledBy="new-arrival" initial={NEW_ARRIVAL} submit={t('inward.form.save')} preset={preset}
         onSubmit={async (v) => {
