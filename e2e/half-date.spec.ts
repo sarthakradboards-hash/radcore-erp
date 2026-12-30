@@ -49,6 +49,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
 /** One digit in the box, then the button or Enter: refused on the box, which keeps the cursor. */
 async function refusesHalf(page: Page, label: string, press: string | 'Enter') {
   const box = page.getByLabel(label, { exact: true });
+  await expect(box).toBeEnabled(); // until the form is ready a key press is lost
   await box.pressSequentially('1');
   if (press === 'Enter') await page.keyboard.press('Enter');
   else await page.getByRole('button', { name: press, exact: true }).click();
