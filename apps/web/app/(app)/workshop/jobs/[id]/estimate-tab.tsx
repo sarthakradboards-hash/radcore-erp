@@ -97,20 +97,25 @@ function Editor({ id, version, start, warranty, charges }: { id: string; version
       </ul>
       </InlineLines>
       <label>{t('estimate.service.add')}{' '}
-        <select value={charge} onChange={(e) => setCharge(e.target.value)}>
+        <select id="add-service" value={charge} aria-invalid={bad['service'] !== undefined}
+          aria-describedby={bad['service'] === undefined ? undefined : 'add-service-error'}
+          onChange={(e) => { setCharge(e.target.value); setBad({}); }}>
           <option value="" />
           {charges.map((c) => <option key={c.itemId} value={c.itemId}>{c.name}</option>)}
         </select></label>{' '}
-      <button type="button" className="kit-button" aria-disabled={charge === ''}
+      <button type="button" className="kit-button"
         onClick={() => {
           const c = charges.find((x) => x.itemId === charge);
-          if (c !== undefined) { setRows([...rows, { kind: 'service', itemId: c.itemId, count: 1, rate: '0', warranty, name: c.name }]); setCharge(''); }
+          // The button is never greyed: pressed with nothing chosen, it says what is missing.
+          if (c === undefined) { setBad({ service: t('estimate.err.not_a_charge') }); document.getElementById('add-service')?.focus(); return; }
+          setRows([...rows, { kind: 'service', itemId: c.itemId, count: 1, rate: '0', warranty, name: c.name }]); setCharge(''); setBad({});
         }}>
         {t('estimate.service.addButton')}
       </button>
+      {bad['service'] === undefined ? null : <p id="add-service-error" className="kit-field-error">{bad['service']}</p>}
       <div className="kit-actions">
         <button type="button" className="kit-button" aria-disabled={save.isPending} onClick={() => void run(() => save.submit(body()), t('estimate.saved'))}>{t('estimate.save')}</button>
-        <button type="button" className="kit-button kit-button-primary" aria-disabled={send.isPending || rows.length === 0}
+        <button type="button" className="kit-button kit-button-primary" aria-disabled={send.isPending}
           onClick={() => void run(async () => { await save.submit(body()); await send.submit({ id }); }, t('estimate.sent'))}>{t('estimate.send')}</button>
         <button type="button" className="kit-button" onClick={() => setAsking(true)}>{t('estimate.notWorth')}</button>
       </div>

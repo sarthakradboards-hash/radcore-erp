@@ -187,6 +187,10 @@ test('an estimate is priced, sent, revised and approved by phone', async ({ page
   await expect(page.getByText('Enter a price in rupees')).toBeVisible();
   await shoot(page, 'estimate-refused');
   await rate.fill('150');
+  // Pressed with no service chosen, the button says what is missing and the box takes the focus.
+  await page.getByRole('button', { name: 'Add service line' }).click();
+  await expect(page.getByText('Pick a service from the list.')).toBeVisible();
+  await expect(page.getByLabel('Add a service')).toBeFocused();
   await page.getByLabel('Add a service').selectOption({ label: 'Service charge' });
   await page.getByRole('button', { name: 'Add service line' }).click();
   await page.getByLabel('Rate of Service charge').fill('300');
