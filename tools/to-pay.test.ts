@@ -5,7 +5,8 @@
 // nothing (RC-156).
 import { randomUUID } from 'node:crypto';
 import {
-  addExpense, addExpenseCategory, addParty, ageing, allocatePayment, cancelExpenseNow, openFinancialYear, postEntry, postExpenseNow, recordPayment,
+  addExpense, addExpenseCategory, addParty, ageing, allocatePayment, applyCredit, cancelExpenseNow, cancelPayment, openFinancialYear, postEntry,
+  postExpenseNow, recordPayment, reverseAllocation,
 } from '@radcore/lib-accounts';
 import { createExpense, getToPay, listToPay } from '@radcore/lib-accounts/contract';
 import { dec, isMasked, moneyString, requestFor, type Contract } from '@radcore/lib-common';
@@ -20,6 +21,9 @@ import { freshDatabase } from './test-database.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const BILLS = 't_to_pay_bills';
+const CREDITS = 't_to_pay_credits';
+// 01:30 on 1 December in India, still 30 November in UTC: a date worked out in UTC would be a day early.
+const NOW = new Date('2026-11-30T20:00:00Z');
 const m = (s: string) => moneyString().parse(s);
 const CLERK: Principal = { kind: 'user', userId: randomUUID(), ownScope: [], permissions: ['reports:read', 'cost:read', 'expenses:read',
   'expenses:write', 'accounts:write', 'parties:write', 'payments:write'] };
@@ -33,7 +37,7 @@ it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
 
 describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
   const own: { pool?: pg.Pool; su?: pg.Pool; db?: ReturnType<typeof createDatabase>; drop?: () => Promise<void>;
-    ids?: Record<'mixed' | 'week' | 'later' | 'overpaid' | 'cancelled' | 'named', string> } = {};
+    ids?: Record<'mixed' | 'week' | 'later' | 'overpaid' | 'cancelled' | 'named' | 'credited', string> } = {};
   const made = <T>(x: T | undefined): T => {
     if (x === undefined) throw new Error('Made in beforeAll');
     return x;
@@ -68,10 +72,10 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     const bank = (await owner<{ id: string }>("select id from radcore.accounts where system_key = 'bank'"))[0]?.id ?? '';
     return (await run((ctx) => recordPayment(ctx, { kind: 'payment', partyId, businessDate: '2026-11-30', amount: m(amount), accountId: bank }))).id;
   };
-  /** Sends the request to the real route as `who`, on 30 November. */
+  /** Sends the request to the real route as `who`, early on 1 December in India. */
   const get = async <T>(contract: Contract, input: unknown, who: Principal = CLERK): Promise<{ status: number; body: T }> => {
     const cfg = loadConfig(testSettings(), 'api');
-    vi.useFakeTimers({ now: new Date('2026-11-30T06:00:00Z'), toFake: ['Date'] });
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     const server = await listen(createApp(cfg, { info: vi.fn(), error: vi.fn() }, { db: made(own.db), authenticate: async () => who, routes: accountRoutes }),
       0, '127.0.0.1');
     try {
@@ -95,29 +99,61 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     // Posting an expense judges its input credit against the company's own GSTIN and state.
     await owner(`insert into radcore.company (legal_name, gstin, address_line1, city, pincode)
       values ('Radboards Pvt Ltd', '27AAPFU0939F1ZV', 'Plot 4, Bhosari MIDC', 'Pune', '411019')`);
-    await owner(`create table radcore.${BILLS} (id uuid primary key default gen_random_uuid(), party_id uuid not null, status text not null,
+    for (const [table, kind] of [[BILLS, 'charge'], [CREDITS, 'credit']] as const) {
+    await owner(`create table radcore.${table} (id uuid primary key default gen_random_uuid(), party_id uuid not null, status text not null,
       total numeric(18,2) not null, business_date date not null,
       created_at timestamptz not null default now(), created_by text not null default 'system:test',
       updated_at timestamptz not null default now(), updated_by text not null default 'system:test')`, [], 'radcore_owner');
-    await owner(`select radcore.audit_attach('${BILLS}', keep => array['party_id', 'status', 'total', 'business_date'])`);
-    await owner(`grant select, insert, update on radcore.${BILLS} to radcore_app`);
-    await owner(`create trigger guard_applied_cancel before update of status on radcore.${BILLS}
+    await owner(`select radcore.audit_attach('${table}', keep => array['party_id', 'status', 'total', 'business_date'])`);
+    await owner(`grant select, insert, update on radcore.${table} to radcore_app`);
+    await owner(`create trigger guard_applied_cancel before update of status on radcore.${table}
       for each row execute function radcore.guard_applied_cancel()`);
-    await owner(`insert into radcore.allocatable_documents (document_table, side, kind) values ('${BILLS}', 'payable', 'charge')`);
+    await owner(`insert into radcore.allocatable_documents (document_table, side, kind) values ('${table}', 'payable', '${kind}')`);
+    }
 
     // Due yesterday 100 with 40 paid on it, due today 50, and an advance of 30 on no bill.
     const mixed = await supplier('Mixed');
-    const yesterday = await bill(mixed, '2026-11-29', '100.00');
-    await bill(mixed, '2026-11-30', '50.00');
+    const yesterday = await bill(mixed, '2026-11-30', '100.00');
+    await bill(mixed, '2026-12-01', '50.00');
     await payment(mixed, '30.00');
     const paid = await payment(mixed, '40.00');
     await run((ctx) => allocatePayment(ctx, { id: paid, businessDate: '2026-11-30',
       lines: [{ documentTable: BILLS, documentId: yesterday, amount: m('40.00') }] }));
+    // A supplier's credits, one applied to the bill and one not; a payment applied, taken back and cancelled; and cash
+    // past the day's limit, still waiting for approval, so it isn't posted.
+    const credited = await supplier('Credited');
+    const owing = await bill(credited, '2026-11-30', '100.00');
+    const credit = async (total: string) => {
+      const id = (await owner<{ id: string }>(`insert into radcore.${CREDITS} (party_id, status, total, business_date)
+        values ($1, 'posted', $2, '2026-11-30') returning id`, [credited, total]))[0]?.id ?? '';
+      await run((ctx) => postEntry(ctx, { kind: 'purchase_bill', businessDate: '2026-11-30', source: { table: CREDITS, id },
+        lines: [{ account: { system: 'creditors' }, partyId: credited, debit: m(total) }, { account: { system: 'sales' }, credit: m(total) }] }));
+      return id;
+    };
+    const applied = await credit('15.00');
+    await credit('5.00');
+    await run((ctx) => applyCredit(ctx, { creditTable: CREDITS, creditId: applied, documentTable: BILLS, documentId: owing,
+      amount: m('15.00'), businessDate: '2026-11-30' }));
+    const undone = await payment(credited, '30.00');
+    const { ids: [allocation] } = await run((ctx) => allocatePayment(ctx, { id: undone, businessDate: '2026-11-30',
+      lines: [{ documentTable: BILLS, documentId: owing, amount: m('30.00') }] }));
+    await run((ctx) => reverseAllocation(ctx, { id: allocation ?? '', businessDate: '2026-11-30', reason: 'Applied in error' }));
+    await run((ctx) => cancelPayment(ctx, { id: undone, businessDate: '2026-11-30', reason: 'Never left the bank' }));
+    // The approval engine reads the asker's account, so this one is a person who exists.
+    const role = 't_to_pay_asker';
+    await owner("insert into radcore.roles (key, name, description, second_factor_required) values ($1, $1, 'Test', false)", [role]);
+    const userId = (await owner<{ id: string }>("insert into radcore.users (email, display_name, role) values ($1, 'Test person', $2) returning id",
+      [`to-pay-${randomUUID()}@example.test`, role]))[0]?.id ?? '';
+    const cash = (await owner<{ id: string }>("select id from radcore.accounts where system_key = 'cash'"))[0]?.id ?? '';
+    const asker: Principal = { kind: 'user', userId, permissions: ['payments:write'], ownScope: [], role };
+    const waiting = await runInTransaction(made(own.db), { readOnly: false, isolation: 'read committed' }, asker, randomUUID(),
+      (ctx) => recordPayment(ctx, { kind: 'payment', partyId: credited, businessDate: '2026-11-30', amount: m('20000.00'), accountId: cash }));
+    expect(waiting.status).toBe('pending_approval');
     // Due in six days, and in seven.
     const week = await supplier('Week', 6);
-    await bill(week, '2026-11-30', '20.00');
+    await bill(week, '2026-12-01', '20.00');
     const later = await supplier('Later', 7);
-    await bill(later, '2026-11-30', '10.00');
+    await bill(later, '2026-12-01', '10.00');
     const overpaid = await supplier('Overpaid');
     await payment(overpaid, '25.00');
 
@@ -145,7 +181,7 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
       values ($1, '2026-04-10', 'MADE-UP-VY', '2026-02-15', 5, '2026-03-15', '27') returning id`, [named]))[0]?.id ?? '';
     await run((ctx) => postEntry(ctx, { kind: 'opening', businessDate: '2026-04-10', source: { table: 'opening_bills', id: opening },
       lines: [{ account: { system: 'sales' }, debit: m('5.00') }, { account: { system: 'creditors' }, partyId: named, credit: m('5.00') }] }));
-    own.ids = { mixed, week, later, overpaid, cancelled, named };
+    own.ids = { mixed, week, later, overpaid, cancelled, named, credited };
   }, 120_000);
   afterAll(async () => {
     await own.pool?.end();
@@ -154,22 +190,24 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
   }, 120_000);
 
   it('lists what each supplier is owed, and its totals are the ageing’s and the Creditors balance', async () => {
-    const { mixed, week, later, overpaid, cancelled, named } = made(own.ids);
+    const { mixed, week, later, overpaid, cancelled, named, credited } = made(own.ids);
     const all = (await get<List>(listToPay, { filter: {}, limit: 200 })).body;
     const row = (id: string) => all.items.find((r) => r.partyId === id);
-    expect(row(mixed)).toMatchObject({ outstanding: '80.00', overdue: '60.00', dueThisWeek: '50.00', oldestDue: '2026-11-29', notOnABill: '-30.00' });
-    expect(row(week)).toMatchObject({ overdue: '0.00', dueThisWeek: '20.00', oldestDue: '2026-12-06' });
-    expect(row(later)).toMatchObject({ overdue: '0.00', dueThisWeek: '0.00', oldestDue: '2026-12-07' });
+    expect(row(mixed)).toMatchObject({ outstanding: '80.00', overdue: '60.00', dueThisWeek: '50.00', oldestDue: '2026-11-30', notOnABill: '-30.00' });
+    expect(row(week)).toMatchObject({ overdue: '0.00', dueThisWeek: '20.00', oldestDue: '2026-12-07' });
+    expect(row(later)).toMatchObject({ overdue: '0.00', dueThisWeek: '0.00', oldestDue: '2026-12-08' });
     expect(row(overpaid)).toMatchObject({ outstanding: '-25.00', oldestDue: null, notOnABill: '-25.00' });
     expect(row(named)).toMatchObject({ outstanding: '75.00', overdue: '75.00', oldestDue: '2026-03-15' });
     expect(row(cancelled)).toBeUndefined();
+    // Owed 100 less both credits; the bill is down only by the one applied; neither payment changes anything.
+    expect(row(credited)).toMatchObject({ outstanding: '80.00', dueThisWeek: '0.00', overdue: '85.00', notOnABill: '-5.00' });
     // Most overdue first, then most owed; paid ahead of us comes last.
-    expect(all.items.map((r) => r.partyId)).toEqual([named, mixed, week, later, overpaid]);
+    expect(all.items.map((r) => r.partyId)).toEqual([credited, named, mixed, week, later, overpaid]);
 
     for (const column of ['outstanding', 'overdue', 'dueThisWeek', 'notOnABill'] as const) {
       expect(all.items.reduce((t, r) => t.plus(dec(r[column])), dec('0')).toFixed(2)).toBe(all.totals[column]);
     }
-    vi.useFakeTimers({ now: new Date('2026-11-30T06:00:00Z'), toFake: ['Date'] });
+    vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     const aged = await runInTransaction(made(own.db), { readOnly: true, isolation: 'repeatable read' }, CLERK, randomUUID(),
       (ctx) => ageing(ctx, { filter: { side: 'payable' }, limit: 200 })).finally(() => vi.useRealTimers());
     expect(all.totals.outstanding).toBe(aged.totals.balance);
@@ -181,7 +219,7 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     // A filter and a page narrow the rows, never the totals.
     const due = (await get<List>(listToPay, { filter: { due: 'week' }, limit: 1 })).body;
     expect([due.items.map((r) => r.partyId), due.next, due.totals]).toEqual([[mixed], '1', all.totals]);
-    expect((await get<List>(listToPay, { filter: { due: 'overdue' }, limit: 200 })).body.items.map((r) => r.partyId)).toEqual([named, mixed]);
+    expect((await get<List>(listToPay, { filter: { due: 'overdue' }, limit: 200 })).body.items.map((r) => r.partyId)).toEqual([credited, named, mixed]);
   });
 
   it('gives a supplier’s open bills, masking amounts without cost:read and numbers one may not read, and refuses without reports:read', async () => {
@@ -201,5 +239,15 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     const stranger = without(['parties:read', 'payments:write']);
     expect((await get(getToPay, { id: named }, stranger)).status).toBe(403);
     expect((await get(listToPay, { filter: {}, limit: 10 }, stranger)).status).toBe(403);
+    // A recorded payment applied to a Vyapar opening bill. The browser journey can't make one: the suite shares one set of
+    // books, and any opening document there marks step 5 of the move from Vyapar as done.
+    const paid = await payment(named, '2.00');
+    const { ids: [allocation] } = await run((ctx) => allocatePayment(ctx, { id: paid, businessDate: '2026-11-30',
+      lines: [{ documentTable: 'opening_bills', documentId: one.bills[0]?.id ?? '', amount: m('2.00') }] }));
+    expect((await get(getToPay, { id: named })).body).toMatchObject({ outstanding: '73.00',
+      bills: [{ table: 'opening_bills', open: '3.00' }, { table: 'expenses', open: '70.00' }] });
+    // Taken back: the other tests read this supplier too, in any order.
+    await run((ctx) => reverseAllocation(ctx, { id: allocation ?? '', businessDate: '2026-11-30', reason: 'Test clean-up' }));
+    await run((ctx) => cancelPayment(ctx, { id: paid, businessDate: '2026-11-30', reason: 'Test clean-up' }));
   });
 });
