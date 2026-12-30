@@ -1,0 +1,63 @@
+'use client';
+// The settings that name places (RAD-277): the stored value stays the id, or ids with commas; the screen shows names and
+// picks by name. A place that's switched off keeps its name.
+import { setSetting } from '@radcore/lib-platform/contract';
+import { listLocations } from '@radcore/lib-stock/contract';
+import { useState } from 'react';
+import { z } from 'zod';
+import { FormActions } from '../../../../components/ui/dialog/form-dialog.tsx';
+import { TextAreaField } from '../../../../components/ui/form/fields.tsx';
+import { Form } from '../../../../components/ui/form/form.tsx';
+import { Picker } from '../../../../components/ui/picker/picker.tsx';
+import { useApiList, useApiSearch } from '../../../../lib/api/query.ts';
+import { t } from '../../../../lib/i18n/index.ts';
+import { MESSAGES } from '../shared.tsx';
+import type { Setting } from './types.ts';
+
+const referenceSchema = z.object({ reason: setSetting.input.shape.reason });
+/** `place` is one of any kind, `service_bay` one of that kind, `places` several. */
+export const isPlaceRecord = (record: string) => record === 'place' || record === 'places' || record === 'service_bay';
+const idsOf = (value: unknown) => (typeof value === 'string' ? value.split(',').filter(Boolean) : []);
+
+/** shortcut: names from the first 200 places, as the stock screens; a get-by-id is owed when a company has more. */
+function usePlaceName() {
+  const q = useApiList(listLocations, { filter: {} }, { limit: 200 });
+  return (id: string) => q.items.find((l) => l.id === id)?.name
+    ?? (q.error !== null ? t('admin.settings.places.hidden') : q.isPending ? t('loading') : t('admin.settings.record', { id }));
+}
+
+export function PlaceNames({ value }: { value: string }) {
+  const name = usePlaceName();
+  return idsOf(value).map(name).join(', ');
+}
+
+export function PlaceForm({ setting, record, onSave }: { setting: Setting; record: string; onSave: (value: string | null, why: string) => Promise<unknown> }) {
+  const many = record === 'places';
+  const name = usePlaceName();
+  const [ids, setIds] = useState(() => idsOf(setting.value));
+  const [query, setQuery] = useState('');
+  const found = useApiSearch(listLocations, query, { params: { filter: { status: 'active', ...(record === 'service_bay' ? { kind: record } : {}) } } });
+  const [only] = ids;
+  return (
+    <Form schema={referenceSchema} saved={false} messages={MESSAGES} defaultValues={{ reason: '' }}
+      onSubmit={({ reason }) => onSave(ids.length === 0 ? null : ids.join(','), reason)}>
+      <p>{setting.description}</p>
+      {many && ids.length > 0 ? (
+        <ul aria-label={t('admin.settings.places.chosen')}>
+          {ids.map((id) => (
+            <li key={id}>{name(id)}{' '}
+              <button type="button" className="kit-button" aria-label={t('admin.settings.places.remove', { name: name(id) })}
+                onClick={() => setIds(ids.filter((x) => x !== id))}>{t('admin.settings.places.removeShort')}</button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <Picker label={setting.label} hint={t('stock.place.hint')} query={query} onQueryChange={setQuery} options={found.items}
+        loading={found.isFetching} error={found.error} value={many || only === undefined ? null : { id: only, name: name(only), code: '' }}
+        onChange={(l) => setIds(!many ? [l.id] : ids.includes(l.id) ? ids : [...ids, l.id])}
+        optionKey={(l) => l.id} optionLabel={(l) => l.name} optionDetail={(l) => l.code} />
+      <TextAreaField name="reason" label={t('admin.reason')} />
+      <FormActions cancel={t('admin.cancel')} submit={t('admin.settings.save')} />
+    </Form>
+  );
+}
