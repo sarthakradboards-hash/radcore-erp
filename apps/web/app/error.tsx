@@ -12,7 +12,7 @@ export const referenceOf = (error: unknown): string | undefined => {
 };
 
 export default function ErrorScreen(props: { error: unknown; retry: () => void }) {
-  return <main><ErrorState {...props} /></main>;
+  return <main className="page-outside"><ErrorState {...props} /></main>;
 }
 
 export function ErrorState({ error, retry }: { error: unknown; retry: () => void }) {

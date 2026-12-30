@@ -6,7 +6,7 @@ export const metadata = { title: `${t('notFound.title')} · Radboards` };
 
 export default function NotFound() {
   return (
-    <main>
+    <main className="page-outside">
       <PageState title={t('notFound.title')} action={<HomeLink />}><p>{t('notFound.body')}</p></PageState>
     </main>
   );

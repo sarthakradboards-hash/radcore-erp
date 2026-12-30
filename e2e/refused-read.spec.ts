@@ -36,3 +36,15 @@ test('a list whose read is cut off says to check the connection', async ({ page,
   await expect(page.getByRole('main').getByRole('alert')).toContainText('The list could not be loaded. Check the connection, then try again.');
   await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 });
+
+test('a screen that fails inside the app keeps the top bar', async ({ page, baseURL, pageProblems }) => {
+  await signedIn(page, baseURL!, 'sales');
+  // An answer with nothing in it, which the screen can't draw.
+  await page.route(/\/api\/sales\/quotes\/[0-9a-f-]{36}/, (route) => route.fulfill({ json: {} }));
+  await page.goto(`/sales/quotes/${randomUUID()}`);
+  await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible();
+  // The crash is this test's own; React reports it to the console.
+  expect(pageProblems.join('\n')).toContain('console error');
+  pageProblems.length = 0;
+});

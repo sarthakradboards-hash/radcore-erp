@@ -13,7 +13,7 @@ export default function GlobalError({ error, retry }: { error: unknown; retry: (
     <html lang="en-IN">
       <head><title>{`${t('error.title')} · Radboards`}</title></head>
       <body>
-        <main>
+        <main className="page-outside">
           <PageState title={t('error.title')} action={<button type="button" className="kit-button kit-button-primary" onClick={retry}>{t('error.retry')}</button>}>
             <p>{t('error.body')}</p>
             {reference ? <p>{t('error.reference', { id: reference })}</p> : null}

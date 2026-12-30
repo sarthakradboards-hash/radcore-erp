@@ -142,6 +142,8 @@ a.kit-button { display: inline-flex; align-items: center; justify-content: cente
   border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
 .page-state h1, .page-state h2 { margin: 0 0 var(--space-3); font-size: var(--text-lg); }
 .page-state p { margin: 0 0 var(--space-3); }
+/* Outside the app there is no frame to hold the card off the screen's edges. */
+.page-outside { padding-inline: var(--space-4); }
 /* The cursor goes to the heading for a screen reader; a heading can't be pressed, so no frame. */
 .page-state :is(h1, h2)[tabindex='-1']:focus { outline: none; }
 .page-state-action p { margin: 0; align-self: center; }
