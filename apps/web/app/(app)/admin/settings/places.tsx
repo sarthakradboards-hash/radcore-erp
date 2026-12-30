@@ -4,6 +4,7 @@
 import { setSetting } from '@radcore/lib-platform/contract';
 import { listLocations } from '@radcore/lib-stock/contract';
 import { useState } from 'react';
+import { useController } from 'react-hook-form';
 import { z } from 'zod';
 import { FormActions } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField } from '../../../../components/ui/form/fields.tsx';
@@ -14,7 +15,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { MESSAGES } from '../shared.tsx';
 import type { Setting } from './types.ts';
 
-const referenceSchema = z.object({ reason: setSetting.input.shape.reason });
+const placesSchema = z.object({ ids: z.array(z.string()), reason: setSetting.input.shape.reason });
 /** `place` is one of any kind, `service_bay` one of that kind, `places` several. */
 export const isPlaceRecord = (record: string) => record === 'place' || record === 'places' || record === 'service_bay';
 const idsOf = (value: unknown) => (typeof value === 'string' ? value.split(',').filter(Boolean) : []);
@@ -32,32 +33,42 @@ export function PlaceNames({ value }: { value: string }) {
 }
 
 export function PlaceForm({ setting, record, onSave }: { setting: Setting; record: string; onSave: (value: string | null, why: string) => Promise<unknown> }) {
+  return (
+    <Form schema={placesSchema} saved={false} messages={MESSAGES} defaultValues={{ ids: idsOf(setting.value), reason: '' }}
+      onSubmit={({ ids, reason }) => onSave(ids.length === 0 ? null : ids.join(','), reason)}>
+      <p>{setting.description}</p>
+      <Places label={setting.label} record={record} />
+      <TextAreaField name="reason" label={t('admin.reason')} />
+      <FormActions cancel={t('admin.cancel')} submit={t('admin.settings.save')} />
+    </Form>
+  );
+}
+
+/** The picks are the form's `ids`, so leaving with one unsaved asks first. */
+function Places({ label, record }: { label: string; record: string }) {
   const many = record === 'places';
   const name = usePlaceName();
-  const [ids, setIds] = useState(() => idsOf(setting.value));
+  const { field } = useController<{ ids: string[] }, 'ids'>({ name: 'ids' });
+  const ids = field.value;
   const [query, setQuery] = useState('');
   const found = useApiSearch(listLocations, query, { params: { filter: { status: 'active', ...(record === 'service_bay' ? { kind: record } : {}) } } });
   const [only] = ids;
   return (
-    <Form schema={referenceSchema} saved={false} messages={MESSAGES} defaultValues={{ reason: '' }}
-      onSubmit={({ reason }) => onSave(ids.length === 0 ? null : ids.join(','), reason)}>
-      <p>{setting.description}</p>
+    <>
       {ids.length > 0 ? (
         <ul aria-label={t('admin.settings.places.chosen')}>
           {ids.map((id) => (
             <li key={id}>{name(id)}{' '}
               <button type="button" className="kit-button" aria-label={t('admin.settings.places.remove', { name: name(id) })}
-                onClick={() => setIds(ids.filter((x) => x !== id))}>{t('admin.settings.places.removeShort')}</button>
+                onClick={() => field.onChange(ids.filter((x) => x !== id))}>{t('admin.settings.places.removeShort')}</button>
             </li>
           ))}
         </ul>
       ) : null}
-      <Picker<{ id: string; name: string; code: string }> label={setting.label} hint={t('stock.place.hint')} query={query} onQueryChange={setQuery} options={found.items}
+      <Picker<{ id: string; name: string; code: string }> label={label} hint={t('stock.place.hint')} query={query} onQueryChange={setQuery} options={found.items}
         loading={found.isFetching} error={found.error} value={many || only === undefined ? null : { id: only, name: name(only), code: '' }}
-        onChange={(l) => setIds(!many ? [l.id] : ids.includes(l.id) ? ids : [...ids, l.id])}
+        onChange={(l) => field.onChange(!many ? [l.id] : ids.includes(l.id) ? ids : [...ids, l.id])}
         optionKey={(l) => l.id} optionLabel={(l) => l.name} optionDetail={(l) => l.code} />
-      <TextAreaField name="reason" label={t('admin.reason')} />
-      <FormActions cancel={t('admin.cancel')} submit={t('admin.settings.save')} />
-    </Form>
+    </>
   );
 }

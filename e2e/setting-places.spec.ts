@@ -58,6 +58,13 @@ test('places are named in the list, picked by name and saved as ids, at 320 px',
 
   await change('The service bay');
   await pick('The service bay', `Bay ${R}`);
+  // A pick alone is something to lose (RAD-277): closing asks, and saying no keeps it.
+  const asked = page.waitForEvent('dialog');
+  const closing = dialog.getByRole('button', { name: 'Cancel' }).click();
+  const question = await asked;
+  expect(question.message()).toBe('Leave without saving? What you typed will be lost.');
+  await question.dismiss();
+  await closing;
   await expectAccessible(page);
   await save();
 
