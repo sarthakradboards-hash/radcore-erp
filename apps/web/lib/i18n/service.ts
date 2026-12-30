@@ -113,7 +113,6 @@ export const service = {
   'estimate.warranty.note': 'This job is under warranty: every line costs nothing.',
   'estimate.warranty.tag': '(warranty)',
   'estimate.remove': 'Remove {name}',
-  'estimate.removeShort': 'Remove',
   'estimate.service.add': 'Add a service',
   'estimate.service.addButton': 'Add service line',
   'estimate.line': '{name} × {n}: {amount}',

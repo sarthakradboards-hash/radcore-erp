@@ -31,6 +31,7 @@ describe('createFileStore', () => {
     expect(url.pathname).toBe('/radcore-files/resume/1f0c');
     expect(url.searchParams.get('X-Amz-Expires')).toBe('60');
     expect(url.searchParams.get('response-content-disposition')).toBe(attachment('cv.pdf'));
+    expect(url.searchParams.get('response-content-type')).toBe('application/octet-stream');
     expect(url.searchParams.get('response-cache-control')).toBe('private, no-store');
   });
 

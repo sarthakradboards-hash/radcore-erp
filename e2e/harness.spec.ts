@@ -1,7 +1,7 @@
 // Proof that the guards in fixtures.ts still catch what they promise to, each for its own reason. Each test checks
 // what the guard recorded, then clears it so the test itself passes.
 import { request } from '@playwright/test';
-import { describeBooksProblems, expect, isCancelledApiGet, isCancelledRscPrefetch, isCutOnPurpose, readBooksProblems, seriousA11yIssues, test } from './fixtures.ts';
+import { describeBooksProblems, expect, isCancelledApiGet, isCancelledRscPrefetch, isCutOnPurpose, isDownload, readBooksProblems, seriousA11yIssues, test } from './fixtures.ts';
 import { BOOKS_ROLE, stateFor } from './people.ts';
 
 test('a page answering 404 is recorded', async ({ page, pageProblems }) => {
@@ -85,6 +85,15 @@ test('a cancelled /api/ GET error is not recorded; the same for a POST, or a URL
   // Only the POST and the never-requested one are problems; waiting for them proves the GET had its turn.
   await expect.poll(() => pageProblems).toEqual([`uncaught: ${text('posted')}`, `uncaught: ${text('never')}`]);
   pageProblems.length = 0;
+});
+
+test('only a download link’s navigation is excused for becoming a download', () => {
+  const link = 'http://files.test/a?response-content-disposition=attachment%3B%20filename%3D%22a.csv%22';
+  const cancel = 'Provisional navigation canceled.';
+  expect(isDownload(cancel, link)).toBe(true);
+  expect(isDownload(cancel, 'http://files.test/a')).toBe(false);
+  expect(isDownload(cancel, 'http://files.test/a?response-content-disposition=inline')).toBe(false);
+  expect(isDownload('Could not connect to the server.', link)).toBe(false);
 });
 
 test('a request cut on purpose is known by each browser’s name for it, and a real failure isn’t', () => {
