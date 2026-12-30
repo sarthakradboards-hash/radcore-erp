@@ -2,8 +2,10 @@
 // in a line, and an issue the server sends back. Also at 320 px, where the box must not sit under the sticky header.
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
+import { indiaDate } from '@radcore/lib-common';
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
+import { openYearFor, receiveStock } from './seed-stock.ts';
 
 test.use({ storageState: stateFor('admin'), expectedStatuses: [422] });
 
@@ -22,8 +24,12 @@ test.beforeAll(async ({ browser, baseURL }) => {
   try {
     const r = admin.request;
     const { id: categoryId } = await post<{ id: string }>(r, baseURL!, '/item-categories', { name: `Focus goods ${u}` });
-    await post(r, baseURL!, '/items', { sku: `FP-${u}`, name: ITEM, categoryId, hsn: '9503', unit: 'NOS', barcode: null,
+    const { id: itemId } = await post<{ id: string }>(r, baseURL!, '/items', { sku: `FP-${u}`, name: ITEM, categoryId, hsn: '9503', unit: 'NOS', barcode: null,
       serialised: false, hasChassis: false, purchasePrice: '100' });
+    const { id: placeId } = await post<{ id: string }>(r, baseURL!, '/stock/locations', { code: `FP-${u}`, name: `Focus store ${u}`, kind: 'store' });
+    const today = indiaDate(new Date());
+    await openYearFor(today);
+    await receiveStock([{ itemId, qty: '5', rate: '100' }], placeId, today);
     await post(r, baseURL!, '/parties', { name: CUSTOMER, kinds: ['customer'], gstin: null, pan: null, composition: false,
       stateCode: '27', phone: null, email: null, addressLine1: `${u} Road`, addressLine2: null, city: 'Pune', pincode: '411001' });
   } finally {
@@ -80,4 +86,24 @@ test('the first invalid field in page order gets the cursor, not the first regis
   await page.getByRole('button', { name: 'Move note 1 up', exact: true }).click();
   await page.getByRole('button', { name: 'Save the quote', exact: true }).click();
   await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toBeFocused();
+});
+
+// Firefox marks a half-typed date as bad only once the cursor has left the box, so Enter posted the default date (RAD-269).
+test('half a due date then Enter is refused on the box, not posted on the default date', async ({ page, browserName }) => {
+  test.skip(browserName === 'webkit', 'WebKit’s date box here is a plain text box, so half a date is refused as not a date');
+  let saves = 0;
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/sales/quick-bills')) saves += 1; });
+  await page.goto('/sales/invoices/new-items');
+  await page.getByRole('combobox', { name: 'Customer', exact: true }).fill(CUSTOMER);
+  await page.getByRole('option', { name: CUSTOMER, exact: true }).click();
+  await page.getByLabel('Goods leave from').selectOption({ label: `Focus store ${u}` });
+  await page.getByRole('searchbox', { name: 'Search or scan' }).fill(`FP-${u}`);
+  await page.getByRole('button', { name: new RegExp(`^${ITEM} FP-`) }).click();
+  await page.getByRole('group', { name: ITEM }).getByLabel('Rate before GST').fill('100');
+  await expect(page.getByRole('button', { name: 'Save the invoice', exact: true })).toBeEnabled();
+  await page.getByLabel('Due date').pressSequentially('1');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Type the whole date, or leave the box empty.')).toBeVisible();
+  await expect(page.getByLabel('Due date')).toBeFocused();
+  expect(saves).toBe(0);
 });
