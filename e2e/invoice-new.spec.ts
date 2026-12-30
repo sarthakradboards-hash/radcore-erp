@@ -291,8 +291,8 @@ test('a second press of "Go to payment" never saves the bill', async ({ page }) 
   const payment = page.getByRole('heading', { name: 'Payment', exact: true, level: 2 });
   await page.goto('/sales/quick-bill');
   await (await addPlain(page)).getByLabel('Rate before GST').fill('100.00');
-  await btn(page, 'Go to payment').click();
   await pickCustomer(page, BUYER, 'Named customer');
+  await btn(page, 'Go to payment').click();
   await btn(page, 'Back to the items').click();
   // Held long enough for the step to change between the two presses.
   await btn(page, 'Go to payment').dblclick({ delay: 100 });

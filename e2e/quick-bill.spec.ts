@@ -114,12 +114,12 @@ test('AC-01: a walk-in not yet in the system is billed and pays by UPI in under 
   await startBill(page, '100.00');
   // 2 × 100.00 + 5%; payment starts from what the server's preview says is left.
   await expect(fact(page, 'Total')).toHaveText('₹210.00');
-  await btn(page, 'Go to payment').click();
-  await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
   const customer = page.getByRole('combobox', { name: 'Named customer' });
   await customer.fill(name);
   await page.getByRole('option', { name: `Create “${name}”` }).click();
   await expect(customer).toHaveValue(name);
+  await btn(page, 'Go to payment').click();
+  await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
   await btn(page, 'Add UPI').click();
   const upi = page.getByRole('group', { name: /^Payment 1: UPI/ });
   await expect(upi.getByLabel('Amount')).toHaveValue('210.00');
@@ -176,8 +176,8 @@ test('flow 1: a walk-in buys at the counter, from the phone number to the printe
   // The rate comes from the price list and the total from the server's preview, which payment starts from: nothing to type.
   await expect(line.getByLabel('Rate before GST')).toHaveValue('100.00');
   await expect(fact(page, 'Total')).toHaveText('₹105.00');
-  await btn(page, 'Go to payment').click(); step();
   await expect(page.getByLabel('Find by mobile number')).toHaveValue(phone);
+  await btn(page, 'Go to payment').click(); step();
   await btn(page, 'Add cash').click(); step();
   await expect(page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount')).toHaveValue('105.00');
   await btn(page, 'Validate').click(); step();
@@ -194,6 +194,20 @@ test('flow 1: a walk-in buys at the counter, from the phone number to the printe
   expect(seconds).toBeLessThan(GOAL_SECONDS);
   expect(seen.filter((a) => a.includes(phone))).toEqual([]);
   // The books check (RAD-95) ends the test, as it ends every journey.
+});
+
+test('choosing the customer after the lines are on the ticket never overwrites a rate the cashier typed', async ({ page }) => {
+  await startBill(page, '90.00');
+  const rate = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
+  const customer = page.getByRole('combobox', { name: 'Named customer' });
+  await customer.fill(`Rate ${u}`);
+  await page.getByRole('option', { name: `Create “Rate ${u}”` }).click();
+  await expect(customer).toHaveValue(`Rate ${u}`);
+  await expect(rate).toHaveValue('90.00');
+  await btn(page, 'Go to payment').click();
+  await btn(page, 'Back to the items').click();
+  await btn(page, 'Use the Counter customer instead').click();
+  await expect(rate).toHaveValue('90.00');
 });
 
 test('scan a tracked unit by its chassis number and split the payment between cash and UPI', async ({ page }) => {

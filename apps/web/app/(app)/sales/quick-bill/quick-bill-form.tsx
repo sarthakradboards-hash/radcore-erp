@@ -48,7 +48,7 @@ export function Balance({ partyId }: { partyId: string }) {
   );
 }
 
-/** The customer, optional until here: the Counter (walk-in) customer unless one is named. Found by name or GSTIN, or by mobile number
+/** The customer, asked first so each line's rate is theirs from the start, and optional: the Counter (walk-in) customer unless one is named. Found by name or GSTIN, or by mobile number
  * (parties:contact), or created into Masters from the box. `customer` follows whether a party is chosen. */
 function CustomerBox() {
   const { control, setValue } = useFormContext<QuickBillInput>();
@@ -99,10 +99,9 @@ function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figu
   const price = useApiQuery(getSalePrice, { itemId, ...(customer === 'named' && partyId !== '' ? { partyId } : {}), on },
     { enabled: mayPrice && /^\d{4}-\d{2}-\d{2}$/.test(on) }).data;
   const listRate = price?.rate != null && price.taxInclusive === false ? asPrice(price.rate) : null;
-  const filled = useRef<string | null>(null);
   useEffect(() => {
-    const next = rateFor(false, getValues(`lines.${index}.rate`), filled.current, listRate);
-    filled.current = next.filled;
+    const next = rateFor(false, getValues(`lines.${index}.rate`), getValues(`lines.${index}.filled`) ?? null, listRate);
+    setValue(`lines.${index}.filled`, next.filled);
     if (next.rate !== getValues(`lines.${index}.rate`)) setValue(`lines.${index}.rate`, next.rate);
   }, [listRate, index, getValues, setValue]);
   const item = useApiQuery(getItem, { id: itemId }).data;
@@ -324,16 +323,18 @@ function ToPayment({ figures, onClick }: { figures: Figures | null; onClick: () 
   );
 }
 
-/** The form, in two steps: the products on the ticket, then payment (the customer, how it is paid, Validate). `refused` is set when a
+export type Step = 'items' | 'payment';
+
+/** The form, in two steps: the products on the ticket, then payment (how it is paid, Validate). `refused` is set when a
  * save was refused in a way a hold answers; `figures` are the preview's, kept by the page. */
-export function QuickBillForm({ labelledBy, initial, refused, figures, below, onFigures, onSubmit }: {
+export function QuickBillForm({ labelledBy, initial, refused, figures, below, step, onStep: setStep, onFigures, onSubmit }: {
   labelledBy: string; initial: QuickBillInput; refused: Refusal; below: ReactNode;
   figures: Figures | null;
+  step: Step; onStep: (step: Step) => void;
   onFigures: (figures: Figures | null) => void;
   onSubmit: (values: QuickBillValues) => Promise<unknown>;
 }) {
   const places = usePlaces('');
-  const [step, setStep] = useState<'items' | 'payment'>('items');
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
   // Focus goes to the step's heading when the step changes (not on the first draw).
@@ -343,17 +344,16 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, on
   return (
     <Form aria-labelledby={labelledBy} schema={quickBillSchema} saved={false} messages={QUICK_BILL_MESSAGES} defaultValues={initial}
       onSubmit={async (v) => { if (step === 'items') setStep('payment'); else await onSubmit(v); }}>
-      <h2 ref={heading} tabIndex={-1}>{t(`sales.quick.step.${step}`)}</h2>
+      <h2 ref={heading} tabIndex={-1} className="visually-hidden">{t(`sales.quick.step.${step}`)}</h2>
       {step === 'items' ? (
         <Counter figures={figures} foot={<ToPayment figures={figures} onClick={() => setStep('payment')} />}
           below={<Below>{below}</Below>}
-          before={<><TextField name="businessDate" label={t('sales.quick.date')} type="date" /><PlaceBox options={places.options} /></>}>
+          before={<><CustomerBox /><TextField name="businessDate" label={t('sales.quick.date')} type="date" /><PlaceBox options={places.options} /></>}>
           <Preview onFigures={onFigures} />
         </Counter>
       ) : (
         <div className="bill">
           <div className="bill-main bill-card">
-            <CustomerBox />
             <Payments left={figures?.left ?? null} />
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
             <HoldChoice issues={approvalIssues(figures?.issues ?? []).length} refused={refused} left={figures?.left ?? null} />

@@ -18,6 +18,8 @@ const line = z.object({
   itemId: z.string().min(1, t('sales.quick.line.item.none')).pipe(lineShape.itemId),
   qty: lineShape.qty, rate: lineShape.rate, discountPercent: lineShape.discountPercent,
   pick: z.record(z.string(), qtyBox), serials: z.array(z.string()),
+  /** The list rate the screen last put in the rate box, never sent: kept on the line so it outlives a change of step. */
+  filled: z.string().nullable().optional(),
 }).transform((l, ctx) => {
   const batches = Object.entries(l.pick).filter(([, qty]) => qty !== '').map(([key, qty]) => ({ batchId: key === 'unknown' ? null : key, qty }));
   if (batches.length === 0) {
