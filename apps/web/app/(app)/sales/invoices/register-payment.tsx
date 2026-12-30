@@ -95,12 +95,14 @@ function useLoose(target: Target | null) {
   return { failed: waiting.error !== null || posted.error !== null, waiting: waiting.items.filter((p) => p.awaitingApproval), unapplied: posted.items.filter((p) => p.left !== null && dec(p.left).gt(0)) };
 }
 
-/** The button that opened the dialog goes once money is saved, taking the keyboard with it: the page's heading takes it. */
-const toHeading = () => setTimeout(() => {
+/** The button that opened the dialog goes once money is saved, taking the keyboard with it: the page's heading takes it.
+ * WebKit doesn't focus a pressed button but the `main` around it, so that counts as lost too (RAD-269). */
+const toHeading = (options?: FocusOptions) => setTimeout(() => {
   const heading = document.querySelector<HTMLElement>('#main h1');
-  if (heading === null || document.activeElement !== document.body) return;
+  const at = document.activeElement;
+  if (heading === null || (at !== document.body && at?.id !== 'main')) return;
   heading.tabIndex = -1;
-  heading.focus();
+  heading.focus(options);
 }, 0);
 
 /** What is owed on the document and on the party's other open ones; `due` null when it can't be told. */
@@ -115,7 +117,8 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
   const retried = useRef(false);
   useEffect(() => {
     // The button goes with the figures, and may have had the focus.
-    if (stale) { later(t('books.pay.stale')); toHeading(); }
+    // Not scrolled: a refresh in the background fails while the person reads elsewhere on the page.
+    if (stale) { later(t('books.pay.stale')); toHeading({ preventScroll: true }); }
     else if (retried.current) { retried.current = false; toHeading(); }
   }, [stale]);
   const { permissions } = useMe();
@@ -131,17 +134,15 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
   const [held, setHeld] = useState('');
   const receipt = target?.side === 'receipt';
   const [asking, setAsking] = useState(false);
-  const [said, setSaid] = useState<string | null>(null);
   // The balance is asked on the press: someone else may have taken money since this page read it (RAD-265).
   const press = async (on: Target) => {
     if (asking) return;
     setAsking(true);
-    setSaid(null);
     try {
       const { due, others } = await read();
       if (due !== null && dec(due).gt(0)) setOpen({ ...on, due, others });
       else {
-        setSaid(t('books.pay.nothingOwed'));
+        later(t('books.pay.nothingOwed'));
         reads.forEach((r) => void r.refetch());
         toHeading();
       }
@@ -183,7 +184,6 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
           <p className="admin-notice">{t('books.pay.stale')} <button type="button" className="kit-button" onClick={() => { retried.current = true; reads.forEach((r) => void r.refetch()); }}>{t('error.retry')}</button></p>
         ) : null}
         {warnings}
-        {said === null ? null : <p role="alert" className="kit-form-alert">{said}</p>}
         {unapplied === null ? null : (
           <p role="alert" className="kit-form-alert">{unapplied.text} <Link href={`/accounts/payments/${unapplied.id}`}>{t(receipt ? 'sales.invoice.pay.open' : 'books.pay.loose.open.payment')}</Link></p>
         )}
