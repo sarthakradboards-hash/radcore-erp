@@ -266,7 +266,7 @@ async function post(ctx: Ctx, id: string, approved: boolean): Promise<Out<typeof
   await holdSeries(ctx, [JOURNAL_SERIES, EXPENSE_SERIES]);
   const number = await nextNumber(ctx, EXPENSE_SERIES, e.businessDate);
   const entry = await postEntry(ctx, { kind: 'expense', businessDate: e.businessDate, source: { table: SOURCE, id }, lines: entryLines });
-  await tx.update(expenses).set({ status: 'posted', number, postedEntryId: entry.id, tds: tds.total,
+  await tx.update(expenses).set({ status: 'posted', number, postedEntryId: entry.id, tds: tds.total, overseas: party?.overseas ?? false,
     total: e.payFromAccountId === null ? net : roundMoney('0') }).where(eq(expenses.id, id));
   return { status: 'posted', number };
 }

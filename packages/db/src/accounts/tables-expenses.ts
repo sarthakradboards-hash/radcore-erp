@@ -54,6 +54,8 @@ export const expenses = radcoreTable('expenses', {
   supplierInvoiceNumber: boundedText({ max: 40 }).notNull(),
   supplierInvoiceDate: date({ mode: 'string' }).notNull(),
   supplierGstin: text(),
+  // Whether the supplier was overseas when this posted, for 3B's 4(A)(2) (RAD-268).
+  overseas: boolean().notNull().default(false),
   payFromAccountId: uuid().references(() => accounts.id, { onDelete: 'restrict' }),
   status: text().notNull().default('draft'),
   statedTotal: money().notNull(),
