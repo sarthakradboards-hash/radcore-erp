@@ -104,12 +104,12 @@ test('a screen that fails inside the app keeps the top bar', async ({ page, base
 });
 
 test.describe('when the server fails', () => {
-  test.use({ storageState: stateFor('admin') });
+  test.use({ storageState: stateFor('admin'), expectedStatuses: [500] });
   // Page, then the read that fails on it.
   const FAILS: [string, string][] = [['/accounts/bank', '/api/money-accounts'], ['/accounts/bank/reconciliation', '/api/money-accounts'],
     ['/accounts/payments/new', '/api/money-accounts'], ['/accounts/transfers/new', '/api/money-accounts'], ['/hr/hiring', '/api/hr/openings'],
     ['/account/sessions', '/api/me/sessions'], [`/workshop/jobs/${randomUUID()}`, '/api/jobs/']];
-  test('each screen says the server failed, with Try again, and never blames a permission', async ({ page, pageProblems }) => {
+  test('each screen says the server failed, with Try again, and never blames a permission', async ({ page }) => {
     test.setTimeout(120_000);
     for (const [at, read] of FAILS) {
       await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -122,6 +122,5 @@ test.describe('when the server fails', () => {
       await page.getByRole('main').getByRole('button', { name: 'Try again' }).press('Enter');
       expect(await page.evaluate(() => document.activeElement?.closest('main') !== null), at).toBe(true);
     }
-    pageProblems.length = 0; // the failures are this test's own
   });
 });

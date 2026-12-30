@@ -40,6 +40,7 @@ export function SessionsList() {
       {list.hasNextPage
         ? <button type="button" onClick={list.fetchNextPage} disabled={list.isFetchingNextPage}>{t('sessions.more')}</button>
         : null}
+      {list.error === null ? null : <FailedNote error={list.error} retry={list.refetch} />}
       {end.error ? <p role="alert">{message(end.error)}</p> : null}
     </>
   );
