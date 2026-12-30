@@ -88,7 +88,7 @@ for (const width of [320, 390]) test(`at ${width} px the filters fold behind "Fi
   await expect(page.getByRole('button', { name: 'Filters (on)' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   // The opened filters have the whole bar, not one of its two columns.
-  expect((await kind.boundingBox())!.width).toBeGreaterThan(width * 0.6);
+  for (const box of [kind, page.getByRole('form').getByLabel('From')]) expect((await box.boundingBox())!.width).toBeGreaterThan(width * 0.6);
   await expectAccessible(page);
 });
 
@@ -97,6 +97,9 @@ test('at 1280 px no filter\u2019s label lies over its box, on either tab', async
   await signedIn(page, baseURL!, admin);
   await page.goto('/admin/audit');
   await page.waitForFunction(() => Object.keys(document.querySelector('main') ?? {}).some((k) => k.startsWith('__reactFiber')));
+  // "Changed by" starts the filters' first row, level with the form's first box, however the form wraps.
+  const top = async (name: string) => (await page.getByRole('main').getByLabel(name, { exact: true }).boundingBox())!.y;
+  expect(Math.abs(await top('Changed by') - await top('Change'))).toBeLessThan(2);
   for (const tab of ['Changes', 'Security events']) {
     await page.getByRole('tab', { name: tab }).click();
     for (const name of ['From', 'To']) {

@@ -11,9 +11,12 @@
 .admin-changes { display: grid; gap: var(--space-1); margin: 0; font-size: var(--text-sm); }
 .admin-changes dt { font-weight: 600; }
 .admin-changes dd { margin: 0; overflow-wrap: anywhere; }
+/* A link to a record is a target of its own: 24 px to tap (WCAG 2.2 target size). */
+.admin-changes dd a { display: inline-block; min-block-size: 1.5rem; }
 .admin-more summary { cursor: pointer; padding-block: var(--space-1); }
 /* The audit trail's filters in one row, and its rows read from the top (RAD-277). */
-.admin-audit-bar { display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: var(--space-3); align-items: end; }
+/* Top-aligned, so "Changed by" (outside the form) starts the first row, not the one the form wraps onto. */
+.admin-audit-bar { display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: var(--space-3); align-items: flex-start; }
 /* Past a toolbar form's 40rem (form.css), so they stay one row where there is room. */
 .admin-toolbar.admin-audit-bar .kit-form { flex: 1 1 40rem; max-inline-size: none; }
 .admin-audit-bar fieldset { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
@@ -23,6 +26,8 @@
 @media (max-width: 48rem) {
   .admin-audit-bar, .admin-audit-bar fieldset { display: grid; grid-template-columns: minmax(0, 1fr); }
   .admin-audit-bar { grid-column: 1 / -1; }
+  /* The dates take the column like the rest, past form.css's 12rem. */
+  .admin-toolbar.admin-audit-bar .kit-field input[type="date"] { max-inline-size: none; inline-size: 100%; }
 }
 .admin-matrix th[scope="row"] { font-weight: 400; }
 /* A two-line role name doesn't push its button lower than the others. */

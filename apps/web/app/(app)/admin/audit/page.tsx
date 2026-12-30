@@ -18,7 +18,7 @@ import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query
 import { t } from '../../../../lib/i18n/index.ts';
 import { Pii } from '../../../../components/ui/masked.tsx';
 import { foldReason } from './fold.ts';
-import { aKind, auditValue, columnName, recordHref, repeats, tableName } from './words.ts';
+import { aKind, auditValue, columnName, recordHref, repeats, recordKey, tableName } from './words.ts';
 import { MESSAGES } from '../shared.tsx';
 import type { AdminUser, AuditRow, SecurityEvent, SecurityEventKind } from '../types.ts';
 
@@ -58,9 +58,7 @@ function Named({ id, found, kind }: { id: string; found: Ref; kind?: boolean }) 
 /** A row's record: its kind with its name or number, and for a line, what it is part of. */
 function What({ r }: { r: AuditRow }) {
   const own = r.refs[r.recordId];
-  // A record keyed by a code or a setting's name reads as itself; an id nothing was looked up for is left out.
-  const key = ID.test(r.recordId) ? '' : ` ${r.recordId}`;
-  const record = own === undefined ? `${tableName(r.tableName)}${key}` : <Named id={r.recordId} found={own} kind />;
+  const record = own === undefined ? `${tableName(r.tableName)} ${recordKey(r.tableName, r.recordId)}`.trim() : <Named id={r.recordId} found={own} kind />;
   const owner = r.ownerId === null ? undefined : r.refs[r.ownerId];
   if (r.ownerId === null || owner === undefined) return record;
   return <>{record}, {t('admin.audit.on')} <Named id={r.ownerId} found={owner} kind /></>;
@@ -69,7 +67,9 @@ function What({ r }: { r: AuditRow }) {
 /** One value in words, a mask shown as the kit's "Hidden" (words.ts). */
 function Value({ table = '', column, v, refs = {} }: { table?: string; column: string; v: unknown; refs?: AuditRow['refs'] }) {
   const id = typeof v === 'string' ? ID.exec(v)?.[2] : undefined;
-  if (id === undefined) return <Pii value={auditValue(table, column, v)} />;
+  // A person's role is a key; the server names it.
+  const role = column === 'role' && typeof v === 'string' ? refs[v]?.label : undefined;
+  if (id === undefined) return <Pii value={role ?? auditValue(table, column, v)} />;
   const found = refs[id];
   return found === undefined ? <>{t('admin.audit.a')}</> : <Named id={id} found={found} />;
 }

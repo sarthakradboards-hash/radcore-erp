@@ -2,11 +2,12 @@
 // range of at most AUDIT_RANGE_MAX_DAYS. Values arrive as stored: secret and personal-data columns were written as
 // "[redacted]" (references, not copies, M6-16), so nothing of theirs could be unmasked. A cost column is kept as it is,
 // so its values are masked here for a viewer without cost:read (COST_COLUMNS, ADR-001 §7a).
-import { after, auditLog, changeReasons, onIndiaDays, platformTx } from '@radcore/db/platform';
+import { after, auditLog, changeReasons, onIndiaDays, platformTx, roles } from '@radcore/db/platform';
 import { vAuditedTables, vAuditLabels } from '@radcore/db/views';
 import { idString, maskOf } from '@radcore/lib-common';
 import { and, asc, desc, eq, inArray, or } from 'drizzle-orm';
 import { z } from 'zod';
+import { CATALOG } from './auth/roles-admin.ts';
 import type { listAuditedTables, listAuditTrail } from './contract.ts';
 import type { Ctx } from './ctx.ts';
 import { isoMoment, pageRows } from './lists.ts';
@@ -101,6 +102,23 @@ async function labelsOf(ctx: Ctx, ids: readonly string[]): Promise<Map<string, {
   return new Map(rows.map((r) => [r.id ?? '', { table: r.table ?? '', label: mayName(ctx, r.table ?? '') ? r.label : null }]));
 }
 
+// Set-up records keyed by a role: "key", or "key,permission".
+const ROLE_KEYED = new Set(['roles', 'role_grants', 'role_templates', 'discount_limits', 'purchase_order_limits']);
+
+/** Those rows, and a person's `role` value, by the role's name and the permission's label, as the Roles screen says them. A
+ * deleted role keeps its key. */
+async function roleLabelsOf(ctx: Ctx, rows: readonly { tableName: string; recordId: string; changed: Row['changed'] }[]): Promise<Map<string, { table: string; label: string }>> {
+  const keyed = rows.filter((r) => ROLE_KEYED.has(r.tableName));
+  const held = rows.flatMap((r) => Object.values(r.changed['role'] ?? {})).filter((v) => typeof v === 'string');
+  if (keyed.length === 0 && held.length === 0) return new Map();
+  const names = new Map((await platformTx(ctx).select({ key: roles.key, name: roles.name }).from(roles)).map((r) => [r.key, r.name]));
+  return new Map([...held.map((key) => [key, { table: 'roles', label: names.get(key) ?? key }] as const), ...keyed.map((r) => {
+    const [role = '', permission] = r.recordId.split(',');
+    const said = permission === undefined ? '' : `: ${CATALOG.get(permission)?.label ?? permission}`;
+    return [r.recordId, { table: r.tableName, label: `${names.get(role) ?? role}${said}` }] as const;
+  })]);
+}
+
 /** The documents with exactly this number that this viewer may see. */
 async function numberedRecords(ctx: Ctx, number: string): Promise<{ table: string; id: string }[]> {
   const rows = await platformTx(ctx).select({ table: vAuditLabels.tableName, id: vAuditLabels.id }).from(vAuditLabels)
@@ -149,6 +167,7 @@ export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output
     return { ...r, changed, ids };
   });
   const labels = await labelsOf(ctx, [...new Set(shown.flatMap((r) => r.ids))]);
+  const roleLabels = await roleLabelsOf(ctx, shown);
   return {
     items: shown.map((r) => ({
       id: r.id,
@@ -160,7 +179,7 @@ export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output
       changed: r.changed,
       // A line's record: the document or master it is part of.
       ownerId: r.ownerId === r.recordId ? null : r.ownerId,
-      refs: Object.fromEntries(r.ids.flatMap((id) => { const ref = labels.get(id); return ref === undefined ? [] : [[id, ref]]; })),
+      refs: Object.fromEntries([...r.ids, r.recordId, ...Object.values(r.changed['role'] ?? {}).map(String)].flatMap((id) => { const ref = labels.get(id) ?? roleLabels.get(id); return ref === undefined ? [] : [[id, ref]]; })),
       reason: r.reasonId === null ? null : reasons.get(r.reasonId) ?? null,
     })),
     next,
