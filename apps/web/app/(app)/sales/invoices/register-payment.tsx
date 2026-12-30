@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { CloseButton, Dialog } from '../../../../components/ui/dialog/dialog.tsx';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
@@ -243,6 +244,13 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
               setUnapplied({ id: saved.id, text });
             }
           }} />
+        ) : null}
+        {/* Nothing left to start on (the fresh read found it all paid): said, not dropped, or the person may think they paid. */}
+        {open !== null && target === null ? (
+          <Dialog open onOpenChange={(isOpen) => { if (!isOpen) { setOpen(null); toHeading(); } }} title={t('sales.invoice.pay')}
+            description={t('books.pay.nothingLeft')}>
+            <div className="kit-actions"><CloseButton>{t('books.pay.close')}</CloseButton></div>
+          </Dialog>
         ) : null}
       </>
     ),

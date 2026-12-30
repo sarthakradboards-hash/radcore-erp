@@ -17,6 +17,8 @@ const today = indiaDate(new Date());
 const yesterday = indiaDate(new Date(Date.now() - 86_400_000));
 const [first, second] = [`INV1-${u}`, `INV2-${u}`];
 let supplierId = '';
+/** A posted expense on credit, under a category of this file's own. */
+let owe: (supplier: string, number: string, date: string, amount: string) => Promise<void>;
 let setup: APIRequestContext;
 
 async function api<T>(request: APIRequestContext, method: 'get' | 'post', path: string, data?: unknown): Promise<T> {
@@ -39,12 +41,14 @@ test.beforeAll(async ({ baseURL }) => {
     { name: `To pay cost ${u}`, parentId: chart.items.find((a) => a.type === 'expense' && a.controlKind === 'none')!.id });
   const { id: categoryId } = await api<{ id: string }>(r, 'post', '/expense-categories',
     { name: `To pay category ${u}`, credit: 'blocked', blockedClause: '(b)(i)', accountIds: [accountId] });
-  for (const [number, date, amount] of [[first, yesterday, '50'], [second, today, '100']] as const) {
-    const { id } = await api<{ id: string }>(r, 'post', '/expenses', { businessDate: date, supplierId, supplierInvoiceNumber: number,
+  owe = async (supplier, number, date, amount) => {
+    const { id } = await api<{ id: string }>(r, 'post', '/expenses', { businessDate: date, supplierId: supplier, supplierInvoiceNumber: number,
       supplierInvoiceDate: date, supplierGstin: null, payFromAccountId: null, statedTotal: amount, fileId: await seedReadyFile('expense_bill'),
       notes: null, lines: [{ categoryId, accountId, description: null, taxable: amount, gstRate: '0', cgst: '0', sgst: '0', igst: '0' }] });
     await api(r, 'post', `/expenses/${id}/post`, { id });
-  }
+  };
+  await owe(supplierId, first, yesterday, '50');
+  await owe(supplierId, second, today, '100');
 });
 test.afterAll(async () => { await setup?.dispose(); });
 
@@ -135,4 +139,31 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense', 
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectAccessible(page);
   if (test.info().project.name !== 'webkit') await page.screenshot({ path: 'e2e/pictures/to-pay-supplier-1366-dark.png', fullPage: true });
+});
+
+// Paid from another tab while the dialog was open: it stays and says so (found by e2e on #871).
+test('Register payment says nothing is left when the only bill was paid meanwhile', async ({ page }) => {
+  const party = (await api<{ id: string }>(setup, 'post', '/parties', { name: `To pay settled ${u}`, kinds: ['supplier'], gstin: null, pan: null,
+    composition: false, stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id;
+  await owe(party, `ONLY-${u}`, today, '40');
+  await page.goto(`/accounts/to-pay/${party}`);
+  await page.getByRole('button', { name: 'Register payment', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Register payment' });
+  const account = dialog.getByLabel('Money account');
+  await account.selectOption({ label: (await account.locator('option', { hasText: /bank/i }).first().textContent())! });
+
+  const chart = await api<{ items: { id: string; systemKey: string | null }[] }>(setup, 'get', `/accounts?input=${enc({})}`);
+  const paid = await api<{ id: string }>(setup, 'post', '/payments', { kind: 'payment', partyId: party, businessDate: today, amount: '40.00',
+    accountId: chart.items.find((a) => a.systemKey === 'bank')!.id });
+  const owed = await api<{ bills: { table: string; id: string }[] }>(setup, 'get', `/to-pay/${party}?input=${enc({ id: party })}`);
+  await api(setup, 'post', `/payments/${paid.id}/allocations`, { id: paid.id, businessDate: today,
+    lines: [{ documentTable: owed.bills[0]!.table, documentId: owed.bills[0]!.id, amount: '40.00' }] });
+
+  await dialog.getByRole('button', { name: 'Register payment' }).click();
+  await expect(dialog).toContainText('There’s nothing left to pay here');
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await dialog.locator('.kit-button', { hasText: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+  const recorded = await api<{ items: unknown[] }>(setup, 'get', `/payments?input=${enc({ filter: { partyId: party }, limit: 10 })}`);
+  expect(recorded.items).toHaveLength(1);
 });
