@@ -10,7 +10,7 @@ export * from './tables.ts';
 export * from './tables-job-work.ts';
 export * from './tables-moves.ts';
 export * from './tables-channel.ts';
-export { after, onDates, searchWords } from '../lists.ts';
+export { after, escapeLike, onDates, searchWords } from '../lists.ts';
 
 /** stock's module transaction: `stockTx(ctx)` reads, and writes only, stock's own tables (ADR-002 §4). */
 export const stockTx = moduleTx({ ...tables, ...movesTables, ...jobWorkTables, ...channelTables });

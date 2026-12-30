@@ -17,12 +17,10 @@ import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
-import { failure, HR_MESSAGES } from '../shared.ts';
+import { failure, HR_MESSAGES, optional } from '../shared.ts';
 
 type Applicant = z.output<typeof listApplicants.output>['applicants'][number];
 const MOVES = moveApplicant.input.shape.stage.options;
-/** An empty box is left out, as the contract's optional field. */
-const optional = <S extends z.ZodType<unknown, string>>(s: S) => z.string().trim().transform((v) => (v === '' ? undefined : v)).pipe(s.optional());
 const openingSchema = addOpening.input;
 const applicantSchema = z.object({ name: addApplicant.input.shape.name, phone: optional(z.string()).pipe(addApplicant.input.shape.phone),
   email: optional(z.string()).pipe(addApplicant.input.shape.email), notes: optional(z.string().max(1000)) });

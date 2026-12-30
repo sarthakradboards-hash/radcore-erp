@@ -65,8 +65,8 @@ async function readOrder(ctx: Ctx, id: string, { forUpdate }: { forUpdate: boole
   // A held quick bill is judged with its planned payments taken, as completing it takes them first (RAD-115).
   const online = await onlineOf(ctx, id);
   const paid = await heldPaid(ctx, id) ?? online.paid ?? null;
-  return { figures: figuresOf(order, lines), sale: await saleOf(ctx, order, lines, await amountsOf(ctx, order.partyId, order.businessDate, lines, online.state),
-    paid ?? undefined) };
+  const amounts = await amountsOf(ctx, order.partyId, order.businessDate, lines, online.state);
+  return { figures: figuresOf(order, lines), sale: await saleOf(ctx, order, lines, amounts, paid ?? undefined), total: amounts.totals.total };
 }
 
 export const orderOverride = overrideApproval({

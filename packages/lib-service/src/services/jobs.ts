@@ -2,7 +2,7 @@
 // customer found by phone (a party, reused), the model and serial with the warranty worked out from the sale date, the
 // photos and signatures uploaded first. A job card answers no price, payment or contact, so a technician reads it too.
 import { addDeskCustomer, isDeskCustomer, partiesWithPhone, partyNames } from '@radcore/lib-accounts';
-import { type In, type Out, period } from '@radcore/lib-common';
+import { addDays, type In, type Out, period } from '@radcore/lib-common';
 import { AppError, listScope, nextNumber, principalsOf, readyFile, recordLooks, today, type Ctx } from '@radcore/lib-platform';
 import { itemLabels, serialKey } from '@radcore/lib-stock';
 import { releaseFormFiles } from './counter-files.ts';
@@ -22,13 +22,19 @@ type Warranty = (typeof WARRANTIES)[number];
 const e164 = (mobile: string) => `+91${mobile}`;
 const notFound = () => new AppError('not_found', 'There is no such job');
 
-/** The last day a sale's warranty covers is the day before its anniversary `months` on (a short month's last day). */
-export function warrantyFor(soldOn: string | null, months: number | null, on: string): Warranty {
-  if (soldOn === null || months === null) return 'non_warranty';
+/** The first day a sale's warranty no longer covers: its anniversary `months` on (a short month's last day). */
+function endsOn(soldOn: string, months: number): string {
   const m = Number(soldOn.slice(5, 7)) - 1 + months;
   const first = `${String(Number(soldOn.slice(0, 4)) + Math.floor(m / 12)).padStart(4, '0')}-${String((m % 12) + 1).padStart(2, '0')}-01`;
-  const ends = [`${first.slice(0, 8)}${soldOn.slice(8)}`, period(first).end].toSorted()[0] ?? first;
-  return on < ends ? 'warranty' : 'out_of_warranty';
+  return [`${first.slice(0, 8)}${soldOn.slice(8)}`, period(first).end].toSorted()[0] ?? first;
+}
+
+/** The last day covered (RAD-273's unit page). */
+export const coveredUntil = (soldOn: string, months: number): string => addDays(endsOn(soldOn, months), -1);
+
+export function warrantyFor(soldOn: string | null, months: number | null, on: string): Warranty {
+  if (soldOn === null || months === null) return 'non_warranty';
+  return on < endsOn(soldOn, months) ? 'warranty' : 'out_of_warranty';
 }
 
 /** The rows a list answers: the customer by name, the model ours or typed. */

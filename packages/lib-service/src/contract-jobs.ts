@@ -22,7 +22,7 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const optionalText = (max: number) => text(max).nullable();
 
 /** A job in a list: no price, no contact. */
-const jobRow = z.object({
+export const jobRow = z.object({
   id: idString(), number: z.string().nullable(), status, customer: z.string().nullable(), model: z.string(), serialNo: z.string().nullable(),
   issue: z.string(), warranty, receivedAt: momentString(),
 });

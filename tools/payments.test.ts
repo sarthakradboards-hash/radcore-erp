@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { cancelPayment, cashLimitSpec, heldLeft, openFinancialYear, recordHeldReceipt, recordPayment, refundHeld } from '@radcore/lib-accounts';
 import { recordPaymentContract } from '@radcore/lib-accounts/contract';
 import { moneyString, requestFor } from '@radcore/lib-common';
-import { AppError, decideApproval, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, listPendingApprovals, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
@@ -218,6 +218,25 @@ describe.skipIf(!url || !superUrl)('receipts, payments and refunds', { timeout: 
     expect(await post({ date: '2099-01-01' })).toBe('date_in_future');
     expect(await post({ date: '2019-05-01' })).toBe('year_not_open');
     expect(await post({ kind: 'refund' })).toBe('refund_needs_receipt');
+  });
+
+  it('names the parties of five waiting requests in one read, and only to a holder of payments:read (RAD-272)', async () => {
+    const cash = await systemId('cash');
+    const parties: string[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      const id = await party();
+      parties.push(id);
+      await run((ctx) => recordPayment(ctx, { kind: 'payment', partyId: id, businessDate: DAY, amount: m('10000.01'), tds: m('0.00'), accountId: cash }));
+    }
+    const listed = (permissions: string[]) => as({ kind: 'user', userId: randomUUID(), permissions })((ctx) => listPendingApprovals(ctx, cashLimitSpec, { limit: 200 }));
+    const sent = vi.spyOn(pg.Client.prototype, 'query');
+    const { items } = await listed(['payments:read']);
+    const reads = sent.mock.calls.filter(([q]) => /from "radcore"\."parties"/.test((q as { text?: string }).text ?? '')).length;
+    sent.mockRestore();
+    expect(reads).toBe(1);
+    expect(items.length).toBeGreaterThanOrEqual(5);
+    expect(items.every((i) => i.about !== null)).toBe(true);
+    expect((await listed([])).items.every((i) => i.about === null)).toBe(true);
   });
 
   it('holds cash past the day’s limit as a draft for an owner’s approval, then posts it on approval (RC-114)', async () => {
