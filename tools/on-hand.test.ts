@@ -5,7 +5,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { openFinancialYear } from '@radcore/lib-accounts';
 import { quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
-import { loadConfig, saveSetting, type Ctx, type Principal } from '@radcore/lib-platform';
+import { loadConfig, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { addCategory, addItem, addPlace, onHand, postUnitEvents, SELL_DAMAGED_UNITS, type StockPosting, type UnitChange } from '@radcore/lib-stock';
 import { getOnHand } from '@radcore/lib-stock/contract';
@@ -80,7 +80,9 @@ describe.skipIf(!url || !superUrl)('stock on hand', { timeout: 30_000 }, () => {
     await receive('2026-11-01', at.stores, 'Z-9');
     await receive('2026-11-10', at.showroom, 'A-1');
     await receive(DATE, at.showroom, 'Z-9');
-    const seen = await read(at.itemId, at.showroom);
+    // Its own settings: other files turn negative stock on in the shared database.
+    const settings = new Settings([{ key: 'stock.negative_stock', value: false }]);
+    const seen = await run((ctx) => onHand({ ...ctx, settings }, { itemId: at.itemId, locationId: at.showroom, limit: 50 }));
     expect(seen.batches.map((b) => b.batchNo)).toEqual(['Z-9', 'A-1']);
     expect([seen.stocked, seen.mayGoNegative]).toEqual([true, false]);
   });

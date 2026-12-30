@@ -45,7 +45,7 @@ export async function onHand(ctx: Ctx, input: In<typeof getOnHand>): Promise<Out
     .groupBy(stockMovementBatches.batchId);
   const age = new Map(came.map((x) => [x.batchId, x.on ?? '']));
   // Batch unknown is last: it came in on no day.
-  const sortKey = (id: string | null, batchNo: string | null) => `${id === null ? '9' : age.get(id) ?? '9'} ${batchNo ?? ''}`;
+  const sortKey = (id: string | null, batchNo: string | null) => `${id === null ? '9' : age.get(id) ?? '9'} ${batchNo ?? ''} ${id ?? ''}`; // two suppliers can share a number
   const suppliers = await partyNames(ctx, named.flatMap((b) => (b.supplierId === null ? [] : [b.supplierId])));
   const batchRows = held.map((b) => {
     const n = named.find((x) => x.id === b.batchId);
