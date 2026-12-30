@@ -12,6 +12,7 @@ import { Suspense, useId, useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import '../../../../../components/ui/form/form.css';
+import { isHalf } from '../../../../../components/ui/form/whole-date.ts';
 import { DataTable, type Column } from '../../../../../components/ui/table/data-table.tsx';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
@@ -101,6 +102,12 @@ function Chosen() {
   const [asAt, setAsAt] = useState(() => asked.get('date') ?? indiaDate(new Date()));
   const keep = (account: string, date: string) => window.history.replaceState(null, '', `?${new URLSearchParams({ account, date }).toString()}`);
   const dateId = useId();
+  // The box is left to the browser, so a half-typed date stays in it; only a whole or an empty one reaches the report.
+  const [half, setHalf] = useState(false);
+  const read = (box: HTMLInputElement) => {
+    setHalf(isHalf(box));
+    if (!isHalf(box)) { setAsAt(box.value); keep(accountId, box.value); }
+  };
   const dated = dateString().safeParse(asAt).success;
   const body = !mayRead ? <p>{t('books.bank.none')}</p>
     : money.data === undefined && money.error !== null ? <FailedNote error={money.error} retry={money.refetch} />
@@ -112,7 +119,10 @@ function Chosen() {
           <ChoiceButtons label={t('books.bank.account')} value={accountId} onChange={(id) => { setPicked(id); keep(id, asAt); }} options={banks.map((b) => ({ value: b.id, label: b.name }))} />
           <div className="kit-field">
             <label htmlFor={dateId}>{t('books.recon.asAt')}</label>
-            <input id={dateId} type="date" value={asAt} onChange={(e) => { setAsAt(e.currentTarget.value); keep(accountId, e.currentTarget.value); }} />
+            {/* Blur too: a date half-typed from empty changes no value, and Firefox marks it only once the box is left. */}
+            <input id={dateId} type="date" defaultValue={asAt} onChange={(e) => read(e.currentTarget)} onBlur={(e) => read(e.currentTarget)}
+              {...(half ? { 'aria-invalid': true, 'aria-describedby': `${dateId}e` } : {})} />
+            {half ? <p id={`${dateId}e`} role="alert" className="kit-field-error">{t('kit.form.partialDate')}</p> : null}
           </div>
         </div>
         {dated ? <Reconciliation accountId={accountId} asAt={asAt} /> : <p>{t('books.recon.pickDate')}</p>}
