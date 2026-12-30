@@ -1,5 +1,6 @@
 /* The dashboard (RAD-176): pastel KPI cards and plain-SVG charts. Colours are tokens only (tokens.css). */
-.dash { display: grid; gap: var(--space-4); }
+/* minmax(0): a long name in a card must not widen the page. */
+.dash { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
 .dash h1 { margin: 0; }
 .dash-lede { margin: var(--space-1) 0 0; color: var(--text-muted); }
 
@@ -52,7 +53,7 @@
 .dash-dot { fill: var(--surface-raised); stroke-width: 3; }
 
 .dash-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); padding: 0; list-style: none; }
-.dash-legend li { display: flex; align-items: center; gap: var(--space-1); }
+.dash-legend li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); overflow-wrap: anywhere; }
 .dash-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 3px; }
 
 .dash-donut { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
@@ -60,8 +61,9 @@
 .dash-ring { fill: none; stroke: var(--border-subtle); stroke-width: 26; }
 .dash-slice { fill: none; stroke-width: 26; }
 .dash-centre { fill: var(--text); font-size: 16px; font-weight: 700; }
-.dash-legend-list { flex-direction: column; flex: 1 1 10rem; }
-.dash-legend-list b { margin-inline-start: auto; padding-inline-start: var(--space-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* nowrap: a wrapping column is as wide as its longest row, whatever the card's width. */
+.dash-legend-list { flex-direction: column; flex-wrap: nowrap; flex: 1 1 10rem; }
+.dash-legend-list b { margin-inline-start: auto; padding-inline-start: var(--space-2); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 @media (forced-colors: active) {
   .dash-tone-1, .dash-tone-2, .dash-tone-3, .dash-tone-4 { fill: CanvasText; forced-color-adjust: none; }

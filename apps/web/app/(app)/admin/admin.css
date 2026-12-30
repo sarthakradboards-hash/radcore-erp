@@ -2,6 +2,9 @@
 .admin { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding: var(--space-4); max-inline-size: 90rem; }
 .admin h1, .admin h2 { margin: 0; }
 .admin-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
+/* A select's longest option must not widen the page (globals.css caps the select at its label). */
+.admin-toolbar > label { min-inline-size: 0; max-inline-size: 100%; }
+.admin-toolbar > label > select { min-inline-size: 0; }
 .admin-choices { justify-content: flex-start; }
 .admin-choices [aria-pressed="true"] { background-color: var(--surface-selected); font-weight: 600; }
 .admin-filters { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); align-items: end; }
