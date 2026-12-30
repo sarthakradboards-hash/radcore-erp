@@ -22,6 +22,9 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
   .bill-top > fieldset:not(.kit-radios) { grid-column: span 2; }
 }
 @media (max-width: 30rem) { .bill-top:has(> fieldset:not(.kit-radios)) { grid-template-columns: minmax(0, 1fr); } }
+/* A box never pushes into the cell beside it. */
+.bill-top > * { min-inline-size: 0; }
+.bill-top input:not([type="radio"]), .bill-top select { max-inline-size: 100%; min-inline-size: 0; }
 .bill-top p { margin: 0; font-size: var(--text-sm); }
 /* The picker says what it searches in its label; its hint is still read. */
 .bill-top .kit-picker + .kit-field-hint, .bill-top .kit-picker .kit-field-hint { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -30,7 +33,7 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
   .bill-top:not(:has(> fieldset:not(.kit-radios))) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .bill-top > .kit-radios { grid-column: 1 / span 2; }
 }
-.bill-top > div { display: grid; gap: var(--space-2); align-content: start; }
+.bill-top > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); align-content: start; }
 .bill-top > div > p { color: var(--text-muted); }
 
 /* The panel is as tall as the screen: its lines scroll inside it, so the total and the button stay where they are. */
@@ -118,6 +121,8 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 }
 /* The narrowest phones: the total and the button on one row, without the line under the total. */
 @media (max-width: 22rem) {
+  /* A rate of ten lakh and more is read whole. */
+  .bill-mini { grid-template-columns: 3.5rem minmax(0, 1fr) 4.5rem; }
   .kit-save-bar:not(:has(.bill-cancel)) .bill-sum .kit-field-hint { display: none; }
 }
 /* The bar lines up with the panel: the page is centred and at most --content-w wide. */

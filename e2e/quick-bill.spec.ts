@@ -289,6 +289,7 @@ test.describe('as someone who may leave the Counter customer a balance', () => {
 test('in WebKit a ticket line’s remove button covers no other control, and a large amount is not cut on a phone', async ({ playwright, baseURL }) => {
   const webkit = await playwright.webkit.launch();
   const page = await (await webkit.newContext({ storageState: stateFor('admin'), baseURL: baseURL!, viewport: { width: 360, height: 740 } })).newPage();
+  try {
   await startBill(page, '100.00');
   const covered = await page.getByRole('group', { name: PLAIN }).evaluate((line) => {
     const x = line.querySelector('.bill-x')!.getBoundingClientRect();
@@ -299,6 +300,14 @@ test('in WebKit a ticket line’s remove button covers no other control, and a l
   });
   expect(covered).toEqual([]);
   await page.setViewportSize({ width: 320, height: 640 });
+  // A large rate is read whole on the narrowest phone.
+  const rate = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
+  await rate.fill('1234567.89');
+  expect(await rate.evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(0);
+  // A box on screen but behind the bar is brought clear when it gets the cursor.
+  await rate.evaluate((n) => { (document.activeElement as HTMLElement | null)?.blur(); window.scrollBy(0, n.getBoundingClientRect().bottom - window.innerHeight + 4); });
+  await rate.focus();
+  expect(await rate.evaluate((n) => n.getBoundingClientRect().bottom - document.querySelector('.kit-save-bar')!.getBoundingClientRect().top)).toBeLessThanOrEqual(1);
   // A box that has the cursor is not left behind the bar at the foot, on a ticket longer than the screen.
   await search(page).fill(`QS-${u}`);
   await search(page).press('Enter');
@@ -318,7 +327,15 @@ test('in WebKit a ticket line’s remove button covers no other control, and a l
   const amount = page.getByRole('group', { name: /^Payment 1:/ }).getByLabel('Amount');
   await amount.fill('1000000.00');
   expect(await amount.evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(0);
-  await webkit.close();
+  // Taking a line away leaves the cursor on the next one, or the search box, never on the page.
+  await btn(page, 'Back to the items').click();
+  await btn(page, `Remove ${PLAIN}`).click();
+  await expect(page.getByRole('group', { name: SERIAL }).getByLabel('Quantity')).toBeFocused();
+  await btn(page, `Remove ${SERIAL}`).click();
+  await expect(search(page)).toBeFocused();
+  } finally {
+    await webkit.close();
+  }
 });
 
 test('scan a tracked unit by its chassis number and split the payment between cash and UPI', async ({ page }) => {
