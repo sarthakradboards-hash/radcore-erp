@@ -24,6 +24,21 @@ test('a link asks, and staying keeps the typing', async ({ page }) => {
   await expect(notes).toHaveValue('Half typed');
 });
 
+test('a dialog with nothing typed closes at once, on every way out', async ({ page }) => {
+  const asked = answers(page, false);
+  await page.goto('/admin/parties');
+  const dialog = page.getByRole('dialog', { name: 'New party' });
+  const ways = [() => page.keyboard.press('Escape'), () => dialog.getByRole('button', { name: 'Close' }).click(),
+    () => dialog.getByRole('button', { name: 'Cancel' }).click(), () => page.mouse.click(5, 5)];
+  for (const close of ways) {
+    await page.getByRole('button', { name: 'New party' }).click();
+    await expect(dialog).toBeVisible();
+    await close();
+    await expect(dialog).toBeHidden();
+  }
+  expect(asked).toEqual([]);
+});
+
 test('closing a dialog with typing in it asks, by Escape, × and Cancel', async ({ page }) => {
   await page.goto('/admin/parties');
   await page.getByRole('button', { name: 'New party' }).click();
