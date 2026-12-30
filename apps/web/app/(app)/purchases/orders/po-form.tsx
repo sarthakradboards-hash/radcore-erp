@@ -71,7 +71,7 @@ function ItemBox({ index }: { index: number }) {
   const itemId = useWatch({ control, name: `lines.${index}.itemId` });
   const item = useApiQuery(getItem, { id: itemId }, { enabled: itemId !== '' }).data ?? null;
   return (
-    <PickedField name={`lines.${index}.itemId`} label={t('purchases.line.item')} hint={t('purchases.line.item.hint')} initial={item}
+    <PickedField name={`lines.${index}.itemId`} label={t('purchases.line.item')} hint={t('purchases.line.item.hint')} placeholder={t('purchases.line.item.hint')} initial={item}
       useSearch={useItems} optionLabel={(i) => i.name} optionDetail={(i) => i.sku} masters={itemMasters} />
   );
 }
