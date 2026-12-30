@@ -69,14 +69,12 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
   const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
-  const approveButton = useRef<HTMLButtonElement>(null);
   const close = (open: boolean) => {
     if (open) return;
     setActing(null);
-    // The button that opened the dialog can be gone by now (decided elsewhere, a changed record): the keyboard goes to the heading.
-    setTimeout(() => {
-      if (focus === true ? approveButton.current?.isConnected !== true : document.activeElement === document.body) heading.current?.focus();
-    }, 50);
+    // The button that opened the dialog can be gone by now (decided elsewhere, a changed record): the keyboard goes to the
+    // heading, but only from the body, never from a button the person has already reached (e2e on #873).
+    setTimeout(() => { if (document.activeElement === document.body) heading.current?.focus(); }, 50);
   };
   const a = q.data;
   const may = a !== undefined && !a.changed && hideActions !== true && (mayApprove?.(a) ?? true);
@@ -96,7 +94,7 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
         <div className="kit-actions">
           <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t(`${p}.reject`)}</button>
           {may ? (
-            <button ref={approveButton} type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t(`${ap}.approve`)}</button>
+            <button type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t(`${ap}.approve`)}</button>
           ) : null}
         </div>
       )}
