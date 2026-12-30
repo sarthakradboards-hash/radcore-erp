@@ -50,7 +50,7 @@ export default function ToPayPage() {
       <PageHead title={t('books.toPay.title')} intro={t('books.toPay.intro')} />
       {whole === undefined ? null : <CountCards label={t('books.toPay.totals')} cards={owedCards(whole.totals)} />}
       <p className="kit-field-hint">{t('books.toPay.notOnBill.note')}</p>
-      <DataTable main caption={t('books.toPay.title')} columns={columns} rowKey={(r) => r.partyId} list={list}
+      <DataTable main filtersOn={due !== 'all'} caption={t('books.toPay.title')} columns={columns} rowKey={(r) => r.partyId} list={list}
         empty={due === 'all' ? t('books.toPay.empty') : t('kit.filter.none')}
         tools={<ChoiceSelect<(typeof DUE)[number] | 'all'> label={t('books.toPay.show')} value={due} onChange={(v) => chooseInUrl({ due: v })}
           options={[{ value: 'all', label: t('books.toPay.show.all') }, { value: 'overdue', label: t('books.toPay.col.overdue') },

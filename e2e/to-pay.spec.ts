@@ -3,7 +3,7 @@
 // suite's shared books marks step 5 of the move from Vyapar as done (tools/to-pay.test.ts applies to one instead).
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { indiaDate } from '@radcore/lib-common';
+import { formatDate, indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedReadyFile, stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
@@ -59,6 +59,11 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense', 
   await expect(page).toHaveURL(/\/accounts\/to-pay$/);
   await expect(main(page).getByRole('row').filter({ hasText: SUPPLIER })).toContainText('₹150.00');
   await expectAccessible(page);
+  // A group's heading is its row's only th, and it shows (RAD-274).
+  const group = page.getByLabel('Group by');
+  await group.selectOption({ label: 'Oldest due' });
+  await expect(main(page).locator('tbody th').filter({ hasText: formatDate(yesterday) })).toBeVisible();
+  await group.selectOption({ label: 'Nothing' });
 
   await main(page).getByRole('link', { name: SUPPLIER }).click();
   await expect(card(page, 'Owed')).toHaveText('₹150.00');

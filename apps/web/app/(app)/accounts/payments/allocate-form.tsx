@@ -7,6 +7,7 @@
 import { dec, formatDate, formatMoney, indiaDate, sum } from '@radcore/lib-common';
 import { allocatePaymentContract, getPartyStatement, getPaymentContract, getToPay, listPaymentsContract, listToPay } from '@radcore/lib-accounts/contract';
 import { listPurchaseBills } from '@radcore/lib-purchasing/contract';
+import { useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
@@ -40,17 +41,19 @@ function Entered({ amount }: { amount: string }) {
 function Bills({ paymentId, amount, bills, messages, onDone }: Omit<Props, 'partyId'> & { bills: readonly Bill[]; messages: Partial<Record<string, string>> }) {
   const today = indiaDate(new Date());
   const allocate = useApiMutation(allocatePaymentContract, { invalidates: [getPaymentContract, listPaymentsContract, getToPay, listToPay] });
-  if (bills.length === 0) return <p>{t('books.pay.allocate.none')}</p>;
+  // The bills as they were when the form opened: each box goes to its document by position, so a re-read must not move them.
+  const [opened] = useState(bills);
+  if (opened.length === 0) return <p>{t('books.pay.allocate.none')}</p>;
   return (
     <Form schema={allocateSchema} saved={false} messages={messages}
-      defaultValues={{ businessDate: today, lines: bills.map((b) => ({ documentTable: b.table, documentId: b.id, amount: '' })) }}
+      defaultValues={{ businessDate: today, lines: opened.map((b) => ({ documentTable: b.table, documentId: b.id, amount: '' })) }}
       onSubmit={async (v) => {
         const done = await allocate.submit({ id: paymentId, ...v });
         later(t('books.pay.allocate.done', { n: String(done.ids.length) }));
         onDone(done.ids.length);
       }}>
       <TextField name="businessDate" label={t('books.pay.allocate.date')} type="date" />
-      {bills.map((b, i) => (
+      {opened.map((b, i) => (
         <TextField key={`${b.table}:${b.id}`} name={`lines.${i}.amount`} inputMode="decimal" autoComplete="off" label={t('books.pay.allocate.amount', { bill: b.label })} />
       ))}
       <Entered amount={amount} />
@@ -104,12 +107,17 @@ function SupplierBills(props: Props) {
 
 function OwedBills({ paymentId, partyId, amount, onDone }: Props) {
   const owed = useApiQuery(getToPay, { id: partyId });
-  if (owed.error !== null) return <p role="alert" className="kit-form-alert">{t('books.pay.allocate.err.read.pay')}</p>;
-  if (owed.data === undefined) return <p>{t('loading')}</p>;
+  // A failed re-read leaves the form, and what's typed in it, as it was.
+  if (owed.data === undefined) return owed.error !== null ? <p role="alert" className="kit-form-alert">{t('books.pay.allocate.err.read.pay')}</p> : <p>{t('loading')}</p>;
   const bills = owed.data.bills.flatMap((b) => (typeof b.open !== 'string' || !dec(b.open).gt(0) ? [] : [{ table: b.table, id: b.id,
     label: `${b.number ?? b.entryNumber} (${t('books.pay.allocate.due')} ${formatDate(b.due)}, ${t('books.pay.allocate.open')} ${formatMoney(b.open)})` }]));
   // shortcut: one save applies to 50 documents at most; the rest once these are paid.
-  return <Bills paymentId={paymentId} amount={amount} bills={bills.slice(0, 50)} messages={SUPPLIER_MESSAGES} onDone={onDone} />;
+  return (
+    <>
+      {bills.length > 50 ? <p>{t('books.pay.allocate.more.pay', { n: '50' })}</p> : null}
+      <Bills paymentId={paymentId} amount={amount} bills={bills.slice(0, 50)} messages={SUPPLIER_MESSAGES} onDone={onDone} />
+    </>
+  );
 }
 
 /** The form: a receipt goes to the customer's bills, a payment to the supplier's. */

@@ -4,7 +4,7 @@
 .to-pay-line > span { white-space: nowrap; }
 .to-pay-figure { font-weight: 700; }
 .to-pay h2 { margin: 0; font-size: var(--text-md); }
-.to-pay td:has(> .to-pay-line), .to-pay .kit-table-main th:last-child, .to-pay-bills th:last-child { display: none; }
+.to-pay td:has(> .to-pay-line), .to-pay .kit-table-main thead th:last-child, .to-pay-bills th:last-child { display: none; }
 @media (max-width: 48rem) {
   .to-pay .kit-table-main td:has(> .to-pay-line) { display: block; grid-column: 2 / -1; }
   .to-pay-bills thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
