@@ -20,6 +20,7 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { failure, HR_MESSAGES } from '../shared.ts';
 import { BankList } from './bank-list.tsx';
 import { PayslipEmails } from './payslip-emails.tsx';
+import { monthText } from '../../../../lib/month.ts';
 
 type Month = z.output<typeof listPayrollMonths.output>['items'][number];
 type Slip = z.output<typeof getPayrollMonth.output>['payslips'][number];
@@ -53,16 +54,16 @@ export default function PayrollPage() {
     }, (e: unknown) => setProblem(failure(e)));
   };
   const columns: Column<Month>[] = [
-    { id: 'month', header: t('hr.pr.col.month'), cell: (m) => (m.who === null ? m.month : `${m.month}: ${t('hr.pr.final', { who: m.who })}`) },
+    { id: 'month', header: t('hr.pr.col.month'), cell: (m) => (m.who === null ? monthText(m.month) : `${monthText(m.month)}: ${t('hr.pr.final', { who: m.who })}`) },
     { id: 'status', header: t('hr.pr.col.status'), cell: (m) => t(`hr.pr.status.${m.status}` as MessageKey) },
     { id: 'count', header: t('hr.pr.col.people'), cell: (m) => m.count },
     { id: 'total', header: t('hr.pr.col.total'), cell: (m) => (m.total === null ? '—' : formatMoney(m.total)) },
     { id: 'act', header: '', cell: (m) => (
       <>
-        <button type="button" className="kit-button" aria-label={t('hr.pr.openFor', { month: m.month })} onClick={() => setOpen(m.id)}>{t('hr.pr.open')}</button>{' '}
-        {m.status !== 'open' && may.includes('pay:read') ? <><button type="button" className="kit-button" aria-label={t('hr.bank.openFor', { month: m.month })} onClick={() => setBank(m.id)}>{t('hr.bank.open')}</button>{' '}</> : null}
-        {m.status === 'paid' && (may.includes('pay:read') || may.includes('payroll:pay')) ? <><button type="button" className="kit-button" aria-label={t('hr.mail.openFor', { month: m.month })} onClick={() => setMail(m)}>{t('hr.mail.open')}</button>{' '}</> : null}
-        {m.status === 'approved' && may.includes('payroll:approve') ? <button type="button" className="kit-button" aria-label={t('hr.pr.reopenFor', { month: m.month })} onClick={() => setReopening(m.id)}>{t('hr.pr.reopen')}</button> : null}
+        <button type="button" className="kit-button" aria-label={t('hr.pr.openFor', { month: monthText(m.month) })} onClick={() => setOpen(m.id)}>{t('hr.pr.open')}</button>{' '}
+        {m.status !== 'open' && may.includes('pay:read') ? <><button type="button" className="kit-button" aria-label={t('hr.bank.openFor', { month: monthText(m.month) })} onClick={() => setBank(m.id)}>{t('hr.bank.open')}</button>{' '}</> : null}
+        {m.status === 'paid' && (may.includes('pay:read') || may.includes('payroll:pay')) ? <><button type="button" className="kit-button" aria-label={t('hr.mail.openFor', { month: monthText(m.month) })} onClick={() => setMail(m)}>{t('hr.mail.open')}</button>{' '}</> : null}
+        {m.status === 'approved' && may.includes('payroll:approve') ? <button type="button" className="kit-button" aria-label={t('hr.pr.reopenFor', { month: monthText(m.month) })} onClick={() => setReopening(m.id)}>{t('hr.pr.reopen')}</button> : null}
       </>
     ) },
   ];
@@ -97,10 +98,10 @@ export default function PayrollPage() {
       {open !== null && detail.error !== null ? <p role="alert" className="kit-form-alert">{detail.error instanceof ApiError && detail.error.code === 'pay_read_needed' ? t('hr.pr.needRead') : failure(detail.error)}</p> : null}
       {open === null || detail.error !== null ? null : (
         <section aria-labelledby="pr-detail">
-          <h2 id="pr-detail">{t('hr.pr.slips', { month: detail.data?.month ?? '' })}</h2>
-          <DataTable caption={t('hr.pr.slips', { month: detail.data?.month ?? '' })} columns={slips} rowKey={(s) => s.id} empty={t('hr.pr.noSlips')} list={wholeList(detail, (d) => d.payslips)} />
+          <h2 id="pr-detail">{t('hr.pr.slips', { month: monthText(detail.data?.month ?? '') })}</h2>
+          <DataTable caption={t('hr.pr.slips', { month: monthText(detail.data?.month ?? '') })} columns={slips} rowKey={(s) => s.id} empty={t('hr.pr.noSlips')} list={wholeList(detail, (d) => d.payslips)} />
           {detail.data === undefined || detail.data.payslips.length === 0 || isMasked(detail.data.payslips[0]?.pfEmployee ?? '0') ? null : (
-            <dl className="admin-facts" aria-label={t('hr.pr.summary', { month: detail.data.month })}>
+            <dl className="admin-facts" aria-label={t('hr.pr.summary', { month: monthText(detail.data.month) })}>
               {([['pf', ['pfEmployee', 'pfEpf', 'pfEps', 'pfEdli', 'pfAdmin']], ['esic', ['esicEmployee', 'esicEmployer']], ['pt', ['pt']], ['lwf', ['lwfEmployee', 'lwfEmployer']]] as const).map(([k, keys]) => (
                 <Fragment key={k}><dt>{t(`hr.pr.sum.${k}` as MessageKey)}</dt><dd>{formatMoney(detail.data.payslips.reduce((n, p) => n.plus(sum(p, keys)), dec('0')))}</dd></Fragment>))}
             </dl>)}

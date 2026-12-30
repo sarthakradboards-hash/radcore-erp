@@ -4,10 +4,12 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { apiSession, changePerson, lastMonth, seedBooksOpen, seedPaidEmployee, seedPayrollReset, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
+import { monthText } from '../apps/web/lib/month.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
 const MONTH = lastMonth();
+const SAID = monthText(MONTH); // as the screens say it
 const R = randomBytes(3).toString('hex').toUpperCase();
 let maker: Person;
 let owner: Person;
@@ -43,7 +45,7 @@ test('a month is run, approved by someone else, and paid by a third person', asy
   await page.getByLabel('Month', { exact: true }).fill(MONTH);
   await expect(page.getByRole('button', { name: 'Prepare the month' })).toBeEnabled();
   await page.getByRole('button', { name: 'Prepare the month' }).click();
-  const slips = page.getByRole('table', { name: `Payslips for ${MONTH}` });
+  const slips = page.getByRole('table', { name: `Payslips for ${SAID}` });
   // One: 31,000 less PF 1,800 (not under ESIC). Two: 15,500 less PF 1,800 and ESIC 117 (rounded up from 116.25).
   await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll One ${R}.*31,000\\.00.*29,200\\.00`) })).toBeVisible();
   await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll Two ${R}.*15,500\\.00.*13,583\\.00`) })).toBeVisible();
@@ -72,10 +74,10 @@ test('a month is run, approved by someone else, and paid by a third person', asy
   // A third person pays it from Cash, and the month is paid.
   await signedIn(page, baseURL!, payer);
   await page.goto('/hr/payroll-payments');
-  await page.getByRole('button', { name: `Pay what’s left for ${MONTH}` }).click();
+  await page.getByRole('button', { name: `Pay what’s left for ${SAID}` }).click();
   await page.getByLabel('Pay from').selectOption({ label: 'Cash' });
   await page.getByRole('dialog').getByRole('button', { name: 'Pay what’s left' }).click();
-  await expect(page.getByRole('row', { name: new RegExp(`${MONTH}.*Paid`) })).toBeVisible();
+  await expect(page.getByRole('row', { name: new RegExp(`${SAID}.*Paid`) })).toBeVisible();
   await noSideways(page);
 });
 

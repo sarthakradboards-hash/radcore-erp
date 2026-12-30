@@ -9,6 +9,7 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../../admin/shared.tsx';
 import { DecidedContext, useDecide } from '../../../../approval-review.tsx';
 import { readUndo, returnName, UNDO_MESSAGES } from '../filing-values.ts';
+import { monthText } from '../../../../../../lib/month.ts';
 
 export const { listPending } = filingUndoApproval;
 const { getApproval } = filingUndoApproval;
@@ -46,7 +47,7 @@ export function Review({ request }: { request: Pending }) {
       {v === null ? <p role="alert" className="kit-form-alert">{t('gst.fil.request.unreadable')}</p> : (
         <dl className="admin-facts" aria-label={t('gst.fil.request.facts')}>
           <dt>{t('gst.fil.return')}</dt><dd>{returnName(v.return)}</dd>
-          <dt>{t('gst.month')}</dt><dd>{v.month.slice(0, 7)}</dd>
+          <dt>{t('gst.month')}</dt><dd>{monthText(v.month)}</dd>
           <dt>{t('gst.fil.request.through')}</dt><dd>{v.through === null ? t('gst.fil.request.none') : formatDate(v.through)}</dd>
           <dt>{t('books.reason')}</dt><dd>{v.reason}</dd>
         </dl>

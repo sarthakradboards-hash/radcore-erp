@@ -6,6 +6,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { apiSession, changePerson, lastMonth, seedBooksOpen, seedPaidEmployee, seedPayrollReset, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
+import { monthText } from '../apps/web/lib/month.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
 // The overpayment the first journey tries is refused with a 422, which is what it checks.
@@ -13,6 +14,7 @@ test.use({ expectedStatuses: [422] });
 
 // Last month, like hr-payroll and hr-exit, which reset it first: flow-09 locks the books through the month before.
 const MONTH = lastMonth();
+const SAID = monthText(MONTH); // as the screens say it
 const R = randomBytes(3).toString('hex').toUpperCase();
 let maker: Person;
 let owner: Person;
@@ -57,15 +59,15 @@ test('an approved month’s PF is paid over from the bank, and the journal reads
   await signedIn(page, baseURL!, payer);
   await page.goto('/hr/payroll-payments');
   const dues = page.getByRole('table', { name: 'Owed by scheme and month' });
-  const row = dues.getByRole('row', { name: new RegExp(`Select PF ${MONTH}`) });
+  const row = dues.getByRole('row', { name: new RegExp(`Select PF ${SAID}`) });
   // The page hydrates before its buttons work: the row is there once the figures have arrived.
   await expect(row).toBeVisible();
   const owed = (await row.getByRole('cell').nth(4).innerText()).replace(/[^0-9.]/g, '');
   expect(Number(owed)).toBeGreaterThan(0);
   await noSideways(page);
 
-  await row.getByRole('button', { name: `Pay over PF for ${MONTH}` }).click();
-  const dialog = page.getByRole('dialog', { name: `Pay over PF for ${MONTH}` });
+  await row.getByRole('button', { name: `Pay over PF for ${SAID}` }).click();
+  const dialog = page.getByRole('dialog', { name: `Pay over PF for ${SAID}` });
   // Nothing, and then more than is left, are refused in words on the amount, and nothing is posted.
   await dialog.getByLabel('Pay from').selectOption({ label: 'Bank' });
   await dialog.getByLabel('Challan number').fill(`TRRN${R}`);
@@ -84,10 +86,10 @@ test('an approved month’s PF is paid over from the bank, and the journal reads
   await expect(page.getByRole('heading', { name: 'Owed to the authorities' })).toBeFocused();
 
   // Nothing is left for PF, and its payment is listed.
-  await expect(dues.getByRole('row', { name: new RegExp(`Select PF ${MONTH}`) }).getByRole('cell').nth(6)).toHaveText(/^₹0\.00$/);
-  await expect(dues.getByRole('row', { name: new RegExp(`Select PF ${MONTH}`) }).getByRole('button')).toHaveCount(0);
+  await expect(dues.getByRole('row', { name: new RegExp(`Select PF ${SAID}`) }).getByRole('cell').nth(6)).toHaveText(/^₹0\.00$/);
+  await expect(dues.getByRole('row', { name: new RegExp(`Select PF ${SAID}`) }).getByRole('button')).toHaveCount(0);
   const payments = page.getByRole('table', { name: 'Payments made' });
-  await expect(payments.getByRole('row', { name: new RegExp(`SP/.*PF, ${MONTH}.*TRRN${R}.*Recorded`) })).toBeVisible();
+  await expect(payments.getByRole('row', { name: new RegExp(`SP/.*PF, ${SAID}.*TRRN${R}.*Recorded`) })).toBeVisible();
   await noSideways(page);
 
   // The journal, read back: the entry's lines are Dr PF Payable and Cr Bank for the amount paid.
@@ -103,7 +105,7 @@ test('a payment is cancelled on its own screen, and the figure is owed again', a
   await signedIn(page, baseURL!, payer);
   await page.goto('/hr/payroll-payments');
   const payments = page.getByRole('table', { name: 'Payments made' });
-  const row = payments.getByRole('row', { name: new RegExp(`PF, ${MONTH}.*TRRN${R}`) });
+  const row = payments.getByRole('row', { name: new RegExp(`PF, ${SAID}.*TRRN${R}`) });
   await expect(row).toBeVisible();
   await row.getByRole('button', { name: /^Cancel payment SP\// }).click();
   const dialog = page.getByRole('dialog');
@@ -113,19 +115,19 @@ test('a payment is cancelled on its own screen, and the figure is owed again', a
   await dialog.getByRole('button', { name: 'Cancel the payment' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Owed to the authorities' })).toBeFocused();
-  await expect(payments.getByRole('row', { name: new RegExp(`PF, ${MONTH}.*Cancelled`) })).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Owed by scheme and month' }).getByRole('row', { name: new RegExp(`Select PF ${MONTH}`) })
-    .getByRole('button', { name: `Pay over PF for ${MONTH}` })).toBeVisible();
+  await expect(payments.getByRole('row', { name: new RegExp(`PF, ${SAID}.*Cancelled`) })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Owed by scheme and month' }).getByRole('row', { name: new RegExp(`Select PF ${SAID}`) })
+    .getByRole('button', { name: `Pay over PF for ${SAID}` })).toBeVisible();
 });
 
 test('a payment made in another tab shows in the open dialog: nothing is left', async ({ page, baseURL }) => {
   await signedIn(page, baseURL!, payer);
   await page.goto('/hr/payroll-payments');
   const open = async (p: Page) => {
-    const row = p.getByRole('table', { name: 'Owed by scheme and month' }).getByRole('row', { name: new RegExp(`Select PF ${MONTH}`) });
+    const row = p.getByRole('table', { name: 'Owed by scheme and month' }).getByRole('row', { name: new RegExp(`Select PF ${SAID}`) });
     await expect(row).toBeVisible();
-    await row.getByRole('button', { name: `Pay over PF for ${MONTH}` }).click();
-    const dialog = p.getByRole('dialog', { name: `Pay over PF for ${MONTH}` });
+    await row.getByRole('button', { name: `Pay over PF for ${SAID}` }).click();
+    const dialog = p.getByRole('dialog', { name: `Pay over PF for ${SAID}` });
     await dialog.getByLabel('Pay from').selectOption({ label: 'Bank' });
     return dialog;
   };
