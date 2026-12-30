@@ -15,7 +15,7 @@ test.beforeAll(async ({ baseURL }) => {
 
 const FORMS = ['/sales/quotes/new', '/sales/orders/new', '/sales/invoices/new', '/purchases/returns/new', '/stock/adjustments/new',
   '/stock/counts/new', '/stock/transfers/new', '/stock/job-work/new', '/stock/job-work/receipts/new', '/accounts/journal/new',
-  '/purchases/bills/new', '/purchases/orders/new', '/crm/leads/new'];
+  '/purchases/bills/new', '/purchases/orders/new', '/crm/leads/new', '/sales/bookings/new'];
 
 test.describe('the permission matrix', () => {
   test.use({ expectedStatuses: [403] });

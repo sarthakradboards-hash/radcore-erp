@@ -30,7 +30,6 @@ export const bookings = {
   'sales.booking.advance.date': 'Date received',
   'sales.booking.advance.taken': 'Advance taken, receipt {number}',
   'sales.booking.advance.waiting': 'Advance taken: the receipt is waiting for an owner’s approval',
-  'sales.booking.err.noWrite': 'You don’t have permission to write bookings.',
 
   'sales.booking.new.title': 'New booking',
   'sales.booking.new.saved': 'Booking {number} saved',
