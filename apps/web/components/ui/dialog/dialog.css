@@ -45,6 +45,12 @@
 /* On a phone the note ends the body instead, so the foot holds only the buttons. display: none, so it is read once. */
 .kit-note-body { display: none; margin: 0; color: var(--text-muted); font-size: var(--text-sm); }
 @media (max-width: 48rem) { .kit-note-body { display: block; } .kit-actions-note { display: none; } }
+/* Two buttons that don't fit one row on a phone take a row each, never a squeezed word (RAD-277). */
+@media (max-width: 48rem) { .kit-dialog .kit-actions .kit-form-foot > .kit-button-primary { flex: 1 1 auto; min-inline-size: auto; } }
+/* A question with no boxes is as tall as its words: no band under the buttons, and one line over them. */
+.kit-dialog > .kit-form:not(:has(.kit-field)) { flex-shrink: 0; min-block-size: auto; border-block-start: 0; }
+/* The WhatsApp row and the buttons after it. */
+.kit-dialog > section + .kit-actions { margin-block-start: var(--space-2); }
 /* "Same as billing" governs the shipping boxes, so it has its own row and they pair as the billing address does. */
 .kit-dialog fieldset > .kit-field:has(select[name="shipStateCode"]) { grid-column: 1 / -1; }
 .kit-dialog-title { margin: 0 0 var(--space-4); padding-inline-end: var(--tap); font-size: var(--text-lg); }
