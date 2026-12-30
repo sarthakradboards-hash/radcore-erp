@@ -162,7 +162,6 @@ export const masters = {
   'admin.parties.intro': 'Everyone RadCore sells to or buys from. A party is switched off when it’s no longer used, never deleted.',
   'admin.parties.search': 'Search by name or GSTIN',
   'admin.parties.add': 'New party',
-  'admin.parties.save': 'Save party',
   'admin.parties.head.who': 'Who',
   'admin.parties.head.tax': 'Tax',
   'admin.parties.head.contact': 'Contact and address',
