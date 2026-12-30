@@ -26,6 +26,20 @@ export function bucketOf(dueOn: string, on: string): Bucket {
 type Sums = Record<Bucket, Decimal>;
 const empty = (): Sums => ({ notDue: dec('0'), days1to30: dec('0'), days31to60: dec('0'), days61to90: dec('0'), over90: dec('0') });
 
+/** A receivable is what the party owes (debits less credits on Debtors); a payable what's owed to them (on Creditors). */
+const netOf = (side: 'receivable' | 'payable', debit: string | null, credit: string | null): Decimal =>
+  (side === 'receivable' ? dec(debit ?? '0').minus(dec(credit ?? '0')) : dec(credit ?? '0').minus(dec(debit ?? '0')));
+const controlOf = (side: 'receivable' | 'payable') =>
+  and(eq(accounts.systemKey, side === 'receivable' ? 'debtors' : 'creditors'), isNotNull(journalLines.partyId));
+
+/** Each party's balance on the side's control account, for these parties or all: the ageing's and To pay's one read. */
+export async function balancesByParty(ctx: Ctx, side: 'receivable' | 'payable', ids?: readonly string[]): Promise<Map<string, Decimal>> {
+  const rows = await accountsTx(ctx).select({ partyId: journalLines.partyId, debit: sum(journalLines.debit), credit: sum(journalLines.credit) })
+    .from(journalLines).innerJoin(accounts, eq(accounts.id, journalLines.accountId))
+    .where(and(controlOf(side), ids === undefined ? undefined : inArray(journalLines.partyId, [...ids]))).groupBy(journalLines.partyId);
+  return new Map(rows.map((r) => [r.partyId ?? '', netOf(side, r.debit, r.credit)]));
+}
+
 /** GET /reports/ageing. */
 export async function ageing(ctx: Ctx, { filter: { side, on: asked }, after: cursor, limit }: In<typeof ageingContract>): Promise<Out<typeof ageingContract>> {
   const tx = accountsTx(ctx);
@@ -36,11 +50,8 @@ export async function ageing(ctx: Ctx, { filter: { side, on: asked }, after: cur
   if (asked !== undefined && asked < today) throw new AppError('ageing_in_past', 'The ageing is counted from today or a later day');
   const on = asked ?? today;
   const key = cursorOf(CURSOR, cursor);
-  const control = and(eq(accounts.systemKey, side === 'receivable' ? 'debtors' : 'creditors'), isNotNull(journalLines.partyId));
+  const control = controlOf(side);
   const ofSide = eq(vOpenBills.side, side);
-  // A receivable is what the party owes (debits less credits on Debtors); a payable what's owed to them (on Creditors).
-  const owed = (debit: string | null, credit: string | null): Decimal =>
-    (side === 'receivable' ? dec(debit ?? '0').minus(dec(credit ?? '0')) : dec(credit ?? '0').minus(dec(debit ?? '0')));
 
   // The parties with a balance or an open bill (auditor-2 on #491): an overdue bill offset by a receipt on no bill nets
   // to nothing, yet it's one the accountant wants to see, and listing it is what makes the rows add up to the totals.
@@ -53,10 +64,7 @@ export async function ageing(ctx: Ctx, { filter: { side, on: asked }, after: cur
   const { page, next } = pageRows(rows, limit, (p) => ({ name: p.name, id: p.id }));
   const ids = page.map((p) => p.id);
 
-  const balances = new Map((ids.length === 0 ? [] : await tx.select({ partyId: journalLines.partyId, debit: sum(journalLines.debit),
-    credit: sum(journalLines.credit) }).from(journalLines).innerJoin(accounts, eq(accounts.id, journalLines.accountId))
-    .where(and(control, inArray(journalLines.partyId, ids))).groupBy(journalLines.partyId))
-    .map((r) => [r.partyId ?? '', owed(r.debit, r.credit)]));
+  const balances = ids.length === 0 ? new Map<string, Decimal>() : await balancesByParty(ctx, side, ids);
   // The page's open bills by party and due date, then the side's by due date: two reads of the view, each due date
   // bucketed here.
   const byParty = new Map<string, Sums>();
@@ -83,6 +91,6 @@ export async function ageing(ctx: Ctx, { filter: { side, on: asked }, after: cur
     on,
     items: page.map((p) => ({ partyId: p.id, name: p.name, ...agedOf(balances.get(p.id) ?? dec('0'), byParty.get(p.id) ?? empty()) })),
     next,
-    totals: agedOf(owed(whole?.debit ?? null, whole?.credit ?? null), totals),
+    totals: agedOf(netOf(side, whole?.debit ?? null, whole?.credit ?? null), totals),
   };
 }

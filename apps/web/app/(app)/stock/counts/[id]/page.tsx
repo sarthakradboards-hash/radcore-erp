@@ -38,7 +38,6 @@ export default function StockCountPage() {
   const draft = c.status === 'draft';
   return (
     <>
-      <p><Link href="/stock/counts">{t('stock.count.back')}</Link></p>
       <h1>{c.number === null ? t('stock.count.title.draft') : t('stock.count.title', { number: c.number })}</h1>
       <StatusBar label={t('stock.status.step')} steps={docSteps(c.status)} current={c.status} />
       {draft ? <p className="admin-notice">{t(c.approval === 'pending' ? 'stock.approval.pending' : 'stock.approval.none')}</p> : null}
