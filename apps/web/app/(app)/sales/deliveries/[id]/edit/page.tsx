@@ -1,5 +1,6 @@
 'use client';
 // Editing a draft delivery (RAD-125): it is rewritten whole. A posted delivery is never edited (it is cancelled).
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getDelivery, listDeliveries, updateDelivery } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -20,7 +21,7 @@ export default function EditDeliveryPage() {
   const delivery = q.data;
   const back = <p><Link href={`/sales/deliveries/${id}`}>{t('sales.back')}</Link></p>;
   if (!mayWrite) return <>{back}<p role="alert" className="kit-form-alert">{t('sales.delivery.err.forbidden')}</p></>;
-  if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('sales.missing')}</p></>;
+  if (q.error !== null) return <Missing back={back} text={t('sales.missing')} retry={q.refetch} />;
   if (delivery === undefined) return <p>{t('loading')}</p>;
   if (delivery.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('sales.err.wrong_status')}</p></>;
   return (

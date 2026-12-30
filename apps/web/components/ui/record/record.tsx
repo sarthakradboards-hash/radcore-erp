@@ -5,6 +5,7 @@
 // a count contract, never from adding up a list (ADR-001, RC-176).
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { PageState } from '../page-state.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import './record.css';
 
@@ -48,13 +49,14 @@ export function CountCards({ label, cards }: { label: string; cards: readonly { 
 }
 
 /** A record page whose read failed: the way back, then what went wrong and a retry. */
-export function Missing({ back, text, retry }: { back: ReactNode; text: string; retry: () => unknown }) {
+export function Missing({ back, text, retry, level }: { back: ReactNode; text: string; retry: () => unknown; level?: 2 }) {
   return (
     <>
       {back}
-      <div role="alert" className="kit-form-alert">
-        {text} <button type="button" className="kit-button" onClick={() => void retry()}>{t('error.retry')}</button>
-      </div>
+      <PageState title={t('state.failed')} level={level}
+        action={<button type="button" className="kit-button kit-button-primary" onClick={() => void retry()}>{t('error.retry')}</button>}>
+        <p role="alert">{text}</p>
+      </PageState>
     </>
   );
 }

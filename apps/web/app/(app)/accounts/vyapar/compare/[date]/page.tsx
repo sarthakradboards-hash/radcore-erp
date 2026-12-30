@@ -1,6 +1,7 @@
 'use client';
 // One day of the parallel month (RAD-170 on RAD-167's #766), under reports:read: where the compare stands, what's
 // wrong with a refused file, and each figure of both sides. Purchase and stock values come masked without cost:read.
+import { HomeLink, PageState } from '../../../../../../components/ui/page-state.tsx';
 import { getDayContract, listFiguresContract } from '@radcore/lib-accounts/contract';
 import { formatDate, formatMoment } from '@radcore/lib-common';
 import Link from 'next/link';
@@ -80,7 +81,7 @@ export default function CompareDayPage() {
   // Polls only while the worker has it queued (state set while rendering, as the import steps do).
   if (d !== undefined && settled !== (d.status !== 'queued')) setSettled(d.status !== 'queued');
   const back = <p><Link href="/accounts/vyapar/compare">{t('books.compare.back')}</Link></p>;
-  if (!mayRead) return <p>{t('books.compare.noRead')}</p>;
+  if (!mayRead) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('books.compare.noRead')}</p></PageState>;
   if (d === undefined) return q.error === null ? <p>{t('loading')}</p> : <Missing back={back} text={t('books.compare.missing')} retry={q.refetch} />;
   return (
     <>

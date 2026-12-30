@@ -23,7 +23,7 @@ export default function EditPurchaseOrderPage() {
   const back = <p><Link href={`/purchases/orders/${id}`}>{t('purchases.back')}</Link></p>;
   if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('purchases.missing')}</p></>;
   if (po === undefined) return <p>{t('loading')}</p>;
-  if (po.status !== 'draft' && po.status !== 'placed') return <>{back}<NotEditable href={`/purchases/orders/${id}`} status={po.status} /></>;
+  if (po.status !== 'draft' && po.status !== 'placed') return <NotEditable href={`/purchases/orders/${id}`} status={po.status} />;
   const placed = po.status === 'placed';
   return (
     <>

@@ -1,6 +1,7 @@
 'use client';
 // New quotation from a lead (RAD-224; BRD AC-04): the quote form, saved through the lead convert route, which links the
 // matching customer or makes one in Masters, and marks the lead converted. The server decides who the customer is.
+import { PageState } from '../../../../../../components/ui/page-state.tsx';
 import { getLead, listLeads } from '@radcore/lib-crm/contract';
 import { listQuotes, quoteLead } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
@@ -41,7 +42,7 @@ export default function LeadQuotePage() {
   const failed = (text: string, retry: () => unknown) => (
     <>{back}<div role="alert" className="kit-form-alert">{text} <button type="button" className="kit-button" onClick={() => void retry()}>{t('error.retry')}</button></div></>
   );
-  if (!mayQuote) return <>{back}<p className="admin-notice">{t('sales.lead.cannot')}</p></>;
+  if (!mayQuote) return <PageState title={t('state.noAccess')} action={back}><p>{t('sales.lead.cannot')}</p></PageState>;
   // A failed background refresh keeps what is on screen: only a first read that fails replaces it.
   if (q.data === undefined && q.error !== null) return failed(t('crm.missing'), q.refetch);
   if (quotes.data === undefined && quotes.error !== null) return failed(t('crm.lead.docsFailed'), quotes.refetch);

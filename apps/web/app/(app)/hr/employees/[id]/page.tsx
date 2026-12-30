@@ -1,6 +1,7 @@
 'use client';
 // An employee's profile (RAD-212, employees:read): phone and email masked without pii:read. Whoever holds users:write may
 // give them a sign-in through the user invite, once.
+import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { formatDate, stateName } from '@radcore/lib-common';
 import { getEmployee, giveSignIn } from '@radcore/lib-hr/contract';
 import { listRoles } from '@radcore/lib-platform/contract';
@@ -53,7 +54,7 @@ export default function EmployeePage() {
   const e = q.data;
   useCrumb(e?.name);
   const [editing, setEditing] = useState(false);
-  if (!permissions.includes('employees:read')) return <p className="admin-notice">{t('hr.cannot')}</p>;
+  if (!permissions.includes('employees:read')) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('hr.cannot')}</p></PageState>;
   if (q.error instanceof ApiError && q.error.code === 'not_found') return <p className="admin-notice">{t('hr.profile.notFound')}</p>;
   if (q.error !== null) return <p role="alert" className="admin-notice">{failure(q.error)}</p>;
   if (e === undefined) return <p role="status">{t('loading')}</p>;

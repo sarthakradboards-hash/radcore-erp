@@ -3,6 +3,7 @@
 // reports:read, and, while it waits, its approval under migration:approve by someone other than its maker. Values are
 // costs: masked without cost:read, and then Approve isn't offered (the server refuses cost_hidden). Its lines can't
 // change after the import, so what's shown is what's approved. Approving posts it; rejecting, with a reason, ends it.
+import { HomeLink, PageState } from '../../../../../../components/ui/page-state.tsx';
 import { asWritten, dec, formatDate, formatMoment, formatMoney } from '@radcore/lib-common';
 import {
   getOpeningBalance, listOpeningBalanceAccounts, listOpeningBalanceLines, listOpeningBalances, openingBalancesApproval,
@@ -123,7 +124,7 @@ export default function OpeningBalancePage() {
   }, [status, toHeading]);
   const back = <p><Link href="/accounts/vyapar/opening">{t('books.opening.back')}</Link></p>;
   const d = q.data;
-  if (!mayRead) return <p>{t('books.opening.none')}</p>;
+  if (!mayRead) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('books.opening.none')}</p></PageState>;
   if (q.error !== null) return <Missing back={back} text={t('books.opening.missing')} retry={q.refetch} />;
   if (d === undefined) return <p>{t('loading')}</p>;
   const who = (p: { displayName: string | null }) => p.displayName ?? t('books.unknown');

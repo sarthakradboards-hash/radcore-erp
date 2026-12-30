@@ -1,6 +1,7 @@
 'use client';
 // Editing a draft invoice (RAD-125): it is rewritten whole. A posted invoice is never edited. Its ship-to is its
 // orders' (RAD-254), set by the service.
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getInvoice, listInvoices, updateInvoice } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -20,9 +21,9 @@ export default function EditInvoicePage() {
   const update = useApiMutation(updateInvoice, { invalidates: [getInvoice, listInvoices] });
   const invoice = q.data;
   const back = <p><Link href={`/sales/invoices/${id}`}>{t('sales.back')}</Link></p>;
-  if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('sales.missing')}</p></>;
+  if (q.error !== null) return <Missing back={back} text={t('sales.missing')} retry={q.refetch} />;
   if (invoice === undefined) return <p>{t('loading')}</p>;
-  if (invoice.status !== 'draft') return <>{back}<NotEditable href={`/sales/invoices/${id}`} status={invoice.status} /></>;
+  if (invoice.status !== 'draft') return <NotEditable href={`/sales/invoices/${id}`} status={invoice.status} />;
   return (
     <>
       {back}

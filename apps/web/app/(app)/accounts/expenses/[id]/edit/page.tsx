@@ -1,6 +1,7 @@
 'use client';
 // A draft expense rewritten whole (RAD-168 on RAD-152's replaceExpense). A posted or cancelled one isn't a draft any more.
 // One waiting for approval can still be changed: its request then shows as changed, and can only be rejected.
+import { PageState } from '../../../../../../components/ui/page-state.tsx';
 import { expenseCashApproval, getExpense, listExpenses, replaceExpense } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -20,7 +21,7 @@ export default function EditExpensePage() {
   const replace = useApiMutation(replaceExpense, { invalidates: [getExpense, listExpenses, expenseCashApproval.listPending] });
   const e = q.data;
   const back = <p><Link href={`/accounts/expenses/${id}`}>{t('books.expense.form.back')}</Link></p>;
-  if (!may) return <>{back}<p>{t('books.expense.form.cannot')}</p></>;
+  if (!may) return <PageState title={t('state.noAccess')} action={back}><p>{t('books.expense.form.cannot')}</p></PageState>;
   if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('books.expense.missing')}</p></>;
   if (e === undefined) return <p>{t('loading')}</p>;
   if (e.status !== 'draft') return <>{back}<p>{t('books.expense.form.notDraft')}</p></>;

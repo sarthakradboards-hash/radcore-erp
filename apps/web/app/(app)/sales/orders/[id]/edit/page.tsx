@@ -2,6 +2,7 @@
 // Editing an order (RAD-125): a draft is rewritten whole, and a confirmed order's lines too, through the checks again
 // (ADR-007 §1): the server may ask for an override, or refuse what has already been delivered. A closed or cancelled
 // order is no longer edited.
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getOrder, listOrders, updateOrder } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -21,10 +22,10 @@ export default function EditOrderPage() {
   const update = useApiMutation(updateOrder, { invalidates: [getOrder, listOrders] });
   const order = q.data;
   const back = <p><Link href={`/sales/orders/${id}`}>{t('sales.back')}</Link></p>;
-  if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('sales.missing')}</p></>;
+  if (q.error !== null) return <Missing back={back} text={t('sales.missing')} retry={q.refetch} />;
   if (order === undefined) return <p>{t('loading')}</p>;
   if (order.status !== 'draft' && order.status !== 'confirmed') {
-    return <>{back}<NotEditable href={`/sales/orders/${id}`} status={order.status} /></>;
+    return <NotEditable href={`/sales/orders/${id}`} status={order.status} />;
   }
   return (
     <>
