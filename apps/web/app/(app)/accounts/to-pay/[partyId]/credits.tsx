@@ -81,7 +81,7 @@ export function Credits({ supplier }: { supplier: Supplier }) {
         <div className="kit-table">
           <h2 id={creditsId}>{t('books.toPay.credits')}</h2>
           <div className="kit-table-scroll" role="region" aria-labelledby={creditsId} tabIndex={0}>
-            <table className="to-pay-bills">
+            <table className="to-pay-credits">
               <thead>
                 <tr>
                   <th scope="col">{t('books.toPay.credit.col.credit')}</th>
@@ -95,7 +95,7 @@ export function Credits({ supplier }: { supplier: Supplier }) {
                 {supplier.credits.map((c) => (
                   <tr key={`${c.table}:${c.id}`}>
                     <td>{t(`books.toPay.credit.${c.table}`)} {c.number ?? c.entryNumber}</td>
-                    <td className="kit-date">{formatDate(c.date)}</td>
+                    <td data-wide className="kit-date">{formatDate(c.date)}</td>
                     <td data-wide className="kit-numeric">{showCost(c.amount)}</td>
                     <td className="kit-numeric to-pay-figure">{showCost(c.left)}</td>
                     <td>
@@ -115,7 +115,7 @@ export function Credits({ supplier }: { supplier: Supplier }) {
         <div className="kit-table">
           <h2 id={appliedId}>{t('books.toPay.applied')}</h2>
           <div className="kit-table-scroll" role="region" aria-labelledby={appliedId} tabIndex={0}>
-            <table className="to-pay-bills">
+            <table className="to-pay-credits">
               <thead>
                 <tr>
                   <th scope="col">{t('books.toPay.credit.col.credit')}</th>
