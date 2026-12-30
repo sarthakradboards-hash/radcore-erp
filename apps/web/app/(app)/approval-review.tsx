@@ -19,6 +19,18 @@ type Request = z.output<Approval['getApproval']['output']>;
 type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: Request['requestedBy'] };
 type Prefix = 'hr.payApprovals' | 'stock.approvals' | 'purchases.approvals' | 'books.unlocks' | 'books.expense.approvals' | 'books.pay.approvals';
 
+/** Decides a request, for every kind's review. When someone else got there first, the request and its queue are read again,
+ *  so it leaves its list without a reload (RAD-272); the refusal still reaches the dialog. */
+export function useDecide(approval: Approval, refresh: readonly Contract[]) {
+  const reads = [approval.listPending, approval.countPending, approval.getApproval];
+  const { submit } = useApiMutation(approval.decide, { invalidates: [...reads, ...refresh] });
+  const client = useQueryClient();
+  return (input: Parameters<typeof submit>[0]) => submit(input).catch((e: unknown) => {
+    if (e instanceof ApiError && e.code === 'not_pending') for (const r of reads) void client.invalidateQueries({ queryKey: keyOf(r) });
+    throw e;
+  });
+}
+
 /** Told the announcement's words once a decision is saved, for a page that also keeps them on screen (RAD-272). */
 export const DecidedContext = createContext<(said: string) => void>(() => {});
 
@@ -38,14 +50,8 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
 }) {
   const say = useContext(DecidedContext);
   const q = useApiQuery(approval.getApproval, { id });
-  const decided = useApiMutation(approval.decide, { invalidates: [approval.listPending, approval.countPending, approval.getApproval, ...refresh] });
+  const decide = useDecide(approval, refresh);
   const [acting, setActing] = useState<'approve' | 'reject' | null>(null);
-  // Someone else got there first: the request is read again, so it leaves its list without a reload (RAD-272).
-  const client = useQueryClient();
-  const reread = (e: unknown) => {
-    if (!(e instanceof ApiError) || e.code !== 'not_pending') return;
-    for (const r of [approval.listPending, approval.countPending, approval.getApproval]) void client.invalidateQueries({ queryKey: keyOf(r) });
-  };
   const headingId = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const approveButton = useRef<HTMLButtonElement>(null);
@@ -87,13 +93,13 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
       <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={messages} title={t(`${ap}.approve.title`)}
         body={t(`${ap}.approve.body`)} action={t(`${ap}.approve`)} done={t(`${ap}.approved`)}
         onConfirm={async () => {
-          await decided.submit({ id: a.id, decision: 'approve', versionHash: a.versionHash })
-            .catch((e: unknown) => { reread(e); if (refused === undefined) throw e; void q.refetch(); throw refused(e); });
+          await decide({ id: a.id, decision: 'approve', versionHash: a.versionHash })
+            .catch((e: unknown) => { if (refused === undefined) throw e; void q.refetch(); throw refused(e); });
           say(t(`${ap}.approved`));
         }} />
       <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={messages} title={t(`${p}.reject.title`)}
         action={t(`${p}.reject`)} done={t(`${p}.rejected`)}
-        onConfirm={async (reason) => { await decided.submit({ id: a.id, decision: 'reject', reason }).catch((e: unknown) => { reread(e); throw e; }); say(t(`${p}.rejected`)); }} />
+        onConfirm={async (reason) => { await decide({ id: a.id, decision: 'reject', reason }); say(t(`${p}.rejected`)); }} />
     </section>
   );
 }

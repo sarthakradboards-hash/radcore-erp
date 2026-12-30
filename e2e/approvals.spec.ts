@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { request, type APIRequestContext, type Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSignIn, seedPerson, seedRole, stateFor, type Person } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -246,6 +246,46 @@ test.describe('a request someone else decides while Review is open', () => {
     } finally {
       await r.dispose();
       await other.dispose();
+    }
+  });
+
+  // Sales has a review of its own, so it is tried too.
+  test('an order override decided by someone else leaves its row and is said', async ({ page, browser, baseURL }) => {
+    const buyer = `Approvals order ${R}`;
+    await seedRole('appr_sales', 'E2E approves overrides', ['session:read', 'sales:override', 'sales:read']);
+    // The approver first: an account made after a request can't decide it.
+    const mine = await apiSignIn(baseURL!, (await seedPerson('appr_sales')).email);
+    const state = await mine.storageState();
+    await mine.dispose();
+    const r = await request.newContext({ baseURL: baseURL!, storageState: askers, extraHTTPHeaders: { origin: new URL(baseURL!).origin } });
+    const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+    try {
+      await send(r, '/gst/rates', { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' }, 'put');
+      const { id: categoryId } = await send<{ id: string }>(r, '/item-categories', { name: `Approvals toys ${R}` });
+      const { id: itemId } = await send<{ id: string }>(r, '/items', { sku: `AO-${R}`, name: `Approvals toy ${R}`, categoryId, hsn: '9503', unit: 'NOS',
+        barcode: null, serialised: false, hasChassis: false, purchasePrice: '100' });
+      const { id: partyId } = await send<{ id: string }>(r, '/parties', { name: buyer, kinds: ['customer'], gstin: null, pan: null, composition: false,
+        stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
+      const { id: orderId } = await send<{ id: string }>(r, '/sales/orders', { partyId, businessDate: today, notes: null,
+        lines: [{ itemId, qty: '1', rate: '150', discountPercent: '0' }] });
+      const asked = await send<{ id: string }>(r, `/sales/orders/${orderId}/override`, { id: orderId });
+      await signedIn(page, state);
+      await page.goto('/approvals');
+      await page.getByRole('row').filter({ hasText: buyer }).getByRole('button', { name: /^Review: / }).click();
+      await press(page, 'button', 'Reject');
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('textbox').fill('E2E: a reason to copy');
+      const decided = await owner.request.post(`/api/approvals/sales-order-override/${asked.id}/decision`, {
+        data: { id: asked.id, decision: 'reject', reason: 'E2E: decided elsewhere' }, headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL!).origin } });
+      expect(decided.status(), await decided.text()).toBe(200);
+      await dialog.getByRole('button', { name: 'Reject' }).click();
+      await expect(dialog.getByRole('alert')).toContainText('Someone has already decided this.');
+      await expect(page.locator('.approvals-panel .admin-notice')).toContainText('Someone else has rejected this.');
+      await expect(page.getByRole('row').filter({ hasText: buyer })).toHaveCount(0);
+      await expect(dialog.getByRole('textbox')).toHaveValue('E2E: a reason to copy');
+    } finally {
+      await r.dispose();
+      await owner.close();
     }
   });
 });
