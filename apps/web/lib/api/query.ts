@@ -189,7 +189,8 @@ export function useApiSearch<C extends Contract>(c: C, text: string, opts: Searc
   const options = apiSearchOptions(c, text, opts);
   const q = useQuery(options);
   // keepPreviousData would otherwise keep showing matches for text the person has just cleared.
-  return { items: options.enabled ? q.data?.items ?? [] : [], isFetching: q.isFetching, error: q.error };
+  // Offline the search is paused, not fetching, and the last text's matches are still shown: those count as fetching too.
+  return { items: options.enabled ? q.data?.items ?? [] : [], isFetching: options.enabled !== false && (q.isFetching || q.isPlaceholderData), error: q.error };
 }
 
 /**
