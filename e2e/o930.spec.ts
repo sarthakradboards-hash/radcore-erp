@@ -23,6 +23,8 @@ async function like(key: string, writes: readonly string[]) {
 const watch = (p: Page) => p.addInitScript(() => { const w = window as unknown as { seen: string[] }; w.seen = [];
   const look = () => { const m = document.querySelector('#main'); if (m === null) return; const now = [...(/You can’t open this|can’t save this|can’t record or change/.test(m.textContent ?? '') ? ['card'] : []), ...(m.querySelector('form') !== null ? ['form'] : [])]; for (const x of now) if (!w.seen.includes(x)) w.seen.push(x); };
   new MutationObserver(look).observe(document, { childList: true, subtree: true, characterData: true }); });
+/** The form; a job-work receipt first asks which challan it answers. */
+const ready = (p: Page, path: string) => (path === '/stock/job-work/receipts/new' ? main(p).getByText('No challan has goods still out.') : main(p).locator('form').first());
 const seen = (p: Page) => p.evaluate(() => (window as unknown as { seen: string[] }).seen);
 const slow = (p: Page) => p.route(/\/api\//, async (r) => { await new Promise((d) => setTimeout(d, 400)); await r.continue().catch(() => undefined); });
 const may = async (p: Page) => ((await (await p.request.get(`/api/me?input=${encodeURIComponent('{}')}`)).json()) as { permissions: string[] }).permissions;
@@ -44,10 +46,14 @@ test.describe('930 edit pages', () => {
     const { id: categoryId } = await call<{ id: string }>(api, 'post', '/item-categories', { name: `T goods ${u}` });
     const { id: itemId } = await call<{ id: string }>(api, 'post', '/items', { sku: `T-${u}`, name: `T part ${u}`, categoryId, hsn: '9503', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: '100' });
     const { id: partyId } = await call<{ id: string }>(api, 'post', '/parties', { name: `T customer ${u}`, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
-    const quote = await call<{ id: string }>(api, 'post', '/sales/quotes', { partyId, businessDate: today, validUntil: null, notes: null, lines: [{ itemId, qty: '1', rate: '100', discountPercent: '0' }] }); await api.dispose();
+    const quote = await call<{ id: string }>(api, 'post', '/sales/quotes', { partyId, businessDate: today, validUntil: null, notes: null, lines: [{ itemId, qty: '1', rate: '100', discountPercent: '0' }] });
+    const { id: supplierId } = await call<{ id: string }>(api, 'post', '/parties', { name: `T supplier ${u}`, kinds: ['supplier'], gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
+    const real: Record<string, string> = { 'sales/quotes': quote.id,
+      'sales/orders': (await call<{ id: string }>(api, 'post', '/sales/orders', { partyId, businessDate: today, notes: null, lines: [{ itemId, qty: '1', rate: '100', discountPercent: '0' }] })).id,
+      'purchases/orders': (await call<{ id: string }>(api, 'post', '/purchasing/orders', { supplierId, businessDate: today, expectedBy: null, notes: null, texts: [], lines: [{ itemId, qty: '2', rate: '30.00' }] })).id }; await api.dispose();
     await like('t_reader', []); await as(page, baseURL!, 't_reader'); await watch(page);
-    for (const [at] of EDITS) { await page.goto(`/${at}/${at === 'sales/quotes' ? quote.id : randomUUID()}/edit`); await page.waitForTimeout(1500); say(`reader edits ${at}`, [(await main(page).innerText()).replace(/\s+/g, ' ').slice(0, 160), await seen(page)]);
-      await expect.soft(main(page).getByRole('heading', { level: 1, name: CARD }), at).toBeVisible(); await expect.soft(main(page).locator('form'), at).toHaveCount(0); }
+    for (const [at] of EDITS) { await page.goto(`/${at}/${real[at] ?? randomUUID()}/edit`); await page.waitForTimeout(1500); say(`reader edits ${at}`, [(await main(page).innerText()).replace(/\s+/g, ' ').slice(0, 160), await seen(page)]);
+      await expect.soft(main(page).getByRole('heading', { level: 1, name: real[at] === undefined ? 'This could not be opened' : CARD }), at).toBeVisible(); await expect.soft(main(page).locator('form'), at).toHaveCount(0); }
     await page.goto(`/sales/quotes/${quote.id}`); await expect(main(page)).toContainText(`T part ${u}`); say('reader: buttons on the quote', await main(page).locator('button, a[href$="/edit"]').allInnerTexts());
     await like('t_reader', ['sales:write']); await page.goto(`/sales/quotes/${quote.id}/edit`); await expect(main(page).locator('form')).toHaveCount(1); await expect(main(page)).toContainText(/Save/); expect(await seen(page)).toEqual(['form']);
   });
@@ -56,15 +62,15 @@ test.describe('930 edit pages', () => {
 test('930 the one right a form needs opens that form, with no card on the way', async ({ page, baseURL }) => {
   await like('t_writer', []); await as(page, baseURL!, 't_writer'); await watch(page); await slow(page); const wrong: unknown[] = [];
   for (const right of WRITES) { await like('t_writer', [right]);
-    for (const [path, needs] of FORMS) { if (needs !== right) continue; await page.goto(path); await expect(main(page).getByRole('heading', { level: 1 }), path).not.toHaveText(CARD); await expect(main(page).locator('form').first(), path).toBeVisible({ timeout: 20_000 }); const was = await seen(page); if (was.includes('card')) wrong.push([path, was]); }
+    for (const [path, needs] of FORMS) { if (needs !== right) continue; await page.goto(path); await expect(main(page).getByRole('heading', { level: 1 }), path).not.toHaveText(CARD); await expect(ready(page, path), path).toBeVisible({ timeout: 20_000 }); const was = await seen(page); if (was.includes('card')) wrong.push([path, was]); }
     const other = FORMS.find(([, needs]) => needs !== right)!; await page.goto(other[0]); await expect(main(page).getByRole('heading', { level: 1, name: CARD }), `${right} alone, ${other[0]}`).toBeVisible(); }
   expect(wrong).toEqual([]);
 });
 
 test('930 admin and owner: each form as their rights say, by address and by the button on the list', async ({ page, baseURL }) => {
   for (const role of ['admin', 'owner']) { await page.context().clearCookies(); await as(page, baseURL!, role); await watch(page); await slow(page); const has = await may(page), got: unknown[] = [];
-    for (const [path, needs] of FORMS) { const ok = has.includes(needs) && (needs !== 'expenses:write' || has.includes('expenses:read')); await page.goto(path); if (ok) await expect(main(page).locator('form').first(), `${role} ${path}`).toBeVisible({ timeout: 20_000 }); else await expect(main(page).getByRole('heading', { level: 1, name: CARD }), `${role} ${path}`).toBeVisible();
-      await page.waitForTimeout(500); const was = await seen(page); got.push([path, ok]); expect.soft(was, `${role} ${path}: only one of the two was ever shown`).toEqual([ok ? 'form' : 'card']); }
+    for (const [path, needs] of FORMS) { const ok = has.includes(needs) && (needs !== 'expenses:write' || has.includes('expenses:read')); await page.goto(path); if (ok) await expect(ready(page, path), `${role} ${path}`).toBeVisible({ timeout: 20_000 }); else await expect(main(page).getByRole('heading', { level: 1, name: CARD }), `${role} ${path}`).toBeVisible();
+      await page.waitForTimeout(500); const was = await seen(page); got.push([path, ok]); expect.soft(was, `${role} ${path}: only one of the two was ever shown`).toEqual(!ok ? ['card'] : path === '/stock/job-work/receipts/new' ? [] : ['form']); }
     say(`${role}: forms not theirs`, got.filter((g) => (g as [string, boolean])[1] === false));
     if (role === 'admin') { await page.goto('/sales/quotes'); await main(page).locator('a[href="/sales/quotes/new"]').first().click(); await expect(page).toHaveURL(/quotes\/new/); await expect(main(page).locator('form').first()).toBeVisible(); expect(await seen(page), 'by the button on the list').not.toContain('card'); }
     await page.unrouteAll({ behavior: 'ignoreErrors' }); }
