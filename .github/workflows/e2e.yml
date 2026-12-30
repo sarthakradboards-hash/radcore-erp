@@ -19,6 +19,13 @@ permissions:
 
 jobs:
   e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: back-chromium, specs: "v880 double-save --workers=1", engine: "chromium", base: "" }
+          - { name: back-firefox, specs: "v880 double-save --workers=1", engine: "firefox", base: "" }
+          - { name: quote-webkit, specs: "v880 -g 880-11 --workers=1", engine: "webkit", base: "" }
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
@@ -65,15 +72,23 @@ jobs:
         env:
           MIGRATION_DATABASE_URL: postgres://radcore_owner@postgres:5432/radcore_e2e
       - name: The apps run as the runtime login
-        run: npm run e2e
+        # A dev job runs the same checks on dev's own screens, to tell old faults from new ones.
+        run: |
+          if [ -n "${{ matrix.base }}" ]; then
+            git -c safe.directory='*' fetch --depth=1 origin ${{ matrix.base }}
+            rm -rf apps/web/app apps/web/components apps/web/lib apps/web/styles
+            git -c safe.directory='*' checkout FETCH_HEAD -- apps/web
+          fi
+          npm run e2e -- ${{ matrix.specs }} --project=${{ matrix.engine }} --retries=0
         env:
+          E2E_WEB_PORT: '3100'
           E2E_DATABASE_URL: postgres://radcore_app@postgres:5432/radcore_e2e
           # Only the journeys' seeding writes as the superuser: their people and roles (RAD-58, e2e/people.ts).
           E2E_SEED_DATABASE_URL: postgres://radcore@postgres:5432/radcore_e2e
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: always()
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.name }}
           path: |
             e2e/test-results/
             e2e/playwright-report/
