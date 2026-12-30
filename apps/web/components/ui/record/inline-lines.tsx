@@ -11,7 +11,8 @@ const NUMBER = /^\d+(\.\d+)?$/;
 
 type Line = { qty: string; rate: string; discountPercent?: string };
 
-/** One line's amount before tax: quantity × rate less the discount; null while a box isn't a number yet. */
+/** One line's amount before tax: quantity × rate less the discount, rounded per line as the server saves it; null while a box
+ * isn't a number yet. */
 export function lineAmount({ qty, rate, discountPercent = '0' }: Line) {
   const parts = [qty.trim(), rate.trim(), discountPercent.trim()] as const;
   if (!parts.every((p) => NUMBER.test(p))) return null;
@@ -29,7 +30,7 @@ export function LineAmount({ line }: { line: Line | undefined }) {
   return (
     <div className="record-amount">
       <span aria-hidden="true">{t('kit.record.amount')}</span>
-      <span><span className="visually-hidden">{t('kit.record.amountBeforeGst')} </span>{amount === null ? '' : formatMoney(amount.toFixed(2))}</span>
+      <span><span className="visually-hidden">{t('kit.record.amountBeforeGst')} </span>{amount === null ? '' : formatMoney(amount)}</span>
     </div>
   );
 }
