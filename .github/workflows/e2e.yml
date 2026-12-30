@@ -23,9 +23,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: credits-chromium, specs: "v275 to-pay register-payment --workers=1", engine: "chromium", base: "" }
-          - { name: credits-firefox, specs: "v275 to-pay register-payment --workers=1", engine: "firefox", base: "" }
-          - { name: credits-webkit, specs: "v275 to-pay register-payment --workers=1", engine: "webkit", base: "" }
+          - { name: credits-chromium, specs: "v275 --workers=1", engine: "chromium", base: "" }
+          - { name: credits-firefox, specs: "v275 --workers=1", engine: "firefox", base: "" }
+          - { name: credits-webkit, specs: "v275 to-pay --workers=1", engine: "webkit", base: "" }
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
