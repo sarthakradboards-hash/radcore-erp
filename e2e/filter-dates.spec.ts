@@ -12,7 +12,7 @@ test('a list filter refuses a half-typed date and a reversed range, and one pres
   const bar = page.getByRole('search');
   const open = page.getByRole('button', { name: 'Filters' });
   if (await open.isVisible()) await open.click();
-  const [from, to, clear] = [page.getByLabel('From date'), page.getByLabel('To date'), page.getByRole('button', { name: 'Clear' })];
+  const [from, to, clear] = [page.getByLabel('From date'), page.getByLabel('To date'), page.getByRole('button', { name: 'Clear', exact: true })];
   let asked = 0;
   page.on('request', (r) => { if (r.url().includes('/api/sales/orders')) asked += 1; });
 
