@@ -37,6 +37,11 @@ export async function as(page: Page, baseURL: string, role: string, name?: strin
 }
 export const main = (page: Page) => page.locator('#main');
 export const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+/** The page in a theme, as if the person had chosen it; the page's own colour scheme proves it took. */
+export async function showTheme(page: Page, name: 'light' | 'dark') {
+  await page.evaluate((t) => { localStorage.setItem('radcore-theme', t); document.documentElement.dataset['theme'] = t; }, name);
+  await expect(page.locator('html')).toHaveCSS('color-scheme', name);
+}
 /** 320 px wide: nothing sideways and axe clean, light and dark, then back to the width it was. */
 export async function narrow(page: Page, dark = true) {
   const wide = page.viewportSize()!;
@@ -44,9 +49,9 @@ export async function narrow(page: Page, dark = true) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await expectAccessible(page);
   if (dark) {
-    await page.emulateMedia({ colorScheme: 'dark' });
+    await showTheme(page, 'dark');
     await expectAccessible(page);
-    await page.emulateMedia({ colorScheme: 'light' });
+    await showTheme(page, 'light');
   }
   await page.setViewportSize(wide);
 }
