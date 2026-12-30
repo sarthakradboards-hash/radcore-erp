@@ -21,9 +21,9 @@ test('an employee is added, found by code, and listed under Left once they have 
   await dialog.getByLabel('Employee code').fill(CODE);
   await dialog.getByLabel('Name').fill(NAME);
   await dialog.getByLabel('Designation').fill('Mechanic');
-  // Half a date reads as empty: refused on the box, not saved as none.
+  // Half a date reads as empty: refused on the box, not saved as none. One digit, then Enter, is the case Firefox let by.
   await dialog.getByLabel('Joining date').pressSequentially('1');
-  await add();
+  await dialog.getByLabel('Joining date').press('Enter');
   await expect(dialog.getByText('Type the whole date, or leave the box empty.')).toBeVisible();
   await dialog.getByLabel('Joining date').fill('2024-04-01');
   await expectAccessible(page);
