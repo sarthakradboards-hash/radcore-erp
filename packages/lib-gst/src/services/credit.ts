@@ -9,11 +9,11 @@ const CHOICES = ['regular', 'regular,composition', 'regular,composition,unregist
 
 export const CREDIT_FROM = defineSetting('gst.credit_from', z.enum(CHOICES), 'regular', {
   label: 'Input credit from',
-  description: 'The suppliers whose GST on an expense is input credit; any other’s is part of the cost. Purchase bills from composition and unregistered suppliers carry no GST. The CA confirms this (CA-04).',
+  description: 'The suppliers whose GST on an expense is input credit; any other’s is part of the cost. A regular supplier is one registered under GST’s regular scheme. Purchase bills from composition and unregistered suppliers carry no GST. The CA confirms this.',
   input: { kind: 'choice', choices: [
-    { value: 'regular', label: 'Regular registered suppliers only' },
-    { value: 'regular,composition', label: 'Regular and composition suppliers' },
-    { value: 'regular,composition,unregistered', label: 'Every supplier, registered or not' },
+    { value: 'regular', label: 'Regular suppliers only' },
+    { value: 'regular,composition', label: 'Regular and composition' },
+    { value: 'regular,composition,unregistered', label: 'All suppliers' },
   ] },
 });
 

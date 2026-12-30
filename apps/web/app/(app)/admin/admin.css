@@ -9,6 +9,8 @@
 .admin-changes dt { font-weight: 600; }
 .admin-changes dd { margin: 0; overflow-wrap: anywhere; }
 .admin-matrix th[scope="row"] { font-weight: 400; }
+/* A two-line role name doesn't push its button lower than the others. */
+.admin-matrix thead th { vertical-align: bottom; }
 .admin-matrix tbody th[scope="rowgroup"] { background-color: var(--surface); text-align: start; }
 .admin-matrix td { text-align: center; }
 .admin-matrix input[type="checkbox"] { inline-size: 1.25rem; block-size: 1.25rem; }
