@@ -1,4 +1,5 @@
 // The unit page's journeys (RAD-273), run inside flow-02 on the unit it sold: the file is its own only for its length.
+import { writeFileSync } from 'node:fs';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { formatDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
@@ -61,6 +62,7 @@ export function unitPageTests({ run, u, BUYER, SOLD, CHASSIS, api, fact, heading
 
     const unit = page.url();
     unitPath = new URL(unit).pathname;
+    writeFileSync('e2e/unit-shot.json', JSON.stringify({ path: unitPath, unsold: CHASSIS[1] }));
     await fact(page, 'Invoice').getByRole('link').click();
     await expect(page).toHaveURL(new RegExp(`${run.invoicePath}$`));
     await page.goto(unit);
