@@ -80,6 +80,9 @@ export const recordHref = (table: string, id: string): string | null => {
   return page === undefined ? null : `${page}/${id}`;
 };
 
+/** How little a stored value says: a blank least, then one kept hidden. */
+export const saysLittle = (v: unknown): number => (v === undefined || v === null || v === '' ? 2 : v === '[redacted]' || isMasked(v) ? 1 : 0);
+
 // A `_key` column is the matching form of the one beside it, so it isn't said twice. These are named otherwise.
 const KEY_OF: Readonly<Record<string, string>> = {
   batch_key: 'batch_no', serial_key: 'serial_no', chassis_key: 'chassis_no', supplier_invoice_key: 'supplier_invoice_number',

@@ -100,6 +100,8 @@ test('at 1280 px no filter\u2019s label lies over its box, on either tab', async
   // "Changed by" starts the filters' first row, level with the form's first box, however the form wraps.
   const top = async (name: string) => (await page.getByRole('main').getByLabel(name, { exact: true }).boundingBox())!.y;
   expect(Math.abs(await top('Changed by') - await top('Change'))).toBeLessThan(2);
+  const high = async (name: string) => (await page.getByRole('main').getByLabel(name, { exact: true }).boundingBox())!.height;
+  for (const name of ['Changed by', 'Record id', 'From']) expect(Math.abs(await high(name) - await high('Change')), name).toBeLessThan(2);
   for (const tab of ['Changes', 'Security events']) {
     await page.getByRole('tab', { name: tab }).click();
     for (const name of ['From', 'To']) {

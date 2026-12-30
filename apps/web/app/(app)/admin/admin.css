@@ -21,11 +21,18 @@
 .admin-toolbar.admin-audit-bar .kit-form { flex: 1 1 40rem; max-inline-size: none; }
 .admin-audit-bar fieldset { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
 .admin-audit-bar fieldset > :not(button) { flex: 0 1 10rem; }
+/* Without the rule a group of fields draws (globals.css), which ran across the bar beside the other filters, and
+   with one label style and box height, so "Changed by" and the form's boxes stand on one line. */
+.admin-audit-bar fieldset { padding: 0; border: 0; }
+.admin-audit-bar .kit-picker [cmdk-label] { font-weight: 400; font-size: var(--text-sm); color: var(--text-muted); }
+.admin-audit-bar :is(input, select) { block-size: var(--field-h); }
 /* The label over its box: beside it (the tool row's way), 10rem has no room for both. */
 .admin-toolbar.admin-audit-bar .kit-field { display: grid; gap: var(--space-1); }
 @media (max-width: 48rem) {
   .admin-audit-bar, .admin-audit-bar fieldset { display: grid; grid-template-columns: minmax(0, 1fr); }
   .admin-audit-bar { grid-column: 1 / -1; }
+  /* "No reason asked" says nothing in a card, where it takes room from who and what. */
+  .admin td:has(> .admin-no-reason) { display: none; }
   /* The dates take the column like the rest, past form.css's 12rem. */
   .admin-toolbar.admin-audit-bar .kit-field input[type="date"] { max-inline-size: none; inline-size: 100%; }
 }

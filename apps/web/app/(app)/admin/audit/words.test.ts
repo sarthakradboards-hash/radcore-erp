@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aKind, recordHref, repeats, recordKey, auditValue, columnName, tableName } from './words.ts';
+import { aKind, recordHref, repeats, recordKey, saysLittle, auditValue, columnName, tableName } from './words.ts';
 
 describe('the audit trail\u2019s words', () => {
   it('names a table and a column, written or made readable', () => {
@@ -13,6 +13,10 @@ describe('the audit trail\u2019s words', () => {
     expect([recordKey('posting_rules', 'tds,statutory_payment'), recordKey('allocatable_documents', 'opening_bills'),
       recordKey('settings', 'approvals.limit'), recordKey('items', '00000000-0000-4000-8000-000000000000')])
       .toEqual(['TDS, Statutory payment', 'Opening bill', 'approvals.limit', '']);
+  });
+
+  it('puts values that say something before hidden ones and blanks', () => {
+    expect([null, '[redacted]', 'Asha', '', 0, false].toSorted((a, b) => saysLittle(a) - saysLittle(b))).toEqual(['Asha', 0, false, '[redacted]', null, '']);
   });
 
   it('keeps a mask as a mask, so the kit says "Hidden", never its JSON (e2e on #230)', () => {

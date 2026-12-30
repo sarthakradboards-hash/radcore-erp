@@ -18,7 +18,7 @@ import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query
 import { t } from '../../../../lib/i18n/index.ts';
 import { Pii } from '../../../../components/ui/masked.tsx';
 import { foldReason } from './fold.ts';
-import { aKind, auditValue, columnName, recordHref, repeats, recordKey, tableName } from './words.ts';
+import { aKind, auditValue, columnName, recordHref, repeats, recordKey, saysLittle, tableName } from './words.ts';
 import { MESSAGES } from '../shared.tsx';
 import type { AdminUser, AuditRow, SecurityEvent, SecurityEventKind } from '../types.ts';
 
@@ -98,7 +98,7 @@ function Pairs({ pairs }: { pairs: readonly (readonly [string, string, ReactNode
 // the first part and the body the rest (fold.ts), so the open reason reads once, in order; the "…" shows only while
 // it's folded.
 function Reason({ text }: { text: string | null }) {
-  if (text === null) return <span className="kit-field-hint">{t('admin.audit.reason.none')}</span>;
+  if (text === null) return <span className="kit-field-hint admin-no-reason">{t('admin.audit.reason.none')}</span>;
   const fold = foldReason(text);
   if (fold === null) return <span className="admin-reason">{text}</span>;
   return (
@@ -116,6 +116,8 @@ const changeColumns: Column<AuditRow>[] = [
   { id: 'op', header: t('admin.audit.col.op'), cell: (r) => t(`admin.audit.op.${r.op}`) },
   { id: 'changes', header: t('admin.audit.col.changes'), cell: (r) => <Pairs pairs={Object.entries(r.changed)
     .filter(([column]) => !repeats(column, r.changed))
+    // A new or deleted record lists every field: what says something comes first, before the fold.
+    .toSorted(([, a], [, b]) => (r.op === 'update' ? 0 : saysLittle(a.new ?? a.old) - saysLittle(b.new ?? b.old)))
     .map(([column, { old: before, new: after }]) => {
       const value = (v: unknown) => <Value table={r.tableName} column={column} v={v} refs={r.refs} />;
       return [column, columnName(column), r.op === 'update' ? <>{value(before)} → {value(after)}</> : value(r.op === 'insert' ? after : before)] as const;
