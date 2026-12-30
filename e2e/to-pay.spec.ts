@@ -55,7 +55,8 @@ test.afterAll(async () => { await setup?.dispose(); });
 
 const main = (page: Page) => page.locator('#main');
 const card = (page: Page, term: string) => main(page).locator(`dt:text-is("${term}") + dd`).first();
-const bill = (page: Page, number: string) => main(page).getByRole('row').filter({ hasText: number });
+// The bills table only: a credit applied to a bill names it again in the table of applications.
+const bill = (page: Page, number: string) => main(page).locator('table.to-pay-bills').getByRole('row').filter({ hasText: number });
 
 test('pay a supplier from To pay, then apply a recorded payment to an expense', async ({ page }) => {
   test.setTimeout(120_000);
@@ -259,34 +260,37 @@ test('Register payment says nothing is left when the only bill was paid meanwhil
 
 // Two presses at one instant both record; the second isn't applied (e2e on #871). The other tab's money lands between this
 // one's record and its apply.
-for (const [theirs, twice] of [['40.00', true], ['25.00', false]] as const) {
-  test(`a payment that could not be applied ${twice ? 'says it may be twice' : 'does not say twice'} and is still named after a reload`, async ({ page }) => {
-    const n = randomUUID().slice(0, 6).toUpperCase();
-    const party = (await api<{ id: string }>(setup, 'post', '/parties', { name: `To pay twice ${n}`, kinds: ['supplier'], gstin: null, pan: null,
-      composition: false, stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id;
-    await owe(party, `TWICE-${n}`, today, '40');
-    const chart = await api<{ items: { id: string; systemKey: string | null }[] }>(setup, 'get', `/accounts?input=${enc({})}`);
-    const bank = chart.items.find((a) => a.systemKey === 'bank')!.id;
-    await page.goto(`/accounts/to-pay/${party}`);
-    await page.getByRole('button', { name: 'Register payment', exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: 'Register payment' });
-    const account = dialog.getByLabel('Money account');
-    await account.selectOption({ label: (await account.locator('option', { hasText: /bank/i }).first().textContent())! });
-    await page.route('**/api/payments/*/allocations', async (route) => {
-      const other = await api<{ id: string }>(setup, 'post', '/payments', { kind: 'payment', partyId: party, businessDate: today, amount: theirs, accountId: bank });
-      const owed = await api<{ bills: { table: string; id: string }[] }>(setup, 'get', `/to-pay/${party}?input=${enc({ id: party })}`);
-      await api(setup, 'post', `/payments/${other.id}/allocations`, { id: other.id, businessDate: today,
-        lines: [{ documentTable: owed.bills[0]!.table, documentId: owed.bills[0]!.id, amount: theirs }] });
-      await route.continue();
+test.describe('a payment that could not be applied', () => {
+  test.use({ expectedStatuses: [422] }); // the refusal these two are about
+  for (const [theirs, twice] of [['40.00', true], ['25.00', false]] as const) {
+    test(`${twice ? 'says it may be twice' : 'does not say twice'} and is still named after a reload`, async ({ page }) => {
+      const n = randomUUID().slice(0, 6).toUpperCase();
+      const party = (await api<{ id: string }>(setup, 'post', '/parties', { name: `To pay twice ${n}`, kinds: ['supplier'], gstin: null, pan: null,
+        composition: false, stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id;
+      await owe(party, `TWICE-${n}`, today, '40');
+      const chart = await api<{ items: { id: string; systemKey: string | null }[] }>(setup, 'get', `/accounts?input=${enc({})}`);
+      const bank = chart.items.find((a) => a.systemKey === 'bank')!.id;
+      await page.goto(`/accounts/to-pay/${party}`);
+      await page.getByRole('button', { name: 'Register payment', exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: 'Register payment' });
+      const account = dialog.getByLabel('Money account');
+      await account.selectOption({ label: (await account.locator('option', { hasText: /bank/i }).first().textContent())! });
+      await page.route('**/api/payments/*/allocations', async (route) => {
+        const other = await api<{ id: string }>(setup, 'post', '/payments', { kind: 'payment', partyId: party, businessDate: today, amount: theirs, accountId: bank });
+        const owed = await api<{ bills: { table: string; id: string }[] }>(setup, 'get', `/to-pay/${party}?input=${enc({ id: party })}`);
+        await api(setup, 'post', `/payments/${other.id}/allocations`, { id: other.id, businessDate: today,
+          lines: [{ documentTable: owed.bills[0]!.table, documentId: owed.bills[0]!.id, amount: theirs }] });
+        await route.continue();
+      });
+      await dialog.getByRole('button', { name: 'Register payment' }).click();
+      const alert = main(page).getByRole('alert').filter({ hasText: 'none of it was applied' });
+      await expect(alert).toBeVisible();
+      await expect(alert.getByText('cancel this payment')).toHaveCount(twice ? 1 : 0);
+      await page.unroute('**/api/payments/*/allocations');
+      await page.reload();
+      const line = main(page).locator('.admin-notice', { hasText: 'This supplier has money not yet applied: payment' });
+      await expect(line).toContainText('₹40.00');
+      await expect(line.getByRole('link')).toBeVisible();
     });
-    await dialog.getByRole('button', { name: 'Register payment' }).click();
-    const alert = main(page).getByRole('alert').filter({ hasText: 'none of it was applied' });
-    await expect(alert).toBeVisible();
-    await expect(alert.getByText('cancel this payment')).toHaveCount(twice ? 1 : 0);
-    await page.unroute('**/api/payments/*/allocations');
-    await page.reload();
-    const line = main(page).locator('.admin-notice', { hasText: 'This supplier has money not yet applied: payment' });
-    await expect(line).toContainText('₹40.00');
-    await expect(line.getByRole('link')).toBeVisible();
-  });
-}
+  }
+});
