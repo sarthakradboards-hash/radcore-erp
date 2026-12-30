@@ -54,6 +54,8 @@
 /* "Same as billing" governs the shipping boxes, so it has its own row and they pair as the billing address does. */
 .kit-dialog fieldset > .kit-field:has(select[name="shipStateCode"]) { grid-column: 1 / -1; }
 .kit-dialog-title { margin: 0 0 var(--space-4); padding-inline-end: var(--tap); font-size: var(--text-lg); }
+/* A part of a title that stays on one line, such as a date. */
+.kit-dialog-title > span { white-space: nowrap; }
 .kit-dialog-close {
   position: absolute;
   inset-block-start: var(--space-2);

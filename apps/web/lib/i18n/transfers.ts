@@ -31,7 +31,6 @@ export const transfers = {
   'books.transfers.notes': 'Notes (optional)',
   'books.transfers.save': 'Record the transfer',
   'books.transfers.done': '{number} is posted',
-  'books.transfers.noWrite': 'You can’t record transfers.',
   'books.transfers.hidden': 'The money accounts can’t be shown to you, so a transfer can’t be recorded here.',
   'books.transfers.back': 'Transfers',
   'books.transfers.missing': 'This transfer couldn’t be loaded. It may not exist.',

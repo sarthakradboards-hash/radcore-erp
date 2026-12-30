@@ -10,6 +10,7 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../../admin/decimal.ts';
 import { batchKey } from '../../../../sales/deliveries/stock-pick.tsx';
 import { AdjustmentForm } from '../../adjustment-form.tsx';
+import { MaySave } from '../../../../may-save.tsx';
 
 export default function EditStockAdjustmentPage() {
   const { id } = useParams<{ id: string }>();
@@ -23,7 +24,7 @@ export default function EditStockAdjustmentPage() {
   if (a === undefined) return <p>{t('loading')}</p>;
   if (a.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('stock.err.wrong_status')}</p></>;
   return (
-    <>
+    <MaySave by={updateStockAdjustment}>
       {back}
       <h1 id="edit-adjustment">{t('stock.adjustment.edit.title')}</h1>
       <AdjustmentForm labelledBy="edit-adjustment" submit={t('stock.adjustment.save')}
@@ -39,6 +40,6 @@ export default function EditStockAdjustmentPage() {
           later(t('stock.saved'));
           router.push(`/stock/adjustments/${id}`);
         }} />
-    </>
+    </MaySave>
   );
 }

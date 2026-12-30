@@ -10,9 +10,10 @@ import { useId, useState } from 'react';
 import { z } from 'zod';
 import { TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
+import { StackBox } from '../../../../../components/ui/table/table.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
-import { Table } from '../../../../../components/ui/table/table.tsx';
+import { keepWhole } from '../../../../../components/ui/table/keep-whole.tsx';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { kindText } from '../../shared.tsx';
 import { documentHref } from '../document-href.ts';
@@ -23,11 +24,8 @@ const range = z.object({ from: dateString(), to: dateString() })
 
 const documentCell = (table: string, id: string, number: string | null) => {
   const href = documentHref(table, id);
-  return number === null ? '' : href === null ? number : <Link href={href}>{number}</Link>;
+  return number === null ? '' : href === null ? keepWhole(number) : <Link href={href}>{keepWhole(number)}</Link>;
 };
-
-type Line = z.output<typeof getPartyStatement.output>['lines'][number];
-type StatementRow = { key: string; balance: string } & ({ line: Line; words?: undefined } | { words: string; line?: undefined });
 
 export default function PartyStatementPage() {
   const { partyId } = useParams<{ partyId: string }>();
@@ -53,23 +51,43 @@ export default function PartyStatementPage() {
       </dl>
       <p className="kit-field-hint">{t('books.collect.st.notOnBill.note')}</p>
 
-      {/* No name on the section: the table's own region takes the heading's. */}
-      <section>
+      <section aria-labelledby={billsId}>
         <h2 id={billsId}>{t('books.collect.bills')}</h2>
         {s.openBills.length === 0 ? <p>{t('books.collect.bills.none')}</p> : (
-          <Table stack caption={<span className="visually-hidden">{t('books.collect.bills')}</span>} rows={s.openBills} rowKey={(b) => `${b.table}:${b.id}`} columns={[
-            { header: t('books.collect.bills.col.document'), cell: (b) => documentCell(b.table, b.id, b.documentNumber ?? b.entryNumber) },
-            { header: t('books.collect.bills.col.date'), cell: (b) => formatDate(b.date) },
-            { header: t('books.collect.bills.col.due'), cell: (b) => formatDate(b.due) },
-            { header: t('books.collect.bills.col.amount'), numeric: true, cell: (b) => formatMoney(b.amount) },
-            { header: t('books.collect.bills.col.paid'), numeric: true, cell: (b) => formatMoney(b.paid) },
-            { header: t('books.collect.bills.col.open'), numeric: true, cell: (b) => formatMoney(b.open) },
-            { header: t('books.collect.bills.col.overdue'), cell: (b) => (b.overdue ? t('books.collect.yes') : t('books.collect.no')) },
-          ]} />
+          <StackBox stack>
+            <div className="kit-table-scroll" role="group" aria-labelledby={billsId} tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('books.collect.bills.col.document')}</th>
+                    <th scope="col">{t('books.collect.bills.col.date')}</th>
+                    <th scope="col">{t('books.collect.bills.col.due')}</th>
+                    <th scope="col" className="kit-numeric">{t('books.collect.bills.col.amount')}</th>
+                    <th scope="col" className="kit-numeric">{t('books.collect.bills.col.paid')}</th>
+                    <th scope="col" className="kit-numeric">{t('books.collect.bills.col.open')}</th>
+                    <th scope="col">{t('books.collect.bills.col.overdue')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {s.openBills.map((b) => (
+                    <tr key={`${b.table}:${b.id}`}>
+                      <td data-label={t('books.collect.bills.col.document')}>{documentCell(b.table, b.id, b.documentNumber ?? b.entryNumber)}</td>
+                      <td data-label={t('books.collect.bills.col.date')} className="kit-date">{formatDate(b.date)}</td>
+                      <td data-label={t('books.collect.bills.col.due')} className="kit-date">{formatDate(b.due)}</td>
+                      <td data-label={t('books.collect.bills.col.amount')} className="kit-numeric">{formatMoney(b.amount)}</td>
+                      <td data-label={t('books.collect.bills.col.paid')} className="kit-numeric">{formatMoney(b.paid)}</td>
+                      <td data-label={t('books.collect.bills.col.open')} className="kit-numeric">{formatMoney(b.open)}</td>
+                      <td data-label={t('books.collect.bills.col.overdue')}>{b.overdue ? t('books.collect.yes') : t('books.collect.no')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </StackBox>
         )}
       </section>
 
-      <section>
+      <section aria-labelledby={entriesId}>
         <h2 id={entriesId}>{t('books.collect.st.lines')}</h2>
         <Form aria-labelledby={entriesId} schema={range} filter defaultValues={applied} saved={false} onSubmit={async (r) => { setApplied(r); }}>
           <div className="admin-filters">
@@ -78,20 +96,44 @@ export default function PartyStatementPage() {
           </div>
           <SubmitButton>{t('books.collect.st.show')}</SubmitButton>
         </Form>
-        {/* The opening and closing balances are rows too: their words stand where the date would. */}
-        <Table<StatementRow> stack caption={<span className="visually-hidden">{t('books.collect.st.lines')}</span>} rowKey={(r) => r.key}
-          rows={[{ key: 'opening', words: t('books.collect.st.opening', { date: formatDate(applied.from) }), balance: s.opening },
-            ...s.lines.map((line) => ({ key: `${line.sourceTable}:${line.sourceId}:${line.entryNumber}`, line, balance: line.balance })),
-            { key: 'closing', words: t('books.collect.st.closing', { date: formatDate(applied.to) }), balance: s.closing }]}
-          columns={[
-            { header: t('books.collect.st.col.date'), cell: (r) => (r.line === undefined ? r.words : formatDate(r.line.businessDate)) },
-            { header: t('books.collect.st.col.entry'), cell: (r) => r.line?.entryNumber ?? '' },
-            { header: t('books.collect.st.col.document'), cell: (r) => (r.line === undefined ? '' : documentCell(r.line.sourceTable, r.line.sourceId, r.line.documentNumber)) },
-            { header: t('books.collect.st.col.kind'), cell: (r) => (r.line === undefined ? '' : kindText(r.line.kind)) },
-            { header: t('books.collect.st.col.debit'), numeric: true, cell: (r) => (r.line === undefined ? '' : formatMoney(r.line.debit)) },
-            { header: t('books.collect.st.col.credit'), numeric: true, cell: (r) => (r.line === undefined ? '' : formatMoney(r.line.credit)) },
-            { header: t('books.collect.st.col.balance'), numeric: true, cell: (r) => formatMoney(r.balance) },
-          ]} />
+        <StackBox stack>
+          <div className="kit-table-scroll" role="group" aria-labelledby={entriesId} tabIndex={0}>
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{t('books.collect.st.col.date')}</th>
+                  <th scope="col">{t('books.collect.st.col.entry')}</th>
+                  <th scope="col">{t('books.collect.st.col.document')}</th>
+                  <th scope="col">{t('books.collect.st.col.kind')}</th>
+                  <th scope="col" className="kit-numeric">{t('books.collect.st.col.debit')}</th>
+                  <th scope="col" className="kit-numeric">{t('books.collect.st.col.credit')}</th>
+                  <th scope="col" className="kit-numeric">{t('books.collect.st.col.balance')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td colSpan={6}>{t('books.collect.st.opening', { date: formatDate(applied.from) })}</td>
+                  <td className="kit-numeric">{formatMoney(s.opening)}</td>
+                </tr>
+                {s.lines.map((l) => (
+                  <tr key={`${l.sourceTable}:${l.sourceId}:${l.entryNumber}`}>
+                    <td data-label={t('books.collect.st.col.date')} className="kit-date">{formatDate(l.businessDate)}</td>
+                    <td data-label={t('books.collect.st.col.entry')}>{keepWhole(l.entryNumber)}</td>
+                    <td data-label={t('books.collect.st.col.document')}>{documentCell(l.sourceTable, l.sourceId, l.documentNumber)}</td>
+                    <td data-label={t('books.collect.st.col.kind')}>{kindText(l.kind)}</td>
+                    <td data-label={t('books.collect.st.col.debit')} className="kit-numeric">{formatMoney(l.debit)}</td>
+                    <td data-label={t('books.collect.st.col.credit')} className="kit-numeric">{formatMoney(l.credit)}</td>
+                    <td data-label={t('books.collect.st.col.balance')} className="kit-numeric">{formatMoney(l.balance)}</td>
+                  </tr>
+                ))}
+                <tr>
+                  <td colSpan={6}>{t('books.collect.st.closing', { date: formatDate(applied.to) })}</td>
+                  <td className="kit-numeric">{formatMoney(s.closing)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </StackBox>
         {s.lines.length === 0 ? <p>{t('books.collect.st.none')}</p> : null}
       </section>
 
