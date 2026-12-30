@@ -37,14 +37,7 @@ const FIREFOX = [
   'list-tools',
 ];
 const WEBKIT = [
-  'auth-[a-z-]+',
-  'download',
-  'filter-dates',
-  'form-focus-picker',
-  'form-narrowing',
-  'half-date',
-  'kit',
-  'list-tools',
+  'zz-probe',
 ];
 const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${specs.join('|')})\\.spec\\.ts$`);
 

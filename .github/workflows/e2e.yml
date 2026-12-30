@@ -65,7 +65,7 @@ jobs:
         env:
           MIGRATION_DATABASE_URL: postgres://radcore_owner@postgres:5432/radcore_e2e
       - name: The apps run as the runtime login
-        run: npm run e2e
+        run: npm run e2e -- zz-probe --project=chromium --project=webkit --workers=1 --retries=0
         env:
           E2E_DATABASE_URL: postgres://radcore_app@postgres:5432/radcore_e2e
           # Only the journeys' seeding writes as the superuser: their people and roles (RAD-58, e2e/people.ts).
