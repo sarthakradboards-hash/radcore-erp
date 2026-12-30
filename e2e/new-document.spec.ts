@@ -33,11 +33,7 @@ test('the item list lies over the page, on the screen and clear of the Save bar'
     await box.pressSequentially('made');
     const list = page.getByRole('listbox').filter({ visible: true });
     await expect(list.getByRole('option', { name: /^Made-up/ })).toHaveCount(12);
-<<<<<<< HEAD
-    expect(await below.evaluate((e) => e.offsetTop), `${width}: nothing below moves`).toBe(before);
-=======
     expect(await below.evaluate((e) => (e as HTMLElement).offsetTop), `${width}: nothing below moves`).toBe(before);
->>>>>>> rad-277-new-document-walk
     const [l, b, s] = [(await list.boundingBox())!, (await box.boundingBox())!, (await save.boundingBox())!];
     expect(l.x, `${width}`).toBeGreaterThanOrEqual(0);
     expect(l.x + l.width, `${width}`).toBeLessThanOrEqual(width);
