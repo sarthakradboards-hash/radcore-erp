@@ -24,7 +24,6 @@ export default function OpeningDocumentPage() {
   if (d === undefined) return q.error === null ? <p>{t('loading')}</p> : <Missing back={back} text={t('books.documents.missing')} retry={q.refetch} />;
   return (
     <>
-      {back}
       <h1>{t('books.documents.heading', { type: typeText(d.type), number: d.number })}</h1>
       {d.type !== 'invoice' ? null : (
         <p className="kit-actions">

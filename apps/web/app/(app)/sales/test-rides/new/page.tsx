@@ -17,7 +17,6 @@ export default function NewTestRidePage() {
   if (!mayWrite) return <><p><Link href="/sales/test-rides">{t('sales.back')}</Link></p><p role="alert" className="kit-form-alert">{t('sales.ride.err.forbidden')}</p></>;
   return (
     <>
-      <p><Link href="/sales/test-rides">{t('sales.back')}</Link></p>
       <h1 id="new-ride">{t('sales.ride.new.title')}</h1>
       <RideForm labelledBy="new-ride" initial={NEW_RIDE} submit={t('sales.ride.form.save')}
         onSubmit={async (v) => {

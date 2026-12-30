@@ -27,7 +27,6 @@ export default function StockUnitPage() {
   if (u === undefined) return <p>{t('loading')}</p>;
   return (
     <>
-      {back}
       <h1>{t('stock.units.unit', { serial: u.serialNo })}</h1>
       <dl className="admin-facts" aria-label={t('stock.facts')}>
         <dt>{t('stock.line.item')}</dt><dd>{u.name} ({u.sku})</dd>

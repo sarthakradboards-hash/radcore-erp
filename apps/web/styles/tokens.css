@@ -55,6 +55,12 @@
   --text-sm: 0.875rem;
   --text-md: 1rem;
   --text-lg: 1.25rem;
+  --text-xl: 1.5rem;     /* page titles */
+
+  /* The page frame (RAD-277) */
+  --content-w: 84rem;    /* the widest a screen's content grows */
+  --form-w: 64rem;       /* a two-column form */
+  --side-w: 22rem;       /* the side panel: ticket, totals, summary */
 
   /* Component sizes: comfortable density */
   --btn-h: 2.5rem;
