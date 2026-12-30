@@ -15,6 +15,7 @@ import { formAlert, notChosen, omitFields, placeIssues, unshownErrors } from './
 import './form.css';
 import { t } from '../../../lib/i18n/index.ts';
 import { useLeaveGuard } from './leave-guard.ts';
+import { plain } from './plain.ts';
 
 type Names = { mounted: Set<string>; masked: Set<string>; required: ReadonlySet<string> };
 const NamesContext = createContext<Names | null>(null);
@@ -84,7 +85,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, filter = false, children, ...aria }: FormProps<I, O>,
 ) {
   const [names] = useState<Names>(() => ({ mounted: new Set(), masked: new Set(), required: requiredNames(schema, defaultValues) }));
-  const check = zodResolver(schema);
+  const check = zodResolver(schema, { error: plain });
   const form = useForm<I, unknown, O>({
     defaultValues,
     shouldFocusError: false,
