@@ -6,6 +6,7 @@ import { getServiceUnit } from '@radcore/lib-service/contract';
 import { getStockUnit } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import type { ReactNode } from 'react';
 import { PageHead } from '../../../../../components/ui/page/page-head.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { Table } from '../../../../../components/ui/table/table.tsx';
@@ -26,6 +27,9 @@ const PAGES: Partial<Record<string, string>> = {
 /** Sales documents: linked only for a reader who may open them, so never a dead end. */
 const SALES = new Set(['deliveries', 'delivery_returns', 'invoices', 'sales_orders', 'credit_notes']);
 
+/** A phone's rows have no column heads, so each of these values carries its own name for a screen reader. */
+const named = (name: string, value: ReactNode) => (value === '' ? '' : <><span className="unit-label">{name}: </span>{value}</>);
+
 export default function StockUnitPage() {
   const { id } = useParams<{ id: string }>();
   const q = useApiQuery(getStockUnit, { id });
@@ -34,8 +38,9 @@ export default function StockUnitPage() {
   const service = useApiQuery(getServiceUnit, { id }).data;
   useCrumb(u?.serialNo);
   const { permissions } = useMe();
-  // Without the right, or when the sale is one the reader may not see, the trail says what happened and no more.
-  const maySales = permissions.includes('sales:read') && service?.sale?.hidden !== true;
+  // Sales documents are linked only when the read shows the reader this unit's sale: the session doesn't say whether
+  // their sales are all or their own, so a returned unit, or a failed read, gets no link rather than a refusal.
+  const maySales = permissions.includes('sales:read') && service?.sale?.hidden === false;
   const back = <p><Link href="/stock/units">{t('stock.units.back')}</Link></p>;
   if (q.error !== null) return <Missing back={back} text={t('stock.units.missing')} retry={q.refetch} />;
   if (u === undefined) return <p>{t('loading')}</p>;
@@ -68,11 +73,11 @@ export default function StockUnitPage() {
         <Table caption={<>{t('stock.units.trail')} <small>{t('stock.units.trail.order')}</small></>} rows={u.events} rowKey={(e) => e.id} columns={[
           { header: t('stock.col.date'), cell: (e) => formatDate(e.businessDate) },
           { header: t('stock.units.event'), cell: (e) => t(`stock.units.event.${e.kind}`) },
-          { header: t('stock.place'), cell: (e) => e.locationName ?? '' },
-          { header: t('stock.units.condition'), cell: (e) => (e.condition === null ? '' : t(`stock.adjustment.condition.${e.condition}`)) },
+          { header: t('stock.place'), cell: (e) => named(t('stock.place'), e.locationName ?? '') },
+          { header: t('stock.units.condition'), cell: (e) => named(t('stock.units.condition'), e.condition === null ? '' : t(`stock.adjustment.condition.${e.condition}`)) },
           { header: t('stock.units.document'), cell: (e) => {
             const page = PAGES[e.source.table];
-            return page === undefined || (SALES.has(e.source.table) && !maySales) ? '' : <Link href={`${page}/${e.source.id}`}>{t('stock.units.openDocument')}</Link>;
+            return named(t('stock.units.document'), page === undefined || (SALES.has(e.source.table) && !maySales) ? '' : <Link href={`${page}/${e.source.id}`}>{t('stock.units.openDocument')}</Link>);
           } },
         ]} />
       </div>
