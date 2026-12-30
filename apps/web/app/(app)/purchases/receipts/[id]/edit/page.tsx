@@ -1,5 +1,7 @@
 'use client';
 // Changing a draft arrival (RAD-143): it is rewritten whole, keeping its purchase order. A posted receipt is never edited (it is cancelled).
+import { PageState } from '../../../../../../components/ui/page-state.tsx';
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getGoodsReceipt, getPurchaseOrder, listGoodsReceipts, updateGoodsReceipt } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -21,8 +23,8 @@ export default function EditArrivalPage() {
   // The order's lines say what was ordered and has come in, for the hint under each quantity; the form waits for them, or for their refusal.
   const order = useApiQuery(getPurchaseOrder, { id: receipt?.orderId ?? '' }, { enabled: receipt !== undefined });
   const back = <p><Link href={`/purchases/receipts/${id}`}>{t('inward.back')}</Link></p>;
-  if (!mayWrite) return <>{back}<p role="alert" className="kit-form-alert">{t('inward.err.forbidden')}</p></>;
-  if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('inward.missing')}</p></>;
+  if (!mayWrite) return <PageState title={t('state.noAccess')} action={back}><p>{t('inward.err.forbidden')}</p></PageState>;
+  if (q.error !== null) return <Missing back={back} text={t('inward.missing')} error={q.error} retry={q.refetch} />;
   if (receipt === undefined || order.isPending) return <p>{t('loading')}</p>;
   if (receipt.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('sales.err.wrong_status')}</p></>;
   return (

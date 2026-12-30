@@ -30,7 +30,7 @@ const KEYS = ['sales:write', 'deliveries:write', 'invoices:write'] as const;
 
 type Lines = In<typeof createQuickBill>['lines'];
 
-/** Refuses a principal without every stage's key, naming them all, before anything is written (the architect). */
+/** Refuses a principal without every stage's key, in one refusal, before anything is written (the architect). */
 function needKeys(ctx: Ctx): void {
   const missing = KEYS.filter((k) => !ctx.can(k));
   if (missing.length > 0) throw new AppError('forbidden', 'A quick bill needs permission to write sales, deliveries and invoices. Ask an admin if you need to.');

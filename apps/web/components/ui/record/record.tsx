@@ -3,6 +3,7 @@
 // points to (related-record buttons) and what it holds in numbers (count cards). They show what the screen is given and
 // work nothing out: the server says the status and which records are related, and a count that needs counting comes from
 // a count contract, never from adding up a list (ADR-001, RC-176).
+import { ApiError } from '../../../lib/api-client.ts';
 import { readFailure } from '../../../lib/api/read-failure.ts';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -52,10 +53,12 @@ export function CountCards({ label, cards }: { label: string; cards: readonly { 
 /** A record page whose read failed: the way back, then what went wrong and a retry. */
 export function Missing({ back, text, error, retry, level }: { back: ReactNode; text: string; error: unknown; retry: () => unknown; level?: 2 }) {
   const f = readFailure(error);
+  // The record's own words are for a server that answered that there is nothing to show; anything else says what happened.
+  const gone = error instanceof ApiError && error.status < 500 && !f.refused;
   return (
     <PageState title={t(f.refused ? 'state.noAccess' : 'state.failed')} level={level}
       action={<>{f.refused ? null : <button type="button" className="kit-button kit-button-primary" onClick={() => void retry()}>{t('error.retry')}</button>}{back}</>}>
-      <p role="alert">{f.refused ? f.words : text}</p>
+      <p role="alert">{gone ? text : f.words}</p>
     </PageState>
   );
 }

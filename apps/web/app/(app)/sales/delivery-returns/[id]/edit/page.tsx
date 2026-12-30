@@ -1,5 +1,6 @@
 'use client';
 // Editing a draft delivery return (RAD-125): it is rewritten whole. A posted return is never edited (it is cancelled).
+import { PageState } from '../../../../../../components/ui/page-state.tsx';
 import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getDeliveryReturn, listDeliveryReturns, updateDeliveryReturn } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
@@ -20,7 +21,7 @@ export default function EditDeliveryReturnPage() {
   const update = useApiMutation(updateDeliveryReturn, { invalidates: [getDeliveryReturn, listDeliveryReturns] });
   const ret = q.data;
   const back = <p><Link href={`/sales/delivery-returns/${id}`}>{t('sales.back')}</Link></p>;
-  if (!mayWrite) return <>{back}<p role="alert" className="kit-form-alert">{t('sales.return.err.forbidden')}</p></>;
+  if (!mayWrite) return <PageState title={t('state.noAccess')} action={back}><p>{t('sales.return.err.forbidden')}</p></PageState>;
   if (q.error !== null) return <Missing back={back} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (ret === undefined) return <p>{t('loading')}</p>;
   if (ret.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('sales.err.wrong_status')}</p></>;
