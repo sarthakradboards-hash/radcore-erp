@@ -20,6 +20,13 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: chromium, args: "o836 quick-bill invoice-new walk-in --workers=1 --project=chromium" }
+          - { name: firefox, args: "o836 quick-bill invoice-new walk-in --workers=1 --project=firefox" }
+          - { name: webkit, args: "o836 quick-bill invoice-new walk-in --workers=1 --project=webkit" }
     timeout-minutes: 40
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
@@ -52,6 +59,9 @@ jobs:
         with:
           node-version-file: .nvmrc
       # Setup has its own caps, well under the job's, so a slow download fails here by name, not at 15 minutes.
+      - name: The control job runs the Apply form as it was before the fix
+        if: matrix.name == 'control-webkit'
+        run: cp e2e/before-fix.txt "apps/web/app/(app)/accounts/payments/allocate-form.tsx"
       - run: npm ci
         timeout-minutes: 5
       - name: The three logins, made by the superuser (RAD-24)
@@ -65,16 +75,26 @@ jobs:
         env:
           MIGRATION_DATABASE_URL: postgres://radcore_owner@postgres:5432/radcore_e2e
       - name: The apps run as the runtime login
-        run: npm run e2e
+        run: npm run e2e -- ${{ matrix.args }} --retries=0
         env:
+          E2E_WEB_PORT: '3100'
           E2E_DATABASE_URL: postgres://radcore_app@postgres:5432/radcore_e2e
           # Only the journeys' seeding writes as the superuser: their people and roles (RAD-58, e2e/people.ts).
           E2E_SEED_DATABASE_URL: postgres://radcore@postgres:5432/radcore_e2e
+      # Screenshots a journey saved for the reviewers, kept whether it passed or not.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: always()
         with:
-          name: e2e-results
+          name: e2e-pictures-${{ matrix.name }}
+          path: e2e/pictures/
+          retention-days: 14
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: e2e-results-${{ matrix.name }}
           path: |
+            e2e/shots/
             e2e/test-results/
             e2e/playwright-report/
           retention-days: 14
