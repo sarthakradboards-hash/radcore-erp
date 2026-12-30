@@ -47,7 +47,6 @@ export default function TransferPage() {
   if (r === undefined) return <p>{t('loading')}</p>;
   return (
     <>
-      {back}
       <h1 ref={heading} tabIndex={-1}>{r.number}</h1>
       <dl className="admin-facts" aria-label={t('books.transfers.facts')}>
         <dt>{t('books.transfers.col.status')}</dt><dd>{t(`books.transfers.status.${r.status}`)}</dd>

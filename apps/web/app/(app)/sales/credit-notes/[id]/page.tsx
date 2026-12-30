@@ -78,7 +78,6 @@ export default function CreditNotePage() {
 
   return (
     <>
-      <p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>
       <h1>{note.number === null ? t('sales.credit.title.draft') : t('sales.credit.title', { number: note.number })}</h1>
       <StatusBar label={t('sales.status.step')} steps={creditSteps(note.status)} current={note.status} />
       <RelatedRecords label={t('sales.related')}

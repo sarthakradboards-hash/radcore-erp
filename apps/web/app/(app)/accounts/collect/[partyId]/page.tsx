@@ -40,7 +40,6 @@ export default function PartyStatementPage() {
   const owed = s.toCollect;
   return (
     <>
-      {back}
       <h1>{t('books.collect.st.title', { party: s.party.name })}</h1>
       <p>{t('books.collect.st.days', { n: String(s.party.creditDays) })}</p>
       <dl className="admin-facts" aria-label={t('books.collect.st.owed')}>

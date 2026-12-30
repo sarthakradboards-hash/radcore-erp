@@ -40,7 +40,6 @@ export default function NewPurchaseBillPage() {
   if (po !== undefined && goods.length === 0) return <>{back}<p className="admin-notice">{t('purchases.bill.fromOrder.none')}</p></>;
   return (
     <>
-      {back}
       <h1 id="new-bill">{t('purchases.bill.new.title')}</h1>
       {left === 0 ? null : <p className="admin-notice">{t(left === 1 ? 'sales.texts.leftOut.one' : 'sales.texts.leftOut.many', { n: String(left) })}</p>}
       <NeedsCost><BillForm labelledBy="new-bill" initial={{ ...blankBill(), ...(po === undefined ? {} : { supplierId: po.supplierId }), lines }}
