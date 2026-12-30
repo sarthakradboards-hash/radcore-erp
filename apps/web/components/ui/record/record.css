@@ -85,7 +85,11 @@ fieldset.record-text { display: grid; grid-template-columns: minmax(0, 1fr); gap
   .record-text .kit-field > label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* A document's totals (RAD-277): clear of the lines above, the figures under one another, the total set apart. */
-.admin-facts.record-totals { grid-template-columns: fit-content(50%) max-content; column-gap: 0; margin-block-start: var(--space-4); }
+.admin-facts.record-totals { grid-template-columns: minmax(0, 1fr) max-content; column-gap: 0; margin-block-start: var(--space-4); }
+/* With room they stand at the right, under the line totals. */
+@media (min-width: 48rem) {
+  .admin-facts.record-totals { grid-template-columns: fit-content(50%) max-content; justify-content: end; padding-inline-end: var(--space-3); }
+}
 .record-totals dt { padding-inline-end: var(--space-5); }
 .record-totals dd { text-align: end; font-variant-numeric: tabular-nums; }
 .record-totals > :nth-last-child(-n + 2) { padding-block-start: var(--space-2); border-block-start: 2px solid var(--border-subtle); font-weight: 700; }

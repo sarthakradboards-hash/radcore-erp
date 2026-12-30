@@ -77,6 +77,17 @@ test('a quote’s lines in lakhs: a table where it fits, cards where it doesn’
   await expect(cell('CGST')).toBeVisible();
   await expect(cell('Rate')).toHaveText('₹12,34,567.89');
 
+  // The totals stand at the right under the lines on a wide screen, and take the width on a phone.
+  const gaps = () => page.locator('#main .record-totals').evaluate((dl) => {
+    const box = dl.getBoundingClientRect(), first = dl.firstElementChild!.getBoundingClientRect(), last = dl.lastElementChild!.getBoundingClientRect();
+    return { left: first.left - box.left, right: box.right - last.right };
+  });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await expect.poll(async () => (await gaps()).left).toBeGreaterThan(300);
+  expect((await gaps()).right).toBeLessThan(24);
+  await page.setViewportSize({ width: 390, height: 900 });
+  await expect.poll(async () => (await gaps()).left).toBeLessThan(1);
+
   // At the edge it holds still.
   await page.setViewportSize({ width: edge, height: 900 });
   const seen = await page.locator('#main .kit-table-stack').first().evaluate((el) => new Promise<number>((done) => {
