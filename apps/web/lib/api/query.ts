@@ -132,6 +132,12 @@ export function createSubmitKey(make: () => string = () => crypto.randomUUID()) 
 let writes = 0;
 /** How many writes have succeeded on this page: a form reads it to tell a save from a step or a lookup (RAD-277). */
 export const savedWrites = () => writes;
+const listeners = new Set<() => void>();
+/** `then` is called at each write that succeeds, before the re-reads and whatever the screen does next. */
+export function onSavedWrite(then: () => void) {
+  listeners.add(then);
+  return () => { listeners.delete(then); };
+}
 
 export const apiMutationOptions = <C extends Contract>(client: QueryClient, c: C, key: ReturnType<typeof createSubmitKey>,
   invalidates: readonly Contract[] = []) => {
@@ -142,7 +148,10 @@ export const apiMutationOptions = <C extends Contract>(client: QueryClient, c: C
   return {
     mutationFn: (input: In<C>) => write(c, input, key.current) as Promise<Out<C>>,
     onSuccess: async () => {
-      if (!c.tx.readOnly) writes += 1;
+      if (!c.tx.readOnly) {
+        writes += 1;
+        listeners.forEach((then) => then());
+      }
       await saved();
     },
     // The first attempt was saved but its answer was lost, and the form changed since. The error still reaches the
