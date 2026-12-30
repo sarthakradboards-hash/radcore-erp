@@ -1,5 +1,7 @@
 /* The pipeline board (RAD-122, shared by jobs RAD-225): a column per stage, side by side where there's room, one under another on a phone. */
 .board { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); align-items: start; }
+/* A board takes the whole screen: the page's width limit would fold its columns into two rows (RAD-277). */
+#main:has(.board) { max-inline-size: none; }
 .board-column { border: 1px solid var(--border-subtle); border-radius: var(--radius-md); padding: var(--space-2); background: var(--surface); }
 .board-column[data-over] { border: 2px dashed var(--accent); background: var(--surface-selected); }
 .board-card { background: var(--surface-raised); border-radius: var(--radius-sm); padding: var(--space-2); margin-bottom: var(--space-2); }
