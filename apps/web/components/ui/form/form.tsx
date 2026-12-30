@@ -10,6 +10,7 @@ import { FormProvider, useForm, useFormContext, type DefaultValues, type FieldEr
 import type { z } from 'zod';
 import type { Issue } from '@radcore/lib-common';
 import { ApiError } from '../../../lib/api-client.ts';
+import { savedWrites } from '../../../lib/api/query.ts';
 import { announce } from '../live-region.tsx';
 import { formAlert, notChosen, omitFields, placeIssues, unshownErrors } from './issues.ts';
 import './form.css';
@@ -126,7 +127,17 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     return () => clearTimeout(id);
   }, [refused]);
 
+  // What is on screen has been saved (RAD-277): the old page's Save still works until the next one appears, and the key is
+  // new by then, so a second press would save it all again. Any change to a box, a reset included, is something new.
+  const spent = useRef(false);
+  useEffect(() => form.subscribe({ formState: { values: true }, callback: () => { spent.current = false; } }), [form]);
+
   const submit = form.handleSubmit(async (values) => {
+    if (spent.current) {
+      form.setError('root.server', { type: 'saved', message: t('kit.form.alreadySaved') });
+      return;
+    }
+    const written = savedWrites();
     const refusedSave = guard.saving(form.getValues());
     try {
       await onSubmit(values);
@@ -144,6 +155,7 @@ export function Form<I extends FieldValues, O extends FieldValues>(
       setRefused({ unchosen: false });
       return;
     }
+    spent.current = savedWrites() !== written;
     if (saved !== false) announce(saved);
   }, (errors) => {
     setRefused({ unchosen: errors.root?.['server']?.type === 'missing' });
