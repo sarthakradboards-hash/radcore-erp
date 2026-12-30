@@ -147,7 +147,7 @@ export function StockPick({ index, itemId, forDocument, onSplit }: { index: numb
         <fieldset>
           <legend>{t('sales.delivery.form.serials')}</legend>
           <p className="kit-field-hint">{t('sales.delivery.form.serials.hint')}</p>
-          <label>
+          <label className="kit-field">
             {t('sales.delivery.form.serials.search')}
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
           </label>

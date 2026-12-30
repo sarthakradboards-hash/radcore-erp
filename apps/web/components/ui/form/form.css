@@ -72,6 +72,8 @@ a.kit-button-primary { border-color: var(--accent); }
 .kit-button-danger { background-color: var(--danger); color: var(--on-accent); border-color: var(--danger); }
 .kit-button:disabled, .kit-button[aria-disabled='true'] { cursor: progress; opacity: 0.7; }
 .kit-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+/* Buttons too wide to share a phone's line: one under another, each the full width, rather than ragged. */
+@media (max-width: 30rem) { .kit-actions-stack { flex-direction: column; } }
 
 /* A save button held in a bar across the foot of the screen, so it doesn't move while what is above it arrives (RAD-250). The page keeps room
    below its last box, a focused field scrolls clear of it with the line of its error, and a toast sits above it. */

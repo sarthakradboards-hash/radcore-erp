@@ -282,6 +282,11 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await narrow(page);
   // At 320 px the dialog scrolls on its own, so it is measured too.
   await page.setViewportSize({ width: 320, height: 640 });
+  // The number's label sits over its box, and the three buttons are one under another, each the same width (RAD-277).
+  const label = (await send.locator('label', { hasText: 'Customer’s mobile number' }).boundingBox())!;
+  expect((await send.getByLabel('Customer’s mobile number').boundingBox())!.y).toBeGreaterThanOrEqual(label.y + label.height);
+  const widths = await Promise.all(['Make the WhatsApp link', 'Email to the customer', 'Copy link'].map(async (n) => Math.round((await btn(page, n).boundingBox())!.width)));
+  expect(new Set(widths).size).toBe(1);
   await expect.poll(() => send.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
   await page.setViewportSize(wide);
   // Cancelled by someone else while this page is open: Copy link doesn't hand it out again.

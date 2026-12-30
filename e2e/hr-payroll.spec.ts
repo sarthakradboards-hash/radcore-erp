@@ -86,6 +86,12 @@ test('the rates page lists PF, ESIC, professional tax and LWF, each with a Confi
   await expect(page.getByRole('table', { name: 'PF rates' })).toBeVisible();
   for (const name of ['ESIC rates', 'Professional tax slabs', 'LWF rates']) await expect(page.getByRole('table', { name })).toBeVisible();
   await expect(page.getByRole('table', { name: 'Professional tax slabs' }).getByRole('button', { name: 'Confirm' }).first()).toBeVisible();
+  // Figures and places as a person reads them, and each title said once: the caption is for screen readers (RAD-277).
+  const pf = page.getByRole('table', { name: 'PF rates' });
+  await expect(pf).toContainText('₹15,000.00');
+  await expect(pf).not.toContainText('000000');
+  await expect(pf.locator('caption')).toHaveClass('visually-hidden');
+  await expect(page.getByRole('table', { name: 'Professional tax slabs' })).toContainText('Maharashtra');
   // The add dialog checks its fields on the page before asking the server.
   await expect(page.getByRole('region', { name: 'PF rates' })).toHaveCount(1); // the section, not its table's scroller too
   await page.getByRole('region', { name: 'PF rates' }).getByRole('button', { name: 'Add a row' }).click();

@@ -2,7 +2,7 @@
 // PF, ESIC, professional tax and LWF rates (RAD-217, ADR-014 §8): dated rows an admin adds, each unchecked until a person
 // confirms it. A new rate is a new row from its date; a month isn't approved on an unchecked row.
 import { addEsicRate, addLwfRate, addPfRate, addPtSlab, confirmStatutory, listStatutory } from '@radcore/lib-payroll/contract';
-import { formatDate, stateName } from '@radcore/lib-common';
+import { formatDate, formatMoney, stateName } from '@radcore/lib-common';
 import { useState } from 'react';
 import { z } from 'zod';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
@@ -11,6 +11,7 @@ import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
+import { asWritten } from '../../admin/decimal.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
 import { failure, HR_MESSAGES } from '../shared.ts';
 
@@ -24,6 +25,15 @@ const FIELDS: Record<Table, readonly string[]> = {
   lwf: ['state', 'effectiveFrom', 'employeeAmount', 'employerAmount', 'months'],
 };
 const OPTIONAL = new Set(['grossTo', 'februaryAmount']);
+// Every other column is a figure: a percentage (…Rate) or an amount of money.
+const WORDS = new Set(['effectiveFrom', 'state', 'months']);
+const shown = (f: string, v: string | null): string => {
+  if (v === null) return '—';
+  if (f === 'effectiveFrom') return formatDate(v);
+  if (f === 'state') return stateName(v) ?? v;
+  if (f === 'months') return v;
+  return /Rate$/.test(f) ? asWritten(v) : formatMoney(v);
+};
 // Checked on the page as on the server: a date, a percentage, an amount, a state code, months like 6,12.
 const RULE: Record<string, z.ZodType<string>> = {
   effectiveFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, t('hr.st.err.date')),
@@ -44,7 +54,8 @@ export default function StatutoryPage() {
     pt: useApiMutation(addPtSlab, { invalidates: [listStatutory] }), lwf: useApiMutation(addLwfRate, { invalidates: [listStatutory] }) };
   const section = (table: Table) => {
     const columns: Column<Row>[] = [
-      ...FIELDS[table].map((f) => ({ id: f, header: t(`hr.st.f.${f}` as MessageKey), cell: (r: Row) => (f === 'effectiveFrom' ? formatDate(String(r[f])) : String(r[f] ?? '—')) })),
+      ...FIELDS[table].map((f) => ({ id: f, header: t((f === 'state' ? 'hr.st.col.state' : `hr.st.f.${f}`) as MessageKey), numeric: !WORDS.has(f),
+        cell: (r: Row) => shown(f, r[f] as string | null) })),
       { id: 'confirmed', header: t('hr.st.f.confirmed'), cell: (r) => (r.confirmed ? t('hr.st.yes') : (
         <button type="button" className="kit-button" aria-disabled={confirm.isPending} onClick={() => {
           if (confirm.isPending) return;
@@ -55,7 +66,8 @@ export default function StatutoryPage() {
     return (
       <section key={table} aria-label={t(`hr.st.${table}` as MessageKey)}>
         <h2>{t(`hr.st.${table}` as MessageKey)}</h2>
-        <DataTable caption={t(`hr.st.${table}` as MessageKey)} columns={columns} rowKey={(r) => r.id} empty={t('hr.st.none')} list={wholeList(data, (d) => d[table] as Row[])} />
+        {/* The heading above names it, so the table's caption is for screen readers only. */}
+        <DataTable main caption={t(`hr.st.${table}` as MessageKey)} columns={columns} rowKey={(r) => r.id} empty={t('hr.st.none')} list={wholeList(data, (d) => d[table] as Row[])} />
         <button type="button" className="kit-button" onClick={() => setAdding(table)}>{t('hr.st.add')}</button>
       </section>
     );

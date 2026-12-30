@@ -125,6 +125,8 @@ test.describe('sales: the enquiry, the ride, the quote and order, the booking', 
     for (const width of [1366, 320]) {
       await page.setViewportSize({ width, height: 700 });
       await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click({ trial: true });
+      const text = (await dialog(page).locator('.crm-reply-text').boundingBox())!;
+      expect((await dialog(page).getByRole('button', { name: 'Copy the text' }).boundingBox())!.y - (text.y + text.height)).toBeGreaterThanOrEqual(8);
     }
     await page.setViewportSize(size);
     await dialog(page).getByRole('button', { name: 'Close' }).first().click();
