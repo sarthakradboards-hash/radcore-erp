@@ -73,15 +73,16 @@ for (const wait of [0, 400, 1500]) test(`839-2 the item box ${wait} ms after a c
 for (const how of ['Tab', 'click'] as const) test(`839-2 left by ${how} while its search is still out: nothing is taken back, and coming back works`, async ({ page }) => {
   await page.goto('/sales/orders/new'); await customer(page, 'Customer'); const c = who(page), box = line(page); let slow = false;
   await page.route('**/api/**', async (r) => { if (slow) await new Promise((d) => setTimeout(d, 1500)); await r.continue(); });
-  await watch(c); await c.focus(); slow = true; const out = page.waitForRequest(/\/api\/parties/); const late = page.waitForResponse(/\/api\/parties/); await page.keyboard.type('OB', { delay: 20 }); await out; slow = false;
+  const away = () => page.getByRole('heading', { level: 1 }).click(); // a box just picked in still has the cursor
+  await away(); await watch(c); await c.focus(); slow = true; const out = page.waitForRequest(/\/api\/parties/); const late = page.waitForResponse(/\/api\/parties/); await page.keyboard.type('OB', { delay: 20 }); await out; slow = false;
   if (how === 'Tab') { await page.keyboard.press('Tab'); await expect(c).not.toBeFocused(); await box.focus(); } else await box.click();
   await page.keyboard.type(PLAIN, { delay: 30 }); await late; await expect(shown(page).filter({ hasText: PLAIN })).toHaveCount(1); await page.waitForTimeout(1200);
   expect(await took(c), 'only my own visit').toBe('1'); await expect(box).toBeFocused(); await onlyLit(page, box, PLAIN); await page.keyboard.press('Enter'); await expect(box).toHaveValue(esc(PLAIN)); await expect(c).toHaveValue(BUYER);
   // The other way round: the item box is the one left, and the customer box gets the fresh rows, not the old ones.
-  await watch(box); await box.focus(); slow = true; const out2 = page.waitForRequest(/\/api\/.*item/i); await page.keyboard.type('OB', { delay: 20 }); await out2; slow = false;
+  await away(); await watch(box); await box.focus(); slow = true; const out2 = page.waitForRequest(/\/api\/.*item/i); await page.keyboard.type('OB', { delay: 20 }); await out2; slow = false;
   await c.click(); await page.keyboard.type(BUYER, { delay: 20 }); await expect(shown(page).first()).toContainText(BUYER); await page.waitForTimeout(1800);
   expect(await took(box)).toBe('1'); await expect(c).toBeFocused(); await onlyLit(page, c, BUYER); await page.keyboard.press('Enter'); await expect(c).toHaveValue(BUYER);
-  await box.focus(); await page.keyboard.type(item('invoice').name, { delay: 20 }); await expect(shown(page).filter({ hasText: item('invoice').name })).toHaveCount(1); await expect(shown(page).filter({ hasText: PLAIN })).toHaveCount(0); await onlyLit(page, box, item('invoice').name);
+  await away(); await box.focus(); await page.keyboard.type(item('invoice').name, { delay: 20 }); await expect(shown(page).filter({ hasText: item('invoice').name })).toHaveCount(1); await expect(shown(page).filter({ hasText: PLAIN })).toHaveCount(0); await onlyLit(page, box, item('invoice').name);
   await page.keyboard.press('Enter'); await expect(box).toHaveValue(esc(item('invoice').name));
 });
 test('839-2 left with the list open and come back to: the old list is not shown until something is typed', async ({ page }) => {
