@@ -128,6 +128,13 @@ for (const [name, open] of Object.entries(SCREENS)) {
         await open(page);
         await page.waitForTimeout(1500);
         await page.screenshot({ path: `shots/${name}-${width}-${scheme}.png` });
+        const wide = await page.evaluate(() => {
+          const w = document.documentElement.clientWidth;
+          if (document.documentElement.scrollWidth <= w) return '';
+          return [...document.querySelectorAll('body *')].filter((e) => e.getBoundingClientRect().right > w + 1).slice(0, 30)
+            .map((e) => `${e.tagName}.${e.getAttribute('class') ?? ''} w=${Math.round(e.getBoundingClientRect().width)} ${getComputedStyle(e).display} ${getComputedStyle(e).gridTemplateColumns}`).join('\n');
+        });
+        if (wide) console.log(`SIDEWAYS ${name} ${width} ${scheme}\n${wide}`);
       });
     }
   }
