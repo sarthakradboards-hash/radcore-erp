@@ -36,7 +36,7 @@ import { rowsAmong } from '../../text-rows.tsx';
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelInvoice.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
 
-/** A money figure from a posted line; a draft's are not worked out yet. */
+/** A line's money figure; empty while a draft's can't be worked out. */
 const money = (x: string | null) => (x === null ? '' : formatMoney(x));
 
 function Totals({ i }: { i: Invoice }) {
@@ -152,6 +152,8 @@ export default function InvoicePage() {
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const worked = invoice.status !== 'draft';
+  // A draft's figures are the server's, worked out on read; its note says why there are none yet (RAD-277).
+  const figures = worked || invoice.note === null;
 
   return (
     <>
@@ -188,7 +190,7 @@ export default function InvoicePage() {
           ]} />
           <CountCards label={t('sales.counts')} cards={[
             { label: t('sales.count.lines'), value: String(invoice.lines.length) },
-            ...(worked ? [{ label: t('sales.invoice.total'), value: formatMoney(invoice.total) }] : []),
+            ...(figures ? [{ label: t(worked ? 'sales.invoice.total' : 'sales.invoice.draftTotal'), value: formatMoney(invoice.total) }] : []),
             ...(payment.due === null ? [] : [{ label: t('sales.invoice.due'), value: formatMoney(payment.due) }]),
           ]} />
           </>
@@ -196,7 +198,7 @@ export default function InvoicePage() {
         title={invoice.number === null ? t('sales.invoice.title.draft') : t('sales.invoice.title', { number: invoice.number })}
         fields={<Facts i={invoice} />} tabsLabel={t('sales.lines')}
         tabs={[
-          { key: 'lines', label: t('sales.lines'), content: <><Lines i={invoice} />{worked ? <Totals i={invoice} /> : <p>{t('sales.invoice.notPosted')}</p>}</> },
+          { key: 'lines', label: t('sales.lines'), content: <><Lines i={invoice} />{worked ? null : <p className="admin-notice">{invoice.note ?? t('sales.invoice.draftAmounts')}</p>}{figures ? <Totals i={invoice} /> : null}</> },
           { key: 'other', label: t('sales.invoice.otherInfo'), content: <Other i={invoice} /> },
         ]} />
 

@@ -15,6 +15,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { datedPage, partyName } from './party-names.ts';
 import type { createInvoice, getInvoice, listInvoices, updateInvoice } from '../contract.ts';
 import { picksOf, returnedOf, type Returned } from './delivered.ts';
+import { amountsForRead } from './document-amounts.ts';
 import { checkDate } from './document-rules.ts';
 import { approvedBy } from './order-checks.ts';
 import { invoiceOwner } from './invoice-rules.ts';
@@ -206,6 +207,9 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
     goods: goods.get(l.deliveryLineId) ?? { batches: [], units: [] } }));
   const [mail] = await salesTx(ctx).select({ at: invoiceEmails.emailedAt, by: invoiceEmails.emailedBy }).from(invoiceEmails).where(eq(invoiceEmails.invoiceId, id));
   const who = await principalsOf(ctx, mail?.by == null ? [] : [mail.by]);
+  // A draft's figures are worked out now, as posting will work them out, and nothing is stored (RAD-277).
+  const drafted = frozen ? null : await amountsForRead(ctx, r, shown);
+  const a = drafted?.amounts;
   return {
     emailedAt: mail?.at?.toISOString() ?? null, emailedBy: mail?.by == null ? null : who(mail.by),
     id: r.id, number: r.number, partyId: r.partyId, partyName: await partyName(ctx, r.partyId), businessDate: r.businessDate,
@@ -216,10 +220,13 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
     // A draft has no issuer or buyer yet: they're frozen onto it as it posts.
     ...(frozen ? {} : { issuer: null, buyer: null }),
     amendedGstin: frozen ? await amendedGstinOf(ctx, r.id) : null,
-    placeOfSupply: r.placeOfSupply, dueDate: r.dueDate,
+    note: a?.note ?? null, dueDate: r.dueDate,
     eInvoice: r.irn === null ? null : { irn: r.irn, ackNumber: r.irnAckNumber ?? '', ackDate: r.irnAckDate ?? '', qr: r.irnQr ?? '',
-      cancelledAt: r.irnCancelledAt?.toISOString() ?? null }, taxable: r.taxable as Money, cgst: r.cgst as Money, sgst: r.sgst as Money, igst: r.igst as Money,
-    cess: r.cess as Money, roundOff: r.roundOff, lines: shown, texts: await invoiceTextsOf(ctx, id),
+      cancelledAt: r.irnCancelledAt?.toISOString() ?? null },
+    placeOfSupply: a === undefined ? r.placeOfSupply : a.placeOfSupply, taxable: (a?.taxable ?? r.taxable) as Money,
+    cgst: (a?.cgst ?? r.cgst) as Money, sgst: (a?.sgst ?? r.sgst) as Money, igst: (a?.igst ?? r.igst) as Money, cess: r.cess as Money,
+    roundOff: a?.roundOff ?? r.roundOff, ...(a?.total == null ? {} : { total: a.total as Money }),
+    lines: drafted === null ? shown : shown.map((l, i) => ({ ...l, ...drafted.lines[i]?.amounts })), texts: await invoiceTextsOf(ctx, id),
   };
 }
 

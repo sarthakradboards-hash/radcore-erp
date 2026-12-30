@@ -35,6 +35,8 @@ export const invoices = {
   'sales.invoice.lineTotal': 'Line total',
   'sales.invoice.totals': 'Totals of {number}',
   'sales.invoice.notPosted': 'Worked out when it’s posted',
+  'sales.invoice.draftTotal': 'Draft total',
+  'sales.invoice.draftAmounts': 'A draft’s figures, worked out for its date. They are fixed when it’s posted.',
   'sales.invoice.edit.title': 'Edit the draft invoice',
   'sales.invoice.new.title': 'Invoice posted deliveries',
   'sales.invoice.direct.title': 'New invoice',
