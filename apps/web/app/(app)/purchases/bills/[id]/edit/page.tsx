@@ -19,7 +19,8 @@ export default function EditPurchaseBillPage() {
   const update = useApiMutation(updatePurchaseBill, { invalidates: [getPurchaseBill, listPurchaseBills] });
   const b = q.data;
   const back = <p><Link href={`/purchases/bills/${id}`}>{t('purchases.bill.backToBill')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('purchases.bill.missing')} error={q.error} retry={q.refetch} />;
+  // A failed re-read keeps the form and what was typed in it: only a first read that fails replaces it.
+  if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('purchases.bill.missing')} error={q.error} retry={q.refetch} />;
   if (b === undefined) return <p>{t('loading')}</p>;
   if (b.status !== 'draft') return <>{back}<p>{t('purchases.bill.notDraft')}</p></>;
   return (

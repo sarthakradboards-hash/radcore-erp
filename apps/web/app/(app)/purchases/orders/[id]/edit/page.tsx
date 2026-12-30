@@ -22,7 +22,8 @@ export default function EditPurchaseOrderPage() {
   const update = useApiMutation(updatePurchaseOrder, { invalidates: [getPurchaseOrder, listPurchaseOrders] });
   const po = q.data;
   const back = <p><Link href={`/purchases/orders/${id}`}>{t('purchases.back')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('purchases.missing')} error={q.error} retry={q.refetch} />;
+  // A failed re-read keeps the form and what was typed in it: only a first read that fails replaces it.
+  if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('purchases.missing')} error={q.error} retry={q.refetch} />;
   if (po === undefined) return <p>{t('loading')}</p>;
   if (po.status !== 'draft' && po.status !== 'placed') return <NotEditable href={`/purchases/orders/${id}`} status={po.status} />;
   const placed = po.status === 'placed';

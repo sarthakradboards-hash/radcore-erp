@@ -21,7 +21,8 @@ export default function EditInvoicePage() {
   const update = useApiMutation(updateInvoice, { invalidates: [getInvoice, listInvoices] });
   const invoice = q.data;
   const back = <p><Link href={`/sales/invoices/${id}`}>{t('sales.back')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
+  // A failed re-read keeps the form and what was typed in it: only a first read that fails replaces it.
+  if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (invoice === undefined) return <p>{t('loading')}</p>;
   if (invoice.status !== 'draft') return <NotEditable href={`/sales/invoices/${id}`} status={invoice.status} />;
   return (

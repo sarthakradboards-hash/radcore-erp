@@ -22,7 +22,8 @@ export default function EditDeliveryPage() {
   const delivery = q.data;
   const back = <p><Link href={`/sales/deliveries/${id}`}>{t('sales.back')}</Link></p>;
   if (!mayWrite) return <PageState title={t('state.noAccess')} action={back}><p>{t('sales.delivery.err.forbidden')}</p></PageState>;
-  if (q.error !== null) return <Missing back={back} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
+  // A failed re-read keeps the form and what was typed in it: only a first read that fails replaces it.
+  if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (delivery === undefined) return <p>{t('loading')}</p>;
   if (delivery.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('sales.err.wrong_status')}</p></>;
   return (

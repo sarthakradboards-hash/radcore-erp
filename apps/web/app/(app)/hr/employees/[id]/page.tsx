@@ -1,6 +1,7 @@
 'use client';
 // An employee's profile (RAD-212, employees:read): phone and email masked without pii:read. Whoever holds users:write may
 // give them a sign-in through the user invite, once.
+import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { formatDate, stateName } from '@radcore/lib-common';
 import { getEmployee, giveSignIn } from '@radcore/lib-hr/contract';
@@ -18,8 +19,7 @@ import { Pii } from '../../../../../components/ui/masked.tsx';
 import { PageHead } from '../../../../../components/ui/page/page-head.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { ApiError } from '../../../../../lib/api-client.ts';
-import { failure, HR_MESSAGES } from '../../shared.ts';
+import { HR_MESSAGES } from '../../shared.ts';
 import { EmployeeForm } from '../employee-form.tsx';
 import { EmailAddress } from './email-address.tsx';
 import { Leaving } from './leaving.tsx';
@@ -55,8 +55,9 @@ export default function EmployeePage() {
   useCrumb(e?.name);
   const [editing, setEditing] = useState(false);
   if (!permissions.includes('employees:read')) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('hr.cannot')}</p></PageState>;
-  if (q.error instanceof ApiError && q.error.code === 'not_found') return <p className="admin-notice">{t('hr.profile.notFound')}</p>;
-  if (q.error !== null) return <p role="alert" className="admin-notice">{failure(q.error)}</p>;
+  if (e === undefined && q.error !== null) {
+    return <Missing back={<Link href="/hr/employees">{t('hr.employees.title')}</Link>} text={t('hr.profile.notFound')} error={q.error} retry={q.refetch} />;
+  }
   if (e === undefined) return <p role="status">{t('loading')}</p>;
   const none = t('hr.none');
   return (

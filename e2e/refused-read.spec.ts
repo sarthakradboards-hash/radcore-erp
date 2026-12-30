@@ -2,8 +2,10 @@
 // that never arrives still says to check the connection.
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
+import { indiaDate } from '@radcore/lib-common';
 import { expect, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedRole, stateFor } from './people.ts';
+import { openYearFor } from './seed-stock.ts';
 
 test.use({ expectedStatuses: [403] });
 
@@ -45,6 +47,38 @@ test.describe('an edit page whose record is not there', () => {
       await expect(page.getByRole('main').getByRole('button', { name: 'Try again' }), at).toBeVisible();
     }
   });
+});
+
+test('a failed re-read keeps a half-edited form', async ({ browser, baseURL, pageProblems, page }) => {
+  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  const post = async (path: string, data: unknown) => {
+    const res = await admin.request.post(`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL!).origin } });
+    expect(res.status(), await res.text()).toBe(200);
+    return ((await res.json()) as { id: string }).id;
+  };
+  const u = randomUUID().slice(0, 6).toUpperCase();
+  await openYearFor(indiaDate(new Date()));
+  const categoryId = await post('/item-categories', { name: `Reread goods ${u}` });
+  const itemId = await post('/items', { sku: `RR-${u}`, name: `Reread part ${u}`, categoryId, hsn: '9503', unit: 'NOS', barcode: null, serialised: false,
+    hasChassis: false, purchasePrice: '100' });
+  const partyId = await post('/parties', { name: `Reread customer ${u}`, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27',
+    phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
+  const quote = await post('/sales/quotes', { partyId, businessDate: indiaDate(new Date()), validUntil: null, notes: null,
+    lines: [{ itemId, qty: '1', rate: '100', discountPercent: '0' }] });
+  await admin.close();
+
+  await signedIn(page, baseURL!, 'sales');
+  await page.goto(`/sales/quotes/${quote}/edit`);
+  const notes = page.getByRole('textbox', { name: 'Notes' });
+  await notes.fill('Half typed');
+  let cuts = 0;
+  await page.route((url) => url.pathname === `/api/sales/quotes/${quote}`, (route) => { cuts += 1; return route.abort(); });
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  // The read and its two retries.
+  await expect.poll(() => cuts, { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+  await page.waitForTimeout(500);
+  await expect(notes).toHaveValue('Half typed');
+  pageProblems.length = 0; // the cut reads are this test's own
 });
 
 test('a list whose read is cut off says to check the connection', async ({ page, baseURL }) => {

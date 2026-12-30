@@ -39,7 +39,8 @@ export default function LeadPage() {
   const move = useApiMutation(moveLead, { invalidates: [getLead, listLeads] });
   const [problem, setProblem] = useState<string | null>(null);
 
-  const failure = q.error ?? listsQ.error;
+  // A failed background refresh keeps what is on screen: only a first read that fails replaces it.
+  const failure = (lead === undefined ? q.error : null) ?? (lists === undefined ? listsQ.error : null);
   if (failure !== null) {
     return <Missing back={<Link href="/crm/board">{t('crm.board.title')}</Link>} text={t('crm.missing')} error={failure}
       retry={() => { void q.refetch(); void listsQ.refetch(); }} />;
