@@ -114,7 +114,7 @@ export default function QuotePage() {
         body={t('sales.quote.email.body', { name: quote.partyName })} action={t('sales.quote.email')} done={t('sales.quote.email.queued', { number: quote.number ?? '' })}
         onConfirm={async () => { await email.submit({ id }); }} />
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={SALES_MESSAGES} title={t('sales.quote.delete.title')}
-        body={t('sales.quote.delete.body')} action={t('sales.delete')} done={t('sales.quote.deleted')}
+        body={t('sales.quote.delete.body')} action={t('sales.delete')} keep done={t('sales.quote.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/quotes'); }} />
 
       <OverrideConfirm open={dialog === 'confirm'} onOpenChange={shut} title={t('sales.order.confirm.title')} body={t('sales.order.confirm.body')}

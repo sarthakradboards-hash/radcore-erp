@@ -211,7 +211,7 @@ test.describe('admin, adjusting', () => {
     await dialog(page).getByRole('button', { name: 'Approve and post' }).click();
     await expect(dialog(page).getByRole('alert')).toContainText('You asked for this yourself, so someone else must decide it.');
     await expectAccessible(page);
-    await dialog(page).getByRole('button', { name: 'Keep it' }).click();
+    await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
     expect(await onHand(request, PLACES.showroom), 'still 5').toBe(5);
   });
 });

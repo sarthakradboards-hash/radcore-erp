@@ -25,9 +25,11 @@ type ReasonDialogProps = {
   done: string;
   /** The screen's wording for the contract's error codes, as on Form. */
   messages?: Partial<Record<string, string>>;
+  /** For a change that isn't a cancel or a reversal: the way out says "Cancel". */
+  edit?: boolean;
 };
 
-export function ReasonDialog({ open, onOpenChange, title, description, action, onConfirm, done, messages }: ReasonDialogProps) {
+export function ReasonDialog({ open, onOpenChange, title, description, action, onConfirm, done, messages, edit = false }: ReasonDialogProps) {
   const confirm = async ({ reason }: z.output<typeof schema>) => {
     await onConfirm(reason);
     onOpenChange(false);
@@ -35,7 +37,7 @@ export function ReasonDialog({ open, onOpenChange, title, description, action, o
   };
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title={title} {...(description === undefined ? {} : { description })}
-      schema={schema} defaultValues={{ reason: '' }} onSubmit={confirm} messages={messages} cancel={t('kit.reason.keep')} action={action}>
+      schema={schema} defaultValues={{ reason: '' }} onSubmit={confirm} messages={messages} keep={!edit} cancel={t(edit ? 'admin.cancel' : 'kit.reason.keep')} action={action}>
       <TextAreaField name="reason" label={t('kit.reason.label')} hint={t('kit.reason.hint')} />
     </FormDialog>
   );

@@ -49,6 +49,7 @@ export const bookings = {
   'sales.booking.form.line.empty': 'This order has no line of quantity 1: a booking holds one unit.',
   'sales.booking.form.against': 'Booking a unit for order {number}, {party}',
   'sales.booking.form.serial': 'Serial number of the unit',
+  'sales.booking.form.serial.none': 'Enter the serial number',
   'sales.booking.form.serial.hint': 'Type it, or pick one of the units at a place below.',
   'sales.booking.form.place': 'See the units at',
   'sales.booking.form.place.none': 'Choose a place',

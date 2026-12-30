@@ -1,11 +1,12 @@
 'use client';
 // The one dialog (M1-43): Radix, so focus is trapped and returned, Escape closes it, and the page behind is inert.
 import { Dialog as Radix } from 'radix-ui';
-import { useRef, type ReactNode } from 'react';
+import { useContext, useRef, useState, type ReactNode } from 'react';
 import { OfflineBanner } from '../../../lib/offline/offline-banner.tsx';
 import { LiveRegion } from '../live-region.tsx';
 import './dialog.css';
 import './style-nonce.ts';
+import { LeaveContext, mayClose } from '../form/leave-guard.ts';
 import { t } from '../../../lib/i18n/index.ts';
 
 type DialogProps = {
@@ -34,8 +35,10 @@ export function Dialog({ open, onOpenChange, title, description, dismissible = t
     if (now !== null && now !== document.body && !(event.target instanceof Node && event.target.contains(now))) return;
     if (opener.current?.isConnected === true && opener.current !== document.body) opener.current.focus();
   };
+  // Escape, ×, Cancel and an outside click all close through here, and ask first when a form inside is unsaved (RAD-277).
+  const [forms] = useState(() => new Set<() => boolean>());
   return (
-    <Radix.Root open={open} onOpenChange={onOpenChange}>
+    <Radix.Root open={open} onOpenChange={(next) => { if (next || mayClose(forms)) onOpenChange(next); }}>
       <Radix.Portal>
         {/* A click on the overlay (a double click on the opener lands there) must not take focus off the dialog. */}
         <Radix.Overlay className="kit-overlay" onMouseDown={(e) => e.preventDefault()} />
@@ -51,7 +54,7 @@ export function Dialog({ open, onOpenChange, title, description, dismissible = t
           {/* The page's offline warning is under the overlay, so the dialog says it too, stuck to its top as it scrolls
               (e2e-playwright on #488). After the title, so it's never over the close button. */}
           <OfflineBanner />
-          {children}
+          <LeaveContext.Provider value={forms}>{children}</LeaveContext.Provider>
           {dismissible && (
             <Radix.Close className="kit-dialog-close" aria-label={t('kit.dialog.close')}>×</Radix.Close>
           )}
@@ -64,6 +67,7 @@ export function Dialog({ open, onOpenChange, title, description, dismissible = t
 }
 
 /** A button that closes the dialog it is in, for a "Cancel" or "Keep it" beside the form's submit. */
-export function CloseButton({ children }: { children: ReactNode }) {
-  return <Radix.Close className="kit-button">{children}</Radix.Close>;
+export function CloseButton({ children, keep = false }: { children: ReactNode; /** "Keep it": close without asking. */ keep?: boolean }) {
+  const forms = useContext(LeaveContext);
+  return <Radix.Close className="kit-button" onClick={keep ? () => forms?.clear() : undefined}>{children}</Radix.Close>;
 }

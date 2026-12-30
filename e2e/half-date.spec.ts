@@ -8,7 +8,6 @@ import { stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
 test.use({ storageState: stateFor('admin') });
-test.skip(({ browserName }) => browserName === 'webkit', 'WebKit’s date box here is a plain text box, so half a date is refused as not a date');
 
 const u = randomUUID().slice(0, 6).toUpperCase();
 const phone = () => `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`;
@@ -49,6 +48,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
 /** One digit in the box, then the button or Enter: refused on the box, which keeps the cursor. */
 async function refusesHalf(page: Page, label: string, press: string | 'Enter') {
   const box = page.getByLabel(label, { exact: true });
+  await expect(box).toBeEnabled(); // until the form is ready a key press is lost
   await box.pressSequentially('1');
   if (press === 'Enter') await page.keyboard.press('Enter');
   else await page.getByRole('button', { name: press, exact: true }).click();
@@ -61,6 +61,9 @@ async function pick(page: Page, label: string, name: string) {
   await page.getByRole('combobox', { name: label, exact: true }).fill(name);
   await page.getByRole('option', { name, exact: true }).click();
 }
+
+/** Real keys: WebKit's fill('') leaves a half-typed date, its value being empty already. */
+const clear = (page: Page, label: string) => page.getByLabel(label, { exact: true }).press('Backspace');
 
 /** The writes a page sends to an address. */
 function writes(page: Page, path: RegExp) {
@@ -88,7 +91,7 @@ test('a new and an edited quote refuse half a Valid until, and an emptied one sa
   const sent = writes(page, /\/api\/sales\/quotes/);
   await refusesHalf(page, 'Valid until', 'Save the quote');
   expect(sent).toEqual([]);
-  await page.getByLabel('Valid until').fill('');
+  await clear(page, 'Valid until');
   await page.getByRole('button', { name: 'Save the quote', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/sales/quotes/${quote}$`));
 });
@@ -144,10 +147,10 @@ test('the Journal filter says which date isn’t finished and leaves the list, a
   page.on('request', (r) => { if (/\/api\/.*journal/.test(r.url()) && /"(from|to)":/.test(decodeURIComponent(r.url()))) dated.push(r.url()); });
   await page.goto('/accounts/journal');
   await refusesHalf(page, 'From', 'Show');
-  await page.getByLabel('From', { exact: true }).fill('');
+  await clear(page, 'From');
   await refusesHalf(page, 'To', 'Enter');
   await expect(page.getByLabel('From', { exact: true })).toHaveAccessibleDescription('');
-  await page.getByLabel('To', { exact: true }).fill('');
+  await clear(page, 'To');
   await page.getByRole('button', { name: 'Show', exact: true }).click();
   await expect(page.getByLabel('To', { exact: true })).toHaveAccessibleDescription('');
   expect(dated).toEqual([]);

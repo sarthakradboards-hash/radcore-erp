@@ -18,7 +18,7 @@ const atMoment = z.string().transform((s, ctx) => {
 export const rideSchema = z.object({
   leadId: z.string().min(1, t('sales.ride.form.lead.none')).pipe(shape.leadId),
   itemId: z.string().min(1, t('sales.ride.form.item.none')).pipe(shape.itemId),
-  serialNo: shape.serialNo,
+  serialNo: z.string().trim().min(1, t('sales.ride.form.serial.none')).pipe(shape.serialNo),
   scheduledAt: atMoment,
   note: z.string().trim().transform((s) => (s === '' ? undefined : s)).pipe(shape.note),
 });

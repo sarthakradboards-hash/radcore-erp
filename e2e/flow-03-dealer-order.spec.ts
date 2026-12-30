@@ -152,7 +152,7 @@ test.describe('sales', () => {
     await btn(page, 'Confirm').click();
     await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     await expect(dialog(page).getByRole('alert').first()).toContainText('needs someone else to approve an override');
-    await dialog(page).getByRole('button', { name: 'Keep it' }).click();
+    await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Draft order' })).toBeVisible();
   });
 });

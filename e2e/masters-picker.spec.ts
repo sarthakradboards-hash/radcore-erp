@@ -32,7 +32,7 @@ test('a new customer is created from an invoice, by name or with the form, and i
   await dialog.getByLabel('State', { exact: true }).selectOption('29');
   await page.setViewportSize({ width: 320, height: 640 });
   await expectAccessible(page);
-  await dialog.getByRole('button', { name: 'New party' }).click();
+  await dialog.getByRole('button', { name: 'Save party' }).click();
   await expect(dialog).toBeHidden();
   await expect(box).toHaveValue(`Meera ${R}`);
   await expect(page).toHaveURL(/\/sales\/invoices\/new$/); // the invoice wasn't sent or left
