@@ -11,7 +11,7 @@
 //     for what's gone (ADR-006 §4); a billed reject's onto its rejects place
 import { purchaseBillLines, purchaseBills, purchasingTx } from '@radcore/db/purchasing';
 import { getPartyById, holdParty, holdPeriod, reverseTds, JOURNAL_SERIES, lockPeriod, postEntry, reverseEntriesOf, type JournalLine, partyNames } from '@radcore/lib-accounts';
-import { dec, roundMoney, roundQty, type Decimal, type In, type Out } from '@radcore/lib-common';
+import { dec, formatDate, roundMoney, roundQty, type Decimal, type In, type Out } from '@radcore/lib-common';
 import { AppError, holdSeries, nextNumber, principalId, requestApproval, today, wrongStatus, type ApprovalSpec, type Ctx, aboutEach, readableIds } from '@radcore/lib-platform';
 import { creditFrom, inputCredit, supplierKind } from '@radcore/lib-gst';
 import { holdStock, jobWorkLinesFor, postStock, quantitiesAt, revaluesOf, sellableOnHand, type StockRevalue } from '@radcore/lib-stock';
@@ -69,7 +69,7 @@ async function judge(ctx: Ctx, b: Row, lines: readonly Line[], receipts: readonl
     if (line.kind !== 'goods') continue;
     const r = line.receiptLineId === null ? undefined : byId.get(line.receiptLineId);
     if (r === undefined) throw refuse('goods_not_received', 'Name the goods receipt this line bills, once the goods are in', ['lines', n, 'receiptLineId']);
-    if (b.businessDate < r.receiptDate) throw refuse('date_before_source', `Goods receipt ${r.receiptNumber ?? ''} is dated ${r.receiptDate}`, ['businessDate']);
+    if (b.businessDate < r.receiptDate) throw refuse('date_before_source', `Goods receipt ${r.receiptNumber ?? ''} is dated ${formatDate(r.receiptDate)}`, ['businessDate']);
     const qty = dec(line.qty ?? '0');
     const before = used.get(r.id) ?? zero();
     // A posted receipt line has its QC figures (only a draft's are null).
@@ -378,7 +378,7 @@ export async function cancelBillNow(ctx: Ctx, { id, businessDate, reason }: In<t
   const b = await billOf(ctx, id, 'bills:write', true);
   if (b.status !== 'posted') throw wrongStatus('bill', b.status, 'cancelled');
   if (businessDate > today()) throw refuse('date_in_future', 'A cancellation can’t be dated after today', ['businessDate']);
-  if (businessDate < b.businessDate) throw refuse('date_before_source', `The bill is dated ${b.businessDate}`, ['businessDate']);
+  if (businessDate < b.businessDate) throw refuse('date_before_source', `The bill is dated ${formatDate(b.businessDate)}`, ['businessDate']);
   // A bill a posted supplier return debits stays: its debit note mirrors it (RAD-140). Cancel the return first.
   if (await billDebited(ctx, id)) throw new AppError('bill_returned', 'A supplier return’s debit note is against this bill: cancel that return first');
   // Its TDS reversed first (refused while deposited): that holds the payee's row, step 3, before the positions (step 4).

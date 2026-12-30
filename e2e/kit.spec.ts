@@ -432,7 +432,7 @@ test.describe('the picker', () => {
     await expect(input).toHaveValue('Devi');
   });
 
-  test('at 320 px the highlighted match comes on screen, and an arrow key brings it back', async ({ page }) => {
+  test('at 320 px the match stays on screen with the box at the foot of it', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await open(page);
     const input = picker(page);
@@ -444,10 +444,10 @@ test.describe('the picker', () => {
     const only = suggestions(page);
     await expect(only).toHaveCount(1, LOAD);
     await expect(only).toBeInViewport({ ratio: 0.95 });
+    // The list lies over the page and follows its box (RAD-277): with no room under it, it opens upwards.
     await toFoot();
-    await expect(only).not.toBeInViewport({ ratio: 0.95 });
-    await page.keyboard.press('ArrowDown');
     await expect(only).toBeInViewport({ ratio: 0.95 });
+    expect((await only.boundingBox())!.y).toBeLessThan((await input.boundingBox())!.y);
   });
 });
 

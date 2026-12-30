@@ -4,8 +4,10 @@
 // draw what it sends and word what it refuses.
 import { formatMoney, isMasked, type Masked } from '@radcore/lib-common';
 import type { getQuote, listOrders, listQuotes } from '@radcore/lib-sales/contract';
+import Link from 'next/link';
 import { Fragment, type ReactNode } from 'react';
 import type { z } from 'zod';
+import { useMe } from '../../../components/shell/session-provider.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import { Pii } from '../../../components/ui/masked.tsx';
 import { Table } from '../../../components/ui/table/table.tsx';
@@ -80,9 +82,16 @@ export function AmountsSummary({ number, amounts }: { number: string | null; amo
     [t('sales.amounts.roundOff'), amounts.roundOff === null ? null : money(amounts.roundOff)],
     [t('sales.amounts.total'), amounts.total === null ? null : money(amounts.total)],
   ];
+  const mayAddRates = useMe().permissions.includes('gst:write');
   return (
     <>
-      {amounts.note === null ? null : <p className="admin-notice">{amounts.note}</p>}
+      {amounts.note === null ? null : (
+        <p className="admin-notice">
+          {amounts.note}
+          {/* The server words the note; this is the one it can send that has a screen to go to. */}
+          {mayAddRates && amounts.note.startsWith('No GST rate covers') ? <> <Link href="/admin/gst-rates">{t('sales.amounts.openRates')}</Link></> : null}
+        </p>
+      )}
       <dl className="admin-facts" aria-label={t('sales.amounts.of', { number: numberText(number) })}>
         {rows.filter(([, v]) => v !== null).map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}
       </dl>

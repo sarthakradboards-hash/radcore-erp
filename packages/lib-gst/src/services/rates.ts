@@ -1,7 +1,7 @@
 // GST rates by date (M2-12, RAD-91; ADR-001 §5: lib-gst's). Rates come from our own table, built from the official
 // notifications (RAD-81: no GST package or its data). The rule for which row applies (RC-115) is gstRateFor's.
 import { after, gstRates, gstTx } from '@radcore/db/gst';
-import { dec, type In, type Out } from '@radcore/lib-common';
+import { dec, type In, type Out, formatDate } from '@radcore/lib-common';
 import { AppError, decodeCursor, encodeCursor, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, inArray, like, lte } from 'drizzle-orm';
 import { z } from 'zod';
@@ -23,7 +23,7 @@ export async function gstRateFor(ctx: Ctx, hsn: string, on: string): Promise<Out
   const rows = await gstTx(ctx).select(columns).from(gstRates)
     .where(and(inArray(gstRates.hsn, prefixesOf(hsn)), lte(gstRates.effectiveFrom, on))).orderBy(desc(gstRates.effectiveFrom));
   const row = rowInForce(rows);
-  if (row === undefined) throw new AppError('no_gst_rate', `No GST rate covers HSN ${hsn} on ${on}: add it from its notification`);
+  if (row === undefined) throw new AppError('no_gst_rate', `No GST rate covers HSN ${hsn} on ${formatDate(on)}. Add it under Masters, GST rates, from its notification, or ask an admin to.`);
   return row;
 }
 

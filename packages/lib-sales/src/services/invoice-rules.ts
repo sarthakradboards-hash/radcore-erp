@@ -2,7 +2,7 @@
 // value and tax, split by the place of supply, the totals with the round-off to the rupee, when an unregistered buyer
 // must be named (Rule 46, CA-43), and how late an invoice may follow its deliveries (CA-09). The services call these
 // with what they read; they're pure, and their unit tests reach every branch, so Stryker can judge them (RAD-96).
-import { addDays, dec, type DecimalInput } from '@radcore/lib-common';
+import { addDays, dec, type DecimalInput, formatDate } from '@radcore/lib-common';
 import { AppError } from '@radcore/lib-platform';
 
 // A sale's line tax, place of supply, rounding to the rupee and totals are lib-gst's (rules/tax.ts), where a purchase's
@@ -29,7 +29,7 @@ export function checkInvoiceDate(date: string, deliveryDates: readonly string[],
   }
   if (earliest !== undefined && date > addDays(earliest, lagDays)) {
     throw new AppError('invoice_too_late', 'This invoice is too long after the goods left',
-      [{ path: ['businessDate'], code: 'too_late', message: `Its earliest delivery is dated ${earliest}: invoice it by ${addDays(earliest, lagDays)}` }]);
+      [{ path: ['businessDate'], code: 'too_late', message: `Its earliest delivery is dated ${formatDate(earliest)}: invoice it by ${formatDate(addDays(earliest, lagDays))}` }]);
   }
 }
 
