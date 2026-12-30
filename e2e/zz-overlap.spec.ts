@@ -21,7 +21,7 @@ test('measure the Change buttons', async ({ page, browserName }) => {
       }));
       const over = boxes.filter((b, i) => boxes.some((o, j) => j !== i && b.x < o.x + o.w - 0.5 && o.x < b.x + b.w - 0.5 && b.y < o.y + o.h && o.y < b.y + b.h));
       console.log(`${browserName} ${width} ${when}: ${over.length} of ${boxes.length} overlap ${JSON.stringify(boxes)}`);
-      await page.locator('table.admin-matrix thead').screenshot({ path: `test-results/overlap-${browserName}-${width}-${when}.png` });
+      await page.locator('table.admin-matrix thead').screenshot({ path: test.info().outputPath(`overlap-${browserName}-${width}-${when}.png`) });
     }
   }
 });
