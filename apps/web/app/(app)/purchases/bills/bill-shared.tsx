@@ -43,7 +43,7 @@ export function MatchView({ bill }: { bill: Bill }) {
   const rcm = charges.some((l) => l.amounts.reverseCharge !== null);
   return (
     <>
-      <Table caption={t('purchases.bill.match')} rows={goods} rowKey={(l) => l.id} stack="wide" columns={[
+      <Table caption={t('purchases.bill.match')} rows={goods} rowKey={(l) => l.id} stack columns={[
         { header: t('purchases.bill.col.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('purchases.bill.col.po'), cell: (l) => l.poNumber },
         { header: t('purchases.bill.col.received'), cell: (l) => l.receiptLineId === null ? t('purchases.bill.notReceived') : t('purchases.bill.received') },
