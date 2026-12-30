@@ -49,14 +49,14 @@
   .kit-narrow-only { display: block; }
   .kit-list-bar:not([data-open], :has(input:invalid)) > :not(.kit-search, .kit-table-filter, .kit-list-more),
   .kit-list-bar:not([data-open], :has(input:invalid)) .kit-search > :not(:first-child) { display: none; }
-  /* The Filters button stays beside the search box, open or closed; the opened filters are a grid under it, labels above. */
+  /* The Filters button stays beside the search box, open or closed; the opened filters are a grid under it, one column with the labels beside. */
   .kit-list-bar:has(> .kit-search, > .kit-table-filter) { position: relative; }
   .kit-list-bar:has(> .kit-search, > .kit-table-filter) > .kit-list-more { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: 8rem; }
   .kit-list-bar:has(> .kit-list-more) :is(.kit-search > :first-child, .kit-table-filter) { margin-inline-end: 8.5rem; }
   .kit-list-bar[data-open], .kit-list-bar[data-open] .kit-search { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; }
   .kit-list-bar[data-open] > :is(.kit-search, .kit-table-filter), .kit-list-bar[data-open] .kit-search > :first-child { grid-column: 1 / -1; }
-  .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) { flex-direction: column; align-items: stretch; gap: var(--space-1); }
-  .kit-list-bar[data-open] :is(input, select) { inline-size: 100%; min-inline-size: 0; }
+  .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) > label:not(.visually-hidden) { flex: 0 0 5rem; }
+  .kit-list-bar[data-open] :is(input, select) { flex: 1; inline-size: 100%; min-inline-size: 0; }
   /* Rows as cards: the tick box, then the cells two to a line; the head keeps the select-all box and the sort buttons. */
   .kit-table-main thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
   .kit-table-main thead th:not(.kit-pick):not(:has(.kit-sort)) { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
@@ -73,6 +73,9 @@
 }
 @media (min-width: 22.5rem) and (max-width: 48rem) {
   .kit-list-bar[data-open], .kit-list-bar[data-open] .kit-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) { flex-direction: column; align-items: stretch; gap: var(--space-1); }
+  .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) > label:not(.visually-hidden) { flex: none; }
+  .kit-list-bar[data-open] :is(input, select) { flex: none; }
 }
 .kit-table .kit-numeric { text-align: end; font-variant-numeric: tabular-nums; }
 .kit-sort {
