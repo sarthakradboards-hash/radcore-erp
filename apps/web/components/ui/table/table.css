@@ -62,26 +62,40 @@
   .kit-list-bar:has(> .kit-search, > .kit-table-filter) > .kit-list-more { position: absolute; inset-block-start: 0; inset-inline-end: 0; inline-size: 8rem; }
   .kit-list-bar:has(> .kit-list-more) :is(.kit-search > :first-child, .kit-table-filter) { margin-inline-end: 8.5rem; }
   .kit-list-bar .kit-search > :first-child input, .kit-list-bar .kit-table-filter input { inline-size: 100%; }
-  .kit-table-main thead th.kit-pick { inline-size: auto; }
-  .kit-pick-all { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--tap); }
-  /* Only the cards name the box: in a table that stays a table the words widen its first column into a swipe. */
-  .kit-pick-all .kit-narrow-only { display: none; }
-  .kit-table-main .kit-pick-all .kit-narrow-only { display: block; }
   .kit-list-bar[data-open], .kit-list-bar[data-open] .kit-search { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; }
   .kit-list-bar[data-open] > :is(.kit-search, .kit-table-filter), .kit-list-bar[data-open] .kit-search > :first-child { grid-column: 1 / -1; }
   .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) > label:not(.visually-hidden) { flex: 0 0 5rem; }
   .kit-list-bar[data-open] :is(input, select) { flex: 1; inline-size: 100%; min-inline-size: 0; }
-  /* Rows as cards: the tick box, then the cells two to a line; the head keeps the select-all box and the sort buttons. */
-  .kit-table-main thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
-  .kit-table-main thead th:not(.kit-pick):not(:has(.kit-sort)) { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
-  .kit-table-main tbody tr, .kit-table-main tfoot tr { display: grid; grid-template-columns: 1.5rem fit-content(65%) minmax(min-content, 1fr); gap: 0 var(--space-3);
-    padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
-  .kit-table-main tbody td, .kit-table-main tfoot td { block-size: auto; inline-size: auto; padding: 0; border: 0; overflow-wrap: break-word; text-align: start; }
-  .kit-table-main thead th { border: 0; }
-  .kit-table-main td.kit-pick, .kit-table-main tfoot td:first-child { grid-column: 1; grid-row: span 5; }
-  .kit-table-main td[data-minor], .kit-table-main tfoot td:empty:not(:first-child) { display: none; }
-  .kit-table-main td[colspan], .kit-table-main .kit-group th { grid-column: 1 / -1; }
 }
+/* Cards go by the table's own width, so a narrow column or a tablet gets them too (RAD-277). */
+.kit-table-cards { container-type: inline-size; inline-size: 100%; }
+@container (max-width: 48rem) {
+  /* Rows as cards: the tick box, then the cells two to a line; the head keeps the select-all box and the sort buttons. */
+  .kit-table-cards thead th.kit-pick { inline-size: auto; padding-inline: 0; }
+  .kit-pick-all { display: flex; align-items: center; gap: var(--space-2); min-block-size: var(--tap); }
+  .kit-table-cards .kit-pick-all span { display: inline; }
+  .kit-table-cards thead tr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+  .kit-table-cards thead th:not(.kit-pick):not(:has(.kit-sort)) { position: absolute; inline-size: 1px; block-size: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); }
+  /* One rule for every value: two to a line, and a value that doesn't fit in half takes a line of its own. Names wrap;
+     an amount, a number or a date never does. */
+  .kit-table-cards tbody tr, .kit-table-cards tfoot tr { display: flex; flex-wrap: wrap; column-gap: var(--space-3); position: relative;
+    padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
+  .kit-table-cards tbody td, .kit-table-cards tfoot td { flex: 1 1 calc(50% - var(--space-3)); max-inline-size: 100%; box-sizing: border-box;
+    block-size: auto; inline-size: auto; padding: 0; border: 0; overflow-wrap: break-word; text-align: start; }
+  .kit-table-cards thead th { border: 0; }
+  /* The tick box stands beside the card; a list without one keeps the whole width. */
+  .kit-table-cards tbody tr:has(> td.kit-pick), .kit-table-cards:has(td.kit-pick) tfoot tr { padding-inline-start: calc(1.5rem + var(--space-3)); }
+  .kit-table-cards td.kit-pick { position: absolute; inset-block-start: var(--space-2); inset-inline-start: 0; }
+  /* A long status wraps inside its card. */
+  .kit-table-cards .kit-badge { white-space: normal; }
+  .kit-table-cards td[data-minor], .kit-table-cards tfoot td:empty { display: none; }
+  .kit-table-cards td[colspan], .kit-table-cards .kit-group th { flex-basis: 100%; }
+  /* Off the main list the cards have no heading to go by: every value but the first carries its column's name, totals too.
+     A badge and a button say what they are. */
+  .kit-table-cards:not(.kit-table-main) :is(tbody td:not(.kit-pick + td, :has(> :is(.kit-badge, button, a.kit-button, .kit-actions))), tfoot td)[data-label]:not([data-label=""], :empty)::before {
+    content: attr(data-label) " "; white-space: normal; color: var(--text-muted); font-size: var(--text-sm); }
+}
+.kit-pick-all span { display: none; }
 @media (min-width: 22.5rem) and (max-width: 48rem) {
   .kit-list-bar[data-open], .kit-list-bar[data-open] .kit-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) { flex-direction: column; align-items: stretch; gap: var(--space-1); }
@@ -89,10 +103,12 @@
   .kit-list-bar[data-open] :is(input, select) { flex: none; }
   /* Two dates side by side: less inner space, so the whole year shows. */
   .kit-list-bar[data-open] input[type="date"] { padding-inline: var(--space-1); }
+  .kit-list-bar[data-open] .kit-search > button[type="submit"]:last-child,
+  .kit-list-bar[data-open] > :last-child:nth-child(odd of :not(.kit-search, .kit-table-filter, .kit-list-more)) { grid-column: 1 / -1; }
 }
 /* The narrowest phones: a status has its own line in the card, so its badge is never cut off. */
 @media (max-width: 22.4375rem) {
-  .kit-table-main tbody td:has(> .kit-badge) { grid-column: 2 / -1; }
+  .kit-table-cards tbody td:has(> .kit-badge) { flex-basis: 100%; }
 }
 .kit-table .kit-numeric { text-align: end; font-variant-numeric: tabular-nums; }
 .kit-sort {
@@ -109,15 +125,21 @@
 .kit-table-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 .kit-table-foot p { margin: 0; color: var(--text-muted); }
 
-/* A table that must be read without swiping (RAD-272): on a phone each row is its named values, one under the other. */
-@media (max-width: 48rem) {
-  .kit-table-stack :is(table, caption, tbody, tr) { display: block; }
-  .kit-table-stack thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-  .kit-table-stack tbody tr { padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
-  .kit-table-stack tbody tr:last-child { border-block-end: 0; }
-  .kit-table-stack tbody > tr > * { display: flex; justify-content: space-between; gap: var(--space-3); block-size: auto; padding-inline: 0; border: 0; overflow-wrap: anywhere; }
-  .kit-table-stack tbody > tr > [data-label]::before { content: attr(data-label); color: var(--text-muted); font-size: var(--text-sm); }
-}
+/* A table that must be read without swiping (RAD-272): where its columns don't fit (table.tsx measures them, RAD-277)
+   each row is its named values, one under the other. */
+.kit-table-stack { container-type: inline-size; inline-size: 100%; }
+/* Three classes: a page's own width rule for its tables (.approvals in globals.css) must not win while one is measured. */
+.kit-table.kit-table-stack.kit-table-measuring table { inline-size: min-content; }
+.kit-table-carded :is(table, caption, tbody, tr) { display: block; }
+.kit-table-carded thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.kit-table-carded tbody tr { padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
+.kit-table-carded tbody tr:last-child { border-block-end: 0; }
+.kit-table-carded tbody > tr > * { display: flex; justify-content: space-between; gap: var(--space-3); block-size: auto; padding-inline: 0; border: 0; overflow-wrap: anywhere; }
+/* In a card, several amounts in one cell may go on to a second line. */
+.kit-table-carded tbody > tr > .kit-numeric { white-space: normal; overflow-wrap: normal; }
+/* A section's or a note's row has no numbers: no empty names under it. */
+.kit-table-carded tbody > tr > :empty { display: none; }
+.kit-table-carded tbody > tr > [data-label]::before { content: attr(data-label); white-space: normal; overflow-wrap: normal; color: var(--text-muted); font-size: var(--text-sm); }
 
 /* Badges, and the empty and failed states (RAD-207). The word is always there; colour only helps. */
 .kit-badge { display: inline-block; padding: 0 var(--space-3); border-radius: var(--radius-pill); font-size: var(--text-sm); font-weight: 600;
