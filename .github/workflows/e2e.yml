@@ -74,7 +74,7 @@ jobs:
           MIGRATION_DATABASE_URL: postgres://radcore_owner@postgres:5432/radcore_e2e
       - name: The apps run as the runtime login
         run: |
-          case "$ARGS" in *sweep*) npm run e2e -- flow-04 flow-07 flow-09 purchase-flow crm-leads hr- --project=chromium --workers=3 --retries=1 || echo 'some journeys failed';; esac
+          case "$ARGS" in *sweep*) npm run e2e -- flow-02 flow-03 flow-04 flow-07 flow-09 purchase-flow sales-flow invoice-new crm-leads walk-in workshop-intake workshop-claims workshop-counter workshop-setup workshop-diagnosis service-flow flow-m7-online-order flow-m7-shopify-orders hr- vyapar- tasks-board flow-ops- technicians settlement-imports masters-journey approvals register-payment quick-bill --project=chromium --workers=3 --retries=1 || echo 'some journeys failed';; esac
           npm run e2e -- ${{ matrix.args }} --retries=0
         env:
           E2E_WEB_PORT: '3100'
