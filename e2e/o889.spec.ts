@@ -56,7 +56,7 @@ test('889 the authenticator: first time, then a code, a recovery code, and in th
   const found: string[] = [], who = await seedPerson('owner');
   await page.goto('/sign-in'); const started = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/sign-in/second-factor/enrolment');
   await submitPassword(page, who.email); rememberSecret(who.email, ((await (await started).json()) as { otpauthUri: string }).otpauthUri);
-  await expect(page.getByRole('img', { name: /QR code/ })).toBeVisible(); await expect(page.getByLabel('Code from your authenticator app')).toBeFocused();
+  await expect(page.getByRole('img', { name: /QR code/ })).toBeVisible(); await page.waitForTimeout(500); await expect(page.getByLabel('Code from your authenticator app')).not.toBeFocused(); expect(await page.evaluate(() => window.scrollY)).toBe(0);
   say('first time: in view', await page.evaluate(() => ({ scrolled: window.scrollY, h1: document.querySelector('h1')!.getBoundingClientRect().top })));
   await look(page, 'enrol', found);
   await page.setViewportSize({ width: 320, height: 640 }); await page.getByLabel('Code from your authenticator app').fill('888888'); const w = await page.getByLabel('Code from your authenticator app').evaluate((e) => [e.scrollWidth, e.clientWidth]); expect(w[0]!).toBeLessThanOrEqual(w[1]!);
