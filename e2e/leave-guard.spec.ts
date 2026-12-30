@@ -102,13 +102,33 @@ test('a filter never asks', async ({ page }) => {
   expect(asked).toEqual([]);
 });
 
-test('no question after a save', async ({ page, baseURL }) => {
-  const res = await page.request.post('/api/parties', { headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL!).origin }, data: {
+/** A customer of this test's own, so its page has the details form and the credit terms form. */
+async function partyPage(page: Page, baseURL: string) {
+  const res = await page.request.post('/api/parties', { headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL).origin }, data: {
     name: `Leave ${randomUUID().slice(0, 8)}`, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null,
     addressLine1: null, addressLine2: null, city: null, pincode: null } });
   expect(res.status(), await res.text()).toBe(200);
+  return `/admin/parties/${((await res.json()) as { id: string }).id}`;
+}
+
+test('two half-filled forms on a page ask once, whichever the answer', async ({ page, baseURL }) => {
+  await page.goto(await partyPage(page, baseURL!));
+  await page.getByLabel('Phone').fill('9800000000');
+  await page.getByLabel('Credit days').fill('30');
+  const link = page.getByRole('navigation', { name: 'You are here' }).getByRole('link', { name: 'Parties' });
   const asked = answers(page, false);
-  await page.goto(`/admin/parties/${((await res.json()) as { id: string }).id}`);
+  await link.click();
+  expect(asked).toEqual(['confirm']);
+  page.removeAllListeners('dialog');
+  const again = answers(page, true);
+  await link.click();
+  await expect(page).toHaveURL(/\/admin\/parties$/);
+  expect(again).toEqual(['confirm']);
+});
+
+test('no question after a save', async ({ page, baseURL }) => {
+  const asked = answers(page, false);
+  await page.goto(await partyPage(page, baseURL!));
   await page.getByLabel('Phone').fill('9800000000');
   await page.getByRole('button', { name: 'Save party' }).click();
   await expect(page.getByText('The party is saved').first()).toBeAttached();
