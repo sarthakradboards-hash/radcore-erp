@@ -105,6 +105,13 @@ test('a price change is read on a phone without swiping', async ({ page }) => {
   const changes = page.locator('.approvals-panel .kit-table-scroll');
   await expect(changes).toContainText('150');
   expect(await changes.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  // A re-read that fails takes Approve away, and the keyboard goes from it to the request's heading.
+  await page.getByRole('button', { name: 'Approve', exact: true }).focus();
+  await page.route((u) => u.pathname.startsWith('/api/price-lists/versions/') && u.pathname.endsWith('/changes'), (route) => route.abort('aborted'));
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('alert').filter({ hasText: 'so it can’t be approved from here' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+  await expect(page.locator('.approvals-panel').getByRole('heading', { name: /^Sent by / })).toBeFocused();
 });
 
 test.describe('a price change that the approver may not open', () => {
