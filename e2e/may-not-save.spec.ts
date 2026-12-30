@@ -17,6 +17,15 @@ const FORMS = ['/sales/quotes/new', '/sales/orders/new', '/sales/invoices/new', 
   '/stock/counts/new', '/stock/transfers/new', '/stock/job-work/new', '/stock/job-work/receipts/new', '/accounts/journal/new',
   '/purchases/bills/new', '/purchases/orders/new', '/crm/leads/new'];
 
+test.describe('the permission matrix', () => {
+  test.use({ expectedStatuses: [403] });
+  test('says a role may not open it, not Loading', async ({ page }) => {
+    await page.context().addCookies(state.cookies);
+    await page.goto('/admin/permissions');
+    await expect(page.getByRole('heading', { level: 1, name: 'You can’t open this' })).toBeVisible();
+  });
+});
+
 for (const path of FORMS) {
   test(`${path} says the person may not save, with no form`, async ({ page }) => {
     await page.context().addCookies(state.cookies);
