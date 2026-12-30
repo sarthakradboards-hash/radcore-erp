@@ -53,7 +53,7 @@ export async function moveLockForward(ctx: Ctx, { through }: In<typeof lockPerio
   const lock = await lockPeriod(ctx, 'period');
   if (through >= today()) refuse('lock_in_future', 'Lock the books only through a day before today');
   if (lock !== null && through <= lock) {
-    refuse('lock_not_forward', `The books are locked through ${lock}: ask to move the lock back instead`);
+    refuse('lock_not_forward', `The books are locked through ${formatDate(lock)}: ask to move the lock back instead`);
   }
   await setPeriodLock(ctx.tx, through);
   return { lockedThrough: through };

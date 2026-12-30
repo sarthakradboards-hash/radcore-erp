@@ -54,7 +54,7 @@ export async function markFiling(ctx: Ctx, f: In<typeof markGstFiling>): Promise
   const start = ctx.settings.get(FILING_START);
   if (start === null) return refuse('filing_start_not_set', 'First set “First month filed from RadCore” in Admin settings, or ask an admin to.');
   if (await returnFiled(ctx, f.return, f.month)) refuse('already_filed', `${f.return.toUpperCase()} is already filed for ${f.month}`);
-  if (f.month < start) refuse('filing_gap', `RadCore files from ${formatDate(start)}`);
+  if (f.month < start) refuse('filing_gap', `RadCore files from ${start}`);
   // Each month is filed from one system (the architect on #558): one before the cut-over was filed from Vyapar, and its
   // carried credit is the opening's (gst_credit_carried), so a RadCore filing for it would give that month two.
   const cutOver = ctx.settings.get(CUT_OVER_DATE);
