@@ -5,7 +5,7 @@
 import { formatMoney, isMasked, type Masked } from '@radcore/lib-common';
 import type { getQuote, listOrders, listQuotes } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { Fragment, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../components/shell/session-provider.tsx';
 import { t } from '../../../lib/i18n/index.ts';
@@ -22,7 +22,7 @@ type Line = Quote['lines'][number];
 
 // needs_override has no line here: its message and the issues the server names read best as it sends them.
 const CODES = ['date_in_future', 'date_before_source', 'unknown_party', 'not_a_customer', 'unknown_item', 'quantity_too_precise',
-  'wrong_status', 'year_not_open', 'period_locked', 'month_filed', 'no_gst_rate', 'order_delivered', 'reason_required', 'version_changed',
+  'wrong_status', 'year_not_open', 'period_locked', 'month_filed', 'order_delivered', 'reason_required', 'version_changed',
   'not_on_source', 'over_quantity', 'other_party', 'account_inactive', 'company_profile_incomplete',
   'still_applied', 'credit_note_stands', 'change_over_checks', 'unknown_location', 'location_inactive',
   'place_not_sellable', 'not_enough_stock', 'qty_not_positive', 'batches_mismatch', 'units_mismatch', 'serial_twice', 'not_serialised',
@@ -75,6 +75,29 @@ type Amounts = { placeOfSupply?: string | null; taxable: Amount; cgst: Amount | 
 
 /** The document's totals as the server worked them out (a draft's on read, a sent quote's or confirmed order's as stored), and
  * its note when the tax can't be worked out yet. The screen adds nothing up and holds no GST rule. */
+/** Why a draft's tax can't be worked out; a missing rate also says who can put it right. */
+function Note({ text }: { text: string }) {
+  const mayAddRates = useMe().permissions.includes('gst:write');
+  // The server words the note; a missing rate is the one it can send that has a screen to go to.
+  const rate = text.includes('No GST rate covers');
+  return (
+    <p className="admin-notice">
+      {text}
+      {!rate ? null : mayAddRates ? <> <Link href="/admin/gst-rates">{t('sales.amounts.openRates')}</Link></> : ` ${t('sales.amounts.askAdmin')}`}
+    </p>
+  );
+}
+
+/** A draft whose tax can't be worked out can't be sent, placed or posted: the first press says why, and opens nothing
+ * (the button is never greyed). `stop` answers whether it did. */
+export function useNoteStop(note: string | null) {
+  const [pressed, setPressed] = useState(false);
+  return {
+    stop: () => { if (note !== null) setPressed(true); return note !== null; },
+    alert: pressed && note !== null ? <div role="alert"><Note text={note} /></div> : null,
+  };
+}
+
 export function AmountsSummary({ number, amounts }: { number: string | null; amounts: Amounts }) {
   const rows: [string, ReactNode | null][] = [
     [t('sales.amounts.taxable'), money(amounts.taxable)], [t('sales.amounts.cgst'), amounts.cgst === null ? null : money(amounts.cgst)],
@@ -82,16 +105,9 @@ export function AmountsSummary({ number, amounts }: { number: string | null; amo
     [t('sales.amounts.roundOff'), amounts.roundOff === null ? null : money(amounts.roundOff)],
     [t('sales.amounts.total'), amounts.total === null ? null : money(amounts.total)],
   ];
-  const mayAddRates = useMe().permissions.includes('gst:write');
   return (
     <>
-      {amounts.note === null ? null : (
-        <p className="admin-notice">
-          {amounts.note}
-          {/* The server words the note; this is the one it can send that has a screen to go to. */}
-          {mayAddRates && amounts.note.startsWith('No GST rate covers') ? <> <Link href="/admin/gst-rates">{t('sales.amounts.openRates')}</Link></> : null}
-        </p>
-      )}
+      {amounts.note === null ? null : <Note text={amounts.note} />}
       <dl className="admin-facts" aria-label={t('sales.amounts.of', { number: numberText(number) })}>
         {rows.filter(([, v]) => v !== null).map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}
       </dl>

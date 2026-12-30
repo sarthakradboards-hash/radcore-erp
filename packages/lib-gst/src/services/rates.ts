@@ -23,7 +23,7 @@ export async function gstRateFor(ctx: Ctx, hsn: string, on: string): Promise<Out
   const rows = await gstTx(ctx).select(columns).from(gstRates)
     .where(and(inArray(gstRates.hsn, prefixesOf(hsn)), lte(gstRates.effectiveFrom, on))).orderBy(desc(gstRates.effectiveFrom));
   const row = rowInForce(rows);
-  if (row === undefined) throw new AppError('no_gst_rate', `No GST rate covers HSN ${hsn} on ${formatDate(on)}. Add it under Masters, GST rates, from its notification, or ask an admin to.`);
+  if (row === undefined) throw new AppError('no_gst_rate', `No GST rate covers HSN ${hsn} on ${formatDate(on)}. Add it under Masters, GST rates, from its notification.`);
   return row;
 }
 
@@ -53,3 +53,8 @@ export async function putGstRate(ctx: Ctx, { hsn, effectiveFrom, rate, source, n
   if (row === undefined) throw new Error('The rate was not saved');
   return row;
 }
+
+/** A line's missing rate names its item too, so a person knows which line it is: `.catch(namingItem(name))`. */
+export const namingItem = (name: string | undefined) => (e: unknown): never => {
+  throw name !== undefined && e instanceof AppError && e.code === 'no_gst_rate' ? new AppError(e.code, `${name}: ${e.message}`) : e;
+};
