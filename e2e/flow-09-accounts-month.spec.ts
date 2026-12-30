@@ -366,6 +366,15 @@ test('filed on the portal: GSTR-1 is marked filed; GSTR-3B waits for the tax to 
   await field(page, 'SGST paid').fill('1890');
   await btn(page, 'Record the payment').click();
   await said(page, /^Payment \S+ is recorded\./);
+  // On a laptop the payment's row is read whole: the date on one line, Cancel in view (RAD-277).
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await expect(page.locator('.kit-table td .kit-date').first()).toBeVisible();
+  expect(await page.evaluate(() => ({
+    broken: Array.from(document.querySelectorAll('.kit-table td .kit-date'), (d) => d.getClientRects().length).filter((n) => n > 1),
+    swipes: Array.from(document.querySelectorAll('.kit-table-scroll'), (s) => s.scrollWidth - s.clientWidth).filter((more) => more > 1),
+  }))).toEqual({ broken: [], swipes: [] });
+  await page.setViewportSize(size);
 
   await markFiled(page, 'GSTR-3B', `AA27${u}0002`);
   await said(page, `GSTR-3B for ${MONTH} is marked filed.`);

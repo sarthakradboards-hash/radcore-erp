@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSignIn, changePerson, seedPerson, seedRole, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -19,9 +19,8 @@ let itemId = '';
 const send = (method: 'post' | 'patch', url: string, data: unknown) =>
   api[method](url, { headers: { 'idempotency-key': randomUUID() }, data });
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  await page.context().clearCookies();
   const a = await apiSignIn(baseURL, who.email);
-  await page.context().addCookies((await a.storageState()).cookies);
+  await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
 async function itemRows(page: Page) {

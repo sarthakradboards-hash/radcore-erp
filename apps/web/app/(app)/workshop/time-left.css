@@ -1,9 +1,13 @@
 /* The deadline bar and the days-open band (RAD-186): words carry the state; colour only helps. */
 .time-left progress { display: block; inline-size: 6rem; block-size: 0.6rem; }
-.kit-numeric .time-left progress { margin-inline-start: auto; }
-@media (min-width: 48.0625rem) { .time-left { white-space: nowrap; } }
+@media (min-width: 48.0625rem) {
+  .time-left { white-space: nowrap; }
+  .kit-numeric .time-left progress { margin-inline-start: auto; }
+}
 /* The jobs list's phone cards: number and stage first, then customer and device. */
 @media (max-width: 48rem) {
+  /* The tick box stays first, or the number would fall into its narrow column. */
+  .kit-table-main tr:has(.time-left, .open-for) > td.kit-pick { order: -3; }
   .kit-table-main tr:has(.time-left, .open-for) > td[data-col="number"] { order: -2; }
   .kit-table-main tr:has(.time-left, .open-for) > td[data-col="status"] { order: -1; }
 }

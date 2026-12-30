@@ -9,7 +9,7 @@ import { indiaDate } from '@radcore/lib-common';
 import pg from 'pg';
 import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { inMore, notOffered } from './more.ts';
+import { inMore, more, notOffered } from './more.ts';
 import { stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
@@ -481,7 +481,7 @@ test('a receipt trusts its address only when the refresh failed; a cancel whose 
 
   const posted = await arrived(page, order, 1, 0);
   await page.goto(`/purchases/receipts/${posted}`);
-  await expect(page.getByRole('button', { name: 'More', exact: true })).toBeVisible();
+  await expect(more(page)).toBeVisible();
   const restore = await dropReads(page, `/purchases/receipts/${posted}`, 'receipts');
   await inMore(page, 'Cancel the receipt');
   await dialog(page).getByLabel('Reason').fill('E2E: sent back');
