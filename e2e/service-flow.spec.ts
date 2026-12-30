@@ -140,7 +140,9 @@ async function approve(page: Page, rate: string | null) {
   if (rate !== null) await page.getByLabel(/^Rate of /).last().fill(rate);
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
+  const answered = page.waitForResponse((r) => r.url().endsWith('/estimate/answer') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Record answer' }).click();
+  await answered;
   await expect(page.getByText('Repair', { exact: true }).first()).toBeVisible();
 }
 

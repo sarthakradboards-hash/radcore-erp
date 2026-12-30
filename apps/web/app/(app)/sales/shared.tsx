@@ -53,7 +53,7 @@ export function LinesTable({ number, lines, texts = [], status }: { number: stri
   const item = (r: Row) => r.line;
   const num = (f: (l: TableLine) => ReactNode) => (r: Row): ReactNode => (r.line === undefined ? '' : f(r.line));
   return (
-    <Table caption={number === null ? t('sales.lines') : t('sales.lines.of', { number })} rows={rows} rowKey={(r) => r.id} columns={[
+    <Table caption={number === null ? t('sales.lines') : t('sales.lines.of', { number })} rows={rows} rowKey={(r) => r.id} stack columns={[
       { header: t('sales.line.item'), cell: (r) => (r.text === undefined ? `${item(r)?.name ?? ''} (${item(r)?.sku ?? ''})`
         : r.text.kind === 'section' ? <strong>{r.text.text}</strong> : <span className="record-note">{r.text.text}</span>) },
       { header: t('sales.line.qty'), numeric: true, cell: num((l) => asWritten(l.qty)) },

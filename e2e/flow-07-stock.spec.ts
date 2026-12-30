@@ -279,7 +279,7 @@ test.describe('stores, undoing a transfer', () => {
     await dialog(page).getByRole('button', { name: 'Cancel it' }).click();
     await expect(dialog(page).getByRole('alert')).toContainText('The goods have moved on since, so this can’t be undone.');
     await expectAccessible(page);
-    await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click();
+    await dialog(page).getByRole('button', { name: 'Keep it', exact: true }).click();
     expect(await onHand(request, PLACES.showroom)).toBe(3);
   });
 

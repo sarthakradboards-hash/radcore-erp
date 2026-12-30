@@ -10,9 +10,10 @@ import { useId, useState } from 'react';
 import { z } from 'zod';
 import { TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
-import '../../../../../components/ui/table/table.css';
+import { StackBox } from '../../../../../components/ui/table/table.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
+import { keepWhole } from '../../../../../components/ui/table/keep-whole.tsx';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { kindText } from '../../shared.tsx';
 import { documentHref } from '../document-href.ts';
@@ -23,7 +24,7 @@ const range = z.object({ from: dateString(), to: dateString() })
 
 const documentCell = (table: string, id: string, number: string | null) => {
   const href = documentHref(table, id);
-  return number === null ? '' : href === null ? number : <Link href={href}>{number}</Link>;
+  return number === null ? '' : href === null ? keepWhole(number) : <Link href={href}>{keepWhole(number)}</Link>;
 };
 
 export default function PartyStatementPage() {
@@ -53,7 +54,7 @@ export default function PartyStatementPage() {
       <section aria-labelledby={billsId}>
         <h2 id={billsId}>{t('books.collect.bills')}</h2>
         {s.openBills.length === 0 ? <p>{t('books.collect.bills.none')}</p> : (
-          <div className="kit-table">
+          <StackBox stack>
             <div className="kit-table-scroll" role="group" aria-labelledby={billsId} tabIndex={0}>
               <table>
                 <thead>
@@ -70,19 +71,19 @@ export default function PartyStatementPage() {
                 <tbody>
                   {s.openBills.map((b) => (
                     <tr key={`${b.table}:${b.id}`}>
-                      <td>{documentCell(b.table, b.id, b.documentNumber ?? b.entryNumber)}</td>
-                      <td className="kit-date">{formatDate(b.date)}</td>
-                      <td className="kit-date">{formatDate(b.due)}</td>
-                      <td className="kit-numeric">{formatMoney(b.amount)}</td>
-                      <td className="kit-numeric">{formatMoney(b.paid)}</td>
-                      <td className="kit-numeric">{formatMoney(b.open)}</td>
-                      <td>{b.overdue ? t('books.collect.yes') : t('books.collect.no')}</td>
+                      <td data-label={t('books.collect.bills.col.document')}>{documentCell(b.table, b.id, b.documentNumber ?? b.entryNumber)}</td>
+                      <td data-label={t('books.collect.bills.col.date')} className="kit-date">{formatDate(b.date)}</td>
+                      <td data-label={t('books.collect.bills.col.due')} className="kit-date">{formatDate(b.due)}</td>
+                      <td data-label={t('books.collect.bills.col.amount')} className="kit-numeric">{formatMoney(b.amount)}</td>
+                      <td data-label={t('books.collect.bills.col.paid')} className="kit-numeric">{formatMoney(b.paid)}</td>
+                      <td data-label={t('books.collect.bills.col.open')} className="kit-numeric">{formatMoney(b.open)}</td>
+                      <td data-label={t('books.collect.bills.col.overdue')}>{b.overdue ? t('books.collect.yes') : t('books.collect.no')}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
+          </StackBox>
         )}
       </section>
 
@@ -95,7 +96,7 @@ export default function PartyStatementPage() {
           </div>
           <SubmitButton>{t('books.collect.st.show')}</SubmitButton>
         </Form>
-        <div className="kit-table">
+        <StackBox stack>
           <div className="kit-table-scroll" role="group" aria-labelledby={entriesId} tabIndex={0}>
             <table>
               <thead>
@@ -116,13 +117,13 @@ export default function PartyStatementPage() {
                 </tr>
                 {s.lines.map((l) => (
                   <tr key={`${l.sourceTable}:${l.sourceId}:${l.entryNumber}`}>
-                    <td className="kit-date">{formatDate(l.businessDate)}</td>
-                    <td>{l.entryNumber}</td>
-                    <td>{documentCell(l.sourceTable, l.sourceId, l.documentNumber)}</td>
-                    <td>{kindText(l.kind)}</td>
-                    <td className="kit-numeric">{formatMoney(l.debit)}</td>
-                    <td className="kit-numeric">{formatMoney(l.credit)}</td>
-                    <td className="kit-numeric">{formatMoney(l.balance)}</td>
+                    <td data-label={t('books.collect.st.col.date')} className="kit-date">{formatDate(l.businessDate)}</td>
+                    <td data-label={t('books.collect.st.col.entry')}>{keepWhole(l.entryNumber)}</td>
+                    <td data-label={t('books.collect.st.col.document')}>{documentCell(l.sourceTable, l.sourceId, l.documentNumber)}</td>
+                    <td data-label={t('books.collect.st.col.kind')}>{kindText(l.kind)}</td>
+                    <td data-label={t('books.collect.st.col.debit')} className="kit-numeric">{formatMoney(l.debit)}</td>
+                    <td data-label={t('books.collect.st.col.credit')} className="kit-numeric">{formatMoney(l.credit)}</td>
+                    <td data-label={t('books.collect.st.col.balance')} className="kit-numeric">{formatMoney(l.balance)}</td>
                   </tr>
                 ))}
                 <tr>
@@ -132,7 +133,7 @@ export default function PartyStatementPage() {
               </tbody>
             </table>
           </div>
-        </div>
+        </StackBox>
         {s.lines.length === 0 ? <p>{t('books.collect.st.none')}</p> : null}
       </section>
 
