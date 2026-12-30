@@ -61,3 +61,4 @@
 .quick-tile img { inline-size: 100%; block-size: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-sm); }
 /* A full-width tile on a phone stays short enough to show whole above a held Save button. */
 .quick-tile img, .quick-tile .admin-card-blank { max-block-size: 8rem; }
+.admin-places { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; } /* a long place name wraps at 320 px (e2e-170 on #923) */

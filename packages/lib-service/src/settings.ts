@@ -32,7 +32,13 @@ const place = (key: string, label: string, description: string) =>
 export const PARTS_PLACE = place('service.parts_place', 'The parts store', 'The place spare parts are issued from when fitted to a job.');
 export const BAY = defineSetting('service.bay', z.string().regex(PLACE, 'A place id'), '', {
   label: 'The service bay', description: 'The place a fitted part waits in until it is billed. It must be of kind Service bay.', input: { kind: 'reference', record: 'service_bay' },
-  check: async (ctx, id) => (id === '' || await isServiceBay(ctx, id).catch((e: unknown) => { if (e instanceof AppError) return false; throw e; }) ? null : 'Choose a place of kind Service bay'),
+  check: async (ctx, id) => {
+    const other = 'Choose a place of kind Service bay';
+    return id === '' ? null : await isServiceBay(ctx, id).then((bay) => (bay ? null : other), (e: unknown) => {
+      if (!(e instanceof AppError)) throw e;
+      return e.code === 'location_inactive' ? 'That place is switched off: choose another' : other;
+    });
+  },
 });
 
 export const COUNTER_FORM_HOURS = defineSetting('service.counter_form_hours', z.number().int().min(1).max(24), 24,
