@@ -5,10 +5,10 @@ import type { KeyboardEvent } from 'react';
 /** Whether this date box holds something that isn't a whole date. */
 export const isHalf = (box: HTMLInputElement): boolean => box.validity.badInput;
 
-/** The names of the form's date and date-time boxes holding something that isn't a whole date. */
-export const halfDates = (form: HTMLFormElement | null): string[] =>
+/** The form's date and date-time boxes holding something that isn't a whole one. */
+export const halfDates = (form: HTMLFormElement | null): HTMLInputElement[] =>
   Array.from(form?.querySelectorAll<HTMLInputElement>('input[type="date"], input[type="datetime-local"]') ?? [])
-    .filter((box) => isHalf(box) && box.name !== '').map((box) => box.name);
+    .filter((box) => isHalf(box) && box.name !== '');
 
 /** The form's onKeyDown: Firefox marks a half-typed date as bad only once the box is left, so Enter leaves it first. */
 export function enterLeavesDate(e: KeyboardEvent<HTMLFormElement>): void {
