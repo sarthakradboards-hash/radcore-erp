@@ -3,7 +3,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSession, seedPerson, type Person } from './people.ts';
+import { apiSession, changePerson, seedPerson, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -14,9 +14,8 @@ let hr: Person;
 let profile = '';
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  await page.context().clearCookies();
   const a = await apiSession(baseURL, who.email);
-  await page.context().addCookies((await a.storageState()).cookies);
+  await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
 // Nothing scrolls the page sideways: a wide table scrolls in its own box (auditor-3 on #695).

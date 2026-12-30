@@ -528,3 +528,50 @@ test('a supplier with no purchase order to bill says so, and the bill form still
   expect(box.x + box.width).toBeLessThanOrEqual(320);
   expect(await none.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
+
+test('a press before the order has loaded brings its lines in once when it arrives; a failed read says so and is tried again', async ({ page, browser, baseURL }) => {
+  const order = await placedOrder(page, browser, baseURL!, '2.000');
+  const { number } = await (await page.request.get(`/api/purchasing/orders/${order.id}`)).json() as { number: string };
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  let down = false;
+  await page.route(new RegExp(`/api/purchasing/orders/${order.id}(\\?|$)`), async (route) => {
+    if (down) return route.abort('aborted');
+    await held;
+    return route.continue();
+  });
+  const choose = async () => {
+    await page.goto('/purchases/receipts/new');
+    const box = page.getByRole('combobox', { name: 'Purchase order' });
+    await box.click();
+    await box.fill(number);
+    await page.getByRole('option', { name: new RegExp(number) }).first().click();
+  };
+
+  await choose();
+  await btn(page, 'Bring in its lines').click();
+  await expect(page.getByRole('status').filter({ hasText: 'Loading…' })).toBeVisible();
+  await expect(page.getByText(/Choose from “Purchase order” first/)).toHaveCount(0);
+  release();
+  await expect(page.getByText(`Against purchase order ${number} from`)).toBeVisible();
+  await expect(page.getByLabel('Received', { exact: true })).toHaveValue('2');
+
+  down = true;
+  await choose();
+  await expect(page.getByRole('alert').filter({ hasText: 'It could not be read.' })).toBeVisible();
+  down = false;
+  await btn(page, 'Try again').click();
+  // Try again carries the lines in itself.
+  await expect(page.getByText(`Against purchase order ${number} from`)).toBeVisible();
+
+  // Opened from the order: its own preset and the remembered press bring one set of lines, not two.
+  const again = new Promise<void>((resolve) => { release = resolve; });
+  await page.unrouteAll();
+  await page.route(new RegExp(`/api/purchasing/orders/${order.id}(\\?|$)`), async (route) => { await again; return route.continue(); });
+  await page.goto(`/purchases/receipts/new?orderId=${order.id}`);
+  await btn(page, 'Bring in its lines').click();
+  await expect(page.getByRole('status').filter({ hasText: 'Loading…' })).toBeVisible();
+  release();
+  await expect(page.getByText(`Against purchase order ${number} from`)).toBeVisible();
+  await expect(page.getByLabel('Received', { exact: true })).toHaveCount(1);
+});
