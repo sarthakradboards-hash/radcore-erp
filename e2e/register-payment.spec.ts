@@ -206,6 +206,20 @@ test('a refused receipt reads Not approved in Payments, in the list and on its p
 });
 
 // RAD-265: someone else takes or makes a payment after this page read the balance. Pressing Register payment reads it anew.
+// A phone's card leaves some columns out; a cancelled invoice must still say so.
+test('a cancelled invoice says so on its phone card', async ({ page, browser, baseURL }) => {
+  const gone = await invoiceFor(setup, '1');
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+  try {
+    await api(owner.request, 'post', `/sales/invoices/${gone.id}/cancel`, { id: gone.id, businessDate: today, reason: 'E2E: raised by mistake' });
+  } finally {
+    await owner.close();
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/sales/invoices');
+  await expect(main(page).getByRole('row').filter({ hasText: gone.number }).getByText('Cancelled', { exact: true })).toBeVisible();
+});
+
 type Doc = { partyId: string; kind: 'receipt' | 'payment'; table: 'invoices' | 'purchase_bills'; id: string };
 
 /** Another person records money against the document and applies it, as their own screen would. */
