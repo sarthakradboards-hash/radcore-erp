@@ -116,18 +116,13 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-no
   .shell-menu-button { display: block; }
 }
 @media (max-width: 48rem) { .shell-header { padding-inline: var(--space-2); gap: var(--space-2); } }
-/* A laptop screen (1366) keeps each app's menus on one row: the name is in the profile menu, so its line steps aside
-   for screen readers only, and the menus stand closer. */
-@media (max-width: 105rem) {
-  .shell-user-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
-@media (max-width: 90rem) { .shell-app-menus a, .shell-app-menu { padding-inline: var(--space-2); } .shell-wordmark { inline-size: 6rem; } }
 /* Hidden means hidden: no display rule, however specific, may show it (folded rows drawn as cards did). */
 [hidden] { display: none !important; }
 /* A link drawn as a button stands as tall as one, its words in the middle. */
 a.kit-button { display: inline-flex; align-items: center; justify-content: center; }
 @media (max-width: 30rem) {
   .shell-app { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .shell-user-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* One gap between all the top bar's buttons, and narrower ones so that Menu keeps clear of Find at 320. */
   .shell-user { gap: var(--space-2); }
   .shell-header .kit-button { padding-inline: var(--space-2); }
