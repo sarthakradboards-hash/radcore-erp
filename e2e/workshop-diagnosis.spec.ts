@@ -208,6 +208,12 @@ test('an estimate is priced, sent, revised and approved by phone', async ({ page
 
 test('a declined estimate sends the job to ready, not repaired', async ({ page }) => {
   await toEstimate(page, 'Estimate decline');
+  // With every line taken off, Send says why it can't go (nothing is saved, so a reload brings the part back).
+  await page.getByRole('button', { name: `Remove E2E fitting part ${R}` }).click();
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Price at least one line before sending.')).toBeVisible();
+  await page.reload();
+  await page.getByRole('tab', { name: 'Estimate' }).click();
   await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();

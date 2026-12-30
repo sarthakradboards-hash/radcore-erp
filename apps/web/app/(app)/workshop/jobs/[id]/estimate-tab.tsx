@@ -116,7 +116,11 @@ function Editor({ id, version, start, warranty, charges }: { id: string; version
       <div className="kit-actions">
         <button type="button" className="kit-button" aria-disabled={save.isPending} onClick={() => void run(() => save.submit(body()), t('estimate.saved'))}>{t('estimate.save')}</button>
         <button type="button" className="kit-button kit-button-primary" aria-disabled={send.isPending}
-          onClick={() => void run(async () => { await save.submit(body()); await send.submit({ id }); }, t('estimate.sent'))}>{t('estimate.send')}</button>
+          onClick={() => {
+            // Said here: a save first would remount this editor and lose the server's refusal.
+            if (rows.length === 0) { setError(t('estimate.err.empty')); return; }
+            void run(async () => { await save.submit(body()); await send.submit({ id }); }, t('estimate.sent'));
+          }}>{t('estimate.send')}</button>
         <button type="button" className="kit-button" onClick={() => setAsking(true)}>{t('estimate.notWorth')}</button>
       </div>
       <Dialog open={asking} onOpenChange={setAsking} title={t('estimate.notWorth')} description={t('estimate.notWorth.body')}>
