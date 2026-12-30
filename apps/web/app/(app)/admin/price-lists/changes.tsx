@@ -9,10 +9,12 @@ import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice } from '../decimal.ts';
 
-export function PriceChanges({ versionId }: { versionId: string }) {
+/** `failed`: what to say when they can't be read; the approver's screen says what that stops. */
+export function PriceChanges({ versionId, failed }: { versionId: string; failed?: string }) {
   const q = useApiQuery(getPriceListChanges, { id: versionId });
   const c = q.data;
-  if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
+  // The approver's screen words its own failure; anywhere else says what happened to the read.
+  if (q.error !== null) return failed === undefined ? <FailedNote error={q.error} retry={q.refetch} /> : <p role="alert" className="kit-form-alert">{failed}</p>;
   if (c === undefined) return <p>{t('loading')}</p>;
   const taxMoved = c.inForce !== null && c.inForce.taxInclusive !== c.taxInclusive;
   return (

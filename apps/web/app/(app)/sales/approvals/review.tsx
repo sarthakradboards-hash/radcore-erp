@@ -12,7 +12,7 @@ import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
-import { DecidedContext, onScreen, useDecide } from '../../approval-review.tsx';
+import { DecidedContext, onScreen, useDecide, useFocusWhenGone } from '../../approval-review.tsx';
 import { issueWords } from '../issue-words.ts';
 import { SALES_MESSAGES } from '../shared.tsx';
 
@@ -90,6 +90,7 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   // opened can still be rejected.
   const figures = useApiQuery(getCreditNote, { id: request.recordId }, { enabled: credit });
   const unread = credit && !onScreen(figures);
+  useFocusWhenGone(a !== undefined && !a.changed && !unread, heading);
   if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
   return (

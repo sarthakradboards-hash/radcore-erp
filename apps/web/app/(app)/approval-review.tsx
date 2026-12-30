@@ -6,7 +6,7 @@ import { FailedNote } from '../../components/ui/page-state.tsx';
 import { formatMoment, type Contract } from '@radcore/lib-common';
 import type { approvalContracts } from '@radcore/lib-platform/contract';
 import { useQueryClient } from '@tanstack/react-query';
-import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { z } from 'zod';
 import { ReasonDialog } from '../../components/ui/dialog/reason-dialog.tsx';
 import { DataTable, type Column } from '../../components/ui/table/data-table.tsx';
@@ -35,6 +35,16 @@ export function useDecide(approval: Approval, refresh: readonly Contract[]) {
 /** A record read beside its request is on screen only while its last read worked: a failed re-read keeps the old data but
  *  swaps the figures for the refusal, so Approve goes with them (RAD-272). */
 export const onScreen = (read: { data: unknown; error: unknown }) => read.data !== undefined && read.error === null;
+
+/** When a re-read takes Approve away, the keyboard goes to the request's heading, not the body (e2e-playwright on #437). A
+ *  WebKit mouse click never focuses the button, so this doesn't ask what had focus. */
+export function useFocusWhenGone(may: boolean, heading: RefObject<HTMLHeadingElement | null>, on = true) {
+  const had = useRef(false);
+  useEffect(() => {
+    if (on && had.current && !may) heading.current?.focus();
+    had.current = may;
+  }, [on, may, heading]);
+}
 
 /** Told the announcement's words once a decision is saved, for a page that also keeps them on screen (RAD-272). */
 export const DecidedContext = createContext<(said: string) => void>(() => {});
@@ -69,13 +79,8 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
     }, 50);
   };
   const a = q.data;
-  const may = a !== undefined && !a.changed && (mayApprove?.(a) ?? true);
-  // A WebKit mouse click never focuses the button, so the dialog has nothing to give focus back to.
-  const hadApprove = useRef(false);
-  useEffect(() => {
-    if (focus === true && hadApprove.current && !may) heading.current?.focus();
-    hadApprove.current = may;
-  }, [focus, may]);
+  const may = a !== undefined && !a.changed && hideActions !== true && (mayApprove?.(a) ?? true);
+  useFocusWhenGone(may, heading, focus === true);
   if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
   const H = h3 === true ? 'h3' : 'h2';

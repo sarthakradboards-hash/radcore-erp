@@ -48,7 +48,6 @@ export const invoices = {
   'sales.invoice.dueDate.hint': 'Left empty, the bill is due after the customer’s credit days.',
   'sales.invoice.dueDate.hint.date': 'Left empty, the bill is due on {date}, after the customer’s credit days.',
   'sales.invoice.dueDate.hint.permission': 'A date later than that needs permission to give longer credit.',
-  'sales.invoice.dueDate.partial': 'Type the whole date, or leave the box empty.',
   'sales.invoice.direct.payments.hint': 'Split as the customer pays. Whatever is not paid stays on the customer’s account.',
   'sales.invoice.direct.saved': 'Invoice {number} saved. Opening it…',
   'sales.invoice.direct.credit': 'What is left unpaid follows the customer’s credit limit. With no limit set, hold the invoice for approval.',
