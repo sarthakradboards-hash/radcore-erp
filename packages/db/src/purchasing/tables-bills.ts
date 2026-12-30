@@ -2,7 +2,7 @@
 // posted against what was ordered and received, with ADR-008 §2's two generic guards. Its tax is worked out on read
 // while a draft and stored when it's posted.
 import { isNull, sql } from 'drizzle-orm';
-import { check, date, foreignKey, index, numeric, smallint, text, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, index, numeric, smallint, text, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { expenseCategoryAccounts } from '../accounts/tables-expenses.ts';
 import { tdsSections } from '../accounts/tables-tds.ts';
 import { journalEntries, parties } from '../accounts/tables.ts';
@@ -33,6 +33,8 @@ export const purchaseBills = radcoreTable('purchase_bills', {
     .generatedAlwaysAs(sql`make_date(extract(year from supplier_invoice_date)::int - (extract(month from supplier_invoice_date) < 4)::int, 4, 1)`),
   // As printed on the supplier's bill; none for an unregistered supplier.
   supplierGstin: text(),
+  // Whether the supplier was overseas when this posted, for 3B's 4(A)(2) (RAD-268).
+  overseas: boolean().notNull().default(false),
   // Posting holds the worked-out total to it within the round-off.
   statedTotal: money().notNull(),
   // The supplier's bill itself: a bill posts only with it (RC-172).
