@@ -184,6 +184,10 @@ test('an estimate is priced, sent, revised and approved by phone', async ({ page
   await expect(rate).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByText('Enter a price in rupees')).toBeVisible();
   await rate.fill('150');
+  // Pressed with no service chosen, the button says what is missing and the box takes the focus.
+  await page.getByRole('button', { name: 'Add service line' }).click();
+  await expect(page.getByText('Pick a service from the list.')).toBeVisible();
+  await expect(page.getByLabel('Add a service')).toBeFocused();
   await page.getByLabel('Add a service').selectOption({ label: 'Service charge' });
   await page.getByRole('button', { name: 'Add service line' }).click();
   await page.getByLabel('Rate of Service charge').fill('300');
@@ -204,6 +208,12 @@ test('an estimate is priced, sent, revised and approved by phone', async ({ page
 
 test('a declined estimate sends the job to ready, not repaired', async ({ page }) => {
   await toEstimate(page, 'Estimate decline');
+  // With every line taken off, Send says why it can't go (nothing is saved, so a reload brings the part back).
+  await page.getByRole('button', { name: `Remove E2E fitting part ${R}` }).click();
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Price at least one line before sending.')).toBeVisible();
+  await page.reload();
+  await page.getByRole('tab', { name: 'Estimate' }).click();
   await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
@@ -228,6 +238,11 @@ test('a part is ordered, the job waits, and receiving it resumes the repair', as
   await page.getByRole('tab', { name: 'Parts' }).click();
   await expectAccessible(page);
   await page.getByRole('button', { name: 'Needs ordering' }).click();
+  // Half an expected date is refused, not ordered with no date (RAD-277).
+  await page.getByLabel('Expected on').pressSequentially('1');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Expected on')).toHaveAccessibleDescription('Type the whole date, or leave the box empty.');
+  await page.getByLabel('Expected on').fill('');
   await page.getByRole('combobox', { name: /^Part/ }).selectOption({ label: `E2E fitting part ${R} (E2E-${R}-P1)` });
   await page.getByLabel('How many').fill('1');
   // A date long past, so the order is late as soon as it is made.

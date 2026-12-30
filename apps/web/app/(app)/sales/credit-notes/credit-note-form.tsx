@@ -13,7 +13,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
+import { ActButton, Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -35,18 +35,19 @@ function AddInvoice({ append }: { append: (lines: CreditLineInput[]) => void }) 
   const root = useBoxError('lines.root');
   const box = lines.error === null ? root : lines;
   const [picked, setPicked] = useState<InvoiceRow | null>(null);
-  const invoice = useApiQuery(getInvoice, { id: picked?.id ?? '' }, { enabled: picked !== null }).data;
+  const read = useApiQuery(getInvoice, { id: picked?.id ?? '' }, { enabled: picked !== null });
+  const invoice = read.data;
   return (
     <div className="kit-field">
       <DocPicker label={t('sales.credit.form.invoice')} hint={t('sales.credit.form.invoice.hint')} value={picked} onChange={setPicked} invalid={box.message}
         useSearch={usePostedInvoices} optionLabel={(i) => t('sales.credit.form.invoice.option', { number: i.number ?? '', party: i.partyName, total: formatMoney(i.total) })} />
-      <button type="button" className="kit-button" disabled={invoice === undefined}
+      <ActButton missing={picked === null ? t('kit.form.pickFirst', { what: t('sales.credit.form.invoice') }) : undefined} read={{ picked: picked?.id ?? '', query: read }}
         onClick={() => {
           if (invoice === undefined) return;
           setValue('invoiceId', invoice.id);
           append(creditLines(invoice));
           setPicked(null);
-        }}>{t('sales.credit.form.invoice.add')}</button>
+        }}>{t('sales.credit.form.invoice.add')}</ActButton>
     </div>
   );
 }

@@ -3,28 +3,45 @@
 // refuse the same things (RC-186). A refused save puts each issue of the error envelope on its field (ADR-001 §7a).
 // The Idempotency-Key belongs to the caller's mutation (lib/api/query.ts useApiMutation), which keeps it across retries.
 import { zodResolver } from '@hookform/resolvers/zod';
-import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type BaseSyntheticEvent, type ReactNode } from 'react';
 import { FormProvider, useForm, useFormContext, type DefaultValues, type FieldErrors, type FieldValues } from 'react-hook-form';
 import type { z } from 'zod';
 import type { Issue } from '@radcore/lib-common';
 import { ApiError } from '../../../lib/api-client.ts';
+import { savedWrites } from '../../../lib/api/query.ts';
 import { announce } from '../live-region.tsx';
-import { formAlert, omitFields, placeIssues, unshownErrors } from './issues.ts';
+import { formAlert, notChosen, omitFields, placeIssues, unshownErrors } from './issues.ts';
+import { enterLeavesDate, halfDates } from './whole-date.ts';
 import './form.css';
 import { t } from '../../../lib/i18n/index.ts';
+import { useLeaveGuard } from './leave-guard.ts';
+import { plain } from './plain.ts';
 
-type Names = { mounted: Set<string>; masked: Set<string> };
+type Names = { mounted: Set<string>; masked: Set<string>; required: ReadonlySet<string> };
 const NamesContext = createContext<Names | null>(null);
 const noSubscribe = () => () => {};
 
 /** Tells the form a field is on screen (so a server issue for it lands there) or masked (so it is never sent). */
-export function useFieldName(name: string, kind: keyof Names = 'mounted') {
+export function useFieldName(name: string, kind: 'mounted' | 'masked' = 'mounted') {
   const names = useContext(NamesContext);
   if (names === null) throw new Error(`The field "${name}" must be inside a <Form>`);
   useEffect(() => {
     names[kind].add(name);
     return () => { names[kind].delete(name); };
   }, [names, kind, name]);
+}
+
+/** The fields the contract refuses when left as an untouched box would send them: the ones marked with a star (RAD-277).
+ * Top-level names only, so a box inside a line of a list carries none. */
+export function requiredNames(schema: z.ZodType, defaults: object): ReadonlySet<string> {
+  const empty = Object.fromEntries(Object.entries(defaults).map(([key, v]) => [key, Array.isArray(v) ? [] : typeof v === 'boolean' ? false : '']));
+  return new Set((schema.safeParse(empty).error?.issues ?? []).map((i) => i.path.join('.')));
+}
+
+export function useRequired(name: string): boolean {
+  return useContext(NamesContext)?.required.has(name) ?? false;
 }
 
 /** A box the kit doesn't draw (a list of tick boxes, a file box): spread `invalid` on its control and show `error`, so a
@@ -61,39 +78,53 @@ type FormProps<I extends FieldValues, O extends FieldValues> = {
   /** Puts a refusal's issue paths where this form's fields are named, when the two differ (a form that mixes two kinds of rows
    * in one array, whose server counts them apart): called with the issues and the form's values as typed. */
   mapIssues?: (issues: readonly Issue[], values: I) => readonly Issue[];
+  /** A filter or a lookup: nothing typed there is lost by leaving, so it doesn't ask. */
+  filter?: boolean;
+  /** An action meant to be asked again with the same values (a check, a catch up), so a second press isn't held. */
+  repeats?: boolean;
   children: ReactNode;
 };
 
 export function Form<I extends FieldValues, O extends FieldValues>(
-  { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, children, ...aria }: FormProps<I, O>,
+  { schema, defaultValues, onSubmit, saved = t('kit.form.saved'), messages, mapIssues, filter = false, repeats = false, children, ...aria }: FormProps<I, O>,
 ) {
-  const [names] = useState<Names>(() => ({ mounted: new Set(), masked: new Set() }));
-  const check = zodResolver(schema);
+  const [names] = useState<Names>(() => ({ mounted: new Set(), masked: new Set(), required: requiredNames(schema, defaultValues) }));
+  const check = zodResolver(schema, { error: plain });
+  const element = useRef<HTMLFormElement>(null);
   const form = useForm<I, unknown, O>({
     defaultValues,
     shouldFocusError: false,
     // Masked fields are left out before the check, so they are neither validated nor sent.
     resolver: async (values, context, options) => {
-      const result = await check(omitFields(values, names.masked), context, options);
+      const sent = omitFields(values, names.masked);
+      const result = await check(sent, context, options);
+      // A half-typed date reaches the schema as empty, so it is refused here, whatever the schema said of it.
+      const half = halfDates(element.current).map((name) => [name, { type: 'date', message: t('kit.form.partialDate') }] as const);
+      if (half.length > 0) return { values: {}, errors: { ...result.errors, ...Object.fromEntries(half) } as FieldErrors<I> };
       const unshown = unshownErrors(result.errors, names.mounted);
       if (unshown.length === 0) return result;
       // No field on screen can show these, so without the alert the save would silently do nothing.
+      // Something not chosen yet is said in the schema's words; anything else is a fault of the screen.
+      const plain = notChosen(unshown, sent);
       // The cast: TypeScript can't see that `root` is a FieldErrors key while I is generic.
       const errors = { ...result.errors,
-        root: { server: { type: 'check', message: `${UNSHOWN}: ${unshown.join('; ')}` } } } as FieldErrors<I>;
+        root: { server: plain === null ? { type: 'check', message: `${UNSHOWN}: ${unshown.join('; ')}` } : { type: 'missing', message: plain } } } as FieldErrors<I>;
       return { values: {}, errors };
     },
   });
 
+  const guard = useLeaveGuard(form.formState.isDirty, form.getValues, !filter);
+
   // Bumped by each refused save, so the first invalid control in page order gets the cursor once its error is drawn (React Hook
   // Form's own focus goes to the first field registered, which isn't the first on the page once a row is added above).
-  const [refused, setRefused] = useState(0);
-  const element = useRef<HTMLFormElement>(null);
+  // `unchosen`: the refusal was for something not chosen, so with no box at fault the cursor goes to the chooser.
+  const [refused, setRefused] = useState<{ unchosen: boolean } | null>(null);
   useEffect(() => {
-    if (refused === 0) return;
+    if (refused === null) return;
     // After the fields have redrawn with their errors: they follow the form's state on their own, a render later.
     const id = setTimeout(() => {
-      const bad = element.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+      const bad = element.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
+        ?? (refused.unchosen ? element.current?.querySelector<HTMLElement>('[cmdk-input]') : null);
       const box = bad?.matches('input,select,textarea,button') ? bad : bad?.querySelector<HTMLElement>('input,select,textarea');
       box?.focus({ preventScroll: true });
       // Not focus()'s own scroll: WebKit leaves a picker's box under the sticky header, and this keeps the html's scroll-padding.
@@ -102,10 +133,23 @@ export function Form<I extends FieldValues, O extends FieldValues>(
     return () => clearTimeout(id);
   }, [refused]);
 
-  const submit = form.handleSubmit(async (values) => {
+  // What is on screen has been saved (RAD-277): the old page's Save still works until the next one appears, and the key is
+  // new by then, so a second press would save it all again. Any change to a box, a reset included, is something new.
+  const spent = useRef(false);
+  useEffect(() => form.subscribe({ formState: { values: true }, callback: () => { spent.current = false; } }), [form]);
+
+  // Wrapped, not handleSubmit's own result: a ref may be read in a handler, not in a function made during render.
+  const submit = (event: BaseSyntheticEvent) => form.handleSubmit(async (values) => {
+    if (spent.current && !repeats) {
+      form.setError('root.server', { type: 'saved', message: t('kit.form.alreadySaved') });
+      return;
+    }
+    const written = savedWrites();
+    const refusedSave = guard.saving(form.getValues());
     try {
       await onSubmit(values);
     } catch (e) {
+      refusedSave();
       if (!(e instanceof ApiError)) {
         form.setError('root.server', { type: 'offline', message: OFFLINE });
         return;
@@ -115,11 +159,14 @@ export function Form<I extends FieldValues, O extends FieldValues>(
         form.setError(name as never, { type: 'server', message }));
       const message = formAlert(e.code, messages?.[e.code], SAID[e.code] ?? e.envelope.message, rest);
       if (message !== null) form.setError('root.server', { type: e.code, message });
-      setRefused((n) => n + 1);
+      setRefused({ unchosen: false });
       return;
     }
+    spent.current = savedWrites() !== written;
     if (saved !== false) announce(saved);
-  }, () => setRefused((n) => n + 1));
+  }, (errors) => {
+    setRefused({ unchosen: errors.root?.['server']?.type === 'missing' });
+  })(event);
 
   // False only in the server's HTML and while it hydrates (a form first drawn in the browser starts ready, so its
   // focus is as before). Until then the controls are disabled: React Hook Form writes the defaults over them as it
@@ -132,7 +179,8 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   return (
     <FormProvider {...form}>
       <NamesContext.Provider value={names}>
-        <form ref={element} className="kit-form" noValidate onSubmit={(event) => {
+        <form ref={element} className={filter ? 'kit-form kit-filter' : 'kit-form'} noValidate onPointerDownCapture={guard.acted} onKeyDownCapture={guard.acted} onInputCapture={guard.acted}
+          onKeyDown={enterLeavesDate} onSubmit={(event) => {
           event.preventDefault();
           // A form in a dialog opened from a form (a picker's "Create and edit…") is its React child, portal or not.
           event.stopPropagation();
@@ -168,25 +216,87 @@ function FormAlert() {
   return <p ref={alert} role="alert" className="kit-form-alert">{problem?.message}</p>;
 }
 
-/** The submit button. While the save is in flight it's marked aria-disabled, not disabled, which would drop its focus
- * to the body (e2e-2 on #494); the form ignores a second press. `disabled` is the screen's: nothing to send yet. */
-export function SubmitButton({ children, disabled = false }: { children: ReactNode; disabled?: boolean }) {
-  const { formState: { isSubmitting } } = useFormContext();
-  return (
-    <button type="submit" className="kit-button kit-button-primary" disabled={disabled} aria-disabled={isSubmitting || undefined}
-      aria-busy={isSubmitting}>
-      {children}
-    </button>
-  );
-}
-
-/** Holds a form's save (or next-step) button at the foot of the screen (RAD-250). */
-export function SaveBar({ children }: { children: ReactNode }) {
-  // Not every browser keeps a field reached by Tab out from under the bar; scrollIntoView keeps the html's scroll-padding.
+/** Keeps a focused field clear of what is held at the foot of the screen: not every browser does it for Tab by itself. */
+function useTabClear() {
   useEffect(() => {
     const clear = (e: KeyboardEvent) => { if (e.key === 'Tab') document.activeElement?.scrollIntoView({ block: 'nearest' }); };
     document.addEventListener('keyup', clear);
     return () => document.removeEventListener('keyup', clear);
   }, []);
+}
+
+/** The read a button acts on: the document picked ('' for none) and its `useApiQuery`. */
+type PickedRead = { picked: string; query: { data: unknown; isError: boolean; errorUpdatedAt: number; refetch: () => unknown } };
+
+/** A button that isn't the save (adds a picked document's lines, goes to the next step): on even when something is still
+ * missing, and it says what when pressed (RAD-277). Pressed while the picked document is still being read, it acts once
+ * the answer is in, unless another is picked first. */
+export function ActButton({ children, missing, read, primary = false, onClick }: { children: ReactNode; missing: string | undefined; read?: PickedRead; primary?: boolean; onClick: () => void }) {
+  const [pressed, setPressed] = useState(false);
+  // The document pressed for before it had arrived, and the read's failures so far: only a new one drops the press.
+  const [wanted, setWanted] = useState<{ id: string; failedAt: number } | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // Gone once nothing is missing, so it isn't said again unasked.
+  if (pressed && missing === undefined) setPressed(false);
+  const picked = read?.picked ?? '';
+  const ready = read === undefined || read.query.data !== undefined;
+  const failed = picked !== '' && !ready && read?.query.isError === true;
+  const failedAt = read?.query.errorUpdatedAt ?? 0;
+  if (wanted !== null && (wanted.id !== picked || wanted.failedAt !== failedAt)) setWanted(null);
+  // The press already carried out. A ref, so the effect below sets no state: it runs after the render that brought the
+  // answer, when `onClick` and `missing` are the ones that know it.
+  const done = useRef<typeof wanted>(null);
+  useEffect(() => {
+    if (wanted === null || wanted === done.current || wanted.id !== picked || !ready) return;
+    done.current = wanted;
+    // With something still missing from the answer, the screen already says what (no job-work lines to bill).
+    if (missing === undefined) onClick();
+  });
+  return (
+    <>
+      <button ref={button} type="button" className={primary ? 'kit-button kit-button-primary' : 'kit-button'}
+        onClick={() => { if (picked !== '' && !ready) setWanted({ id: picked, failedAt }); else if (missing === undefined) onClick(); else setPressed(true); }}>{children}</button>
+      {pressed && missing !== undefined ? <p role="alert" className="kit-form-alert">{missing}</p> : null}
+      {wanted !== null && !ready && !failed ? <p role="status">{t('loading')}</p> : null}
+      {failed ? (
+        <>
+          <p role="alert" className="kit-form-alert">{t('kit.act.failed')}</p>
+          <button type="button" className="kit-button" onClick={() => {
+            // This button leaves while the read runs: the cursor goes to the one it stands for, which then acts on the answer.
+            button.current?.focus();
+            setWanted({ id: picked, failedAt });
+            void read?.query.refetch();
+          }}>{t('kit.table.retry')}</button>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+/** The submit button. While the save is in flight it's marked aria-disabled, not disabled, which would drop its focus
+ * to the body (e2e-2 on #494); the form ignores a second press. `disabled` is the screen's: busy, not ready. `missing` is what
+ * is still needed before there is anything to send: the button stays on and says it when pressed (RAD-277). */
+export function SubmitButton({ children, disabled = false, missing }: { children: ReactNode; disabled?: boolean; missing?: string | undefined }) {
+  const { formState: { isSubmitting } } = useFormContext();
+  const [pressed, setPressed] = useState(false);
+  if (pressed && missing === undefined) setPressed(false);
+  useTabClear();
+  // A page that makes something new (…/new) goes back to its list by Cancel, left of the save; a dialog has its own.
+  const path = usePathname();
+  return (
+    <div className="kit-form-foot">
+      {pressed && missing !== undefined ? <p role="alert" className="kit-form-alert">{missing}</p> : null}
+      {path?.endsWith('/new') ? <Link className="kit-button kit-form-cancel" href={path.slice(0, -'/new'.length)}>{t('kit.cancel')}</Link> : null}
+      <button type="submit" className="kit-button kit-button-primary" disabled={disabled} aria-disabled={isSubmitting || undefined}
+        aria-busy={isSubmitting} onClick={(e) => { if (missing !== undefined) { e.preventDefault(); setPressed(true); } }}>
+        {children}
+      </button>
+    </div>
+  );
+}
+
+/** Holds a form's save (or next-step) button at the foot of the screen (RAD-250). */
+export function SaveBar({ children }: { children: ReactNode }) {
+  useTabClear();
   return <div className="kit-save-bar" onMouseDown={(e) => { if (e.target === e.currentTarget) e.preventDefault(); }}>{children}</div>;
 }

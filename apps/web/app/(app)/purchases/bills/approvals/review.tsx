@@ -51,7 +51,7 @@ export function Review({ request }: { request: Pending }) {
   const shown = onScreen(useApiQuery(getPurchaseBill, { id: request.recordId }));
   return (
     <ApprovalReview approval={purchaseBillApproval} id={request.id} refresh={[getPurchaseBill, listPurchaseBills]} p="purchases.approvals"
-      ap="purchases.bill.approvals" who={who} messages={PURCHASE_MESSAGES} hideActions={!shown}
+      ap="purchases.bill.approvals" who={who} messages={PURCHASE_MESSAGES} focus hideActions={!shown}
       link={(id) => <Link href={href(id)}>{t('purchases.bill.approvals.open')}</Link>}>
       {(a) => <Figures id={a.recordId} />}
     </ApprovalReview>

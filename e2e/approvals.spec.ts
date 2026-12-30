@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { request, type APIRequestContext, type Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSignIn, seedPerson, seedRole, stateFor, type Person } from './people.ts';
+import { apiSignIn, changePerson, seedPerson, seedRole, stateFor, type Person } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -20,6 +20,7 @@ let paymentId = '';
 type State = Awaited<ReturnType<APIRequestContext['storageState']>>;
 let both: State;
 let cashOnly: State;
+let pricesBlind: State;
 let askers: State;
 
 async function send<T>(api: APIRequestContext, path: string, data: unknown, method: 'post' | 'put' = 'post'): Promise<T> {
@@ -29,8 +30,7 @@ async function send<T>(api: APIRequestContext, path: string, data: unknown, meth
 }
 
 async function signedIn(page: Page, state: State): Promise<void> {
-  await page.context().clearCookies();
-  await page.context().addCookies(state.cookies);
+  await changePerson(page, state.cookies);
 }
 
 async function press(page: Page, role: 'link' | 'button', name: string | RegExp): Promise<void> {
@@ -52,6 +52,8 @@ test.beforeAll(async ({ baseURL }) => {
   };
   both = await state('appr_both');
   cashOnly = await state('appr_cash');
+  await seedRole('appr_price_blind', 'E2E approves prices, cannot read them', ['session:read', 'prices:approve']);
+  pricesBlind = await state('appr_price_blind');
   asker = await seedPerson('admin', { name: `E2E Asker ${R}` });
   const r = await apiSignIn(baseURL!, asker.email);
   try {
@@ -102,6 +104,25 @@ test('a price change is read on a phone without swiping', async ({ page }) => {
   const changes = page.locator('.approvals-panel .kit-table-scroll');
   await expect(changes).toContainText('150');
   expect(await changes.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  // A re-read that fails takes Approve away, and the keyboard goes from it to the request's heading.
+  await page.getByRole('button', { name: 'Approve', exact: true }).focus();
+  await page.route((u) => u.pathname.startsWith('/api/price-lists/versions/') && u.pathname.endsWith('/changes'), (route) => route.abort('aborted'));
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await expect(page.getByRole('alert').filter({ hasText: 'so it can’t be approved from here' })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+  await expect(page.locator('.approvals-panel').getByRole('heading', { name: /^Sent by / })).toBeFocused();
+});
+
+test.describe('a price change that the approver may not open', () => {
+  test.use({ expectedStatuses: [403] });
+  test('says why, with Reject and no Approve', async ({ page }) => {
+    await signedIn(page, pricesBlind);
+    await page.goto('/approvals');
+    await page.getByRole('table', { name: PRICES }).getByRole('row').filter({ hasText: asker.name }).getByRole('button', { name: /^Review: / }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'so it can’t be approved from here' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reject', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
+  });
 });
 
 test.describe('when one kind fails to load', () => {
@@ -249,7 +270,12 @@ test.describe('a request someone else decides while Review is open', () => {
       await expect(notice).toContainText('Someone else has rejected this.');
       await expect(page.getByRole('row').filter({ hasText: second })).toHaveCount(0);
       await expect(dialog.getByRole('textbox')).toHaveValue('E2E: a reason to copy');
+      // The reason is typed and was not sent, so closing asks first (RAD-277).
+      const asked: string[] = [];
+      page.once('dialog', (d) => { asked.push(d.message()); void d.accept(); });
       await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      expect(asked).toEqual(['Leave without saving? What you typed will be lost.']);
       await press(page, 'button', 'Close');
       await expect(page.locator('.approvals-panel')).toHaveCount(0);
     } finally {

@@ -5,7 +5,7 @@
 import { formatDate } from '@radcore/lib-common';
 import { useState } from 'react';
 import { useController } from 'react-hook-form';
-import { useFieldName } from '../../../components/ui/form/form.tsx';
+import { useFieldName, useRequired } from '../../../components/ui/form/form.tsx';
 import { Picker } from '../../../components/ui/picker/picker.tsx';
 import type { Masters } from '../masters-create.tsx';
 
@@ -20,8 +20,8 @@ type Found<T> = { items: readonly T[]; isFetching: boolean; error: Error | null 
 
 const noMasters: Masters = () => ({ actions: [], dialog: null });
 
-export function PickedField<T extends { id: string }>({ name, label, hint, initial, useSearch, optionLabel, optionDetail, masters = noMasters }: {
-  name: string; label: string; hint?: string; initial: T | null;
+export function PickedField<T extends { id: string }>({ name, label, hint, placeholder, initial, useSearch, optionLabel, optionDetail, masters = noMasters }: {
+  name: string; label: string; hint?: string; placeholder?: string; initial: T | null;
   /** A hook: the screen's search over the record's list, from `useApiSearch`. */
   useSearch: (query: string) => Found<T>;
   optionLabel: (option: T) => string;
@@ -31,6 +31,7 @@ export function PickedField<T extends { id: string }>({ name, label, hint, initi
   masters?: Masters;
 }) {
   useFieldName(name);
+  const required = useRequired(name);
   const { field, fieldState } = useController({ name });
   const [picked, setPicked] = useState<T | null>(null);
   const [query, setQuery] = useState('');
@@ -40,7 +41,7 @@ export function PickedField<T extends { id: string }>({ name, label, hint, initi
   const extra = masters(label, query.trim(), (record) => { setPicked(record as unknown as T); field.onChange(record.id); setQuery(''); });
   return (
     <div>
-      <Picker label={label} {...(hint === undefined ? {} : { hint })} query={query} onQueryChange={setQuery} options={found.items}
+      <Picker required={required} label={label} {...(hint === undefined ? {} : { hint })} placeholder={placeholder} query={query} onQueryChange={setQuery} options={found.items}
         loading={found.isFetching} error={found.error} value={shownOption(picked, initial, field.value)} optionKey={(o) => o.id} optionLabel={optionLabel}
         {...(optionDetail === undefined ? {} : { optionDetail })}
         onChange={(option) => { setPicked(option); field.onChange(option.id); }} actions={extra.actions}

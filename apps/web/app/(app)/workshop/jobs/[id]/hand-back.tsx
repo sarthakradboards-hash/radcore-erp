@@ -191,7 +191,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
         </FormDialog>
       )}
       <ConfirmDialog open={dropping} onOpenChange={setDropping} messages={BILL_MESSAGES} title={t('jobs.bill.drop')} body={t('jobs.bill.drop.body')}
-        action={t('jobs.bill.drop.submit')} done={t('jobs.bill.drop.done')} onConfirm={async () => { await drop.submit({ id }); onMark({ kind: 'dropped', at: Date.now() }); toHeading(); }} />
+        action={t('jobs.bill.drop.submit')} keep done={t('jobs.bill.drop.done')} onConfirm={async () => { await drop.submit({ id }); onMark({ kind: 'dropped', at: Date.now() }); toHeading(); }} />
     </>
   );
 }

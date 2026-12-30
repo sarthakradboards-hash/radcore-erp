@@ -8,7 +8,7 @@ import { getOrder, listOrders } from '@radcore/lib-sales/contract';
 import { useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { ActButton, Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocPicker } from '../picked-field.tsx';
@@ -24,20 +24,21 @@ function AddOrder({ append, hasLines }: { append: (lines: LineInput[]) => void; 
   const { control, setValue } = useFormContext<DeliveryInput>();
   const chosen = useWatch({ control, name: 'orderId' });
   const [picked, setPicked] = useState<OrderRow | null>(null);
-  const order = useApiQuery(getOrder, { id: picked?.id ?? '' }, { enabled: picked !== null }).data;
+  const read = useApiQuery(getOrder, { id: picked?.id ?? '' }, { enabled: picked !== null });
+  const order = read.data;
   // A delivery goes against one order: once its lines are in, another order's can't be added until they are removed.
   if (chosen !== '' && hasLines) return null;
   return (
     <div className="kit-field">
       <DocPicker label={t('sales.delivery.form.order')} hint={t('sales.delivery.form.order.hint')} value={picked} onChange={setPicked}
         useSearch={useConfirmedOrders} optionLabel={(o) => t('sales.delivery.form.order.option', { number: o.number ?? '', party: o.partyName })} />
-      <button type="button" className="kit-button" disabled={order === undefined}
+      <ActButton missing={picked === null ? t('kit.form.pickFirst', { what: t('sales.delivery.form.order') }) : undefined} read={{ picked: picked?.id ?? '', query: read }}
         onClick={() => {
           if (order === undefined) return;
           setValue('orderId', order.id);
           append(linesLeft(order.lines));
           setPicked(null);
-        }}>{t('sales.delivery.form.order.add')}</button>
+        }}>{t('sales.delivery.form.order.add')}</ActButton>
     </div>
   );
 }

@@ -3,7 +3,7 @@
 export const sales = {
   'sales.nav.quotes': 'Quotes',
   'sales.nav.orders': 'Orders',
-  'sales.cancel': 'Keep it',
+  'sales.cancel': 'Cancel',
   'sales.reason': 'Reason',
   'sales.party': 'Customer',
   'sales.party.hint': 'Search by name or GSTIN.',
@@ -116,7 +116,6 @@ export const sales = {
   'sales.orders.title': 'Orders',
   'sales.orders.intro': 'What customers have ordered, newest first. An order gets its number when it’s confirmed, after the credit and price checks.',
   'sales.orders.empty': 'No orders here.',
-  'sales.orders.empty.filtered': 'No orders match these filters.',
   'sales.orders.new': 'New order',
   'sales.order.title': 'Order {number}',
   'sales.order.title.draft': 'Draft order',
