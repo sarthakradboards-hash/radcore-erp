@@ -56,6 +56,12 @@ async function refusesHalf(page: Page, label: string, press: string | 'Enter') {
   await expect(box).toBeFocused();
 }
 
+/** The kit's cursor goes to the first field at fault, so the party above the date is picked first. */
+async function pick(page: Page, label: string, name: string) {
+  await page.getByRole('combobox', { name: label, exact: true }).fill(name);
+  await page.getByRole('option', { name, exact: true }).click();
+}
+
 /** The writes a page sends to an address. */
 function writes(page: Page, path: RegExp) {
   const sent: string[] = [];
@@ -65,6 +71,7 @@ function writes(page: Page, path: RegExp) {
 
 test('a new and an edited purchase order refuse half an Expected by', async ({ page }) => {
   await page.goto('/purchases/orders/new');
+  await pick(page, 'Supplier', `Date supplier ${u}`);
   await refusesHalf(page, 'Expected by', 'Save the draft');
   await page.goto(`/purchases/orders/${order}/edit`);
   const sent = writes(page, /\/api\/purchasing\//);
@@ -75,6 +82,7 @@ test('a new and an edited purchase order refuse half an Expected by', async ({ p
 
 test('a new and an edited quote refuse half a Valid until, and an emptied one saves', async ({ page }) => {
   await page.goto('/sales/quotes/new');
+  await pick(page, 'Customer', `Date customer ${u}`);
   await refusesHalf(page, 'Valid until', 'Enter');
   await page.goto(`/sales/quotes/${quote}/edit`);
   const sent = writes(page, /\/api\/sales\/quotes/);
@@ -103,6 +111,8 @@ test('a lead’s follow-up and details refuse half a date', async ({ page }) => 
   await refusesHalf(page, 'Next follow-up on', 'Record it');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Edit details', exact: true }).click();
+  // A new lead already has a follow-up date, and one digit over it would still be a whole one.
+  await page.getByLabel('Next follow-up', { exact: true }).fill('');
   await refusesHalf(page, 'Next follow-up', 'Enter');
   expect(sent).toEqual([]);
 });
