@@ -103,7 +103,7 @@ test('an admin creates an item, a party and a price list, and sends the list for
   await party.getByLabel('Name', { exact: true }).fill(PARTY);
   await party.getByRole('checkbox', { name: 'Customer' }).check();
   await party.getByLabel('State', { exact: true }).selectOption('29');
-  await party.getByRole('button', { name: 'New party' }).click();
+  await party.getByRole('button', { name: 'Save party' }).click();
   await page.waitForURL(/\/admin\/parties\/[^/]+$/); // a new party opens on its own page
   await expect(page.getByRole('heading', { name: PARTY })).toBeVisible();
 

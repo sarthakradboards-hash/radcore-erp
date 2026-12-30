@@ -23,7 +23,7 @@ function CancelDialog({ id, number, onClose, onCancelled }: { id: string; number
   return (
     <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={t('books.transfers.cancel.title', { number })}
       description={t('books.transfers.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-      messages={TRANSFER_MESSAGES} cancel={t('books.transfers.keep')} action={t('books.transfers.cancel')} onSubmit={async (v) => {
+      messages={TRANSFER_MESSAGES} keep cancel={t('books.transfers.keep')} action={t('books.transfers.cancel')} onSubmit={async (v) => {
         await cancel.submit({ id, ...v });
         onClose();
         setTimeout(() => { onCancelled(); announce(t('books.transfers.cancelled', { number })); }, 0);

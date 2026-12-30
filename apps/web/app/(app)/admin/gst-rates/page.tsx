@@ -77,7 +77,7 @@ export default function GstRatesPage() {
 
       <h2 id="in-force-title">{t('admin.gst.inForce')}</h2>
       <p>{t('admin.gst.inForce.intro')}</p>
-      <Form aria-labelledby="in-force-title" schema={getGstRateInForce.input} saved={false} messages={MESSAGES}
+      <Form aria-labelledby="in-force-title" schema={getGstRateInForce.input} filter saved={false} messages={MESSAGES}
         defaultValues={{ hsn: '', on: indiaDate(new Date()) }}
         onSubmit={async (v) => {
           setFound('');

@@ -16,7 +16,7 @@ export const admin = {
   'admin.nav.priceApprovals': 'Price approvals',
   'admin.nav.discounts': 'Discount limits',
   'admin.reason': 'Reason',
-  'admin.cancel': 'Keep it',
+  'admin.cancel': 'Cancel',
   'admin.listStale': 'This list was out of date and has been refreshed. Check it, then try again.',
 
   'admin.err.own_account': 'You can’t change your own account here.',

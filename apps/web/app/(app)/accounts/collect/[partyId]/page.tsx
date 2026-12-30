@@ -88,7 +88,7 @@ export default function PartyStatementPage() {
 
       <section aria-labelledby={entriesId}>
         <h2 id={entriesId}>{t('books.collect.st.lines')}</h2>
-        <Form aria-labelledby={entriesId} schema={range} defaultValues={applied} saved={false} onSubmit={async (r) => { setApplied(r); }}>
+        <Form aria-labelledby={entriesId} schema={range} filter defaultValues={applied} saved={false} onSubmit={async (r) => { setApplied(r); }}>
           <div className="admin-filters">
             <TextField name="from" label={t('books.collect.st.from')} type="date" />
             <TextField name="to" label={t('books.collect.st.to')} type="date" />
