@@ -124,6 +124,10 @@
 /* A section's or a note's row has no numbers: no empty names under it. */
 .kit-table-carded tbody > tr > :empty { display: none; }
 .kit-table-carded tbody > tr > [data-label]::before { content: attr(data-label); white-space: normal; overflow-wrap: normal; color: var(--text-muted); font-size: var(--text-sm); }
+/* On a phone a zero a column calls quiet takes no line of its own (nothing delivered yet, no IGST). */
+@container (max-width: 39.99rem) {
+  .kit-table-carded tbody > tr > [data-zero] { display: none; }
+}
 /* A section or a note sits in the item column, but it is no item: it takes no name. */
 .kit-table-carded tbody > tr > :has(> .record-section:only-child, > .record-note:only-child)::before { content: none; }
 /* The buttons under a table, as on an opened approval, stand clear of its card. */

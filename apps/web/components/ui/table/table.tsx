@@ -1,7 +1,8 @@
 'use client';
 // A table of rows the screen already holds, such as a document's lines (RAD-177): no paging and no sort, so not
 // DataTable. It scrolls sideways on a narrow screen as DataTable does, and its caption names it.
-import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { createContext, useContext, useId, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { formatMoney } from '@radcore/lib-common';
 import './table.css';
 import { keepWhole } from './keep-whole.tsx';
 
@@ -12,7 +13,12 @@ export type TableColumn<T> = {
   numeric?: boolean;
   /** The cell names its row (`<th scope="row">`). */
   rowHeader?: boolean;
+  /** A phone's card leaves this value out when it is nothing ("0", "₹0.00"). */
+  quietZero?: boolean;
 };
+
+/** The title of the tab a table is shown under: a caption that only repeats it is for screen readers. */
+export const TabTitle = createContext<string | null>(null);
 
 /** Turns a stacking table into cards where it has a phone's or a tablet's width, or where its columns don't fit: judged on
  * what they need in this browser with these figures, so no page or breakpoint is named. Both widths are read with the table
@@ -49,6 +55,9 @@ export function Table<T>({ caption, columns, rows, rowKey, foot, stack }: {
   stack?: boolean;
 }) {
   const captionId = useId();
+  const tab = useContext(TabTitle);
+  // "Lines", or "Lines of SO/…" whose number the page's heading already says.
+  const said = typeof caption === 'string' && tab !== null && (caption === tab || caption.startsWith(`${tab} of `));
   const cols = columns.filter((c) => c !== false);
   const box = useRef<HTMLDivElement>(null);
   // After every draw, as a cell's words may have arrived; and when the width it is given changes.
@@ -70,7 +79,7 @@ export function Table<T>({ caption, columns, rows, rowKey, foot, stack }: {
     <div ref={box} className={stack === true ? 'kit-table kit-table-stack' : 'kit-table'}>
       <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
         <table>
-          <caption id={captionId}>{caption}</caption>
+          <caption id={captionId} className={said ? 'visually-hidden' : undefined}>{caption}</caption>
           <thead>
             <tr>{cols.map((c, i) => <th key={i} scope="col" className={align(c)}>{c.header}</th>)}</tr>
           </thead>
@@ -79,9 +88,11 @@ export function Table<T>({ caption, columns, rows, rowKey, foot, stack }: {
               <tr key={rowKey(row)}>
                 {cols.map((c, i) => {
                   const label = stack === true && typeof c.header === 'string' ? c.header : undefined;
+                  const value = c.cell(row);
+                  const zero = c.quietZero === true && (value === '0' || value === formatMoney('0')) ? '' : undefined;
                   return c.rowHeader === true
-                    ? <th key={i} scope="row" className={align(c)} data-label={label}>{keepWhole(c.cell(row))}</th>
-                    : <td key={i} className={align(c)} data-label={label}>{keepWhole(c.cell(row))}</td>;
+                    ? <th key={i} scope="row" className={align(c)} data-label={label} data-zero={zero}>{keepWhole(value)}</th>
+                    : <td key={i} className={align(c)} data-label={label} data-zero={zero}>{keepWhole(value)}</td>;
                 })}
               </tr>
             ))}
