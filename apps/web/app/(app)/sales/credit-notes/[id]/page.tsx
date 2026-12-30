@@ -70,7 +70,7 @@ export default function CreditNotePage() {
   const openingText = opening === undefined ? t('sales.credit.opening.invoice.unread') : t('sales.credit.opening.invoice', { number: opening.number });
   const openingHref = openingId === null || !mayRead ? null : `/accounts/vyapar/documents/invoice/${openingId}`;
 
-  if (q.error !== null) return <Missing back={<p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>} text={t('sales.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (note === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };

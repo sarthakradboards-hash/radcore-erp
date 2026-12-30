@@ -31,7 +31,7 @@ export default function StockTransferPage() {
   const remove = useApiMutation(deleteStockTransfer, { invalidates: [listStockTransfers, stockTransferApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const tr = q.data;
-  if (q.error !== null) return <Missing back={<p><Link href="/stock/transfers">{t('stock.transfer.back')}</Link></p>} text={t('stock.transfer.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/stock/transfers">{t('stock.transfer.back')}</Link></p>} text={t('stock.transfer.missing')} error={q.error} retry={q.refetch} />;
   if (tr === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = tr.status === 'draft';

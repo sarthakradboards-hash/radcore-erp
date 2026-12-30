@@ -25,7 +25,7 @@ export default function NewPurchaseBillPage() {
   const order = useApiQuery(getPurchaseOrder, { id: orderId }, { enabled: orderId !== '' });
   const po = order.data;
   const back = <p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>;
-  if (orderId !== '' && po === undefined && order.error !== null) return <Missing back={back} text={t('purchases.bill.fromOrder.failed')} retry={order.refetch} />;
+  if (orderId !== '' && po === undefined && order.error !== null) return <Missing back={back} text={t('purchases.bill.fromOrder.failed')} error={order.error} retry={order.refetch} />;
   // The form reads its start once, so it waits for the order.
   if (orderId !== '' && po === undefined) return <>{back}<p>{t('loading')}</p></>;
   const goods = po === undefined ? [] : po.lines.flatMap((l) => l.toBill
@@ -37,7 +37,7 @@ export default function NewPurchaseBillPage() {
   const left = sectionsLeftOut(po?.texts ?? [], carried);
   const at = (k: number): BillInput['lines'] => carried.filter((x) => x.afterLine === k).map((x) => ({ kind: x.kind, text: x.text }));
   const lines: BillInput['lines'] = [...at(0), ...goods.flatMap((g, k) => [g.row, ...at(k + 1)])];
-  if (po !== undefined && goods.length === 0) return <>{back}<p className="admin-notice">{t('purchases.bill.fromOrder.none')}</p></>;
+  if (po !== undefined && goods.length === 0) return <>{back}<h1>{t('purchases.bill.new.title')}</h1><p className="admin-notice">{t('purchases.bill.fromOrder.none')}</p></>;
   return (
     <>
       <h1 id="new-bill">{t('purchases.bill.new.title')}</h1>

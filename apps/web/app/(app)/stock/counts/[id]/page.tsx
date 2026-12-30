@@ -32,7 +32,7 @@ export default function StockCountPage() {
   const remove = useApiMutation(deleteStockCount, { invalidates: [listStockCounts, stockCountApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const c = q.data;
-  if (q.error !== null) return <Missing back={<p><Link href="/stock/counts">{t('stock.count.back')}</Link></p>} text={t('stock.count.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={<p><Link href="/stock/counts">{t('stock.count.back')}</Link></p>} text={t('stock.count.missing')} error={q.error} retry={q.refetch} />;
   if (c === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = c.status === 'draft';

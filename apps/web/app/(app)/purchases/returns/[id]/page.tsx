@@ -45,7 +45,7 @@ export default function SupplierReturnPage() {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const r = q.data;
   const back = <p><Link href="/purchases/returns">{t('purchases.return.back')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('purchases.return.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={back} text={t('purchases.return.missing')} error={q.error} retry={q.refetch} />;
   if (r === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = r.status === 'draft';

@@ -1,6 +1,7 @@
 'use client';
 // Hiring (RAD-212, ADR-014 §2): an opening's applicants moved through their stages, and "Hire", which makes the employee
 // and opens their profile. employees:read sees it; employees:write adds and moves. Phone masked without pii:read.
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { GST_STATES } from '@radcore/lib-common';
 import { addApplicant, addOpening, hireApplicant, listApplicants, listEmployees, listOpenings, moveApplicant, setOpening } from '@radcore/lib-hr/contract';
 import { useRouter } from 'next/navigation';
@@ -67,7 +68,7 @@ export default function HiringPage() {
     ...(mayWrite ? [{ id: 'actions', header: t('hr.col.actions'), cell: (a: Applicant) => (a.stage === 'hired' ? null
       : <Menu label={t('hr.hiring.actionsFor', { name: a.name })} items={actions(a)} />) }] : []),
   ];
-  if (!may) return <><h1>{t('hr.hiring.title')}</h1><p className="admin-notice">{t('hr.cannot')}</p></>;
+  if (!may) return <PageState title={t('hr.hiring.title')} action={<HomeLink />}><p>{t('hr.cannot')}</p></PageState>;
   return (
     <>
       <h1>{t('hr.hiring.title')}</h1>

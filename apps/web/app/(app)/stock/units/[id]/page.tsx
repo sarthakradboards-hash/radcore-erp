@@ -43,7 +43,7 @@ export default function StockUnitPage() {
   // gets the link: for one limited to their own it may end in a refusal, which names nobody.
   const maySales = permissions.includes('sales:read') && service?.sale?.hidden !== true;
   const back = <p><Link href="/stock/units">{t('stock.units.back')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('stock.units.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={back} text={t('stock.units.missing')} error={q.error} retry={q.refetch} />;
   if (u === undefined) return <p>{t('loading')}</p>;
   return (
     <>

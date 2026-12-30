@@ -44,7 +44,7 @@ export default function ReceiptPage() {
   // Validate arrives from another address: once the receipt is here, the heading takes focus, as after every other step.
   useEffect(() => { if (validated !== null && loaded) toHeading(); }, [validated, loaded]);
 
-  if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>} text={t('inward.missing')} retry={q.refetch} />;
+  if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>} text={t('inward.missing')} error={q.error} retry={q.refetch} />;
   if (read === undefined) return <p>{t('loading')}</p>;
   // The address is only believed while the refresh has failed: otherwise the read is the truth, whatever the address says.
   const heldPosted = validated !== null && read.status === 'draft' && q.error !== null;

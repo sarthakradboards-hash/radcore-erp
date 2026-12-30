@@ -36,7 +36,7 @@ export default function PaymentPage() {
   const [reversing, setReversing] = useState<string | null>(null);
   const captionId = useId();
   const back = <p><Link href="/accounts/payments">{t('books.pay.rec.back')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('books.pay.rec.missing')} retry={q.refetch} />;
+  if (q.error !== null) return <Missing back={back} text={t('books.pay.rec.missing')} error={q.error} retry={q.refetch} />;
   const p = q.data;
   if (p === undefined) return <>{back}<p>{t('loading')}</p></>;
   const posted = p.status === 'posted';
@@ -76,7 +76,7 @@ export default function PaymentPage() {
         <h2 id={captionId}>{t('books.pay.alloc.title')}</h2>
         {p.allocations.length === 0 ? <p>{t('books.pay.alloc.none')}</p> : (
           <div className="kit-table">
-            <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
+            <div className="kit-table-scroll" role="group" aria-labelledby={captionId} tabIndex={0}>
               <table>
                 <thead>
                   <tr>

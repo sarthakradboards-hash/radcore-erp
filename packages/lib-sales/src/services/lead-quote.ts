@@ -46,7 +46,7 @@ export async function quoteFromLead(ctx: Ctx, { id, partyId, gstin, stateCode, n
   }
   const partyCreated = party === null;
   if (party === null) {
-    if (!ctx.can('parties:write')) throw new AppError('forbidden', 'Adding a new customer needs parties:write');
+    if (!ctx.can('parties:write')) throw new AppError('forbidden', 'You can’t add a new customer. Ask an admin if you need to.');
     const known = name ?? lead.name;
     if (known === null) {
       throw new AppError('invalid_input', 'Name the customer', [{ path: ['name'], code: 'required', message: 'Name the customer' }]);
