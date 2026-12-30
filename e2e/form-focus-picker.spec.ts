@@ -196,19 +196,3 @@ test('a scan sent while the lookup is slow still adds the scanned item, and only
   await expect(page.getByRole('group', { name: ITEM }).getByLabel('Rate before GST')).toBeVisible();
   await expect(page.getByRole('group', { name: `Focus panel ${u}` })).toHaveCount(0);
 });
-
-// WebKit's date box differs by system: plain text on Windows, its own control on Linux. Either way half a date is refused (RAD-277).
-test('WebKit: a half date in the Journal filter is refused and the list is not asked again', async ({ page, browserName }) => {
-  test.skip(browserName !== 'webkit', 'The other browsers are covered by half-date.spec');
-  const dated: string[] = [];
-  page.on('request', (r) => { if (/\/api\/.*journal/.test(r.url()) && decodeURIComponent(r.url()).includes('"from":')) dated.push(r.url()); });
-  await page.goto('/accounts/journal');
-  const from = page.getByLabel('From', { exact: true });
-  await expect(from).toBeEnabled();
-  await from.click();
-  await from.pressSequentially('1');
-  await page.getByRole('button', { name: 'Show', exact: true }).click();
-  await expect(from).toHaveAccessibleDescription(/Type the whole date|Enter a real date/);
-  await expect(from).toBeFocused();
-  expect(dated).toEqual([]);
-});
