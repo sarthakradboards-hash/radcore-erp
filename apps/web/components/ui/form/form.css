@@ -1,7 +1,13 @@
 /* Forms (M1-43). Tokens only, from styles/tokens.css. */
-.kit-form { display: grid; gap: var(--space-4) var(--space-5); max-inline-size: 64rem; align-items: start;
+.kit-form { display: grid; gap: var(--space-4) var(--space-5); max-inline-size: var(--content-w, 84rem); align-items: start;
   /* At most two columns (RAD-277): each is at least 17rem and more than a third of the form. */
   grid-template-columns: repeat(auto-fill, minmax(min(max(17rem, 40%), 100%), 1fr)); }
+/* A page's form is a white card (RAD-277); one in a dialog, another card or the sign-in page is already on white. */
+.kit-form:not(.kit-dialog *, .kit-card *, .auth-page *) { padding: var(--space-5); border-radius: var(--radius-lg); background: var(--surface-raised);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--shadow) 7%, transparent); }
+@media (max-width: 48rem) { .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *) { padding: var(--space-4); border-radius: var(--radius-md); } }
+/* What must be filled. The star is drawn only, with no words of its own; the control says it is required. */
+.kit-field[data-required] > label::after, .kit-field[data-required] > legend::after, [data-required] > .kit-field > label::after { content: ' *' / ''; color: var(--danger); }
 /* The form's controls, disabled until it's ready; no box of its own, so they're laid out as the form's children. */
 .kit-form-controls { display: contents; }
 .kit-form-controls > .kit-button { justify-self: start; }
@@ -67,9 +73,11 @@
    than it. A dialog, a row of actions and the save bar already place their button, so there it is no box at all. */
 .kit-form-foot { position: sticky; inset-block-end: 0; z-index: 4; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center;
   gap: var(--space-2) var(--space-3); padding-block: var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
-  border-block-start: 1px solid var(--border-subtle); background: var(--surface); }
+  border-block-start: 1px solid var(--border-subtle); background: var(--surface-raised); }
 .kit-form-foot > .kit-form-alert { flex: 1 1 100%; }
 .kit-dialog .kit-form-foot, .kit-actions .kit-form-foot, .kit-save-bar .kit-form-foot { display: contents; }
+.kit-form-cancel { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+.kit-dialog .kit-form-cancel, .kit-actions .kit-form-cancel, .kit-save-bar .kit-form-cancel { display: none; }
 :root:has(.kit-form-foot) { scroll-padding-block-end: calc(5rem + env(safe-area-inset-bottom)); }
 
 .kit-radios { border: 0; padding: 0; margin: 0; }

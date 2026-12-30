@@ -1,5 +1,5 @@
 /* Admin screens (RAD-57). Tokens only, from styles/tokens.css. */
-.admin { display: grid; gap: var(--space-5); padding: var(--space-4); max-inline-size: 90rem; }
+.admin { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding: var(--space-4); max-inline-size: 90rem; }
 .admin h1, .admin h2 { margin: 0; }
 .admin-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
 .admin-choices { justify-content: flex-start; }
