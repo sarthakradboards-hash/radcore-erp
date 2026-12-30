@@ -5,7 +5,7 @@
 import { formatDate, formatMoment } from '@radcore/lib-common';
 import { getJob, getJobWork, printJobReceipt } from '@radcore/lib-service/contract';
 import { useParams } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
@@ -50,7 +50,7 @@ function Overview({ job }: { job: Job }) {
   return (
     <>
       <dl className="admin-facts">
-        {pairs.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        {pairs.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
       </dl>
       <h2>{t('jobs.card.history')}</h2>
       <ol>
