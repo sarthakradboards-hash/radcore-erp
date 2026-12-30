@@ -1,5 +1,6 @@
 // Throwaway (RAD-277): do the Change buttons on Permissions overlap on dev, and does nowrap stop it? Never merged.
-import { expect, test } from './fixtures.ts';
+// Not the shared fixtures: WebKit's screenshot trips their console guard.
+import { expect, test } from '@playwright/test';
 import { stateFor } from './people.ts';
 
 test.use({ storageState: stateFor('admin') });
@@ -11,7 +12,7 @@ test('measure the Change buttons', async ({ page, browserName }) => {
     const buttons = page.getByRole('link', { name: /^Change / });
     await expect(buttons.first()).toBeVisible();
     for (const when of ['before', 'after']) {
-      if (when === 'after') await buttons.evaluateAll((all) => { for (const b of all) (b as HTMLElement).style.whiteSpace = 'nowrap'; });
+      if (when === 'after') await buttons.evaluateAll((all) => { for (const b of all) (b as HTMLElement).style.minInlineSize = 'max-content'; });
       const boxes = await buttons.evaluateAll((all) => all.map((b) => {
         const r = b.getBoundingClientRect();
         const cell = b.closest('th')!.getBoundingClientRect();
