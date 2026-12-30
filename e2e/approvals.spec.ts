@@ -198,7 +198,7 @@ test('a person who may only approve payroll reaches Pay approvals from the menu,
 
 test.describe('a request someone else decides while Review is open', () => {
   test.use({ expectedStatuses: [409, 422] });
-  test('is refused in today’s words', async ({ page, baseURL }) => {
+  test('is refused in today’s words, then said on the page with the typed reason kept', async ({ page, baseURL }) => {
     const second = `Approvals second ${R}`;
     const headers = { origin: new URL(baseURL!).origin };
     const r = await request.newContext({ baseURL: baseURL!, storageState: askers, extraHTTPHeaders: headers });
@@ -224,6 +224,18 @@ test.describe('a request someone else decides while Review is open', () => {
       await dialog.getByRole('button', { name: 'Approve and post' }).focus();
       await page.keyboard.press('Enter');
       await expect(dialog.getByRole('alert')).toContainText('This was already decided.');
+      // Coming back to the tab reads the list again, with a reason already typed.
+      await page.keyboard.press('Escape');
+      await press(page, 'button', 'Reject');
+      await dialog.getByRole('textbox').fill('E2E: a reason to copy');
+      await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+      // The card's notice, not the corner message that says the same.
+      const notice = page.locator('.approvals-panel .admin-notice');
+      await expect(notice).toContainText('Someone else has rejected this.');
+      await expect(dialog.getByRole('textbox')).toHaveValue('E2E: a reason to copy');
+      await page.keyboard.press('Escape');
+      await press(page, 'button', 'Close');
+      await expect(page.locator('.approvals-panel')).toHaveCount(0);
     } finally {
       await r.dispose();
       await other.dispose();
