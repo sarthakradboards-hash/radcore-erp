@@ -5,6 +5,7 @@
 import { formatDate, formatMoney, SALES_ORDER_STATUSES } from '@radcore/lib-common';
 import { listOrders } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useId, useState } from 'react';
 import { useShowFromUrl } from '../../show-from-url.ts';
 import type { Column } from '../../../../components/ui/table/data-table.tsx';
@@ -16,10 +17,10 @@ import { numberText, type OrderRow } from '../shared.tsx';
 import { useStatusCounts } from '../status-counts.tsx';
 import { PROGRESS, ProgressBadge, StockBadge, type Progress } from '../order-badges.tsx';
 
-/** Writes one choice to the address, which the page reads it back from. */
+/** Writes one choice to the address, which the page reads it back from. "No filter" is '': `all` means delivered or billed in full. */
 function choose(param: string, value: string): void {
   const q = new URLSearchParams(window.location.search);
-  if (value === 'all') q.delete(param);
+  if (value === '') q.delete(param);
   else q.set(param, value);
   window.history.replaceState(null, '', q.size === 0 ? window.location.pathname : `?${q.toString()}`);
 }
@@ -36,13 +37,13 @@ const columns: Column<OrderRow>[] = [
 ];
 
 function ProgressFilter({ of, label, value, onChange }: {
-  of: 'delivered' | 'invoiced'; label: string; value: Progress | 'all'; onChange: (value: Progress | 'all') => void;
+  of: 'delivered' | 'invoiced'; label: string; value: Progress | ''; onChange: (value: Progress | '') => void;
 }) {
   const id = useId();
   return (
     <div className="kit-field"><label htmlFor={id}>{label}</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.currentTarget.value as Progress | 'all')}>
-        <option value="all">{t('sales.all')}</option>
+      <select id={id} value={value} onChange={(e) => onChange(e.currentTarget.value as Progress | '')}>
+        <option value="">{t('sales.all')}</option>
         {PROGRESS.map((p) => <option key={p} value={p}>{t(`sales.order.${of}.${p}`)}</option>)}
       </select>
     </div>
@@ -51,15 +52,16 @@ function ProgressFilter({ of, label, value, onChange }: {
 
 export default function OrdersPage() {
   const show = useShowFromUrl(SALES_ORDER_STATUSES);
-  const delivered = useShowFromUrl(PROGRESS, 'delivered');
-  const invoiced = useShowFromUrl(PROGRESS, 'invoiced');
+  const asked = useSearchParams();
+  const delivered = PROGRESS.find((p) => p === asked.get('delivered')) ?? '';
+  const invoiced = PROGRESS.find((p) => p === asked.get('invoiced')) ?? '';
   const counts = useStatusCounts('order');
   const [filter, setFilter] = useState<ListFilterValue>({});
-  const progress = { ...(delivered === 'all' ? {} : { delivered }), ...(invoiced === 'all' ? {} : { invoiced }) };
+  const progress = { ...(delivered === '' ? {} : { delivered }), ...(invoiced === '' ? {} : { invoiced }) };
   const list = useApiList(listOrders, { filter: { ...(show === 'all' ? {} : { status: show }), ...progress, ...filter } });
   return (
     <DocList title={t('sales.orders.title')} intro={t('sales.orders.intro')} label={t('sales.status')}
-      show={show} onShow={(s) => choose('status', s)} all={t('sales.all')} statuses={SALES_ORDER_STATUSES} name={(s) => t(`sales.order.status.${s}`)}
+      show={show} onShow={(s) => choose('status', s === 'all' ? '' : s)} all={t('sales.all')} statuses={SALES_ORDER_STATUSES} name={(s) => t(`sales.order.status.${s}`)}
       add={{ may: 'sales:write', href: '/sales/orders/new', label: t('sales.orders.new') }}
       tools={<>
         <ProgressFilter of="delivered" label={t('sales.order.delivery.filter')} value={delivered} onChange={(v) => choose('delivered', v)} />
