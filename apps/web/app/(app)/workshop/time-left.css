@@ -6,6 +6,9 @@
 }
 /* The jobs list's phone cards: number and stage first, then customer and device. */
 @media (max-width: 48rem) {
+  /* Two equal columns that may wrap, so no card is wider than the screen. */
+  .kit-table-main tbody tr:has(.time-left, .open-for) { grid-template-columns: 1.5rem minmax(0, 1fr) minmax(0, 1fr); }
+  .kit-table-main tr:has(.time-left, .open-for) > td[data-col="deadline"] { white-space: normal; }
   /* The tick box stays first, or the number would fall into its narrow column. */
   .kit-table-main tr:has(.time-left, .open-for) > td.kit-pick { order: -3; }
   .kit-table-main tr:has(.time-left, .open-for) > td[data-col="number"] { order: -2; }
