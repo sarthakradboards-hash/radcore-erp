@@ -124,6 +124,8 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
   /* A rate of ten lakh and more is read whole. */
   .bill-mini { grid-template-columns: 3.5rem minmax(0, 1fr) 4.5rem; }
   .kit-save-bar:not(:has(.bill-cancel)) .bill-sum .kit-field-hint { display: none; }
+  /* The label over the amount from the start: a total that arrives and wraps would make the bar taller and move the button. */
+  .kit-save-bar:not(:has(.bill-cancel)) .bill-total { flex-direction: column; }
 }
 /* The bar lines up with the panel: the page is centred and at most --content-w wide. */
 @media (min-width: 64.01rem) and (min-height: 34.01rem) {
