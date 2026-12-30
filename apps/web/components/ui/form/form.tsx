@@ -5,7 +5,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, useTransition, type ReactNode } from 'react';
 import { FormProvider, useForm, useFormContext, type DefaultValues, type FieldErrors, type FieldValues } from 'react-hook-form';
 import type { z } from 'zod';
 import type { Issue } from '@radcore/lib-common';
@@ -134,15 +134,22 @@ export function Form<I extends FieldValues, O extends FieldValues>(
   const spent = useRef(false);
   useEffect(() => form.subscribe({ formState: { values: true }, callback: () => { spent.current = false; } }), [form]);
 
+  // True from a save until the page it moves to is up: a transition stays open while an async action runs, and the
+  // router's move joins it. A form that stays where it is (a dialog, the next entry) is free as soon as the save ends.
+  const [leaving, startLeaving] = useTransition();
+
   const submit = form.handleSubmit(async (values) => {
-    if (spent.current && !repeats) {
+    if (leaving || (spent.current && !repeats)) {
       form.setError('root.server', { type: 'saved', message: t('kit.form.alreadySaved') });
       return;
     }
     const written = savedWrites();
     const refusedSave = guard.saving(form.getValues());
     try {
-      await onSubmit(values);
+      // Called outside the transition, so what the screen shows during the save is not held back by it.
+      const running = onSubmit(values);
+      startLeaving(async () => { await Promise.resolve(running).catch(() => undefined); });
+      await running;
     } catch (e) {
       refusedSave();
       if (!(e instanceof ApiError)) {

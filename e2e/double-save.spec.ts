@@ -63,11 +63,11 @@ async function pressTwice(page: Page, button: string, api: string, next: RegExp,
   if (change !== undefined) {
     await change();
     await save.click();
-    await expect.poll(() => sent).toBe(2);
+    await expect(page.getByRole('alert').filter({ hasText: 'already saved' })).toBeVisible();
   }
   arrive();
   await expect(page).toHaveURL((url) => next.test(url.pathname));
-  expect(sent).toBe(change === undefined ? 1 : 2);
+  expect(sent).toBe(1);
 }
 
 async function fillTransfer(page: Page) {
@@ -86,7 +86,7 @@ test('a stock transfer pressed twice posts one', async ({ page }) => {
   await pressTwice(page, 'Transfer it', '/api/stock/transfers', TRANSFER);
 });
 
-test('a change to the form makes the next press a new save', async ({ page }) => {
+test('a box changed while the next page is slow does not save a second one', async ({ page }) => {
   await fillTransfer(page);
   await pressTwice(page, 'Transfer it', '/api/stock/transfers', TRANSFER, () => page.getByLabel('Reason').fill('A second lot'));
 });
