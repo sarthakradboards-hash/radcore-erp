@@ -73,9 +73,9 @@ test('the menu link shows every status again', async ({ page }) => {
   }
   // Bills' Paid filter is in the address too, so the menu link clears it with the rest.
   await page.goto('/purchases/bills?paid=paid');
-  const any = page.getByRole('button', { name: 'Any payment', exact: true });
-  await expect(page.getByRole('button', { name: 'Paid', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const paid = page.getByRole('combobox', { name: 'Payment', exact: true });
+  await expect(paid).toHaveValue('paid');
   await page.getByRole('navigation', { name: 'Main menu' }).getByRole('link', { name: 'Bills', exact: true }).click();
-  await expect(any).toHaveAttribute('aria-pressed', 'true');
+  await expect(paid).toHaveValue('all');
   await expect(page.getByRole('cell', { name: 'Draft', exact: true }).first()).toBeVisible();
 });

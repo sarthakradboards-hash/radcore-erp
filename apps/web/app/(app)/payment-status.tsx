@@ -6,7 +6,7 @@ import { useMe } from '../../components/shell/session-provider.tsx';
 import { RelatedRecords } from '../../components/ui/record/record.tsx';
 import '../../components/ui/table/table.css';
 import { t } from '../../lib/i18n/index.ts';
-import { ChoiceButtons } from './admin/shared.tsx';
+import { ChoiceSelect } from './admin/shared.tsx';
 
 const TONES = { not_paid: 'danger', partially_paid: 'warn', paid: 'ok', reversed: 'neutral' } as const;
 export const PAYMENT_STATES = ['not_paid', 'partially_paid', 'paid', 'reversed'] as const satisfies readonly PaymentStatus[];
@@ -18,7 +18,7 @@ export function PaymentBadge({ status }: { status: PaymentStatus }) {
 
 export function PaymentFilter({ value, onChange }: { value: PaymentShow; onChange: (value: PaymentShow) => void }) {
   return (
-    <ChoiceButtons<PaymentShow> label={t('books.pay.paid.label')} value={value} onChange={onChange} options={[
+    <ChoiceSelect<PaymentShow> label={t('books.pay.paid.label')} value={value} onChange={onChange} options={[
       { value: 'all', label: t('books.pay.paid.any') }, ...PAYMENT_STATES.map((s) => ({ value: s, label: t(`books.pay.paid.${s}`) })),
     ]} />
   );
