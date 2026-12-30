@@ -143,8 +143,17 @@ test('a file imported as the wrong kind is undone from the list, then imported a
   const list = page.getByRole('table', { name: 'Settlement imports made' });
   const newestCard = list.getByRole('row').filter({ hasText: 'card.csv' }).first(); // newest first: this test's file
   await expect(newestCard).toContainText('Imported');
-  await newestCard.getByRole('button', { name: /^Undo the import/ }).click();
   const dialog = page.getByRole('dialog');
+  // Left without undoing, by Escape or "Keep it", the cursor goes back to the button, not to the empty status line.
+  const undo = newestCard.getByRole('button', { name: /^Undo the import/ });
+  for (const leave of [() => page.keyboard.press('Escape'), () => dialog.getByRole('button', { name: 'Keep it' }).press('Enter')]) {
+    await undo.press('Enter');
+    await expect(dialog).toContainText('reverses every payout');
+    await leave();
+    await expect(dialog).toHaveCount(0);
+    await expect(undo).toBeFocused();
+  }
+  await undo.click();
   await expect(dialog).toContainText('reverses every payout');
   await dialog.getByLabel('Reason').fill('E2E: chose the wrong kind');
   await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
