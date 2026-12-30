@@ -87,8 +87,8 @@
   .kit-table-cards td[data-minor], .kit-table-cards tfoot td:empty:not(:first-child) { display: none; }
   .kit-table-cards td[colspan], .kit-table-cards .kit-group th { grid-column: 1 / -1; }
   /* Off the main list the cards have no heading to go by: every value but the first carries its column's name, totals too.
-     A badge says what it is, and a column of buttons has no name. */
-  .kit-table-cards:not(.kit-table-main) :is(tbody td:not(.kit-pick + td, :has(> .kit-badge)), tfoot td)[data-label]:not([data-label=""], :empty)::before {
+     A badge and a button say what they are. */
+  .kit-table-cards:not(.kit-table-main) :is(tbody td:not(.kit-pick + td, :has(> :is(.kit-badge, button, a.kit-button, .kit-actions))), tfoot td)[data-label]:not([data-label=""], :empty)::before {
     content: attr(data-label) " "; white-space: normal; color: var(--text-muted); font-size: var(--text-sm); }
 }
 .kit-pick-all span { display: none; }

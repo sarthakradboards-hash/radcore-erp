@@ -50,7 +50,7 @@ function faults(): string[] {
   // Off the main list a card has no heading: every value but the first, and every total, says which column it is.
   for (const cell of document.querySelectorAll('.kit-table-cards:not(.kit-table-main) :is(tbody, tfoot) td')) {
     if (cell.getClientRects().length === 0 || cell.textContent === '') continue;
-    if (cell.matches('.kit-pick, .kit-pick + td, tfoot td:nth-child(2), [colspan], [data-label=""]') || cell.querySelector(':scope > .kit-badge') !== null) continue;
+    if (cell.matches('.kit-pick, .kit-pick + td, tfoot td:nth-child(2), [colspan], [data-label=""]') || cell.querySelector(':scope > :is(.kit-badge, button, a.kit-button, .kit-actions)') !== null) continue;
     if (getComputedStyle(cell, '::before').content === 'none') found.push(`no column name: ${cell.textContent}`);
   }
   return [...new Set(found)];
@@ -67,7 +67,7 @@ for (const width of [320, 360, 768]) {
       await page.locator('h1').first().waitFor();
       await page.waitForLoadState('networkidle');
       wrong.push(...(await page.evaluate(faults)).map((f) => `${path}: ${f}`));
-      if ((await page.locator('.kit-table tbody tr').count()) === 0) empty.push(path);
+      if ((await page.locator('.kit-table tbody tr:not(:has(.kit-empty))').count()) === 0) empty.push(path);
     }
     // A list with no seeded rows was opened but not measured: say which, so nobody takes it as checked.
     console.log(`no rows at ${width}: ${empty.join(' ')}`);
@@ -77,3 +77,29 @@ for (const width of [320, 360, 768]) {
     await expect(page.getByRole('row').nth(1)).toBeVisible();
   });
 }
+
+// Two record pages with their own tables, filled with made-up rows faked in the browser: no seeded record has them.
+const ID = '00000000-0000-4000-8000-000000000277';
+const openDoc = { id: ID, type: 'invoice', partyId: ID, partyName: 'Made-up Ravi', number: 'VY-277', date: '2026-02-15', dueDate: null,
+  amount: '1180.00', settled: '0.00', open: '1180.00', placeOfSupply: '29',
+  lines: [{ id: ID, gstRate: '18', taxable: '1000.00', tax: '180.00', left: { taxable: '1000.00', tax: '180.00' } }] };
+const statement = { party: { id: ID, name: 'Made-up Ravi', creditDays: 30 }, opening: '0.00', closing: '1180.00',
+  lines: [{ businessDate: '2026-02-15', entryNumber: 'JV/26-27/0000277', documentNumber: 'INV/26-27/0000277', kind: 'invoice', sourceTable: 'sales_invoices',
+    sourceId: ID, debit: '1180.00', credit: '0.00', balance: '1180.00' }],
+  openBills: [{ table: 'sales_invoices', id: ID, entryNumber: 'JV/26-27/0000277', documentNumber: 'INV/26-27/0000277', date: '2026-02-15', due: '2026-03-17',
+    amount: '1180.00', paid: '0.00', open: '1180.00', overdue: true }],
+  toCollect: { outstanding: '1180.00', overdue: '1180.00', oldestDue: '2026-03-17', notOnABill: '0.00' } };
+
+test('a Vyapar document and a party statement show their rows as named cards at 320 px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.route(`**/api/opening/documents/invoice/${ID}`, (r) => r.fulfill({ json: openDoc }));
+  await page.route(`**/api/parties/${ID}/statement*`, (r) => r.fulfill({ json: statement }));
+  await page.route(`**/api/parties/${ID}/reminders*`, (r) => r.fulfill({ json: { items: [], next: null } }));
+  for (const [path, value] of [[`/accounts/vyapar/documents/invoice/${ID}`, 'Taxable'], [`/accounts/collect/${ID}`, 'Debit']] as const) {
+    await page.goto(path);
+    const cell = page.locator(`.kit-table-stack tbody td[data-label*="${value}"]`).first();
+    await expect(cell).toBeVisible();
+    expect(await cell.evaluate((td) => getComputedStyle(td, '::before').content)).toContain(value);
+    expect(await page.evaluate(faults)).toEqual([]);
+  }
+});
