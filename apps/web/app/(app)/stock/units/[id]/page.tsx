@@ -14,7 +14,7 @@ import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { UnitService } from './service.tsx';
+import { UnitService, whole } from './service.tsx';
 import './unit.css';
 
 /** A document's page, by the table the trail names; a document without one shows its kind alone. */
@@ -71,7 +71,7 @@ export default function StockUnitPage() {
       } />
       <div className="unit-rows unit-trail">
         <Table caption={<>{t('stock.units.trail')} <small>{t('stock.units.trail.order')}</small></>} rows={u.events} rowKey={(e) => e.id} columns={[
-          { header: t('stock.col.date'), cell: (e) => formatDate(e.businessDate) },
+          { header: t('stock.col.date'), cell: (e) => whole(formatDate(e.businessDate)) },
           { header: t('stock.units.event'), cell: (e) => t(`stock.units.event.${e.kind}`) },
           { header: t('stock.place'), cell: (e) => named(t('stock.place'), e.locationName ?? '') },
           { header: t('stock.units.condition'), cell: (e) => named(t('stock.units.condition'), e.condition === null ? '' : t(`stock.adjustment.condition.${e.condition}`)) },
