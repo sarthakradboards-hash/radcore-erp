@@ -357,5 +357,4 @@ export const stock = {
   'stock.online.item': 'Item',
   'stock.online.save': 'Save',
   'stock.online.saved': 'Mapping saved',
-  'stock.online.failed': 'Couldn’t save that mapping. Try again.',
 } as const;
