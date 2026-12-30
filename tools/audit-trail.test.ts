@@ -7,7 +7,7 @@ import { addDays } from '@radcore/lib-common';
 import { type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { listAuditedTablesList, listAuditTrailPage } from '../packages/lib-platform/src/audit-trail.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
@@ -48,6 +48,29 @@ describe.skipIf(!url)('listAuditTrail and listAuditedTables', () => {
   const list = (filter: Filter, limit = 50, after?: string) => runInTransaction(db, read, admin, randomUUID(), (ctx) =>
     listAuditTrailPage(ctx, { filter: { occurred: range, ...filter }, limit, ...(after === undefined ? {} : { after }) }));
   const settingKey = () => `ops.audit_${randomBytes(6).toString('hex')}`;
+
+  // RAD-277: names and numbers only for who may open that kind, in one read for the page whatever its length.
+  it('names each record for a viewer who may read its kind, and only its kind for one who may not', async () => {
+    const name = `Audit names ${randomBytes(4).toString('hex')}`;
+    const [[category]] = await as('system:test', [['insert into radcore.item_categories (name) values ($1) returning id', [name]]]) as [[{ id: string }]];
+    const listAs = (permissions: string[], limit: number) => runInTransaction(db, read, { ...admin, permissions }, randomUUID(), (ctx) =>
+      listAuditTrailPage(ctx, { filter: { occurred: range, tableName: 'items' }, limit }));
+    const skus = [randomUUID(), randomUUID(), randomUUID()].map((s) => `AN-${s.slice(0, 8)}`);
+    // Made by a person, so the one-row page reads users' names too: a long page may hold other tests' people.
+    await as(`user:${randomUUID()}`, skus.map((sku): [string, unknown[]] => [`insert into radcore.items (sku, name, category_id, hsn, unit)
+      values ($1, $1, $2, '87116020', 'NOS')`, [sku, category?.id]]));
+    const named = (await listAs(['audit:read', 'items:read'], 3)).items[0];
+    expect(named?.refs[named.recordId]).toEqual({ table: 'items', label: expect.stringMatching(/^AN-/) as string });
+    expect(named?.refs[category?.id ?? '']).toEqual({ table: 'item_categories', label: name });
+    const unnamed = (await listAs(['audit:read'], 3)).items[0];
+    expect(unnamed?.refs[unnamed.recordId]).toEqual({ table: 'items', label: null });
+    expect(JSON.stringify(unnamed?.refs)).not.toContain(name);
+    const spy = vi.spyOn(pg.Client.prototype, 'query');
+    const queries = async (limit: number) => { spy.mockClear(); await listAs(['audit:read', 'items:read'], limit); return spy.mock.calls.length; };
+    const one = await queries(1);
+    expect(await queries(50)).toBe(one);
+    spy.mockRestore();
+  });
 
   it('reads a record\'s history newest first, each value on its side, and who did it by name (RC-030)', async () => {
     const [[user]] = await as('system:test', [["insert into radcore.users (email, display_name, role) values ($1, 'Asha Rao', 'sales') returning id",
