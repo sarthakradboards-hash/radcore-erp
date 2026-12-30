@@ -24,6 +24,8 @@ const CATEGORY = `Journey goods ${u}`;
 // The cost is 64,321.50 a unit and two are in stock: 1,28,643.00. The selling rate is no cost and shows to everyone.
 const COST = '64321.50';
 const COSTS = /64,?321|1,?28,?643/;
+// In an export, the cost as its own value: a made-up HSN (6506 + four digits) can hold the same five (65064321).
+const COST_VALUE = /(?<![\d.])(?:64,?321|1,?28,?643)(?!\d)/;
 const RATE = '71234.00';
 const RATES = /71,?234/;
 const WITH = 'masters_cost';
@@ -243,12 +245,12 @@ for (const [who, mayCost] of [['with cost:read', true], ['without cost:read', fa
         const csv = (await exported(api, 'stock/stock-valuation', { search: SKU })).toString('utf8');
         expect(csv).toContain(SKU);
         if (mayCost) expect(csv).toMatch(COSTS);
-        else expect(csv).not.toMatch(COSTS);
+        else expect(csv).not.toMatch(COST_VALUE);
         const book = await exported(api, 'platform/masters', {});
         const cells = (await readXlsxFile<unknown>(book)).flatMap((sheet) => sheet.data.flat().map(String));
         expect(cells.join('|')).toContain(SKU);
         if (mayCost) expect(cells.join('|')).toMatch(/64321/);
-        else expect(cells.join('|')).not.toMatch(COSTS);
+        else expect(cells.join('|')).not.toMatch(COST_VALUE);
       } finally {
         await api.dispose();
       }

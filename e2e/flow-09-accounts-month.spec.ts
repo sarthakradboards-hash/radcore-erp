@@ -266,6 +266,9 @@ test('every day: the bank’s statement is uploaded, read by the worker, and mat
   await panel.getByRole('radio').first().check();
   await btn(panel, 'Match them').click();
   await expect(matched(NARRATION.out)).toBeVisible({ timeout: 20_000 });
+  // axe counts a button as too small while something covers it: the message at the foot, or the top bar after a scroll.
+  await expect(page.locator('.kit-toast')).toHaveAttribute('data-empty', 'true', { timeout: 10_000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
   await checkScreen(page, 'the bank statement, matched');
 });
 
