@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSession, seedOwnScope, seedPerson, seedRole, type Person } from './people.ts';
+import { apiSession, changePerson, seedOwnScope, seedPerson, seedRole, type Person } from './people.ts';
 import { seedMonthSales } from './seed-month.ts';
 
 // Serial, and slow: each test ends with the books check, which reads the invoices this file posts.
@@ -22,11 +22,8 @@ let hr: Person;
 let books: Person;
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
-  // Leave the page first: its reads that start after the cookies change (a place's valuation after the places list) would be refused.
-  await page.goto('about:blank');
-  await page.context().clearCookies();
   const a = await apiSession(baseURL, who.email);
-  await page.context().addCookies((await a.storageState()).cookies);
+  await changePerson(page, (await a.storageState()).cookies);
   await a.dispose();
 }
 // Costs show only to a request that says it comes from a page (sec-fetch-site), as the browser's do.
