@@ -217,6 +217,15 @@ test('a declined estimate sends the job to ready, not repaired', async ({ page }
   await page.reload();
   await page.getByRole('tab', { name: 'Estimate' }).click();
   await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('150');
+  // The first estimate: the save goes through, the send fails after the tab has redrawn for the new version, and it still says so.
+  const sending = '**/jobs/*/estimate/send';
+  await page.route(sending, async (route) => {
+    await expect(page.getByText('Estimate version 1, being priced.')).toBeVisible();
+    await route.abort('aborted');
+  });
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('That could not be saved. Try again.')).toBeVisible();
+  await page.unroute(sending);
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
   await page.getByLabel('Answer', { exact: true }).selectOption('declined');
