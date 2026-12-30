@@ -78,17 +78,16 @@ export const takeFrom = (batches: readonly { key: string; qty: string }[], want:
 
 /**
  * The batch boxes filled for a line, keeping what the person wrote (RAD-277): a box that differs from what was last filled
- * (`filled`) is theirs, emptied ones too, and only the rest of the quantity is spread over the other batches. `moved` is a
- * new item or place: a box the form emptied for that is nobody's.
+ * (`filled`) is theirs, emptied ones too, and only the rest of the quantity is spread over the other batches.
  */
 export function fillPick(batches: readonly { key: string; qty: string }[], want: string, current: Readonly<Record<string, string>>,
-  filled: Readonly<Record<string, string>>, moved: boolean) {
-  const theirs = Object.keys({ ...filled, ...current }).filter((k) => (current[k] ?? '') !== (filled[k] ?? '') && !(moved && (current[k] ?? '') === ''));
+  filled: Readonly<Record<string, string>>) {
+  const theirs = Object.keys({ ...filled, ...current }).filter((k) => (current[k] ?? '') !== (filled[k] ?? ''));
   const typed = theirs.map((k) => current[k]?.trim() ?? '').filter((q) => quantityString().safeParse(q).success);
   const left = typed.reduce((rest, q) => rest.minus(q), dec(quantityString().safeParse(want.trim()).success ? want.trim() : '0'));
   const next = takeFrom(batches.filter((b) => !theirs.includes(b.key)), left.gt(0) ? left.toString() : '0');
   const pick = { ...current };
   for (const k of Object.keys({ ...current, ...next })) if (!theirs.includes(k)) pick[k] = next[k] ?? '';
-  const kept = moved ? {} : Object.fromEntries(theirs.flatMap((k) => (filled[k] === undefined ? [] : [[k, filled[k]]])));
+  const kept = Object.fromEntries(theirs.flatMap((k) => (filled[k] === undefined ? [] : [[k, filled[k]]])));
   return { pick, filled: { ...kept, ...next } };
 }

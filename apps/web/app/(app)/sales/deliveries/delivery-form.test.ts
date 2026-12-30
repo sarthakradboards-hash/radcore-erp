@@ -49,15 +49,15 @@ it('empties the boxes a new tick no longer fills, so none shows an old number', 
 
 it('fills the oldest batches first, leaves what the person wrote, and refills only its own', () => {
   const stock = [{ key: 'old', qty: '3.000' }, { key: 'new', qty: '10.000' }];
-  const first = fillPick(stock, '5', {}, {}, true);
+  const first = fillPick(stock, '5', {}, {});
   expect(first.pick).toEqual({ old: '3', new: '2' });
   // A new quantity: its own boxes are done again.
-  const second = fillPick(stock, '2', first.pick, first.filled, false);
+  const second = fillPick(stock, '2', first.pick, first.filled);
   expect(second.pick).toEqual({ old: '2', new: '' });
   // The person empties the old batch and writes in the new: both stay, and a new quantity changes neither.
-  const theirs = fillPick(stock, '6', { old: '', new: '4' }, second.filled, false);
+  const theirs = fillPick(stock, '6', { old: '', new: '4' }, second.filled);
   expect(theirs.pick).toEqual({ old: '', new: '4' });
-  expect(fillPick(stock, '7', theirs.pick, theirs.filled, false).pick).toEqual({ old: '', new: '4' });
-  // Another place, its boxes emptied by the form: filled afresh, as far as there is.
-  expect(fillPick([{ key: 'old', qty: '1.000' }], '4', { old: '', new: '' }, first.filled, true).pick).toEqual({ old: '1', new: '' });
+  expect(fillPick(stock, '7', theirs.pick, theirs.filled).pick).toEqual({ old: '', new: '4' });
+  // Another place, its boxes emptied and nothing held as ours: filled afresh, as far as there is.
+  expect(fillPick([{ key: 'old', qty: '1.000' }], '4', { old: '', new: '' }, {}).pick).toEqual({ old: '1', new: '' });
 });

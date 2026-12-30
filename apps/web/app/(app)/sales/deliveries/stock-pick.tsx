@@ -13,7 +13,7 @@ import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { useBoxError } from '../../../../components/ui/form/form.tsx';
-import { countByBatch, fillPick, pickAfter, unlistedKeys } from './delivery-values.ts';
+import { countByBatch, fillPick, pickAfter, takeFrom, unlistedKeys } from './delivery-values.ts';
 import { StockElsewhere } from './stock-elsewhere.tsx';
 
 type Condition = (typeof UNIT_CONDITIONS)[number];
@@ -118,8 +118,18 @@ export function StockPick({ index, itemId, forDocument, fill = false, onSplit }:
   useEffect(() => {
     if (basis === '') return;
     const at = `${itemId} ${locationId}`;
-    const moved = filled.current.at !== at;
-    const { pick, filled: boxes } = fillPick(free, want, getValues(`lines.${index}.pick`), filled.current.boxes, moved);
+    let current = getValues(`lines.${index}.pick`);
+    let ours = filled.current.boxes;
+    if (filled.current.at === '') {
+      // A draft's saved numbers that are what filling would write are still ours, so a new quantity redoes them.
+      const would = takeFrom(free, want);
+      if (Object.keys({ ...would, ...current }).every((k) => (current[k] ?? '') === (would[k] ?? ''))) ours = would;
+    } else if (filled.current.at !== at) {
+      // Another item or place: what was written was for that one.
+      current = Object.fromEntries(Object.keys(current).map((k) => [k, '']));
+      ours = {};
+    }
+    const { pick, filled: boxes } = fillPick(free, want, current, ours);
     filled.current = { at, boxes };
     setValue(`lines.${index}.pick`, pick);
     // `basis` is everything the fill is worked out from, so typing in a batch box doesn't run it.
@@ -150,13 +160,13 @@ export function StockPick({ index, itemId, forDocument, fill = false, onSplit }:
   const needsUnknown = batches.length === 0 && (!stock.data.stocked || stock.data.mayGoNegative) && !unlisted.includes('unknown');
   const none = stock.data.stocked && dec(position).lte(0);
   const available = free.reduce((q, b) => (dec(b.qty).gt(0) ? q.plus(b.qty) : q), dec('0'));
-  const short = fills && !none && isQty(want.trim()) && available.lt(want.trim()) ? dec(want.trim()).minus(available) : null;
+  const short = fills && stock.data.stocked && !none && isQty(want.trim()) && available.lt(want.trim()) ? dec(want.trim()).minus(available) : null;
   return (
     <>
       {none ? <StockElsewhere itemId={itemId} locationId={locationId} place={stock.data.locationName} />
         : <p>{t('sales.delivery.form.onHand', { n: asWritten(position) })}</p>}
       {short === null ? null : <p role="status" className="auth-notice">{t('sales.delivery.form.short', { n: asWritten(short.toString()) })}</p>}
-      <fieldset>
+      {batches.length === 0 && !needsUnknown && unlisted.length === 0 ? null : <fieldset>
         <legend>{t('sales.delivery.form.batches')}</legend>
         <p className="kit-field-hint">{t('sales.delivery.form.batches.hint')}</p>
         {batches.map((b) => {
@@ -174,7 +184,7 @@ export function StockPick({ index, itemId, forDocument, fill = false, onSplit }:
           <TextField key={key} name={`lines.${index}.pick.${key}`} inputMode="decimal" autoComplete="off"
             label={t('sales.delivery.form.batch', { batch: t('sales.delivery.form.batch.gone'), n: '0' })} />
         ))}
-      </fieldset>
+      </fieldset>}
       {units === null ? null : (
         <fieldset>
           <legend>{t('sales.delivery.form.serials')}</legend>
