@@ -10,6 +10,7 @@ export async function shoot(page: Page, name: string) {
     for (const scheme of ['light', 'dark'] as const) {
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ colorScheme: scheme });
+      await page.evaluate((s) => { document.documentElement.dataset['theme'] = s; }, scheme);
       await page.screenshot({ path: `shots/${test.info().project.name}/${name}-${width}-${scheme}.png`, fullPage: true });
       const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       if (over > 0) console.log(`SIDEWAYS ${name} ${width} ${scheme} ${over}px`);
@@ -17,4 +18,5 @@ export async function shoot(page: Page, name: string) {
   }
   await page.setViewportSize(before);
   await page.emulateMedia({ colorScheme: 'light' });
+  await page.evaluate(() => { document.documentElement.dataset['theme'] = 'light'; });
 }
