@@ -9,6 +9,7 @@ import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts'
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { ReturnForm } from '../../return-form.tsx';
 import { returnToForm } from '../../return-values.ts';
+import { MaySave } from '../../../../may-save.tsx';
 
 export default function EditSupplierReturnPage() {
   const { id } = useParams<{ id: string }>();
@@ -22,7 +23,7 @@ export default function EditSupplierReturnPage() {
   if (r === undefined) return <p>{t('loading')}</p>;
   if (r.status !== 'draft') return <>{back}<p>{t('purchases.return.notDraft')}</p></>;
   return (
-    <>
+    <MaySave by={updateSupplierReturn}>
       {back}
       <h1 id="edit-return">{t('purchases.return.edit.title')}</h1>
       <ReturnForm labelledBy="edit-return" initial={returnToForm(r)} supplier={{ id: r.supplierId, name: r.supplierName }}
@@ -32,6 +33,6 @@ export default function EditSupplierReturnPage() {
           later(t('purchases.return.saved'));
           router.push(`/purchases/returns/${id}`);
         }} />
-    </>
+    </MaySave>
   );
 }
