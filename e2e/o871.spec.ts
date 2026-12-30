@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import { formatDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { as, btn, call, earlier, enc, focused, main, sql, today } from './o3.ts';
+import { as, btn, call, earlier, enc, focused, main, seedSales, sql, today } from './o3.ts';
 import { apiSignIn, seedPerson, seedReadyFile, seedRole, stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 test.use({ storageState: stateFor('admin'), actionTimeout: 15_000 });
@@ -126,4 +126,22 @@ test('871 the list, its groups and filter, a supplier and the dialog, at every w
   await btn(page, 'Register payment').focus(); await page.keyboard.press('Enter'); await expect(dialog(page)).toBeVisible(); await expect(amount(page)).toHaveValue('1234567.89'); await look('dialog');
   for (const [w, h] of [[1366, 768], [320, 640]] as const) { await page.setViewportSize({ width: w, height: h }); await pay(page).focus(); await page.waitForTimeout(200); const b = (await pay(page).boundingBox())!; if (b.y < 0 || b.y + b.height > h + 1) found.push(`dialog ${w}: its button is off screen ${JSON.stringify(b)}`); }
   await page.setViewportSize({ width: 1366, height: 768 }); await page.keyboard.press('Escape'); await expect(dialog(page)).toHaveCount(0); await page.waitForTimeout(300); say('cursor after Escape', await focused(page)); say('layout', found); expect(found).toEqual([]);
+});
+// auditor-web on cda57af7: after applying part of it, opening Apply again must show what is open now, also while the re-read is slow.
+test.describe('871 apply', () => { test.use({ expectedStatuses: [409, 422] });
+for (const side of ['payment', 'receipt'] as const) test(`871 apply part of a ${side}, open Apply again: the new open amount`, async ({ page, browser, baseURL }) => {
+  let partyId = '', bill = '', open = 0;
+  if (side === 'payment') { const s = await supplier(`T apply ${u}`, [[2, '500'], [0, '40']]); partyId = s.id; bill = s.numbers[0]!; open = 500; } else { const s = await seedSales(browser, baseURL!); partyId = s.dealerId; bill = s.overdue.number; open = 1050; }
+  const bank = (await call<{ items: { id: string; name: string }[] }>(api, 'get', `/money-accounts?input=${enc({})}`)).items.find((a) => /bank/i.test(a.name))!.id;
+  const { id } = await call<{ id: string }>(api, 'post', '/payments', { kind: side, partyId, amount: '300.00', accountId: bank, businessDate: today });
+  const box = page.getByLabel(new RegExp(`^Apply to ${bill}`)), show = (n: number) => `₹${n.toLocaleString('en-IN', { minimumFractionDigits: 2 })}`, labels = () => page.locator('label', { hasText: `Apply to ${bill}` }).allInnerTexts();
+  await page.goto(`/accounts/payments/${id}`); const start = btn(page, 'Apply to bills'); await start.click(); await expect(box).toBeVisible(); expect((await labels()).join()).toContain(show(open));
+  await page.route(/\/api\/(to-pay|parties|accounts|purchasing)[^?]*(\?|$)/, async (r) => { if (r.request().method() === 'GET') await new Promise((d) => setTimeout(d, 1200)); await r.continue(); });
+  for (const [amt, left] of [['100', open - 100], ['50.50', open - 150.5]] as const) {
+    await box.fill(amt); await btn(page, 'Apply it').click(); await expect(btn(page, 'Apply it')).toHaveCount(0, { timeout: 20_000 }); await start.click(); await expect(box).toBeVisible({ timeout: 20_000 });
+    const at = (await labels()).join(); await page.waitForTimeout(2500); say(`${side} after ${amt}: at once, then settled`, [at, await labels()]); expect(at).toContain(show(left)); expect((await labels()).join()).toContain(show(left)); }
+  // More than the bill or the money has left is refused, and nothing is applied.
+  await box.fill('200'); await btn(page, 'Apply it').click(); await expect(page.getByRole('alert').filter({ hasText: /./ }).first()).toBeVisible(); say(`${side} too much`, await page.getByRole('alert').allInnerTexts());
+  expect(Number((await sql('select open::text from radcore.v_open_bills where party_id = $1 order by due_date limit 1', [partyId]))[0]!['open'])).toBe(open - 150.5);
+});
 });
