@@ -1,6 +1,7 @@
 'use client';
 // A draft purchase bill rewritten whole (RAD-143 on RAD-138's updatePurchaseBill): its receipt lines named once the goods are in,
 // its file attached. A posted or cancelled bill isn't a draft any more, so it's refused (`wrong_status`, worded).
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getPurchaseBill, listPurchaseBills, updatePurchaseBill } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -18,7 +19,7 @@ export default function EditPurchaseBillPage() {
   const update = useApiMutation(updatePurchaseBill, { invalidates: [getPurchaseBill, listPurchaseBills] });
   const b = q.data;
   const back = <p><Link href={`/purchases/bills/${id}`}>{t('purchases.bill.backToBill')}</Link></p>;
-  if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('purchases.bill.missing')}</p></>;
+  if (q.error !== null) return <Missing back={back} text={t('purchases.bill.missing')} error={q.error} retry={q.refetch} />;
   if (b === undefined) return <p>{t('loading')}</p>;
   if (b.status !== 'draft') return <>{back}<p>{t('purchases.bill.notDraft')}</p></>;
   return (

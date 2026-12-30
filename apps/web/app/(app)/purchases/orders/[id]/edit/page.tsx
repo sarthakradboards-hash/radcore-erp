@@ -2,6 +2,7 @@
 // Editing a purchase order (RAD-143): a draft is rewritten whole; a placed one keeps its supplier and date and changes its
 // lines, which the server refuses above what was approved or the placer's limit (over_approved) and below what has come
 // in (po_received). A closed or cancelled PO isn't edited.
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getPurchaseOrder, listPurchaseOrders, updatePurchaseOrder } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -21,7 +22,7 @@ export default function EditPurchaseOrderPage() {
   const update = useApiMutation(updatePurchaseOrder, { invalidates: [getPurchaseOrder, listPurchaseOrders] });
   const po = q.data;
   const back = <p><Link href={`/purchases/orders/${id}`}>{t('purchases.back')}</Link></p>;
-  if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('purchases.missing')}</p></>;
+  if (q.error !== null) return <Missing back={back} text={t('purchases.missing')} error={q.error} retry={q.refetch} />;
   if (po === undefined) return <p>{t('loading')}</p>;
   if (po.status !== 'draft' && po.status !== 'placed') return <NotEditable href={`/purchases/orders/${id}`} status={po.status} />;
   const placed = po.status === 'placed';

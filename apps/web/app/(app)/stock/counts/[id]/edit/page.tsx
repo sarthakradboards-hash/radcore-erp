@@ -1,5 +1,6 @@
 'use client';
 // Editing a draft count (RAD-144): it's rewritten whole. A posted or cancelled count isn't edited.
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getStockCount, listStockCounts, updateStockCount } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -16,7 +17,7 @@ export default function EditStockCountPage() {
   const update = useApiMutation(updateStockCount, { invalidates: [getStockCount, listStockCounts] });
   const c = q.data;
   const back = <p><Link href={`/stock/counts/${id}`}>{t('stock.count.back')}</Link></p>;
-  if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('stock.count.missing')}</p></>;
+  if (q.error !== null) return <Missing back={back} text={t('stock.count.missing')} error={q.error} retry={q.refetch} />;
   if (c === undefined) return <p>{t('loading')}</p>;
   if (c.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('stock.err.wrong_status')}</p></>;
   return (

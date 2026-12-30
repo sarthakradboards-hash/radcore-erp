@@ -13,7 +13,7 @@ import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { announce } from '../../../../../components/ui/live-region.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
-import { RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
@@ -39,14 +39,10 @@ export default function LeadPage() {
   const move = useApiMutation(moveLead, { invalidates: [getLead, listLeads] });
   const [problem, setProblem] = useState<string | null>(null);
 
-  if (q.error !== null || listsQ.error !== null) {
-    return (
-      <>
-        <div role="alert" className="kit-form-alert">
-          {t('crm.missing')} <button type="button" className="kit-button" onClick={() => { void q.refetch(); void listsQ.refetch(); }}>{t('error.retry')}</button>
-        </div>
-      </>
-    );
+  const failure = q.error ?? listsQ.error;
+  if (failure !== null) {
+    return <Missing back={<Link href="/crm/board">{t('crm.board.title')}</Link>} text={t('crm.missing')} error={failure}
+      retry={() => { void q.refetch(); void listsQ.refetch(); }} />;
   }
   if (lead === undefined || lists === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);

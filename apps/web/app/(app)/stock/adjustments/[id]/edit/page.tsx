@@ -1,5 +1,6 @@
 'use client';
 // Editing a draft adjustment (RAD-144): it's rewritten whole. A posted or cancelled adjustment isn't edited.
+import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getStockAdjustment, listStockAdjustments, updateStockAdjustment } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -17,7 +18,7 @@ export default function EditStockAdjustmentPage() {
   const update = useApiMutation(updateStockAdjustment, { invalidates: [getStockAdjustment, listStockAdjustments] });
   const a = q.data;
   const back = <p><Link href={`/stock/adjustments/${id}`}>{t('stock.adjustment.back')}</Link></p>;
-  if (q.error !== null) return <>{back}<p role="alert" className="kit-form-alert">{t('stock.adjustment.missing')}</p></>;
+  if (q.error !== null) return <Missing back={back} text={t('stock.adjustment.missing')} error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
   if (a.status !== 'draft') return <>{back}<p role="alert" className="kit-form-alert">{t('stock.err.wrong_status')}</p></>;
   return (
