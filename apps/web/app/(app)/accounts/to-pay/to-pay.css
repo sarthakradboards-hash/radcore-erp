@@ -3,10 +3,9 @@
 .to-pay-line { color: var(--text-muted); font-size: var(--text-sm); }
 .to-pay-line > span { white-space: nowrap; }
 .to-pay-figure { font-weight: 700; }
-.to-pay-under { display: none; }
 .to-pay h2 { margin: var(--space-3) 0 0; font-size: var(--text-md); font-weight: 700; }
 .to-pay > .kit-field-hint { margin-block: var(--space-3); }
-.to-pay td:has(> .to-pay-line), .to-pay .kit-table-main thead th:last-child, .to-pay-bills th:last-child { display: none; }
+.to-pay td:has(> .to-pay-line), .to-pay .kit-table-main thead th:last-child, :is(.to-pay-bills, .to-pay-credits) th:last-child { display: none; }
 @media (max-width: 48rem) {
   .to-pay .kit-table-main td:has(> .to-pay-line) { display: block; grid-column: 2 / -1; }
   :is(.to-pay-bills, .to-pay-credits) thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -14,9 +13,9 @@
   :is(.to-pay-bills, .to-pay-credits) tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--space-3);
     padding: var(--space-2) var(--space-3); border-block-end: 1px solid var(--border-subtle); }
   :is(.to-pay-bills, .to-pay-credits) tbody tr:last-child { border-block-end: 0; }
-  /* A long bill number in the second column must not squeeze the first one away. */
-  .to-pay-credits tbody tr { grid-template-columns: minmax(0, 1fr) fit-content(60%); }
-  .to-pay-under { display: block; color: var(--text-muted); font-size: var(--text-sm); }
+  /* A bill's number may be 40 characters: it wraps in the line under the card's name, and the button sits below. */
+  .to-pay-credits .to-pay-line > span { white-space: normal; }
+  .kit-table .to-pay-credits td:has(> button) { grid-column: 1 / -1; }
   .kit-table :is(.to-pay-bills, .to-pay-credits) td { block-size: auto; padding: 0; border: 0; overflow-wrap: anywhere; }
   .kit-table :is(.to-pay-bills, .to-pay-credits) td[data-wide] { display: none; }
   .kit-table :is(.to-pay-bills, .to-pay-credits) td:has(> .to-pay-line) { display: block; grid-column: 1 / -1; grid-row: 2; }

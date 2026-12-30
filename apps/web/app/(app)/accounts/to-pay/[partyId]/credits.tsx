@@ -35,6 +35,12 @@ const doc = (table: string, id: string, number: string | null, entryNumber: stri
   return href === null ? number ?? entryNumber : <Link href={href}>{number}</Link>;
 };
 
+/** A credit's name, a return's linked to its page for someone who may open it. */
+function CreditName({ table, id, name }: { table: string; id: string; name: string }) {
+  const may = useMe().permissions.includes('purchasing:read');
+  return table === 'supplier_returns' && may ? <Link href={`/purchases/returns/${id}`}>{name}</Link> : name;
+}
+
 /** Starts the amount at the smaller of what's left of the credit and what's open on the chosen bill. */
 function Amount({ left, bills }: { left: string; bills: Supplier['bills'] }) {
   const { control, setValue } = useFormContext<{ bill: string; amount: string }>();
@@ -100,13 +106,13 @@ export function Credits({ supplier }: { supplier: Supplier }) {
                   <th scope="col" className="kit-numeric">{t('books.collect.bills.col.amount')}</th>
                   <th scope="col" className="kit-numeric">{t('books.toPay.credit.col.left')}</th>
                   <th scope="col">{t('books.toPay.credit.col.action')}</th>
+                  <th scope="col">{t('books.toPay.col.details')}</th>
                 </tr>
               </thead>
               <tbody>
                 {supplier.credits.map((c) => (
                   <tr key={`${c.table}:${c.id}`}>
-                    <td>{t(`books.toPay.credit.${c.table}`)} {c.number ?? c.entryNumber}
-                      <span className="to-pay-under">{formatDate(c.date)} · {t('books.collect.bills.col.amount')} {showCost(c.amount)}</span></td>
+                    <td>{t(`books.toPay.credit.${c.table}`)} <CreditName table={c.table} id={c.id} name={c.number ?? c.entryNumber} /></td>
                     <td data-wide className="kit-date">{formatDate(c.date)}</td>
                     <td data-wide className="kit-numeric">{showCost(c.amount)}</td>
                     <td className="kit-numeric to-pay-figure">{showCost(c.left)}</td>
@@ -115,6 +121,11 @@ export function Credits({ supplier }: { supplier: Supplier }) {
                         <button type="button" className="kit-button" aria-label={t('books.toPay.apply.for', { credit: c.number ?? c.entryNumber })}
                           onClick={() => setApplying(c)}>{t('books.toPay.apply')}</button>
                       )}
+                    </td>
+                    <td>
+                      <span className="to-pay-line">
+                        <span>{t('books.collect.bills.col.date')} {formatDate(c.date)}</span> · <span>{t('books.collect.bills.col.amount')} {showCost(c.amount)}</span>
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -135,21 +146,28 @@ export function Credits({ supplier }: { supplier: Supplier }) {
                   <th scope="col">{t('books.collect.bills.col.date')}</th>
                   <th scope="col" className="kit-numeric">{t('books.collect.bills.col.amount')}</th>
                   <th scope="col">{t('books.toPay.credit.col.action')}</th>
+                  <th scope="col">{t('books.toPay.col.details')}</th>
                 </tr>
               </thead>
               <tbody>
                 {supplier.applied.map((a) => (
                   <tr key={a.id}>
-                    <td>{a.creditNumber ?? a.creditEntryNumber}</td>
-                    <td>{doc(a.documentTable, a.documentId, a.documentNumber, a.documentEntryNumber)}</td>
-                    <td className="kit-date">{formatDate(a.date)}</td>
-                    <td className="kit-numeric to-pay-figure">{showCost(a.amount)}</td>
+                    <td><CreditName table={a.creditTable} id={a.creditId} name={a.creditNumber ?? a.creditEntryNumber} /></td>
+                    <td data-wide>{doc(a.documentTable, a.documentId, a.documentNumber, a.documentEntryNumber)}</td>
+                    <td data-wide className="kit-date">{formatDate(a.date)}</td>
+                    <td data-wide className="kit-numeric">{showCost(a.amount)}</td>
                     <td>
                       {!may || typeof a.amount !== 'string' ? null : (
                         <button type="button" className="kit-button" onClick={() => setUndoing(a.id)}
                           aria-label={t('books.toPay.undo.for', { amount: formatMoney(a.amount), bill: a.documentNumber ?? a.documentEntryNumber })}>
                           {t('books.toPay.undo')}</button>
                       )}
+                    </td>
+                    <td>
+                      <span className="to-pay-line">
+                        <span>{t('books.toPay.credit.col.bill')} {doc(a.documentTable, a.documentId, a.documentNumber, a.documentEntryNumber)}</span>
+                        {' · '}<span>{t('books.collect.bills.col.date')} {formatDate(a.date)}</span> · <span>{t('books.collect.bills.col.amount')} {showCost(a.amount)}</span>
+                      </span>
                     </td>
                   </tr>
                 ))}
