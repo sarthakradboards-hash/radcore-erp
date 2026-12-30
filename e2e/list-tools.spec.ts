@@ -6,10 +6,21 @@ import { stateFor } from './people.ts';
 test.use({ storageState: stateFor('admin') });
 
 test('the From and To boxes show the whole date, wide and on a phone', async ({ page }) => {
-  for (const [width, height] of [[1366, 768], [320, 640]] as const) {
+  for (const [width, height] of [[1366, 768], [360, 740], [320, 640]] as const) {
     await page.setViewportSize({ width, height });
     await page.goto('/sales/invoices');
-    if (width === 320) await page.getByRole('button', { name: 'Filters' }).click();
+    if (width < 768) {
+      // The button stays where it was when the filters open under it.
+      const filters = page.getByRole('button', { name: 'Filters' });
+      const before = (await filters.boundingBox())!;
+      await filters.click();
+      expect((await filters.boundingBox())!.y).toBe(before.y);
+      // The search box fills its row up to the button, and no card is wider than the screen.
+      const search = (await page.getByRole('searchbox').boundingBox())!;
+      expect(before.x - (search.x + search.width), `gap at ${width}px`).toBeLessThanOrEqual(12);
+      await page.getByRole('row').nth(1).waitFor();
+      expect(await page.locator('.kit-table-scroll').evaluate((e) => e.scrollWidth - e.clientWidth), `cards at ${width}px`).toBeLessThanOrEqual(0);
+    }
     for (const label of ['From date', 'To date']) {
       const box = page.getByLabel(label);
       await box.fill('2026-12-30');
