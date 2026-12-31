@@ -269,8 +269,18 @@ They are append-only with explicit reversals:
   - When a draft document is deleted and its lines go with it by cascade, the parent row no longer exists, and the
     trigger allows the delete.
   - An edit that keeps the totals can't slip past.
+  - **An item's name** (RAD-278). A document that posts and is handed to someone outside (invoice, credit note,
+    delivery, supplier return, job-work challan) stores each line's `item_name` as it posts, and prints and shows
+    that name; a draft shows the item's. A credit note's line copies its invoice line's. Lines posted before the
+    column hold the item's name on the day its migration ran. Quotes and orders don't post, and other documents
+    aren't handed out, so they show the item's name of today.
 - **Cancelling in a locked period.** A cancellation's mirror entries are dated with the cancellation's own
   business date, not the original's, so the period lock (`RA003`) applies to the day of the cancellation.
+
+**A stale save (RAD-278).** A record that several people edit whole (a lead, an order) answers its `version`, which
+is its row's `updated_at`, stamped by the database on every write (§5). The edit screen sends it back, and the save
+compares it with the locked row's first and is refused if it differs (`version_changed`), so the last save can't
+silently undo another's. A caller that reads the record under its own lock leaves it out.
 
 #### 7c. Triggers can't be captured or bypassed
 
