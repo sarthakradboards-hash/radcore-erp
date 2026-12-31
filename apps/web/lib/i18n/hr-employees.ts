@@ -5,6 +5,7 @@ export const hrEmployees = {
   'hr.employees.emptyLeft': 'Nobody has left.',
   'hr.employees.add': 'Add employee',
   'hr.employees.edit': 'Edit',
+  'hr.employees.useCode': 'Use {code}',
   'hr.employees.editTitle': 'Edit employee',
   'hr.employees.save': 'Save changes',
   'hr.employees.search': 'Search by code or name',
