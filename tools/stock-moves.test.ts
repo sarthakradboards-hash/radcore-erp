@@ -9,7 +9,7 @@ import { AppError, approvedFor, decideApproval, loadConfig, Settings, type Ctx, 
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addAdjustment, addCategory, addCount, addItem, addPlace, addTransfer, ADJUSTMENT_SERIES, adjustmentApprovalSpec, askAdjustmentApproval, askCountApproval,
-  cancelAdjustmentNow, cancelTransferNow, dropTransfer, requalifyTransfer, countApprovalSpec, getCountById, getTransferById, transferApprovalSpec,
+  cancelAdjustmentNow, cancelTransferNow, dropTransfer, requalifyTransfer, countApprovalSpec, getAdjustmentById, getCountById, getTransferById, transferApprovalSpec,
 } from '@radcore/lib-stock';
 import { getStockAdjustment, getStockCount, getStockTransfer } from '@radcore/lib-stock/contract';
 import { testSettings } from '@radcore/test-helpers';
@@ -360,6 +360,25 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     await decide(countApprovalSpec, boss, await run((ctx) => askCountApproval(ctx, { id })));
     const posted = await run((ctx) => getCountById(ctx, { id }));
     expect([posted.status, await onHand(at.itemId, store)]).toEqual(['posted', { qty: '6', value: '1200.00' }]);
+  });
+
+  // RAD-278 D-031 (ADR-008 §10): the approver sees each difference's value before approving; and a count where every
+  // line matches posts nothing.
+  it('shows a draft’s values as they would post, and posts a count with nothing differing', async () => {
+    const boss = await approver();
+    const at = await setup(['store'], { stock: '7', rate: '200' });
+    const [store] = at.places as [string];
+    const countedAt = await countedAfter(at.itemId);
+    const count = (qty: string) => run((ctx) => addCount(ctx, { locationId: store, countedAt, businessDate: DATE, reason: 'Month end',
+      lines: [{ itemId: at.itemId, batchId: at.batchId, qty: q(qty), serials: [] }] }));
+    const short = await count('5');
+    const found = await run((ctx) => addAdjustment(ctx, { locationId: store, businessDate: DATE, reason: 'Found',
+      lines: [{ itemId: at.itemId, direction: 'in', qty: q('3'), batches: [{ batchId: at.batchId, qty: q('3') }], serials: [], condition: null }] }));
+    const [c, a] = [await run((ctx) => getCountById(ctx, { id: short.id })), await run((ctx) => getAdjustmentById(ctx, { id: found.id }))];
+    expect([c.lines[0]?.value, a.lines[0]?.value]).toEqual(['400.00', '600.00']);
+    const same = await count('7');
+    await decide(countApprovalSpec, boss, await run((ctx) => askCountApproval(ctx, { id: same.id })));
+    expect((await run((ctx) => getCountById(ctx, { id: same.id }))).status).toBe('posted');
   });
 
   // §10: a serial found here but booked at another place is a transfer, not a gain here and a loss there.

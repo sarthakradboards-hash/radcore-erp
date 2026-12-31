@@ -30,6 +30,19 @@ async function gainRate(ctx: Ctx, itemId: string, locationId: string): Promise<R
   return price as Rate;
 }
 
+/** A draft difference's value as it would post now (ADR-008 §10, the approver sees it): at gainRate, null where there is
+ * no cost to go by. The posted value is the movement's own. */
+export async function expectedValue(ctx: Ctx, itemId: string, locationId: string, qty: string): Promise<Money | null> {
+  const size = dec(qty).abs();
+  if (size.isZero()) return roundMoney(size);
+  try {
+    return roundMoney(size.times(dec(await gainRate(ctx, itemId, locationId))));
+  } catch (e) {
+    if (e instanceof AppError && e.code === 'no_estimate') return null;
+    throw e;
+  }
+}
+
 /** Posts the outs and ins at `locationId`, a serialised shortage `scrapped` and a found unit `received` (with `batchNo`
  * as its batch, the document's number), and the netted entry. Answers each line's value, and the entry's id or null. */
 export async function postDifferences(ctx: Ctx, p: { sourceTable: string; sourceId: string; businessDate: string; locationId: string;
