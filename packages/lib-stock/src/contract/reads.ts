@@ -20,6 +20,8 @@ export const listStockOnHand = sessionContract('GET', '/stock/positions', 'stock
   output: listOf(z.object({
     ...item, unit: z.string(), locationId: idString(), locationName: z.string(), locationKind: z.enum(LOCATION_KIND_CODES),
     qty: quantityString({ signed: true }), value: cost(moneyString({ signed: true })),
+    // Serialised units here that are promised to an order or a booking.
+    held: quantityString(),
     batches: z.array(z.object({ batchId: idString().nullable(), batchNo: z.string().nullable(), qty: quantityString({ signed: true }) })),
   })),
 });

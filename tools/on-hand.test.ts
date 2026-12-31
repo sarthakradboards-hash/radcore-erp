@@ -7,7 +7,7 @@ import { openFinancialYear } from '@radcore/lib-accounts';
 import { quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
 import { loadConfig, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { addCategory, addItem, addPlace, onHand, postUnitEvents, SELL_DAMAGED_UNITS, type StockPosting, type UnitChange } from '@radcore/lib-stock';
+import { addCategory, addItem, addPlace, findUnits, listPositions, listUnitsPage, onHand, postUnitEvents, SELL_DAMAGED_UNITS, type StockPosting, type UnitChange } from '@radcore/lib-stock';
 import { getOnHand } from '@radcore/lib-stock/contract';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
@@ -105,6 +105,14 @@ describe.skipIf(!url || !superUrl)('stock on hand', { timeout: 30_000 }, () => {
     const units = async (forDocument?: string) =>
       ((await read(at.itemId, at.showroom, forDocument === undefined ? {} : { forDocument })).units?.items ?? []).map((u) => [u.serialNo, u.heldForThis]);
     expect(await units()).toEqual([[free, false]]);
+    // Typed without its hyphen, and in small letters, the serial still finds its unit (D-027): the picker, the unit list and Find.
+    const bare = (free ?? '').replace('-', '').toLowerCase();
+    expect((await read(at.itemId, at.showroom, { q: bare })).units?.items.map((u) => u.serialNo)).toEqual([free]);
+    expect((await run((ctx) => listUnitsPage(ctx, { filter: { search: bare }, limit: 5 }))).items.map((u) => u.serialNo)).toEqual([free]);
+    expect((await run((ctx) => findUnits(ctx, bare.slice(0, 6), 5))).map((u) => u.title)).toContain(free);
+    // The list of what's on hand says how many are held (D-064): two promised above.
+    const [row] = (await run((ctx) => listPositions(ctx, { filter: { itemId: at.itemId, locationId: at.showroom }, limit: 5 }))).items;
+    expect([row?.qty, row?.held]).toEqual(['4.000', '2.000']);
     expect((await units(`sales_order_lines:${myLine}`)).toSorted()).toEqual([[free, false], [mine, true]].toSorted());
     // The position counts every unit here, promised or damaged; the pick list doesn't.
     expect((await read(at.itemId, at.showroom)).position).toBe('4.000');

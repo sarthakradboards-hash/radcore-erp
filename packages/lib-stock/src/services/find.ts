@@ -3,7 +3,7 @@
 import { escapeLike, items, searchWords, stockTx, units } from '@radcore/db/stock';
 import type { Ctx } from '@radcore/lib-platform';
 import { asc, eq, like, or } from 'drizzle-orm';
-import { chassisKey, serialKey } from '../engine/units.ts';
+import { chassisKey, serialBare, serialKey } from '../engine/units.ts';
 
 /** At most `limit` items, for the search box; none for someone without items:read. */
 export async function findItems(ctx: Ctx, text: string, limit: number): Promise<{ id: string; title: string; detail: string | null }[]> {
@@ -21,7 +21,8 @@ export async function findUnits(ctx: Ctx, text: string, limit: number): Promise<
   if (serial.length < 3 || !ctx.can('stock:read')) return [];
   const rows = await stockTx(ctx).select({ id: units.id, title: units.serialNo, item: items.name, chassisNo: units.chassisNo }).from(units)
     .innerJoin(items, eq(items.id, units.itemId))
-    .where(or(like(units.serialKey, `%${escapeLike(serial)}%`), chassis.length < 3 ? undefined : like(units.chassisKey, `%${escapeLike(chassis)}%`)))
+    .where(or(like(units.serialKey, `%${escapeLike(serial)}%`),
+      chassis.length < 3 ? undefined : or(like(serialBare, `%${escapeLike(chassis)}%`), like(units.chassisKey, `%${escapeLike(chassis)}%`))))
     .orderBy(asc(units.serialKey), asc(units.id)).limit(limit);
   return rows.map((r) => ({ id: r.id, title: r.title, detail: r.chassisNo === null ? r.item : `${r.item} · ${r.chassisNo}` }));
 }

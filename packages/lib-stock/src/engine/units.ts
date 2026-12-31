@@ -9,7 +9,7 @@ import { items, stockTx, unitEvents, units } from '@radcore/db/stock';
 import { holdPeriod } from '@radcore/lib-accounts';
 import { dec, type UnitCondition, type UnitEventKind } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, inArray, isNotNull, ne, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 /** One unit on a stock line: its serial, and on goods in, which of the line's batches it came in (when the line has
@@ -50,6 +50,9 @@ export type UnitEventRow = {
 export const serialKey = (serialNo: string): string => serialNo.toUpperCase().replace(/\s/g, '');
 /** A chassis number as `units.chassis_key` holds it: upper case, without spaces or hyphens. */
 export const chassisKey = (chassisNo: string): string => chassisNo.toUpperCase().replace(/[\s-]/g, '');
+/** For searching only (D-027): `serial_key` without its hyphens, to compare with `chassisKey(text)`. The key itself keeps them (ADR-006 §5).
+ * shortcut: no index reads this; add an expression index when the units pass a hundred thousand. */
+export const serialBare = sql<string>`replace(${units.serialKey}, '-', '')`;
 
 /** Whether an item is serialised, and its unit with this serial as it stands, or null: for another library judging a
  * unit before it promises it (a booking, RAD-117). With `lock`, the unit's row is held FOR UPDATE, so what's judged
