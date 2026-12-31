@@ -44,6 +44,7 @@ type Props<T> = {
 export function Picker<T>({ label, hint, placeholder, value, onChange, query, onQueryChange, options, optionKey, optionLabel,
   optionDetail, loading = false, error = null, actions = [], fieldRef, invalid, required = false }: Props<T>) {
   const [open, setOpen] = useState(false);
+  const pop = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const hintId = useId();
@@ -61,8 +62,10 @@ export function Picker<T>({ label, hint, placeholder, value, onChange, query, on
   const [action] = rows.loading ? [] : rows.actions;
   const firstRow = top !== undefined ? optionKey(top) : action === undefined ? '' : `action:${action.key}`;
   const highlight = moved.matches === matches && moved.key !== '' ? moved.key : firstRow;
+  // A listbox with nothing to choose fails the accessibility check, so then only the words show (RAD-277).
+  const listed = shown && (rows.options.length > 0 || (!rows.loading && rows.actions.length > 0));
   // cmdk always marks its input expanded; say whether the list is really showing.
-  useEffect(() => { input.current?.setAttribute('aria-expanded', String(shown)); });
+  useEffect(() => { input.current?.setAttribute('aria-expanded', String(listed)); });
   // cmdk sets aria-activedescendant only after an arrow press, so the option it highlights by itself when results
   // arrive (the only one, often) was never announced (e2e, RAD-54). This follows its highlight instead.
   useEffect(() => {
@@ -90,13 +93,15 @@ export function Picker<T>({ label, hint, placeholder, value, onChange, query, on
   // The list's place follows the box as the page, a dialog or the list itself changes.
   useLayoutEffect(() => {
     const box = input.current;
-    const options = list.current;
-    if (!shown || box === null || options === null) return;
-    options.showPopover?.();
-    const place = () => placeList(box, options);
+    const over = pop.current;
+    const field = box?.closest('.kit-picker');
+    if (!shown || box === null || over === null || !field) return;
+    over.showPopover?.();
+    const place = () => placeList(box, over);
     place();
     const watch = new MutationObserver(place);
-    watch.observe(options, { subtree: true, childList: true });
+    watch.observe(over, { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden'] });
+    watch.observe(field, { childList: true }); // a refusal's message coming or going
     window.addEventListener('scroll', place, true);
     window.addEventListener('resize', place);
     window.visualViewport?.addEventListener('resize', place);
@@ -107,7 +112,7 @@ export function Picker<T>({ label, hint, placeholder, value, onChange, query, on
       window.removeEventListener('resize', place);
       window.visualViewport?.removeEventListener('resize', place);
       window.visualViewport?.removeEventListener('scroll', place);
-      options.hidePopover?.();
+      over.hidePopover?.();
     };
   }, [shown]);
 
@@ -123,6 +128,8 @@ export function Picker<T>({ label, hint, placeholder, value, onChange, query, on
         onKeyDown={(e) => {
           // Escape closes the list first; a dialog the picker sits in closes on the next Escape.
           if (e.key === 'Escape' && shown) { e.preventDefault(); setOpen(false); }
+          // Closed with typed text in the box (a save refused from here, by Enter): the arrow brings the list back.
+          if (e.key === 'ArrowDown' && !shown && query.trim() !== '') { e.preventDefault(); setOpen(true); }
           // Until the answer for this text is in, the rows are the last text's: a fast typist or a scanner would pick a
           // wrong record (RAD-277). cmdk leaves a prevented Enter alone.
           if (e.key === 'Enter' && query.trim() !== '' && loading) e.preventDefault();
@@ -153,9 +160,12 @@ export function Picker<T>({ label, hint, placeholder, value, onChange, query, on
           }} onBlur={() => { setOpen(false); setLeft(rows); setMoved({ matches: '', key: '' }); }}
           onValueChange={(text) => { setOpen(true); onQueryChange(text); }} />
         {/* Pressing an option would blur the input and close the list before the click lands. */}
-        <Command.List ref={list} popover="manual" hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
-          {rows.loading && rows.options.length === 0 ? <Command.Loading>{t('kit.picker.searching')}</Command.Loading> : null}
-          {!rows.loading && error === null && rows.options.length === 0 ? <div cmdk-empty="">{t('kit.picker.none', { query: query.trim() })}</div> : null}
+        <div ref={pop} popover="manual" className="kit-picker-pop" hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
+          <div aria-live="polite">
+            {rows.options.length > 0 ? null : rows.loading ? <div className="kit-picker-note">{t('kit.picker.searching')}</div>
+              : error === null ? <div className="kit-picker-note">{t('kit.picker.none', { query: query.trim() })}</div> : null}
+          </div>
+          <Command.List ref={list} hidden={!listed}>
           {rows.options.map((option) => (
             <Command.Item key={optionKey(option)} value={optionKey(option)} onSelect={() => choose(option)}>
               <span>{optionLabel(option)}</span>
@@ -165,7 +175,8 @@ export function Picker<T>({ label, hint, placeholder, value, onChange, query, on
           {rows.loading ? null : rows.actions.map((a) => (
             <Command.Item key={a.key} value={`action:${a.key}`} onSelect={() => { setOpen(false); a.onSelect(); }}>{a.label}</Command.Item>
           ))}
-        </Command.List>
+          </Command.List>
+        </div>
       </Command>
       {hint === undefined ? null : <p id={hintId} className="kit-field-hint">{hint}</p>}
       {invalid === undefined ? null : <p id={invalidId} className="kit-field-error">{invalid}</p>}
