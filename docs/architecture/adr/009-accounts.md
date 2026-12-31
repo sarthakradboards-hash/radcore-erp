@@ -177,7 +177,7 @@ the line's own account for a service bill's charge or an expense.
   filings not undone. Marking is refused unless:
   - the month has ended (`month_not_ended`), so the current month can never be marked;
   - the month before is filed for that return, or this is `gst.filing_start`, the first month RadCore files, set at
-    go-live (`filing_gap`, `filing_start_not_set`).
+    go-live (`filing_gap`, `filing_before_start`, `filing_start_not_set`).
   Marking moves that return's `…_through` to the month's last day.
 - **The snapshot** is what the books said when it was filed: the month's `gst` lines summed by document, account and
   entry kind, and, once ADR-010 builds them, the return's own tables. It's kept for good, so a later difference can
