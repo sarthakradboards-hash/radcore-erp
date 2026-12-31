@@ -34,9 +34,9 @@ export type Figures = { total: string; paid: string; left: string; issues: reado
 
 /** The bill's figures from the server's preview (invoices:write, read only): the total, what the payments leave, and the checks that would
  * need an approval. `onFigures` tells the page the total shown, so a save can tell when the figures moved since the cashier looked. */
-export function Preview({ onFigures, refusal, schema = quickBillSchema }: { onFigures: (figures: Figures | null) => void;
+export function Preview({ onFigures, refusalRef, schema = quickBillSchema }: { onFigures: (figures: Figures | null) => void;
   /** Kept at what the server refused of the bill as last read, for the button that moves on. */
-  refusal?: RefObject<readonly Issue[]> | undefined;
+  refusalRef?: RefObject<readonly Issue[]> | undefined;
   schema?: ReturnType<typeof newInvoiceSchema> | typeof quickBillSchema | undefined }) {
   const { control } = useFormContext<QuickBillInput>();
   const values = useWatch({ control });
@@ -58,8 +58,9 @@ export function Preview({ onFigures, refusal, schema = quickBillSchema }: { onFi
   // Quick bill's foot already shows these figures, so there the list is read, not shown. New invoice also shows its tax.
   const unseen = schema === quickBillSchema ? 'visually-hidden' : undefined;
   useEffect(() => { onFigures(data === undefined ? null : { total: data.total, paid: data.paid, left: data.left, issues: data.issues, lines: data.lines }); }, [data, onFigures]);
-  const refused = data === undefined && preview.error instanceof ApiError ? preview.error.envelope.issues : null;
-  useEffect(() => { if (refusal !== undefined) refusal.current = refused ?? []; }, [refused, refusal]);
+  // Only while the bill is still the one judged: an answer about an older quantity must not hold the button.
+  const refused = data === undefined && settled === JSON.stringify(bill) && preview.error instanceof ApiError ? preview.error.envelope.issues : null;
+  useEffect(() => { if (refusalRef !== undefined) refusalRef.current = refused ?? []; }, [refused, refusalRef]);
   if (input === null) return null;
   // A failed refresh keeps the figures already read; only a bill never read is an error.
   if (data === undefined && preview.error !== null) {

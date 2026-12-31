@@ -9,7 +9,7 @@ import { and, asc, count, eq, gt, inArray, isNull, like, min, or, sum as total }
 import { z } from 'zod';
 import type { getOnHand } from '../contract.ts';
 import { NEGATIVE_STOCK } from '../engine/stock.ts';
-import { chassisKey, SELL_DAMAGED_UNITS, serialBare, serialKey } from '../engine/units.ts';
+import { chassisKey, SELL_DAMAGED_UNITS, serialKey, unitsWrittenLike } from '../engine/units.ts';
 import { batchQuantities, netQty } from '../rules/on-hand.ts';
 
 // A unit in any of these can be picked, and a damaged one too where stock.sell_damaged_units allows it (Sarthak on RAD-112).
@@ -21,9 +21,6 @@ const ORDER_KINDS = SELLABLE.filter((k) => k !== 'service_bay');
 const BACKSLASH = String.fromCharCode(92);
 /** A LIKE pattern for keys starting with `key`, its % and _ taken literally. */
 export const prefix = (key: string) => `${[...key].map((c) => ('%_'.includes(c) || c === BACKSLASH ? BACKSLASH + c : c)).join('')}%`;
-
-/** A serial typed without its hyphens; nothing for a text of hyphens alone, which would match every unit. */
-export const bareStartsWith = (text: string) => (chassisKey(text) === '' ? undefined : like(serialBare, prefix(chassisKey(text))));
 
 /** GET /stock/on-hand. */
 export async function onHand(ctx: Ctx, input: In<typeof getOnHand>): Promise<Out<typeof getOnHand>> {
@@ -91,13 +88,14 @@ const pickableConditions = (ctx: Ctx) => (ctx.settings.get(SELL_DAMAGED_UNITS) ?
 async function pickable(ctx: Ctx, input: In<typeof getOnHand>) {
   const line = input.forDocument?.split(':')[1] ?? null;
   const key = cursorOf(z.object({ serialKey: z.string().max(80), id: z.uuid() }), input.after);
+  const bare = input.q === undefined ? [] : await unitsWrittenLike(ctx, input.q);
   const rows = await stockTx(ctx).select({ id: units.id, serialNo: units.serialNo, serialKey: units.serialKey, chassisNo: units.chassisNo,
     condition: units.condition, promisedTo: units.promisedTo, batchId: units.batchId, batchNo: batches.batchNo }).from(units)
     .leftJoin(batches, eq(batches.id, units.batchId))
     .where(and(eq(units.itemId, input.itemId), eq(units.locationId, input.locationId), eq(units.ownership, 'ours'),
       inArray(units.condition, pickableConditions(ctx)),
       line === null ? isNull(units.promisedTo) : or(isNull(units.promisedTo), eq(units.promisedTo, line)),
-      input.q === undefined ? undefined : or(like(units.serialKey, prefix(serialKey(input.q))), bareStartsWith(input.q), like(units.chassisKey, prefix(chassisKey(input.q)))),
+      input.q === undefined ? undefined : or(like(units.serialKey, prefix(serialKey(input.q))), inArray(units.id, bare), like(units.chassisKey, prefix(chassisKey(input.q)))),
       key === undefined ? undefined : or(gt(units.serialKey, key.serialKey), and(eq(units.serialKey, key.serialKey), gt(units.id, key.id)))))
     .orderBy(asc(units.serialKey), asc(units.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (last) => ({ serialKey: last.serialKey, id: last.id }));

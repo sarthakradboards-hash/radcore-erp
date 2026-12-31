@@ -329,14 +329,14 @@ export function PlaceBox({ options }: { options: { value: string; label: string 
 }
 
 /** The button that goes to payment: it needs a line, and goes only when the lines are right (a quantity of 0 or none is said on its line). */
-function ToPayment({ figures, refusal, onClick }: { figures: Figures | null; refusal: RefObject<readonly Issue[]>; onClick: () => void }) {
+function ToPayment({ figures, refusalRef, onClick }: { figures: Figures | null; refusalRef: RefObject<readonly Issue[]>; onClick: () => void }) {
   const { control, trigger, setError } = useFormContext<QuickBillInput>();
   const n = useWatch({ control, name: 'lines' }).length;
   return (
     <Foot figures={figures} sub={t('sales.quick.lines.n', { n: String(n) })}>
       <ActButton primary missing={n === 0 ? t('sales.quick.line.none') : undefined} onClick={async () => {
         if (!(await trigger('lines'))) return;
-        const refused = refusal.current.filter((i) => i.path[0] === 'lines'); // Refused by the server already: said on its line (D-061).
+        const refused = refusalRef.current.filter((i) => i.path[0] === 'lines'); // Refused by the server already: said on its line (D-061).
         refused.forEach((i, k) => setError(i.path.join('.') as `lines.${number}.qty`, { message: i.message }, { shouldFocus: k === 0 }));
         if (refused.length === 0) onClick();
       }}>{t('sales.quick.to.payment')}</ActButton>
@@ -358,7 +358,7 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
   const places = usePlaces('');
   const heading = useRef<HTMLHeadingElement>(null);
   const moved = useRef(false);
-  const refusal = useRef<readonly Issue[]>([]);
+  const refusalRef = useRef<readonly Issue[]>([]);
   // Focus goes to the step's heading when the step changes (not on the first draw).
   useEffect(() => { if (moved.current) heading.current?.focus(); moved.current = true; }, [step]);
   // A select's chosen value is lost if its options arrive after it, so the form waits for the places.
@@ -373,10 +373,10 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
       }}>
       <h2 ref={heading} tabIndex={-1} className="visually-hidden">{t(`sales.quick.step.${step}`)}</h2>
       {step === 'items' ? (
-        <Counter figures={figures} foot={<ToPayment figures={figures} refusal={refusal} onClick={() => setStep('payment')} />}
+        <Counter figures={figures} foot={<ToPayment figures={figures} refusalRef={refusalRef} onClick={() => setStep('payment')} />}
           below={<Below>{below}</Below>}
           before={<><CustomerBox /><TextField name="businessDate" label={t('sales.quick.date')} type="date" /><PlaceBox options={places.options} /></>}>
-          <Preview onFigures={onFigures} refusal={refusal} />
+          <Preview onFigures={onFigures} refusalRef={refusalRef} />
         </Counter>
       ) : (
         <div className="bill" ref={keepClearOfBar}>

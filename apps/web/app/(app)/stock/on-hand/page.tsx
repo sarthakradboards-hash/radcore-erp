@@ -17,7 +17,7 @@ type Row = z.output<typeof listStockOnHand.output>['items'][number];
 const columns: Column<Row>[] = [
   { id: 'item', header: t('stock.line.item'), cell: (r) => `${r.name} (${r.sku})` },
   { id: 'place', header: t('stock.place'), cell: (r) => r.locationName },
-  { id: 'qty', header: t('stock.onHand.qty'), numeric: true, cell: (r) => `${asWritten(r.qty)} ${r.unit}${Number(r.held) > 0
+  { id: 'qty', header: t('stock.onHand.qty'), numeric: true, cell: (r) => `${asWritten(r.qty)} ${r.unit}${dec(r.held).gt(0)
     ? ` · ${t('stock.onHand.held', { held: asWritten(r.held), free: asWritten(dec(r.qty).minus(r.held).toString()) })}` : ''}` },
   { id: 'batches', header: t('stock.line.batch'), cell: (r) => r.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asWritten(b.qty)})`).join(', ') },
   { id: 'value', header: t('stock.line.value'), numeric: true, cell: (r) => <Value x={r.value} /> },

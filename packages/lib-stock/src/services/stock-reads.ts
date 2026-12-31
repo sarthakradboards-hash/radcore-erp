@@ -7,9 +7,9 @@ import { type Ctx, cursorOf, found, pageRows } from '@radcore/lib-platform';
 import { and, asc, count, eq, inArray, isNotNull, isNull, like, lte, ne, or, sum as total, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getStockUnit, listStockOnHand, listStockUnits, stockValuationContract } from '../contract.ts';
-import { chassisKey, serialKey } from '../engine/units.ts';
+import { chassisKey, serialKey, unitsWrittenLike } from '../engine/units.ts';
 import { batchQuantities, netQty } from '../rules/on-hand.ts';
-import { bareStartsWith, prefix } from './on-hand.ts';
+import { prefix } from './on-hand.ts';
 
 const POSITION_KEY = z.object({ sku: z.string().max(200), code: z.string().max(80), itemId: z.uuid(), locationId: z.uuid() });
 const UNIT_KEY = z.object({ serialKey: z.string().max(80), id: z.uuid() });
@@ -140,11 +140,12 @@ const unitOut = (u: { id: string; serialNo: string; chassisNo: string | null; it
 export async function listUnitsPage(ctx: Ctx, input: In<typeof listStockUnits>): Promise<Out<typeof listStockUnits>> {
   const f = input.filter;
   const key = cursorOf(UNIT_KEY, input.after);
+  const bare = f.search === undefined ? [] : await unitsWrittenLike(ctx, f.search);
   const rows = await unitsFrom(ctx).where(and(
     f.itemId === undefined ? undefined : eq(units.itemId, f.itemId),
     f.locationId === undefined ? undefined : eq(units.locationId, f.locationId),
     f.ownership === undefined ? undefined : eq(units.ownership, f.ownership),
-    f.search === undefined ? undefined : or(like(units.serialKey, prefix(serialKey(f.search))), bareStartsWith(f.search), like(units.chassisKey, prefix(chassisKey(f.search)))),
+    f.search === undefined ? undefined : or(like(units.serialKey, prefix(serialKey(f.search))), inArray(units.id, bare), like(units.chassisKey, prefix(chassisKey(f.search)))),
     after([units.serialKey, units.id], key && [key.serialKey, key.id], 'asc'),
   )).orderBy(asc(units.serialKey), asc(units.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (last) => ({ serialKey: last.serialKey, id: last.id }));
