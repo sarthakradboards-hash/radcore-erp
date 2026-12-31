@@ -152,13 +152,20 @@ test.describe('stores, receiving', () => {
   test.use({ storageState: stateFor('stores') });
 
   test('records the arrival against the order: its lines come in with what is left to come, into the store and the rejects place', async ({ page }) => {
+    const places = (u: URL) => u.pathname === '/api/stock/locations';
+    await page.route(places, (route) => route.abort('aborted'));
     await page.goto('/purchases/receipts/new');
+    // A dropped read of the places says so, and "Try again" keeps what was typed.
+    await page.getByLabel(/^Supplier’s challan/).fill(`DC-${u}`);
+    await page.unroute(places);
+    await btn(page, 'Try again').click();
+    await expect(page.getByLabel('Accepted goods go to').getByRole('option', { name: PLACES.store.name })).toBeAttached();
+    await expect(page.getByLabel(/^Supplier’s challan/)).toHaveValue(`DC-${u}`);
     await pick(page, /^Purchase order$/, run.poNumber);
     await btn(page, 'Bring in its lines').click();
     await expect(page.getByText(`Against purchase order ${run.poNumber} from ${SUPPLIER.name}.`)).toBeVisible();
     await page.getByLabel('Accepted goods go to').selectOption({ label: PLACES.store.name });
     await expect(page.getByLabel('Rejected goods go to'), 'asked only at QC').toHaveCount(0);
-    await page.getByLabel(/^Supplier’s challan/).fill(`DC-${u}`);
     for (const [n, item] of ITEMS.entries()) await expect(lineSet(page, n + 1).getByLabel('Received')).toHaveValue(String(item.qty));
     await expectAccessible(page);
     await btn(page, 'Save the arrival').click();

@@ -2,6 +2,7 @@
 // What the goods receipt screens share (RAD-143 on RAD-137's contracts): the row types read off lib-purchasing's contracts, the
 // places a receipt can name, the refusals in the screen's words, the status bar's steps and the lines of a receipt as a table.
 // What posting wrote (the accepted and rejected quantities, their values, the batches and the units) is empty on a draft.
+import { useState } from 'react';
 import { formatMoney, type Masked } from '@radcore/lib-common';
 import type { getGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import { listLocationKinds, listLocations } from '@radcore/lib-stock/contract';
@@ -47,7 +48,12 @@ export function usePlaceChoices(current: string, want: 'sellable' | 'rejected', 
     const off = name !== null && places.error === null;
     options.push({ value: current, label: off ? t('inward.place.off', { name }) : name ?? t('inward.place.unknown') });
   }
-  return { options, ready: !places.isPending && !kinds.isPending, error: places.error, retry: places.refetch };
+  // A select's chosen value is lost if its options arrive after it, so a form waits for the first answer. It stays ready after
+  // that: "Try again" reads anew, and swapping the form for "Loading…" would lose what was typed.
+  const [drawn, setDrawn] = useState(false);
+  const read = !places.isPending && !kinds.isPending;
+  if (read && !drawn) setDrawn(true);
+  return { options, ready: drawn || read, error: places.error, retry: places.refetch };
 }
 
 const batchText = (b: ReceiptLine['batches'][number]) => (b.batchNo === '' ? t('inward.line.batchOwn') : b.batchNo);
