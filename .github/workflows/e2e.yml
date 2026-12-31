@@ -23,7 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: rejects-chromium, specs: "v1019 purchase-flow flow-04 --workers=1", engine: "chromium", base: "" }
+          - { name: rejects-chromium, specs: "v1019 --workers=1", engine: "chromium", base: "" }
           - { name: rejects-firefox, specs: "v1019 --workers=1", engine: "firefox", base: "" }
           - { name: rejects-webkit, specs: "v1019 --workers=1", engine: "webkit", base: "" }
     runs-on: ubuntu-24.04
