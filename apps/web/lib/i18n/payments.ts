@@ -36,7 +36,6 @@ export const payments = {
   'books.pay.approvals.err.exceeds_credit': 'That’s more than is left of the credit note, so it can only be rejected.',
   'books.pay.title': 'Record a payment',
   'books.pay.intro': 'Money received from a customer, or paid to a supplier. A receipt can then be applied to the customer’s open bills. Recording moves money, so it needs a session signed in with the second factor.',
-  'books.pay.err.noWrite': 'You don’t have permission to record payments.',
   'books.pay.kind': 'What it is',
   'books.pay.kind.receipt': 'A receipt: money received from a customer',
   'books.pay.kind.payment': 'A payment: money paid to a supplier',

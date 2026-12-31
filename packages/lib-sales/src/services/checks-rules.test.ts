@@ -40,6 +40,12 @@ describe('discountPercent', () => {
 });
 
 describe('overDiscount', () => {
+  it('counts a rate less than a paisa under the list rate as the list rate, at a 0% limit too', () => {
+    // 1000.00 with 18% GST is 847.457627 before it.
+    expect([overDiscount('847.457627', '847.45', '0'), overDiscount('100.0099', '100', '0'), overDiscount('100.01', '100', '0')])
+      .toEqual([false, false, true]);
+  });
+
   it('is over only below list × (1 − limit), exactly, where the rounded percent would say otherwise', () => {
     expect([overDiscount('1000', '900', '10'), overDiscount('1000', '899.99', '10'), overDiscount('1000', '1000', '0'),
       overDiscount('1000', '999.99', '0'), overDiscount(null, '1', '0'), overDiscount('1000', '1100', '0')])

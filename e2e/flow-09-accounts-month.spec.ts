@@ -13,6 +13,7 @@ import { axeViolations, expect, test } from './fixtures.ts';
 import { apiSignIn, seedCompany, seedPerson, type Person } from './people.ts';
 import { seedMonthSales, type MonthSale } from './seed-month.ts';
 import { openYearFor } from './seed-stock.ts';
+import { monthText } from '../apps/web/lib/month.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 240_000, retries: 0 });
 // The refusals the month meets on purpose, and an upload the worker hasn't checked yet.
@@ -21,6 +22,7 @@ test.use({ expectedStatuses: [409, 422], actionTimeout: 30_000 });
 const today = indiaDate(new Date());
 /** The month two before this one, as YYYY-MM. */
 const MONTH = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 3, 1)).toISOString().slice(0, 7);
+const SAID = monthText(MONTH); // as the screens say it
 const day = (n: number) => `${MONTH}-${String(n).padStart(2, '0')}`;
 const LAST = new Date(Date.UTC(Number(MONTH.slice(0, 4)), Number(MONTH.slice(5, 7)), 0)).toISOString().slice(0, 10);
 const dmy = (iso: string) => iso.split('-').reverse().join('-');
@@ -294,7 +296,7 @@ test('month end: GSTR-1 shows the month’s invoices, and its portal file downlo
   await checkScreen(page, 'GSTR-1');
 
   const download = page.waitForEvent('download');
-  await btn(page, `Download the GSTR-1 file for ${MONTH}`).click();
+  await btn(page, `Download the GSTR-1 file for ${SAID}`).click();
   const saved = await download;
   const file = JSON.parse(await readFile(await saved.path(), 'utf8')) as {
     gstin: string; fp: string;
@@ -323,13 +325,13 @@ test('month end: GSTR-3B from the same records, with a 4(B)(2) reversal', async 
   expect((await cellsOf(page, t31, '(a) Taxable outward supplies')).filter((c) => c === formatMoney('2700.00'))).toHaveLength(2);
   expect((await cellsOf(page, t4, '4(A)(5) All other credit')).filter((c) => c === formatMoney('900.00'))).toHaveLength(2);
 
-  const adjust = page.getByRole('region', { name: `Add a reversal or reclaim for ${MONTH}` });
+  const adjust = page.getByRole('region', { name: `Add a reversal or reclaim for ${SAID}` });
   await field(adjust, 'Type').selectOption({ label: 'Reversal, 4(B)(2)' });
   await field(adjust, 'CGST').fill('90');
   await field(adjust, 'SGST').fill('90');
   await field(adjust, 'Reason').fill('E2E: credit reversed for the month');
   await btn(adjust, 'Add it').click();
-  await said(page, `Added to ${MONTH}.`);
+  await said(page, `Added to ${SAID}.`);
   await expect.poll(async () => (await cellsOf(page, t4, '4(B)(2) Other reversals')).filter((c) => c === formatMoney('90.00')).length).toBe(2);
   expect((await cellsOf(page, t4, '4(C) Net credit')).filter((c) => c === formatMoney('810.00'))).toHaveLength(2);
   // 2,700 payable less 810 of credit, under each of CGST and SGST.
@@ -349,12 +351,12 @@ async function markFiled(page: Page, ret: 'GSTR-1' | 'GSTR-3B', arn: string): Pr
   await field(form, 'Filed on').fill(today);
   await btn(form, 'Mark as filed').click();
 }
-const filedRow = (page: Page, ret: string) => rowWith(page.getByRole('table', { name: 'Returns marked filed' }), ret).filter({ hasText: MONTH });
+const filedRow = (page: Page, ret: string) => rowWith(page.getByRole('table', { name: 'Returns marked filed' }), ret).filter({ hasText: SAID });
 
 test('filed on the portal: GSTR-1 is marked filed; GSTR-3B waits for the tax to be paid, then is marked too', async ({ page }) => {
   await as(page, 'accounts');
   await markFiled(page, 'GSTR-1', `AA27${u}0001`);
-  await said(page, `GSTR-1 for ${MONTH} is marked filed.`);
+  await said(page, `GSTR-1 for ${SAID} is marked filed.`);
   await expect(filedRow(page, 'GSTR-1')).toContainText('Filed');
 
   await markFiled(page, 'GSTR-3B', `AA27${u}0002`);
@@ -396,7 +398,7 @@ test('filed on the portal: GSTR-1 is marked filed; GSTR-3B waits for the tax to 
   await page.setViewportSize(phone);
 
   await markFiled(page, 'GSTR-3B', `AA27${u}0002`);
-  await said(page, `GSTR-3B for ${MONTH} is marked filed.`);
+  await said(page, `GSTR-3B for ${SAID} is marked filed.`);
   await expect(filedRow(page, 'GSTR-3B')).toContainText('Filed');
   await checkScreen(page, 'both returns filed');
 });
