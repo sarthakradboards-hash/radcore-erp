@@ -28,7 +28,7 @@ for (const where of ['quick bill', 'new invoice']) for (const width of [1366, 39
 
 test('1052 a payment is not filled from a total that no longer holds', async ({ page }) => {
   const line = await invoice(page), got: Record<string, string> = {};
-  let slow = false; await page.route(/(\?|$)/, async (r) => { if (slow) await new Promise((done) => setTimeout(done, 4000)); await r.continue().catch(() => undefined); });
+  let slow = false; await page.route(/quick-bills\/preview/, async (r) => { if (slow) await new Promise((done) => setTimeout(done, 4000)); await r.continue().catch(() => undefined); });
   slow = true; await line.getByLabel('Rate before GST').fill('500.00'); await page.waitForTimeout(1200); // past the pause before the figures are asked again, before they answer
   await btn(page, 'Add cash').click(); got['rate now 500, figures not back'] = await amount(page, 1).inputValue(); got['total shown then'] = await page.locator('.bill-total').innerText();
   await expect(fact(page, 'Total')).toHaveText('₹525.00', { timeout: 15_000 }); got['the same box once they are'] = await amount(page, 1).inputValue(); got['left shown'] = await fact(page, 'Left unpaid').innerText();
