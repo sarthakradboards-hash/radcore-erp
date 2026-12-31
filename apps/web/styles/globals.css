@@ -208,6 +208,8 @@ button, input, select, textarea {
   background-color: var(--surface-raised);
   border: 1px solid var(--border-field);
 }
+/* The hint inside an empty box: the browser's own grey fails 4.5:1 in dark, and Firefox fades it further. */
+::placeholder { color: var(--text-muted); opacity: 1; }
 
 /* Every text box and dropdown, the kit's field or not (RAD-277). :where() so that a class still wins. */
 :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
