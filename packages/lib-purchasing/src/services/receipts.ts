@@ -66,7 +66,8 @@ async function checkArrival(ctx: Ctx, a: Arrival, { order, lines }: Order, o: { 
   if (a.businessDate < order.businessDate) throw refuse('date_before_source', `The purchase order is dated ${order.businessDate}`, ['businessDate']);
   await holdPeriod(ctx, a.businessDate);
   await checkPlace(ctx, a.locationId, { sellable: true });
-  await checkPlace(ctx, a.rejectsLocationId, { rejects: true, path: 'rejectsLocationId' });
+  // At posting the rejects place is judged after QC, and only if something is rejected.
+  if (!o.posting && a.rejectsLocationId != null) await checkPlace(ctx, a.rejectsLocationId, { rejects: true, path: 'rejectsLocationId' });
   const asked = new Map<string, ReturnType<typeof dec>>();
   for (const [n, l] of a.lines.entries()) {
     const ordered = lines.get(l.orderLineId);
@@ -211,7 +212,7 @@ function partIn(s: Split, rejected: boolean, at: { locationId: string; rate: str
 }
 
 /** POST /purchasing/receipts/:id/post (inward:qc): QC done, posted in one save (§6, F2). */
-export async function postReceipt(ctx: Ctx, { id, lines: qc }: In<typeof postGoodsReceipt>): Promise<Out<typeof postGoodsReceipt>> {
+export async function postReceipt(ctx: Ctx, { id, lines: qc, rejectsLocationId: said }: In<typeof postGoodsReceipt>): Promise<Out<typeof postGoodsReceipt>> {
   // §12: the period first, so read the draft unlocked to learn its date and PO, then lock the PO, then the receipt.
   const seen = await receiptOf(ctx, id, 'inward:qc');
   if (seen.status !== 'draft') throw wrongStatus('receipt', seen.status, 'posted');
@@ -220,20 +221,29 @@ export async function postReceipt(ctx: Ctx, { id, lines: qc }: In<typeof postGoo
   const r = await receiptOf(ctx, id, 'inward:qc', true);
   if (r.status !== 'draft') throw wrongStatus('receipt', r.status, 'posted');
   const lines = await linesOf(ctx, id);
-  await checkArrival(ctx, { ...r, lines: lines.map((l) => ({ orderLineId: l.orderLineId, received: l.received as Quantity })) }, order,
+  await checkArrival(ctx, { ...r, rejectsLocationId: r.rejectsLocationId ?? undefined, lines: lines.map((l) => ({ orderLineId: l.orderLineId, received: l.received as Quantity })) }, order,
     { except: id, posting: true });
   const splits = await checkQc(ctx, lines, qc);
+  // Goods are never rejected to nowhere (the database holds the same, 0205).
+  const rejecting = splits.some((s) => dec(s.rejected).gt(0));
+  const rejectsLocationId = (rejecting ? said : undefined) ?? r.rejectsLocationId;
+  if (rejecting) {
+    if (rejectsLocationId === null) throw refuse('rejects_place_required', 'Say where the rejected goods go', ['rejectsLocationId']);
+    await checkPlace(ctx, rejectsLocationId, { rejects: true, path: 'rejectsLocationId' });
+  }
   // Its stock, then the journal's and its own series' turns, then its number, which names its unnamed batches.
   await holdStock(ctx, splits.flatMap((s) => [
     { itemId: s.line.itemId, locationId: r.locationId, serials: s.qc.serials.filter((u) => !u.rejected).map((u) => u.serialNo) },
-    { itemId: s.line.itemId, locationId: r.rejectsLocationId, serials: s.qc.serials.filter((u) => u.rejected).map((u) => u.serialNo) },
+    ...(rejectsLocationId === null ? []
+      : [{ itemId: s.line.itemId, locationId: rejectsLocationId, serials: s.qc.serials.filter((u) => u.rejected).map((u) => u.serialNo) }]),
   ]));
   await holdSeries(ctx, [JOURNAL_SERIES, RECEIPT_SERIES]);
   const number = await nextNumber(ctx, RECEIPT_SERIES, r.businessDate);
   const parts = splits.map((s) => {
     const rate = order.lines.get(s.line.orderLineId)?.rate ?? '0';
     return { s, rate, accepted: partIn(s, false, { locationId: r.locationId, rate, number }),
-      rejected: partIn(s, true, { locationId: r.rejectsLocationId, rate, number }) };
+      // With no place nothing was rejected, so there is no part to put there.
+      rejected: rejectsLocationId === null ? null : partIn(s, true, { locationId: rejectsLocationId, rate, number }) };
   });
   const ins = parts.flatMap((p) => [p.accepted, p.rejected].filter((x): x is StockIn => x !== null));
   const moved = (await postStock(ctx, { sourceTable: SOURCE, sourceId: id, businessDate: r.businessDate, supplierId: r.partyId, ins }))
@@ -254,7 +264,7 @@ export async function postReceipt(ctx: Ctx, { id, lines: qc }: In<typeof postGoo
       acceptedMovementId: accepted?.id ?? null, rejectedMovementId: rejected?.id ?? null,
       qc: { batches: p.s.qc.batches, serials: p.s.qc.serials } }).where(eq(goodsReceiptLines.id, p.s.line.id));
   }
-  await tx.update(goodsReceipts).set({ status: 'posted', number, value, postedEntryId: entry?.id ?? null }).where(eq(goodsReceipts.id, id));
+  await tx.update(goodsReceipts).set({ status: 'posted', number, value, postedEntryId: entry?.id ?? null, rejectsLocationId }).where(eq(goodsReceipts.id, id));
   await settleOrder(ctx, order.order);
   return { number };
 }
@@ -295,16 +305,16 @@ const headerCols = { id: goodsReceipts.id, number: goodsReceipts.number, orderId
   rejectsLocationId: goodsReceipts.rejectsLocationId, supplierRef: goodsReceipts.supplierRef, value: goodsReceipts.value,
   createdAt: goodsReceipts.createdAt, notes: goodsReceipts.notes };
 type HeaderRow = { id: string; number: string | null; orderId: string; orderNumber: string | null; supplierId: string; businessDate: string;
-  status: string; locationId: string; rejectsLocationId: string; supplierRef: string | null; value: string | null };
+  status: string; locationId: string; rejectsLocationId: string | null; supplierRef: string | null; value: string | null };
 
 // Names for a page of receipts.
 async function named(ctx: Ctx, rows: readonly HeaderRow[]) {
-  const places = await placeNames(ctx, rows.flatMap((r) => [r.locationId, r.rejectsLocationId]));
+  const places = await placeNames(ctx, rows.flatMap((r) => [r.locationId, r.rejectsLocationId ?? []].flat()));
   const suppliers = await supplierNames(ctx, rows.map((r) => r.supplierId));
   return rows.map((r) => ({ id: r.id, number: r.number, orderId: r.orderId, orderNumber: r.orderNumber, supplierId: r.supplierId,
     supplierName: suppliers.get(r.supplierId) ?? '', businessDate: r.businessDate, status: r.status as 'draft' | 'posted' | 'cancelled',
     locationId: r.locationId, locationName: places.get(r.locationId) ?? '', rejectsLocationId: r.rejectsLocationId,
-    rejectsLocationName: places.get(r.rejectsLocationId) ?? '', supplierRef: r.supplierRef, value: r.value as Money | null }));
+    rejectsLocationName: r.rejectsLocationId === null ? null : places.get(r.rejectsLocationId) ?? '', supplierRef: r.supplierRef, value: r.value as Money | null }));
 }
 
 /** GET /purchasing/receipts (purchasing:read): newest first, a page at a time, the principal's own at `own` scope. */

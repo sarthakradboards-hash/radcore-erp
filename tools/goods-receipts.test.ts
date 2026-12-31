@@ -8,7 +8,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addOrder, addReceipt, cancelOrder, cancelReceiptNow, changeOrder, closeOrder, getOrderById, getReceiptById, placeOrder, postReceipt,
+  addOrder, addReceipt, changeReceipt, cancelOrder, cancelReceiptNow, changeOrder, closeOrder, getOrderById, getReceiptById, placeOrder, postReceipt,
   RECEIPT_SERIES,
 } from '@radcore/lib-purchasing';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
@@ -142,6 +142,52 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
   });
 
   // §6: a serial already sold is refused by name, as is one already in stock; one that went back to its supplier comes in.
+  it('counts goods with no rejects place, asks for one only when something is rejected, and the database holds that too', async () => {
+    const at = await setup({ rate: '100', ordered: '6' });
+    const count = () => run((ctx) => addReceipt(ctx, { orderId: at.po.id, businessDate: DATE, locationId: at.stores, supplierRef: null,
+      notes: null, lines: [{ orderLineId: at.po.lineId, received: q('3') }] }), at.staff).then((r) => r.id);
+    const split = (accepted: string, rejected: string) => ({ batches: [{ batchNo: null, accepted: q(accepted), rejected: q(rejected) }],
+      serials: [], rejectReason: rejected === '0' ? null : 'Dented' });
+    const post = (id: string, qc: ReturnType<typeof split>, rejectsLocationId?: string) => run(async (ctx) => {
+      const lineId = (await getReceiptById(ctx, { id })).lines[0]?.id ?? '';
+      return postReceipt(ctx, { id, lines: [{ lineId, ...qc }], ...(rejectsLocationId === undefined ? {} : { rejectsLocationId }) });
+    }, at.staff);
+    const read = (id: string) => run((ctx) => getReceiptById(ctx, { id }), at.staff);
+
+    const clean = await count();
+    await post(clean, split('3', '0'));
+    expect(await read(clean)).toMatchObject({ status: 'posted', rejectsLocationId: null, rejectsLocationName: null });
+
+    const bad = await count();
+    expect(await code(post(bad, split('2', '1')))).toBe('rejects_place_required');
+    expect(await code(post(bad, split('2', '1'), at.stores))).toBe('not_a_rejects_place');
+    // Round the service: the draft's line as a posting with a reject would leave it, then the header posted with no place.
+    const raw = await pool.connect();
+    try {
+      await raw.query('begin');
+      await raw.query("set local app.principal = 'system:test'");
+      await raw.query(`update radcore.goods_receipt_lines set accepted = 2, rejected = 1, rate = 100, accepted_value = 200,
+        rejected_value = 100, reject_reason = 'Dented', qc = '{}', accepted_movement_id = m.id, rejected_movement_id = m.id
+        from (select id from radcore.stock_movements limit 1) m where receipt_id = $1`, [bad]);
+      await expect(raw.query(`update radcore.goods_receipts set status = 'posted', number = $2, value = 300 where id = $1`,
+        [bad, `GRN/RAW/${tag()}`])).rejects.toMatchObject({ constraint: 'ck_goods_receipts_rejects_place' });
+    } finally {
+      await raw.query('rollback');
+      raw.release();
+    }
+    await post(bad, split('2', '1'), at.rejects);
+    expect(await read(bad)).toMatchObject({ status: 'posted', rejectsLocationId: at.rejects });
+    expect(await onHand(at.itemId, at.rejects)).toEqual({ qty: '1', value: '100.00' });
+  });
+
+  it('keeps a draft’s rejects place when a change leaves it out', async () => {
+    const at = await setup({ rate: '100', ordered: '3' });
+    const { id } = await arrive(at, '2');
+    await run((ctx) => changeReceipt(ctx, { id, businessDate: DATE, locationId: at.stores, supplierRef: null, notes: null,
+      lines: [{ orderLineId: at.po.lineId, received: q('3') }] }), at.staff);
+    expect((await run((ctx) => getReceiptById(ctx, { id }), at.staff)).rejectsLocationId).toBe(at.rejects);
+  });
+
   it('refuses a sold serial (serial_sold) and one in stock (serial_in_stock)', async () => {
     const [held, sold] = [`S-${tag()}`, `S-${tag()}`];
     const at = await setup({ serialised: true, rate: '62000', ordered: '2', stock: { qty: '2', rate: '60000', serials: [held, sold] } });
