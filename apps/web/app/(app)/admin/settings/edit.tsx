@@ -4,7 +4,7 @@
 // which it grants only with the second factor); null puts the setting back to its default. A change takes effect from
 // the next request, and what's already posted keeps what it decided (ADR-001 §8c).
 import { listSettings, setSetting } from '@radcore/lib-platform/contract';
-import { listPriceLists } from '@radcore/lib-sales/contract';
+import { getPriceList, listPriceLists } from '@radcore/lib-sales/contract';
 import { useController } from 'react-hook-form';
 import { z } from 'zod';
 import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
@@ -13,8 +13,10 @@ import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx
 import { CheckboxField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
+import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { Picker } from '../../../../components/ui/picker/picker.tsx';
-import { useApiMutation, useApiSearch } from '../../../../lib/api/query.ts';
+import { useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
+import { readFailure } from '../../../../lib/api/read-failure.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../decimal.ts';
 import { AccountForm } from './account.tsx';
@@ -40,8 +42,16 @@ function startValue(s: Setting): string | boolean {
 
 /** The default price list, chosen with the kit's Picker; places have their own form. */
 function ReferenceForm({ setting, onSave }: { setting: Setting; onSave: (id: string | null, why: string) => Promise<unknown> }) {
+  const id = typeof setting.value === 'string' ? setting.value : '';
+  const current = useApiQuery(getPriceList, { id }, { enabled: id !== '' });
+  // The box starts with the list in force, so a save that changes only the reason keeps it (RAD-277).
+  if (id !== '' && current.data === undefined) {
+    if (current.error === null) return <p role="status">{t('loading')}</p>;
+    return readFailure(current.error).refused ? <p role="alert" className="kit-form-alert">{t('admin.settings.reference.cantChange')}</p>
+      : <FailedNote error={current.error} retry={current.refetch} />;
+  }
   return (
-    <Form schema={referenceSchema} saved={false} messages={MESSAGES} defaultValues={{ list: null, typed: '', reason: '' }}
+    <Form schema={referenceSchema} saved={false} messages={MESSAGES} defaultValues={{ list: current.data ?? null, typed: '', reason: '' }}
       onSubmit={({ list, reason: why }) => onSave(list === null ? null : list.id, why)}>
       <PriceListPicker label={setting.label} />
       <TextAreaField name="reason" label={t('admin.reason')} />
