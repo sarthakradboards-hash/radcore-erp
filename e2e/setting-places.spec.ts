@@ -114,7 +114,7 @@ test('places are named in the list, picked by name and saved as ids, at 320 px',
 });
 
 test('an account and the price list are picked and shown by name', async ({ page, baseURL }) => {
-  const values: Record<string, string> = {};
+  const values: Record<string, unknown> = {};
   const { admin, saved, create } = await open(page, baseURL!, values);
   const res = await admin.get('/api/money-accounts?input=%7B%7D');
   const { items } = (await res.json()) as { items: { id: string; name: string }[] };
@@ -122,6 +122,7 @@ test('an account and the price list are picked and shown by name', async ({ page
   await create('/api/price-lists', { name: `Counter ${R}`, taxInclusive: true });
   await admin.dispose();
   values['sales.card_account'] = first!.id;
+  values['sales.default_price_list'] = null;
   const { dialog, row, change, reason, press, asks } = screen(page);
 
   await page.goto('/admin/settings');
@@ -153,6 +154,26 @@ test('an account and the price list are picked and shown by name', async ({ page
   await asks();
 
   expect(saved).toEqual([{ key: 'sales.card_account', value: second!.id }]);
+});
+
+test('the default price list opens with the present one, and a change of only the reason keeps it', async ({ page, baseURL }) => {
+  const values: Record<string, unknown> = {};
+  const { admin, saved, create } = await open(page, baseURL!, values);
+  const id = await create('/api/price-lists', { name: `Present ${R}`, taxInclusive: true });
+  await admin.dispose();
+  values['sales.default_price_list'] = id;
+  const { dialog, change, reason, press } = screen(page);
+
+  await page.goto('/admin/settings');
+  await change('Default price list');
+  const list = dialog.getByRole('combobox', { name: 'Default price list' });
+  await expect(list).toHaveValue(`Present ${R}`);
+  await list.fill(''); // emptying the search box is not clearing the setting
+  await reason();
+  await expect(list).toHaveValue(`Present ${R}`);
+  await press();
+  await expect(dialog).toHaveCount(0);
+  expect(saved).toEqual([{ key: 'sales.default_price_list', value: id }]);
 });
 
 test('a dropped read of the accounts says so and can be tried again', async ({ page, baseURL }) => {
