@@ -13,6 +13,7 @@ import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { lastMonth } from '../gstr1/gstr1-rows.ts';
 import { HEADS, MARK_MESSAGES, markSchema, newFiling, returnName, type MarkInput } from './filing-values.ts';
+import { monthText } from '../../../../../lib/month.ts';
 
 /** 3B's table 5.1, as the portal worked it out. */
 function InterestAndFee() {
@@ -48,7 +49,7 @@ export function MarkForm() {
         onSubmit={async (v) => {
           await save.submit(v);
           setMade((n) => n + 1);
-          setTimeout(() => { heading.current?.focus(); announce(t('gst.fil.marked', { return: returnName(v.return), month: v.month })); }, 0);
+          setTimeout(() => { heading.current?.focus(); announce(t('gst.fil.marked', { return: returnName(v.return), month: monthText(v.month) })); }, 0);
         }}>
         <SelectField name="return" label={t('gst.fil.return')}
           options={(['gstr1', 'gstr3b'] as const).map((r) => ({ value: r, label: returnName(r) }))} />

@@ -2,6 +2,7 @@
 // the default 15 minutes; their manager corrects the day with a reason, and the history shows what it was and why.
 import { randomBytes } from 'node:crypto';
 import type { Page } from '@playwright/test';
+import { monthText } from '../apps/web/lib/month.ts';
 import { expect, test } from './fixtures.ts';
 import { apiSignIn, changePerson, seedEmployee, seedPerson, seedSetting, type Person } from './people.ts';
 
@@ -58,4 +59,16 @@ test('a clock-in is late, the manager corrects it with a reason, and the history
   await page.getByRole('button', { name: 'Save correction' }).click();
   await expect(page.getByText(/Half day → Present: Forgot to clock out.*late mark cleared/)).toBeVisible();
   await noSideways(page);
+});
+
+test('a bad month in the address shows this month, not a broken page', async ({ page, baseURL }) => {
+  await signedIn(page, baseURL!, boss);
+  await page.goto('/hr/attendance');
+  const link = page.getByRole('link', { name: new RegExp(`E2E Worker ${R}`) });
+  const person = (await link.getAttribute('href'))!.split('?')[0]!;
+  const now = monthText(new Date(Date.now() + 5.5 * 3_600_000).toISOString());
+  for (const bad of ['abc', '2026-13', '2026']) {
+    await page.goto(`${person}?month=${bad}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(`E2E Worker ${R} · ${now}`);
+  }
 });

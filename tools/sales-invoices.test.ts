@@ -73,7 +73,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
   const shipFields = (state: string) => ({ shipAddressLine1: '7 Depot Road', shipCity: 'Nashik', shipPincode: '422001', shipStateCode: state });
   type Setup = { kind?: 'customer' | 'dealer'; state?: string; gstin?: string | null; address?: boolean; gst?: string; stock: string;
     stockRate: string; ordered: string;
-    rate: string; delivered: string; maker?: Principal; on?: string; partyId?: string; ship?: string };
+    rate: string; delivered: string; maker?: Principal; on?: string; partyId?: string; ship?: string; list?: string };
   /** A customer with credit (in `state`, with or without a GSTIN and an address), an item rated `gst`%, a store holding
    * `stock` at `stockRate`, a confirmed order for `ordered` at `rate`, and a posted delivery of `delivered` of it. */
   async function setup(o: Setup) {
@@ -110,7 +110,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
         await c.query('commit');
       } finally { c.release(); }
     }
-    await priceListFrom(su, DATE, { [made.itemId]: o.rate }, { partyId: made.partyId });
+    await priceListFrom(su, DATE, { [made.itemId]: o.list ?? o.rate }, { partyId: made.partyId });
     const at = await run(async (ctx) => {
       const { partyId, itemId, placeId, hsn } = made;
       const { id: orderId } = await addOrder(ctx, { partyId, businessDate: DATE, notes: null, lines: [{ itemId, qty: q(o.ordered),
@@ -426,6 +426,40 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     });
     expect(out.map((i) => [i.placeOfSupply, i.cgst, i.sgst, i.igst, i.buyer?.gstin])).toEqual([['29', '0.00', '0.00', '50.00', '29AAACR5055K1Z3'],
       ['27', '25.00', '25.00', '0.00', '29AAACN4321K1ZG']]);
+  });
+
+  // RAD-277: what a draft shows is what posting it stores, to the paisa: a discounted odd-paise line, an exempt one and
+  // a charge of its own, within the state and across it, each drawn from its own delivery.
+  it.each([['27', null], ['29', '29AAACD7777K1Z5']])('shows a draft’s amounts as posting stores them, for a buyer in %s', async (state, gstin) => {
+    const first = await setup({ state, gstin, gst: '18', stock: '10', stockRate: '200', ordered: '3', rate: '345.55', delivered: '3' });
+    const more = { partyId: first.partyId, stock: '1', stockRate: '10', ordered: '1', delivered: '1' };
+    const exempt = await setup({ ...more, gst: '0', rate: '99.99' });
+    // The party's list is the last one set up: listed under its rate, this line's own discount needs no one's approval.
+    const charge = await setup({ ...more, gst: '5', rate: '150.45', list: '100' });
+    const out = await inBooks(async (ctx) => {
+      const { id } = await addInvoice(ctx, { partyId: first.partyId, businessDate: DATE, notes: null,
+        lines: [first, exempt, charge].map((x, i) => ({ deliveryLineId: x.deliveryLineId, qty: q(i === 0 ? '3' : '1'),
+          ...(i === 2 ? { discountPercent: percentString({ max: '100' }).parse('2.5') } : {}) })) });
+      const draft = await getInvoiceById(ctx, { id });
+      await postInvoiceNow(ctx, { id });
+      return [draft, await getInvoiceById(ctx, { id })];
+    });
+    const figures = (i: (typeof out)[number]) => ({ placeOfSupply: i.placeOfSupply, taxable: i.taxable, cgst: i.cgst, sgst: i.sgst,
+      igst: i.igst, cess: i.cess, roundOff: i.roundOff, total: i.total,
+      lines: i.lines.map((l) => [l.hsn, l.gstRate, l.gstRateSource, l.taxable, l.cgst, l.sgst, l.igst, l.lineTotal]) });
+    expect(out[0]?.note).toBeNull();
+    expect(out[0]?.total).not.toBe('0.00');
+    expect(figures(out[0]!)).toEqual(figures(out[1]!));
+  });
+
+  it('says why a draft’s tax can’t be worked out on its date', async () => {
+    const at = await setup({ stock: '1', stockRate: '10', ordered: '1', rate: '100', delivered: '1' });
+    const hsn = `9999${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
+    const { id } = await run((ctx) => bill(ctx, at, '1'));
+    await su.query("with p as (select set_config('app.principal', 'system:test', true)) update radcore.items set hsn = $2 from p where id = $1", [at.itemId, hsn]);
+    const draft = await run((ctx) => getInvoiceById(ctx, { id }));
+    expect(draft.note).toContain(`No GST rate covers HSN ${hsn}`);
+    expect(draft.taxable).toBe('100.00');
   });
 
   // ADR-006 §4: an invoice and a return share a delivery line; each takes round(V × q / Q, 2), the last clearing it.
