@@ -89,7 +89,7 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-no
 .shell-user { flex-shrink: 0; display: flex; align-items: center; gap: var(--space-3); color: var(--side-text);
   font-size: var(--text-sm); }
 .shell-user p { margin: 0; }
-.shell-avatar { display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border: 0; padding: 0; cursor: pointer;
+.shell-avatar { flex: none; display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border: 0; padding: 0; cursor: pointer;
   border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 700; font-size: var(--text-sm); }
 /* The profile menu (RAD-207): who, the theme choice, the person's pages, Sign out. */
 .shell-avatar::before { content: attr(data-initials); }
@@ -114,6 +114,10 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-no
 @media (max-width: 64rem) {
   .shell-app-menus, .shell-company { display: none; }
   .shell-menu-button { display: block; }
+  /* A long name gives way, not the buttons: without this it slid over Find on a tablet (RAD-277). */
+  .shell-nav { flex: 1 0 auto; }
+  .shell-user { flex-shrink: 1; min-inline-size: 0; }
+  .shell-user-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @media (max-width: 48rem) { .shell-header { padding-inline: var(--space-2); gap: var(--space-2); } }
 /* Hidden means hidden: no display rule, however specific, may show it (folded rows drawn as cards did). */
@@ -122,9 +126,12 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-no
 a.kit-button { display: inline-flex; align-items: center; justify-content: center; }
 @media (max-width: 30rem) {
   .shell-app { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .shell-user-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* One gap between all the top bar's buttons, and narrower ones so that Menu keeps clear of Find at 320. */
+  .shell-user { gap: var(--space-2); }
+  .shell-header .kit-button { padding-inline: var(--space-2); }
   /* The bell is its icon and count here: with the word, a two-digit count pushed Find off the row (target-size at 320 px). */
   .bell-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .shell-user-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 #main { display: block; flex: 1; inline-size: 100%; min-inline-size: 0; max-inline-size: var(--content-w); margin-inline: auto; padding: var(--space-2) var(--space-6) var(--space-7); }
 @media (max-width: 48rem) { #main { padding: var(--space-4); } .page-head h1 { font-size: var(--text-lg); } }
