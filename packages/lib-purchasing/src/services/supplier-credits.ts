@@ -6,7 +6,7 @@
 import { purchasingTx, supplierCreditLines, supplierCredits } from '@radcore/db/purchasing';
 import { getCompanyProfile, holdPeriod, JOURNAL_SERIES, postEntry } from '@radcore/lib-accounts';
 import { dec, type Decimal, type Money, type Quantity } from '@radcore/lib-common';
-import { lineTax, placeOfSupply, totalsOf, type LineTax } from '@radcore/lib-gst';
+import { lineTax, namingItem, placeOfSupply, totalsOf, type LineTax } from '@radcore/lib-gst';
 import { AppError, holdSeries, readyFile, type Ctx } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
 import { eq, inArray } from 'drizzle-orm';
@@ -30,7 +30,8 @@ export async function postSupplierCredit(ctx: Ctx, note: CreditNote): Promise<{ 
   const taxed: (LineTax & { gstRate: string; gstRateSource: string })[] = [];
   for (const [n, l] of note.lines.entries()) {
     // A supplier that can't charge GST leaves none to reverse.
-    const found = await supplierRateFor(ctx, supplier, labels.get(l.itemId)?.hsn ?? '', note.noteDate).catch(at(['lines', n]));
+    const found = await supplierRateFor(ctx, supplier, labels.get(l.itemId)?.hsn ?? '', note.noteDate)
+      .catch(namingItem(labels.get(l.itemId)?.name)).catch(at(['lines', n]));
     taxed.push({ ...lineTax({ qty: l.qty, rate: l.rate, discountPercent: '0', gstPercent: found.rate }, place.intraState), gstRate: found.rate, gstRateSource: found.source });
   }
   const t = totalsOf(taxed);

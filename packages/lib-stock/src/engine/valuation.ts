@@ -2,7 +2,7 @@
 // the lowest running quantity a back-dated issue may take, an issue's value at the average or, beyond what's on hand in
 // negative-stock mode, at the estimate, and the revaluation a receipt into negative stock makes. No database, so its
 // unit tests reach every branch and Stryker can judge them in CI; stock.ts reads the rows and the estimate.
-import { dec, roundMoney, roundRate, type Money, type Quantity, type Rate } from '@radcore/lib-common';
+import { dec, formatDate, roundMoney, roundRate, type Money, type Quantity, type Rate } from '@radcore/lib-common';
 import { AppError } from '@radcore/lib-platform';
 
 /** An item's movements at a location, summed by business date and direction (stock.ts's byDate). */
@@ -55,7 +55,7 @@ export function averageIssue(on: Position, qty: Quantity, low: ReturnType<typeof
   const q = dec(qty);
   if (q.gt(low)) {
     throw new AppError('not_enough_stock', 'There isn’t that much of this item here',
-      [{ path: ['qty'], code: 'short', message: `Only ${low.toFixed()} on hand from ${date} on` }]);
+      [{ path: ['qty'], code: 'short', message: `Only ${low.toFixed()} on hand from ${formatDate(date)} on` }]);
   }
   return q.eq(on.qty) ? roundMoney(on.value) : roundMoney(on.value.times(q).div(on.qty));
 }
