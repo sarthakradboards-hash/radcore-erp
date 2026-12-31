@@ -34,15 +34,15 @@ describe('checkInvoiceDate', () => {
   });
   it('refuses a date before any delivery it bills', () => {
     expect(outcome(() => checkInvoiceDate('2026-06-06', ['2026-06-07', '2026-06-05'], 5))).toBe(
-      'date_before_source: An invoice can’t be dated before a delivery it bills / businessDate before_source A delivery on it is dated 2026-06-07');
+      'date_before_source: An invoice can’t be dated before a delivery it bills / businessDate before_source A delivery on it is dated 07-06-2026');
     expect(outcome(() => checkInvoiceDate('2026-06-07', ['2026-06-08', '2026-06-05', '2026-06-06'], 5))).toBe(
-      'date_before_source: An invoice can’t be dated before a delivery it bills / businessDate before_source A delivery on it is dated 2026-06-08');
+      'date_before_source: An invoice can’t be dated before a delivery it bills / businessDate before_source A delivery on it is dated 08-06-2026');
   });
   it('refuses a date past the lag after its earliest delivery', () => {
     expect(outcome(() => checkInvoiceDate('2026-06-08', ['2026-06-07', '2026-06-05'], 2))).toBe(
-      'invoice_too_late: This invoice is too long after the goods left / businessDate too_late Its earliest delivery is dated 2026-06-05: invoice it by 2026-06-07');
+      'invoice_too_late: This invoice is too long after the goods left / businessDate too_late Its earliest delivery is dated 05-06-2026: invoice it by 07-06-2026');
     expect(outcome(() => checkInvoiceDate('2026-06-06', ['2026-06-05'], 0))).toBe(
-      'invoice_too_late: This invoice is too long after the goods left / businessDate too_late Its earliest delivery is dated 2026-06-05: invoice it by 2026-06-05');
+      'invoice_too_late: This invoice is too long after the goods left / businessDate too_late Its earliest delivery is dated 05-06-2026: invoice it by 05-06-2026');
   });
 });
 

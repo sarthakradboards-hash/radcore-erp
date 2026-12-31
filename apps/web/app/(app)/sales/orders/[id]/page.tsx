@@ -23,7 +23,7 @@ import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
-import { AmountsSummary, LinesTable, SALES_MESSAGES } from '../../shared.tsx';
+import { AmountsSummary, LinesTable, SALES_MESSAGES, useNoteStop } from '../../shared.tsx';
 import { orderProgress, orderSteps } from '../../status.ts';
 import { CreateInvoice } from '../create-invoice.tsx';
 import { StockBadge } from '../../order-badges.tsx';
@@ -59,9 +59,10 @@ export default function OrderPage() {
   const mayReadInvoices = permissions.includes('sales:read');
   const invoices = useApiList(listInvoices, { filter: { orderId: id } }, { enabled: mayReadInvoices });
 
+  const noRate = useNoteStop(order?.amounts.note ?? null);
   if (q.error !== null) return <Missing back={<p><Link href="/sales/orders">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (order === undefined) return <p>{t('loading')}</p>;
-  const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
+  const open = (which: Exclude<Dialogs, null>) => () => { if (which !== 'confirm' || !noRate.stop()) setDialog(which); };
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const progress = orderProgress(order.status, order.lines);
   const sold = order.status === 'confirmed' || order.status === 'closed';
@@ -83,6 +84,7 @@ export default function OrderPage() {
           {t('sales.order.deliveries.failed')} <button type="button" className="kit-button" onClick={() => void deliveries.refetch()}>{t('error.retry')}</button>
         </div>
       )}
+      {noRate.alert}
       <FormView
         actions={(
           <>
@@ -119,8 +121,8 @@ export default function OrderPage() {
             {order.amounts.placeOfSupply === null ? null : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(order.amounts.placeOfSupply) ?? order.amounts.placeOfSupply}</dd></>}
             {sold ? <><dt>{t('sales.order.invoiceStatus')}</dt><dd>{t(`sales.order.invoiceStatus.${progress.invoice}`)}</dd></> : null}
             {order.stock === null ? null : <><dt>{t('sales.order.stock')}</dt><dd><StockBadge value={order.stock} /> {t('sales.order.stock.hint')}</dd></>}
-            {live.every((d) => d.courier === null) ? null : <><dt>{t('sales.courier')}</dt>{live.map((d) => d.courier === null ? null : (
-              <dd key={d.id}>{t('sales.order.delivery.courier', { number: d.number ?? t('sales.draft'), courier: courierText(d.courier) })}</dd>))}</>}
+            {live.every((d) => d.courier === null) ? null : <><dt>{t('sales.courier')}</dt><dd>{live.map((d) => d.courier === null ? null : (
+              <div key={d.id}>{t('sales.order.delivery.courier', { number: d.number ?? t('sales.draft'), courier: courierText(d.courier) })}</div>))}</dd></>}
             <ShipFact shipTo={order.shipTo} />
             <dt>{t('sales.notes')}</dt><dd>{order.notes ?? t('sales.noNotes')}</dd>
             {order.closeReason === null ? null : <><dt>{t('sales.order.closeReason')}</dt><dd>{order.closeReason}</dd></>}

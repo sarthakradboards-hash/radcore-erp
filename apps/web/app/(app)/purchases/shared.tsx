@@ -2,7 +2,7 @@
 // What the purchasing screens share (RAD-143): the refusals in the screen's words, where a PO is on its way, and its
 // lines as a table. The server holds every rule (limits, approval, tax, what's been received); the screens draw what it
 // sends and word what it refuses. No amount is worked out here (ADR-001, RC-176).
-import { formatMoney, isMasked, type Masked } from '@radcore/lib-common';
+import { formatMoney, isMasked, type Masked, formatRate } from '@radcore/lib-common';
 import type { getPurchaseOrder } from '@radcore/lib-purchasing/contract';
 import type { z } from 'zod';
 import type { ReactNode } from 'react';
@@ -10,13 +10,13 @@ import { useMe } from '../../../components/shell/session-provider.tsx';
 import { Pii } from '../../../components/ui/masked.tsx';
 import { Table } from '../../../components/ui/table/table.tsx';
 import { t } from '../../../lib/i18n/index.ts';
-import { asPrice, asWritten } from '../admin/decimal.ts';
+import { asWritten } from '../admin/decimal.ts';
 import { onLine, textCell, withTexts } from '../sales/text-rows.tsx';
 
 type Order = z.output<typeof getPurchaseOrder.output>;
 
 const CODES = ['cost_read_needed', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'unknown_party', 'not_a_supplier', 'overseas_services_only', 'rcm_bill_has_tax', 'unknown_item', 'item_inactive',
-  'quantity_too_precise', 'wrong_status', 'no_gst_rate', 'company_profile_incomplete', 'version_changed', 'series_full',
+  'quantity_too_precise', 'wrong_status', 'company_profile_incomplete', 'version_changed', 'series_full',
   'over_approved', 'fixed_once_placed', 'po_received', 'own_request', 'approver_too_new', 'not_pending',
   'supplier_date_after_bill', 'gstin_mismatch', 'unknown_po_line', 'po_not_placed', 'other_supplier', 'unknown_receipt_line', 'receipt_not_posted', 'not_this_po_line', 'wrong_file_kind', 'not_ready', 'upload_refused', 'duplicate_bill', 'date_before_source', 'bill_file_required', 'goods_not_received', 'over_received', 'total_mismatch', 'nothing_to_revalue', 'account_inactive', 'charge_needs_category', 'not_in_category', 'category_inactive', 'still_applied', 'bill_returned',
   'unknown_location', 'location_inactive', 'not_a_rejects_place', 'qty_not_positive', 'unknown_batch', 'batches_mismatch', 'serials_mismatch', 'serial_twice', 'not_serialised', 'not_enough_stock', 'units_mismatch', 'unit_held', 'unit_batch', 'no_estimate', 'replacement_received', 'not_reversible', 'already_reversed'] as const;
@@ -77,11 +77,11 @@ export function OrderLines({ number, lines, texts }: { number: string | null; li
       { header: t('purchases.line.item'), cell: (e) => (e.line === undefined ? textCell(e.text) : <>{e.line.name} ({e.line.sku})</>) },
       { header: t('purchases.line.qty'), numeric: true, cell: onLine<L>((l) => <>{asWritten(l.qty)} {l.unit}</>) },
       { header: t('purchases.line.received'), numeric: true, cell: onLine<L>((l) => asWritten(l.received)) },
-      { header: t('purchases.line.rate'), numeric: true, cell: onLine<L>((l) => showCost(l.rate, asPrice)) },
+      { header: t('purchases.line.rate'), numeric: true, cell: onLine<L>((l) => showCost(l.rate, formatRate)) },
       { header: t('sales.amounts.taxable'), numeric: true, cell: onLine<L>((l) => money(l.amounts.taxable)) },
       { header: t('sales.amounts.cgst'), numeric: true, cell: onLine<L>((l) => money(l.amounts.cgst)) },
       { header: t('sales.amounts.sgst'), numeric: true, cell: onLine<L>((l) => money(l.amounts.sgst)) },
-      { header: t('sales.amounts.igst'), numeric: true, cell: onLine<L>((l) => money(l.amounts.igst)) },
+      { header: t('sales.amounts.igst'), numeric: true, quietZero: true, cell: onLine<L>((l) => money(l.amounts.igst)) },
       { header: t('sales.amounts.lineTotal'), numeric: true, cell: onLine<L>((l) => money(l.amounts.lineTotal)) },
     ]} />
   );
