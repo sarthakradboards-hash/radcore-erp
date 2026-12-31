@@ -163,24 +163,23 @@ export default function InvoicePage() {
       <FormView
         actions={(
           <>
-          {payment.button}
-          {invoice.status !== 'draft' ? <PrintButtons contract={printInvoice} id={id} /> : null}
-          {invoice.status === 'posted' && invoice.number !== null ? <SendInvoice invoice={{ id, number: invoice.number }} total={invoice.total} /> : null}
-          {mayWrite && invoice.status === 'draft' ? (
-            <>
-              <Link className="kit-button" href={`/sales/invoices/${id}/edit`}>{t('sales.edit')}</Link>
-              <button type="button" className="kit-button kit-button-primary" onClick={open('post')}>{t('sales.invoice.post')}</button>
-              <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
-            </>
-          ) : null}
-          {permissions.includes('credit_notes:write') && invoice.status === 'posted' ? (
-            <Link className="kit-button" href={`/sales/credit-notes/new?invoiceId=${id}`}>{t('sales.invoice.creditNote')}</Link>
-          ) : null}
-          {mayCancel && invoice.status === 'posted' ? (
-            <button type="button" className="kit-button" onClick={open('cancel')}>{t('sales.invoice.cancel')}</button>
-          ) : null}
+            {invoice.status !== 'draft' ? <PrintButtons contract={printInvoice} id={id} /> : null}
+            {invoice.status === 'posted' && invoice.number !== null ? <SendInvoice invoice={{ id, number: invoice.number }} total={invoice.total} /> : null}
+            {mayWrite && invoice.status === 'draft' ? (
+              <>
+                <Link className="kit-button" href={`/sales/invoices/${id}/edit`}>{t('sales.edit')}</Link>
+                <button type="button" className="kit-button kit-button-primary" onClick={open('post')}>{t('sales.invoice.post')}</button>
+              </>
+            ) : null}
+            {payment.button}
           </>
         )}
+        more={[
+          mayWrite && invoice.status === 'draft' ? { label: t('sales.delete'), onSelect: open('delete') } : null,
+          permissions.includes('credit_notes:write') && invoice.status === 'posted' ? { label: t('sales.invoice.creditNote'), href: `/sales/credit-notes/new?invoiceId=${id}` } : null,
+          mayCancel && invoice.status === 'posted' ? { label: t('sales.invoice.cancel'), onSelect: open('cancel') } : null,
+        ].filter((x) => x !== null)}
+        badge={t(`sales.invoice.status.${invoice.status}`)}
         status={<StatusBar label={t('sales.status.step')} steps={invoiceSteps(invoice.status)} current={invoice.status} />}
         linked={(
           <>

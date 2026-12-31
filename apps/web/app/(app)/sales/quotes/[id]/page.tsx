@@ -17,7 +17,7 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
-import { t } from '../../../../../lib/i18n/index.ts';
+import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { AmountsSummary, LinesTable, SALES_MESSAGES, useNoteStop } from '../../shared.tsx';
@@ -79,20 +79,20 @@ export default function QuotePage() {
               <>
                 <Link className="kit-button" href={`/sales/quotes/${id}/edit`}>{t('sales.edit')}</Link>
                 <button type="button" className="kit-button kit-button-primary" onClick={open('send')}>{t('sales.quote.send')}</button>
-                <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
               </>
             ) : null}
             {mayWrite && (quote.status === 'sent' || quote.status === 'accepted') ? (
               <button type="button" className="kit-button" onClick={open('email')}>{t('sales.quote.email')}</button>
             ) : null}
-            {mayWrite && quote.status === 'sent' ? (
-              <>
-                <button type="button" className="kit-button kit-button-primary" onClick={open('confirm')}>{t('sales.order.confirm')}</button>
-                <button type="button" className="kit-button" onClick={open('close')}>{t('sales.quote.close')}</button>
-              </>
-            ) : null}
+            {mayWrite && quote.status === 'sent'
+              ? <button type="button" className="kit-button kit-button-primary" onClick={open('confirm')}>{t('sales.order.confirm')}</button> : null}
           </>
         )}
+        more={[
+          mayWrite && quote.status === 'draft' ? { label: t('sales.delete'), onSelect: open('delete') } : null,
+          mayWrite && quote.status === 'sent' ? { label: t('sales.quote.close'), onSelect: open('close') } : null,
+        ].filter((x) => x !== null)}
+        badge={t(`sales.quote.status.${quote.status}` as MessageKey)}
         status={<StatusBar label={t('sales.status.step')} steps={quoteSteps(quote.status)} current={at} />}
         linked={links.length === 0 ? undefined : <RelatedRecords label={t('sales.related')} links={links} />}
         title={quote.number === null ? t('sales.quote.title.draft') : t('sales.quote.title', { number: quote.number })}

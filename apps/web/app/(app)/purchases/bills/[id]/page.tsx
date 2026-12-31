@@ -17,7 +17,7 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
-import { t } from '../../../../../lib/i18n/index.ts';
+import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { AmountsSummary, useNoteStop } from '../../../sales/shared.tsx';
 import { PURCHASE_MESSAGES, showCost, Stale, toHeading } from '../../shared.tsx';
@@ -63,15 +63,18 @@ export default function PurchaseBillPage() {
       <FormView
         actions={(
           <>
+            {mayWrite && sees && !held && draft ? <Link className="kit-button" href={`/purchases/bills/${id}/edit`}>{t('purchases.edit')}</Link> : null}
+            {draft ? null : <JournalButton table="purchase_bills" id={id} />}
             {mayWrite && sees && !held && draft && !b.awaitingApproval
               ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('post')}>{t('purchases.bill.post')}</button> : null}
             {held ? <Stale refetch={q.refetch} /> : payment.button}
-            {mayWrite && sees && !held && draft ? <Link className="kit-button" href={`/purchases/bills/${id}/edit`}>{t('purchases.edit')}</Link> : null}
-            {mayWrite && !held && draft ? <button type="button" className="kit-button" onClick={() => setDialog('delete')}>{t('purchases.delete')}</button> : null}
-            {mayWrite && !held && b.status === 'posted' ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('purchases.bill.cancel')}</button> : null}
-            {draft ? null : <JournalButton table="purchase_bills" id={id} />}
           </>
         )}
+        more={[
+          mayWrite && !held && draft ? { label: t('purchases.delete'), onSelect: () => setDialog('delete') } : null,
+          mayWrite && !held && b.status === 'posted' ? { label: t('purchases.bill.cancel'), onSelect: () => setDialog('cancel') } : null,
+        ].filter((x) => x !== null)}
+        badge={t(`purchases.bill.status.${b.status}` as MessageKey)}
         status={<StatusBar label={t('purchases.status.step')} steps={billSteps(b.status)} current={b.status} />}
         title={b.number === null ? t('purchases.bill.title.draft', { invoice: b.supplierInvoiceNumber }) : t('purchases.bill.title', { number: b.number })}
         fields={(
