@@ -25,6 +25,8 @@ jobs:
       matrix:
         include:
           - { name: o1033-chromium, args: "o1033 double-save --workers=1 --project=chromium", only: "" }
+          - { name: o1033-firefox, args: "o1033 double-save --workers=1 --project=firefox", only: "" }
+          - { name: o1033-webkit, args: "o1033 double-save --workers=1 --project=webkit", only: "" }
     timeout-minutes: 90
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
