@@ -112,6 +112,8 @@ test('one receipt against two invoices, with warnings for money that has not rea
   await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused();
   await expect(fact(page, 'Amount due')).toHaveText('₹49.50');
   await expect(main(page).getByText('Partially paid', { exact: true })).toBeVisible();
+  // The receipt that paid it is named, and linked (RAD-277).
+  await expect(page.getByRole('link', { name: /^Receipt / })).toBeVisible();
   // The entry it posted, behind the button (a receipt's is the receipt's, not the invoice's).
   await page.getByRole('link', { name: 'Journal entries' }).click();
   await expect(main(page).getByRole('table', { name: 'Journal' }).getByRole('row').filter({ hasText: 'Invoice' })).toHaveCount(1);
