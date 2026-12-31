@@ -4,7 +4,7 @@
 //   → the invoice FOR UPDATE, so two amendments of one invoice take turns and each sees the GSTIN the other left.
 import { invoiceAmendments, salesTx } from '@radcore/db/sales';
 import { lockPeriod, returnFiled } from '@radcore/lib-accounts';
-import { financialYear, type In, type Out } from '@radcore/lib-common';
+import { financialYear, formatDate, type In, type Out } from '@radcore/lib-common';
 import { AMENDMENT_LAST_DAY } from '@radcore/lib-gst';
 import { AppError, type Ctx, insertOne, today, wrongStatus } from '@radcore/lib-platform';
 import type { amendInvoice } from '../contract.ts';
@@ -31,7 +31,7 @@ export async function amendInvoiceNow(ctx: Ctx, { id, gstin, reason }: In<typeof
   }
   const day = today();
   const lastDay = `${financialYear(inv.businessDate).end.slice(0, 4)}-${ctx.settings.get(AMENDMENT_LAST_DAY)}`;
-  if (day > lastDay) throw new AppError('amendment_window_closed', `An invoice of this financial year could be amended until ${lastDay}`);
+  if (day > lastDay) throw new AppError('amendment_window_closed', `An invoice of this financial year could be amended until ${formatDate(lastDay)}`);
   return insertOne(salesTx(ctx).insert(invoiceAmendments).values({ invoiceId: id, amendmentNo: (last?.no ?? 0) + 1, businessDate: day, oldGstin: old,
     newGstin: gstin, reason }).returning({ id: invoiceAmendments.id }));
 }

@@ -14,6 +14,7 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { ApiError, callContract } from '../../../../lib/api-client.ts';
@@ -50,7 +51,13 @@ function SupplyKind() {
   );
 }
 
+/** Someone without gst:read who types the address gets one card: every part of the page would only refuse them. */
 export default function GstRatesPage() {
+  if (!useMe().permissions.includes('gst:read')) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('admin.gst.noRead')}</p></PageState>;
+  return <GstRates />;
+}
+
+function GstRates() {
   const mayWrite = useMe().permissions.includes('gst:write');
   const [hsn, setHsn] = useState('');
   const list = useApiList(listGstRates, { filter: hsn === '' ? {} : { hsn } });

@@ -205,6 +205,12 @@ it('moves the period lock only in a database of its own or a transaction that is
   expect(moves).toEqual([]);
 });
 
+// The page shows the theme the person chose, not the device's, so a test on a device set to dark still sees light (RAD-277).
+it('shows dark in the browser journeys only through showTheme', () => {
+  const files = readdirSync('e2e').filter((f) => f.endsWith('.ts'));
+  expect(files.filter((f) => /colorScheme:(?!\s*'light')/.test(readFileSync(join('e2e', f), 'utf8')))).toEqual([]);
+});
+
 // The root config's sequence.shuffle doesn't reach the packages/* folder projects, so every run carries the flag.
 it('runs files and tests in a shuffled order in npm test and in every CI vitest step (RC-222)', () => {
   const pkg = JSON.parse(readFileSync('package.json', 'utf8')) as { scripts: Record<string, string> };

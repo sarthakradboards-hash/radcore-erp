@@ -12,6 +12,7 @@ import { t } from '../../../lib/i18n/index.ts';
 import { wholeList } from '../admin/workshop/shared.ts';
 import { PrintButtons } from '../sales/print-buttons.tsx';
 import { failure } from './shared.ts';
+import { monthText } from '../../../lib/month.ts';
 
 type Row = z.output<typeof myPayslips.output>['items'][number];
 
@@ -22,12 +23,12 @@ export function PayslipsCard() {
   const [problem, setProblem] = useState('');
   if (q.data?.linked !== true) return null;
   const columns: Column<Row>[] = [
-    { id: 'month', header: t('hr.slip.col.month'), cell: (r) => r.month },
+    { id: 'month', header: t('hr.slip.col.month'), cell: (r) => monthText(r.month) },
     { id: 'net', header: t('hr.slip.col.net'), cell: (r) => formatMoney(r.net) },
     { id: 'act', header: '', cell: (r) => (
       <>
-        <PrintButtons contract={printPayslip} id={r.id} papers={['a4']} label={t('hr.slip.print', { month: r.month })} />{' '}
-        <button type="button" className="kit-button" aria-label={t('hr.slip.linkFor', { month: r.month })} aria-disabled={share.isPending}
+        <PrintButtons contract={printPayslip} id={r.id} papers={['a4']} label={t('hr.slip.print', { month: monthText(r.month) })} />{' '}
+        <button type="button" className="kit-button" aria-label={t('hr.slip.linkFor', { month: monthText(r.month) })} aria-disabled={share.isPending}
           onClick={() => {
             if (share.isPending) return;
             setProblem('');

@@ -110,6 +110,24 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     expect(await code(run((ctx) => cancelTransferNow(ctx, { id: transferId, businessDate: '2026-11-16', reason: 'Undo' }), mover))).toBe('use_job');
   });
 
+  it('takes the batches by number when the technician names none, even where the later number came in first', async () => {
+    const { id, tech, fitting } = await repairJob();
+    const place = (kind: 'stores' | 'service_bay') => run(async (ctx) => {
+      await openFinancialYear(ctx, '2026-11-15');
+      return (await addPlace(ctx, { code: `P${tag()}`, name: `Place ${tag()}`, kind, partyId: null })).id;
+    }, person(['locations:write']));
+    const [store, bay] = [await place('stores'), await place('service_bay')];
+    for (const [businessDate, batchNo] of [['2026-11-10', 'B9'], ['2026-11-15', 'B1']] as const) {
+      await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate, ins: [{ itemId: fitting, locationId: store,
+        qty: quantityString().parse('2'), rate: unitPriceString().parse('100'), batches: [{ batchNo, qty: quantityString().parse('2') }] }] }));
+    }
+    const settings = new Settings([{ key: 'service.parts_place', value: store }, { key: 'service.bay', value: bay }]);
+    await run((ctx) => fitPart(ctx, { id, itemId: fitting, batches: [], serials: [] }), tech, settings);
+    const taken = await su.query<{ batch_no: string }>(`select b.batch_no from radcore.stock_movement_batches x join radcore.stock_movements m on m.id = x.movement_id
+      join radcore.batches b on b.id = x.batch_id where m.item_id = $1 and m.location_id = $2`, [fitting, bay]);
+    expect(taken.rows.map((r) => r.batch_no)).toEqual(['B1']);
+  });
+
   /** A repaired job, ready, its part fitted into the bay and priced on its party's list, with the settings and a counter who may bill. */
   async function readyToBill(estimated = 2) {
     const made = await repairJob();

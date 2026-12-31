@@ -6,20 +6,20 @@ const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')
 const paths = (r: { success: boolean; error?: { issues: { path: PropertyKey[] }[] } }) => (r.success ? [] : (r.error?.issues ?? []).map((i) => i.path.join('.')));
 
 const arrival = {
-  orderId: id(1), businessDate: '2026-11-23', locationId: id(2), rejectsLocationId: id(3), supplierRef: '', notes: '',
+  orderId: id(1), businessDate: '2026-11-23', locationId: id(2), supplierRef: '', notes: '',
   lines: [{ orderLineId: id(4), label: 'Hub motor (HM-1)', info: '', received: '3' }],
 };
 
 it('sends an arrival with empty boxes as nulls and each line as the order line and its quantity', () => {
   expect(arrivalSchema.parse(arrival)).toEqual({
-    orderId: id(1), businessDate: '2026-11-23', locationId: id(2), rejectsLocationId: id(3), supplierRef: null, notes: null,
+    orderId: id(1), businessDate: '2026-11-23', locationId: id(2), supplierRef: null, notes: null,
     lines: [{ orderLineId: id(4), received: '3' }],
   });
   expect(arrivalSchema.parse({ ...arrival, supplierRef: ' DC-17 ' }).supplierRef).toBe('DC-17');
 });
 
 it('asks for an order, both places and a quantity more than nothing on each line, and at least one line', () => {
-  expect(paths(arrivalSchema.safeParse({ ...arrival, orderId: '', locationId: '', rejectsLocationId: '' })).sort()).toEqual(['locationId', 'orderId', 'rejectsLocationId']);
+  expect(paths(arrivalSchema.safeParse({ ...arrival, orderId: '', locationId: '' })).sort()).toEqual(['locationId', 'orderId']);
   expect(paths(arrivalSchema.safeParse({ ...arrival, lines: [{ ...arrival.lines[0]!, received: '0' }] }))).toEqual(['lines.0.received']);
   expect(paths(arrivalSchema.safeParse({ ...arrival, lines: [{ ...arrival.lines[0]!, received: '' }] }))).toEqual(['lines.0.received']);
   expect(paths(arrivalSchema.safeParse({ ...arrival, lines: [] }))).toEqual(['lines']);
@@ -48,7 +48,7 @@ it('starts QC with the whole received quantity accepted in one batch of the rece
 
 it('splits a line by batch, with units, and sends empty boxes as nulls', () => {
   const start = qcStart(received).lines[0]!;
-  const done = qcSchema.parse({ lines: [{ ...start, rejectReason: 'Dented', batches: [
+  const done = qcSchema.parse({ rejectsLocationId: id(3), lines: [{ ...start, rejectReason: 'Dented', batches: [
     { batchNo: 'B-1', accepted: '3', rejected: '' }, { batchNo: 'B-2', accepted: '1', rejected: '1' },
   ], serials: [{ serialNo: 'S-1', chassisNo: '', batchNo: 'B-1', rejected: false }, { serialNo: 'S-2', chassisNo: 'CH-2', batchNo: '', rejected: true }] }] });
   expect(done.lines[0]).toEqual({ lineId: id(5), rejectReason: 'Dented',
@@ -62,4 +62,13 @@ it('shows a split that does not add up on the first batch, a missing reason on i
   expect(paths(qcSchema.safeParse({ lines: [{ ...start, batches: [{ batchNo: '', accepted: '4', rejected: '1' }] }] }))).toEqual(['lines.0.rejectReason']);
   expect(paths(qcSchema.safeParse({ lines: [{ ...start, serials: [{ serialNo: ' ', chassisNo: '', batchNo: '', rejected: false }] }] }))).toEqual(['lines.0.serials.0.serialNo']);
   expect(paths(qcSchema.safeParse({ lines: [{ ...start, batches: [{ batchNo: '', accepted: 'x', rejected: '' }] }] }))).toEqual(['lines.0.batches.0.accepted']);
+});
+
+// RAD-277: the rejects place is asked only once something is rejected, and then it has to be said.
+it('a rejection needs its place; nothing rejected sends none', () => {
+  const start = qcStart([{ id: id(5), itemId: id(6), name: 'Hub motor', sku: 'HM-1', received: '5.000' }]);
+  const rejected = { ...start, lines: [{ ...start.lines[0]!, rejectReason: 'Dented', batches: [{ batchNo: '', accepted: '4', rejected: '1' }] }] };
+  expect(paths(qcSchema.safeParse(rejected))).toEqual(['rejectsLocationId']);
+  expect(qcSchema.parse({ ...rejected, rejectsLocationId: id(3) })).toMatchObject({ rejectsLocationId: id(3) });
+  expect(qcSchema.parse({ ...start, rejectsLocationId: id(3) })).not.toHaveProperty('rejectsLocationId');
 });

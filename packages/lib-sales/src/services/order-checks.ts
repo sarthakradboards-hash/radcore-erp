@@ -4,8 +4,9 @@
 // records the version it approved on the order; confirming takes it while the order and its issues still hash to it,
 // so a changed line, a payment or a new cost in between makes it stale.
 import { deliveries, priceListVersions, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
-import { dec } from '@radcore/lib-common';
+import { asPrice, asWritten, dec, roundRate } from '@radcore/lib-common';
 import { AppError, versionHash, type Ctx } from '@radcore/lib-platform';
+import { itemLabels } from '@radcore/lib-stock';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { checkSale, overridden, overrideApproval, type ApprovedThrough, type SaleCheck, type SaleCheckResult } from './checks.ts';
 import { deliveredNotInvoiced } from './delivered.ts';
@@ -73,6 +74,9 @@ export const orderOverride = overrideApproval({
   kind: 'sales-order-override',
   table: 'sales_orders',
   parts: ['sales_order_lines'],
+  // A list price is for who may see prices: the sent copy leaves it out, the hashed one keeps it (RAD-277).
+  shown: (ctx, v) => ctx.can('prices:read') ? v : { ...v, figures: figuresOf(v.figures as Order, (v.figures as { lines: Line[] }).lines
+    .map((l) => ({ ...l, listRate: null, listTaxInclusive: null }))) },
   read: readOrder,
   // It records what was approved; confirming the order is its maker's next step. A held quick bill's figure is with its
   // planned payments taken, as readOrder judges it (the architect on RAD-135).
@@ -160,6 +164,16 @@ export async function checkOrder(ctx: Ctx, orderId: string, o: Order & { overrid
   const lines = await linesOf(ctx, orderId);
   const online = await onlineOf(ctx, orderId);
   const a = await amountsOf(ctx, o.partyId, o.businessDate, lines, online.state);
-  overridden(o, figuresOf(o, lines), await checkSale(ctx, await saleOf(ctx, o, lines, a, online.paid)), 'order', 'confirmed');
+  const sale = await saleOf(ctx, o, lines, a, online.paid);
+  const r = await checkSale(ctx, sale);
+  const items = await itemLabels(ctx, r.issues.flatMap((i) => (i.code === 'over_discount' ? [lines[i.line]!.itemId] : [])));
+  // A discount refusal says what was compared (RAD-277): the typed rate, and the list price for who may see prices.
+  overridden(o, figuresOf(o, lines), r, 'order', 'confirmed', (i) => {
+    if (i.code !== 'over_discount') return undefined;
+    const { itemId, rate, discountPercent } = lines[i.line]!;
+    const off = dec(discountPercent).gt('0') ? ` less ${asWritten(discountPercent)}%` : '';
+    const list = ctx.can('prices:read') ? ` of ₹${asPrice(roundRate(sale.lines[i.line]!.listRate!))} before GST` : '';
+    return `${items.get(itemId)?.name ?? 'This line'}: ₹${asPrice(rate)}${off} is further below its list price${list} than your discount limit allows`;
+  });
   return a;
 }
