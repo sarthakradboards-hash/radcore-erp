@@ -132,13 +132,15 @@ export function Picker<T>({ label, hint, placeholder, value, onChange, query, on
           if (e.key === 'ArrowDown' && !shown && value === null && query.trim() !== '') { e.preventDefault(); setOpen(true); }
           // Until the answer for this text is in, the rows are the last text's: a fast typist or a scanner would pick a
           // wrong record (RAD-277). cmdk leaves a prevented Enter alone.
-          if (e.key === 'Enter' && query.trim() !== '' && loading) e.preventDefault();
+          // A closed list's rows are still in the page, so Enter would pick the marked one unseen.
+          if (e.key === 'Enter' && (!shown || (query.trim() !== '' && loading))) e.preventDefault();
           // cmdk scrolls only when the highlight moves, so with one match, or at an end, an arrow left it off screen.
           if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown) {
             requestAnimationFrame(() => list.current?.querySelector('[cmdk-item][data-selected="true"]')?.scrollIntoView({ block: 'nearest' }));
           }
         }}>
-        <Command.Input placeholder={placeholder} aria-invalid={invalid !== undefined || undefined} aria-required={required || undefined}
+        {/* data-open: something shows over the page (a list, or only words), so a dialog leaves Escape to it. */}
+        <Command.Input data-open={shown || undefined} placeholder={placeholder} aria-invalid={invalid !== undefined || undefined} aria-required={required || undefined}
           ref={(el) => {
             input.current = el;
             fieldRef?.(el);
