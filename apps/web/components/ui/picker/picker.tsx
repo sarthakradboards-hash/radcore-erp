@@ -129,7 +129,7 @@ export function Picker<T>({ label, hint, placeholder, value, onChange, query, on
           // Escape closes the list first; a dialog the picker sits in closes on the next Escape.
           if (e.key === 'Escape' && shown) { e.preventDefault(); setOpen(false); }
           // Closed with typed text in the box (a save refused from here, by Enter): the arrow brings the list back.
-          if (e.key === 'ArrowDown' && !shown && query.trim() !== '') { e.preventDefault(); setOpen(true); }
+          if (e.key === 'ArrowDown' && !shown && value === null && query.trim() !== '') { e.preventDefault(); setOpen(true); }
           // Until the answer for this text is in, the rows are the last text's: a fast typist or a scanner would pick a
           // wrong record (RAD-277). cmdk leaves a prevented Enter alone.
           if (e.key === 'Enter' && query.trim() !== '' && loading) e.preventDefault();
