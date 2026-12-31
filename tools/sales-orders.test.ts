@@ -271,9 +271,6 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     expect((await run((ctx) => confirmOrderNow(ctx, { id }), maker)).number).toMatch(/^SO\//);
   });
 
-  // Refs RAD-112 (the architect on RAD-113 and #256): a line's discount is measured from its party's list, never from a
-  // rate typed on it, so a typed rate below the list with 0% discount is over a 0% limit; an item the list doesn't price
-  // needs approval (no_list_rate); a tax-inclusive list is compared before its GST (64,312.50 at 5% is 61,250.00).
   it('lets a rate under the party’s own list price by less than a paisa through, and not by a paisa', async () => {
     const maker = await newUser(KEYS, await roleWithLimit('0'));
     const refusals = [];
@@ -285,6 +282,9 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     expect(refusals).toEqual([[], [], ['over_discount']]);
   });
 
+  // Refs RAD-112 (the architect on RAD-113 and #256): a line's discount is measured from its party's list, never from a
+  // rate typed on it, so a typed rate below the list with 0% discount is over a 0% limit; an item the list doesn't price
+  // needs approval (no_list_rate); a tax-inclusive list is compared before its GST (64,312.50 at 5% is 61,250.00).
   it('measures a typed rate against the party’s list, and needs approval for an item off the list', async () => {
     const listed = await setup(['customer'], { listRate: '65000' });
     const unlisted = await setup(['customer'], { listRate: null });
