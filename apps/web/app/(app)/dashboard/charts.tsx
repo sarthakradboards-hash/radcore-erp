@@ -196,7 +196,7 @@ export function Donut({ caption, nameHead, valueHead, shareHead, slices, centre,
       </svg>
       <ul className="dash-legend dash-legend-list" aria-hidden="true">
         {slices.map((s, i) => (
-          <li key={s.name}><span className={`dash-swatch dash-tone-${s.tone}`} />{s.name}
+          <li key={s.name}><span className="dash-name"><span className={`dash-swatch dash-tone-${s.tone}`} />{s.name}</span>
             <b>{format(s.value)} · {share(positive[i]!)}%</b></li>
         ))}
       </ul>

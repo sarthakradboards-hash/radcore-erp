@@ -51,6 +51,13 @@ const WORD = /^[a-z]+(_[a-z0-9]+)*$/;
 // As Postgres writes a timestamptz into JSON, with its offset.
 const MOMENT = z.iso.datetime({ offset: true });
 
+/** A record the server gave no name: a set-up row's codes in words; an id is left out, anything else reads as itself. */
+export const recordKey = (table: string, key: string): string => {
+  if (AN_ID.test(key)) return '';
+  if (table === 'allocatable_documents') return tableName(key);
+  return table === 'posting_rules' ? key.split(',').map(plain).join(', ') : key;
+};
+
 /** "an invoice": a record this viewer may not open, or one with no number. */
 export const aKind = (table: string): string => {
   const name = tableName(table).replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase());
@@ -72,6 +79,9 @@ export const recordHref = (table: string, id: string): string | null => {
   const page = PAGES.get(table);
   return page === undefined ? null : `${page}/${id}`;
 };
+
+/** How little a stored value says: a blank least, then one kept hidden. */
+export const saysLittle = (v: unknown): number => (v === undefined || v === null || v === '' ? 2 : v === '[redacted]' || isMasked(v) ? 1 : 0);
 
 // A `_key` column is the matching form of the one beside it, so it isn't said twice. These are named otherwise.
 const KEY_OF: Readonly<Record<string, string>> = {

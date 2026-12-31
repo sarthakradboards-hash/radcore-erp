@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
-import { expect, expectAccessible, test } from './fixtures.ts';
+import { expect, expectAccessible, showTheme, test } from './fixtures.ts';
 import { noSendOnAnothersInvoice } from './invoice-send-steps.ts';
 import { apiSignIn, changePerson, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
@@ -135,9 +135,9 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   // The texts print as text, in their places, and the amounts are the lines' alone; also in the dark theme.
   await expect(page.getByRole('table', { name: /^Lines/ }).getByRole('row').nth(2)).toContainText(NOTE);
   await expect(page.getByRole('table', { name: /^Lines/ }).getByRole('row').nth(3)).toContainText(SECTION);
-  await page.emulateMedia({ colorScheme: 'dark' });
+  await showTheme(page, 'dark');
   await expectAccessible(page);
-  await page.emulateMedia({ colorScheme: 'light' });
+  await showTheme(page, 'light');
 
   // By email: no address, and no mail account, are each said in words (a refusal, never a quote that claims to be emailed).
   const byEmail = async () => {

@@ -11,6 +11,7 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
+import { useMonthHint } from '../../../../components/ui/form/month-hint.ts';
 import { announce, later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
@@ -39,6 +40,7 @@ export default function PayrollPage() {
   const prepareLeaver = useApiMutation(prepareFinal, { invalidates: [listPayrollMonths, getPayrollMonth] });
   const reopen = useApiMutation(reopenMonth, { invalidates: [listPayrollMonths, getPayrollMonth] });
   const [month, setMonth] = useState('');
+  const hint = useMonthHint(t('hr.att.monthHint'));
   const [problem, setProblem] = useState('');
   const [editing, setEditing] = useState<Slip | null>(null);
   const [bank, setBank] = useState<string | null>(null);
@@ -86,8 +88,8 @@ export default function PayrollPage() {
       <h1>{t('hr.pr.title')}</h1>
       <p>{t('hr.pr.intro')} <Link href="/hr/pay-approvals">{t('hr.pr.toApprove')}</Link></p>
       <form className="kit-form" onSubmit={(e) => { e.preventDefault(); void run(month, undefined); }}>
-        <label>{t('hr.pr.month')} <input type="month" value={month} placeholder={t('hr.att.monthHint')} aria-describedby="pr-month-hint" onChange={(e) => setMonth(e.target.value)} /></label>
-        <span id="pr-month-hint">{t('hr.att.monthHint')}</span>{' '}
+        <label>{t('hr.pr.month')} <input type="month" value={month} placeholder={t('hr.att.monthHint')} aria-describedby={hint === undefined ? undefined : 'pr-month-hint'} onChange={(e) => setMonth(e.target.value)} /></label>
+        {hint === undefined ? null : <span id="pr-month-hint">{hint}</span>}{' '}
         <button type="submit" className="kit-button" disabled={month === '' || prepare.isPending}>{t('hr.pr.prepare')}</button>
       </form>
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}

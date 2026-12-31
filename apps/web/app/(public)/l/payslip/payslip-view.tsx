@@ -25,8 +25,13 @@ export function PayslipView() {
       <p>{v.company === null ? '' : `${v.company}. `}{t('hr.slip.public.for', { name: v.name, code: v.code, days: v.paidDays })}</p>
       <h2>{t('hr.slip.earnings')}</h2>
       <dl className="public-invoice-facts">{EARN.map(row)}</dl>
-      <h2>{t('hr.slip.deductions')}</h2>
-      <dl className="public-invoice-facts">{TAKEN.map(row)}</dl>
+      {/* With nothing taken, a bare heading would make the net pay below it read as a deduction. */}
+      {TAKEN.every((k) => dec(v[k]).isZero()) ? null : (
+        <>
+          <h2>{t('hr.slip.deductions')}</h2>
+          <dl className="public-invoice-facts">{TAKEN.map(row)}</dl>
+        </>
+      )}
       <dl className="public-invoice-facts"><div className="public-invoice-total"><dt>{t('hr.slip.net')}</dt><dd>{formatMoney(v.net)}</dd></div></dl>
       <p className="public-invoice-print"><button type="button" className="kit-button" onClick={() => window.print()}>{t('sales.public.print')}</button></p>
     </>
