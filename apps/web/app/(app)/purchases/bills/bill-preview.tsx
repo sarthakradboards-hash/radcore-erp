@@ -5,7 +5,7 @@ import { getParty } from '@radcore/lib-accounts/contract';
 import { previewPurchaseBill } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, type ReactNode } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
@@ -68,7 +68,15 @@ function usePreview() {
 const Preview = createContext<ReturnType<typeof usePreview> | null>(null);
 /** Asks once for the whole form (a bill may have 200 lines), for the totals and each line to read. */
 export function PreviewProvider({ children }: { children: ReactNode }) {
-  return <Preview.Provider value={usePreview()}>{children}</Preview.Provider>;
+  const preview = usePreview();
+  const { data } = preview;
+  const broke = preview.failed !== null;
+  // The working above the lines grows and shrinks with each answer: the box being typed in is brought back clear of the foot.
+  useEffect(() => {
+    const box = document.activeElement;
+    if (box?.matches('input, select, textarea') === true) box.scrollIntoView({ block: 'nearest' });
+  }, [data, broke]);
+  return <Preview.Provider value={preview}>{children}</Preview.Provider>;
 }
 
 export function Worked() {
