@@ -67,6 +67,9 @@ async function quickAdd(page: Page, number: string, name: string) {
   const form = page.getByRole('form', { name: 'Quick add a lead' });
   await form.getByLabel('Phone').fill(number);
   await form.getByLabel('Name').fill(name);
+  // The column is narrow: one box under the other, never two side by side (RAD-277).
+  const boxes = await Promise.all([form.getByLabel('Phone').boundingBox(), form.getByLabel('Name').boundingBox()]);
+  expect(boxes[1]!.y).toBeGreaterThanOrEqual(boxes[0]!.y + boxes[0]!.height);
   await form.getByRole('button', { name: 'Add the lead' }).click();
   await column(page, 'New').getByRole('link', { name, exact: true }).click();
   await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
@@ -150,7 +153,7 @@ test('a phone two customers share asks which; a card moves by keyboard; lost tak
   const leadPath = new URL(page.url()).pathname;
 
   await page.goto('/crm/board');
-  await column(page, 'New').getByRole('button', { name: `Move ${name} to…` }).press('Enter');
+  await column(page, 'New').getByRole('button', { name: `Move to… ${name}` }).press('Enter');
   await page.getByRole('menuitem', { name: 'Move to Lost' }).press('Enter');
   const lost = page.getByRole('dialog');
   await lost.getByLabel('Why it was lost').selectOption({ label: REASON });

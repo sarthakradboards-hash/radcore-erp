@@ -267,6 +267,26 @@ test('the save button stays put when the figures arrive, at desktop width and 32
   }
 });
 
+test('a payment row without an amount keeps the total, and saving names it instead of dropping it', async ({ page }) => {
+  let saves = 0;
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/sales/quick-bills')) saves += 1; });
+  await open(page);
+  await pickCustomer(page, BUYER);
+  await (await addPlain(page)).getByLabel('Rate before GST').fill('100.00');
+  await expect(fact(page, 'Total')).toHaveText('₹105.00');
+  await btn(page, 'Add cash').click();
+  const amount = page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount');
+  await amount.fill('');
+  await expect(fact(page, 'Total')).toHaveText('₹105.00');
+  await amount.fill('200');
+  await expect(page.getByText('₹95.00 more than the bill', { exact: true })).toBeVisible();
+  await amount.fill('');
+  await btn(page, 'Save the invoice').click();
+  await expect(amount).toBeFocused();
+  await expect(page.getByText('Enter an amount more than zero, with up to 2 decimals')).toBeVisible();
+  expect(saves).toBe(0);
+});
+
 test('a second press of "Go to payment" never saves the bill', async ({ page }) => {
   let saves = 0;
   page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/api/sales/quick-bills')) saves += 1; });
@@ -275,8 +295,8 @@ test('a second press of "Go to payment" never saves the bill', async ({ page }) 
   const payment = page.getByRole('heading', { name: 'Payment', exact: true, level: 2 });
   await page.goto('/sales/quick-bill');
   await (await addPlain(page)).getByLabel('Rate before GST').fill('100.00');
-  await btn(page, 'Go to payment').click();
   await pickCustomer(page, BUYER, 'Named customer');
+  await btn(page, 'Go to payment').click();
   await btn(page, 'Back to the items').click();
   // Held long enough for the step to change between the two presses.
   await btn(page, 'Go to payment').dblclick({ delay: 100 });

@@ -2,7 +2,6 @@
 // Taking a device in at the desk (RAD-180 on lib-service's contracts, jobs:intake): the customer found by phone, the
 // device and its warranty, what was left with it, photos and both signatures; saving numbers the job (S…) and offers the
 // receipt. Empty answers are sent as null; the server holds every rule (the model, the warranty, the files).
-import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { ITEMS_LEFT, WARRANTIES, findJobCustomer, findJobDevice, listCounterForms, listJobModels, printJobReceipt, receiveCounterForm, takeInJob } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -18,6 +17,7 @@ import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { PrintButtons } from '../../sales/print-buttons.tsx';
 import { PhotoPicker, SignaturePad } from './uploads.tsx';
+import { MayNotSave } from '../../may-save.tsx';
 
 type Found = z.output<typeof findJobCustomer.output>['customers'];
 type Models = z.output<typeof listJobModels.output>;
@@ -164,7 +164,7 @@ function Intake() {
   const [done, setDone] = useState<{ id: string; number: string } | null>(null);
   // Starting another remounts the form, so nothing of the last one stays in it.
   const [round, setRound] = useState(0);
-  if (!may) return <PageState title={t('jobs.intake.title')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
+  if (!may) return <MayNotSave />;
   if (done !== null) {
     return (
       <>

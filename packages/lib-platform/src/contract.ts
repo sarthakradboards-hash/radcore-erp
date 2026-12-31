@@ -213,7 +213,8 @@ export const listAuditTrail = sessionContract('GET', '/admin/audit', 'audit:read
     changed: z.record(z.string(), z.object({ old: z.json().optional(), new: z.json().optional() })),
     reason: z.string().nullable(), // why, as the admin typed it, when the change asked (RAD-36)
     ownerId: z.string().nullable(), // what a line belongs to
-    // The kind of each id on the row, and its name or number only for a viewer who may open that kind (RAD-277).
+    // The kind of each id on the row, and its name or number only for a viewer who may open that kind (RAD-277). A role's
+    // name is the exception: every audit:read viewer gets it, as the row already shows the role's key.
     refs: z.record(z.string(), z.object({ table: z.string(), label: z.string().nullable() })),
   })),
   errors: ['range_too_long'],

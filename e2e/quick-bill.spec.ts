@@ -18,7 +18,9 @@ const u = randomUUID().slice(0, 6).toUpperCase();
 const PLACE = `QB store ${u}`;
 const PLAIN = `QB part ${u}`;
 const SERIAL = `QB scooter ${u}`;
+const DEALER = `QB dealer ${u}`;
 const BARCODE = `QB${u}0001`;
+const PHONE = `98${String(Date.now()).slice(-8)}`;
 const CHASSIS = [1, 2, 3].map((n) => `MA2${u}${n}`);
 
 let plainId = '';
@@ -62,21 +64,35 @@ test.beforeAll(async ({ browser, baseURL }) => {
     ], placeId, today);
     // A walk-in has no price list of its own, so the shop's default one holds the prices (without a list rate a priced line needs an
     // approval). Only these two items are in it, so no other journey's items are touched.
-    const list = await api<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name: `QB list ${u}`, taxInclusive: false });
-    await api(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: [{ itemId: plain.id, rate: '100.00' }, { itemId: scooter.id, rate: '5000.00' }] });
-    await api(r, 'post', `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
+    const approved = async (name: string, rates: [string, string][]) => {
+      const list = await api<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name, taxInclusive: false });
+      await api(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: rates.map(([itemId, rate]) => ({ itemId, rate })) });
+      await api(r, 'post', `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
+      const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+      try {
+        const o = owner.request;
+        const q = (v: unknown) => encodeURIComponent(JSON.stringify(v));
+        const pending = (await (await o.get(`/api/approvals/price-list?input=${q({ filter: {}, limit: 100 })}`)).json()) as { items: { id: string; recordId: string }[] };
+        const request = pending.items.find((p) => p.recordId === list.draftId)!.id;
+        const { versionHash } = (await (await o.get(`/api/approvals/price-list/${request}?input=${q({ id: request })}`)).json()) as { versionHash: string };
+        await api(o, 'post', `/approvals/price-list/${request}/decision`, { id: request, decision: 'approve', versionHash });
+      } finally {
+        await owner.close();
+      }
+      return list.id;
+    };
+    const list = await approved(`QB list ${u}`, [[plain.id, '100.00'], [scooter.id, '5000.00']]);
+    // A dealer with rates of their own, for choosing a customer after the lines are on the ticket.
+    const dealer = await api<{ id: string }>(r, 'post', '/parties', { name: DEALER, kinds: ['dealer'], gstin: null, pan: null, composition: false, stateCode: '27',
+      phone: PHONE, email: null, addressLine1: '12 Sample Road', addressLine2: null, city: 'Pune', pincode: '411001' });
+    const dealers = await approved(`QB dealer list ${u}`, [[plain.id, '80.00'], [scooter.id, '4000.00']]);
     const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
     try {
-      const o = owner.request;
-      const q = (v: unknown) => encodeURIComponent(JSON.stringify(v));
-      const pending = (await (await o.get(`/api/approvals/price-list?input=${q({ filter: {}, limit: 100 })}`)).json()) as { items: { id: string; recordId: string }[] };
-      const request = pending.items.find((p) => p.recordId === list.draftId)!.id;
-      const { versionHash } = (await (await o.get(`/api/approvals/price-list/${request}?input=${q({ id: request })}`)).json()) as { versionHash: string };
-      await api(o, 'post', `/approvals/price-list/${request}/decision`, { id: request, decision: 'approve', versionHash });
+      await api(owner.request, 'put', `/sales/party-price-lists/${dealer.id}`, { partyId: dealer.id, priceListId: dealers, reason: 'E2E: the dealer’s list' });
     } finally {
       await owner.close();
     }
-    await api(r, 'put', '/settings/sales.default_price_list', { value: list.id, reason: 'E2E: the counter default list' });
+    await api(r, 'put', '/settings/sales.default_price_list', { value: list, reason: 'E2E: the counter default list' });
   } finally {
     await admin.close();
   }
@@ -114,17 +130,17 @@ test('AC-01: a walk-in not yet in the system is billed and pays by UPI in under 
   await startBill(page, '100.00');
   // 2 × 100.00 + 5%; payment starts from what the server's preview says is left.
   await expect(fact(page, 'Total')).toHaveText('₹210.00');
-  await btn(page, 'Go to payment').click();
-  await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
   const customer = page.getByRole('combobox', { name: 'Named customer' });
   await customer.fill(name);
   await page.getByRole('option', { name: `Create “${name}”` }).click();
   await expect(customer).toHaveValue(name);
+  await btn(page, 'Go to payment').click();
+  await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
   await btn(page, 'Add UPI').click();
   const upi = page.getByRole('group', { name: /^Payment 1: UPI/ });
   await expect(upi.getByLabel('Amount')).toHaveValue('210.00');
   await upi.getByLabel('Paid into').selectOption({ index: 1 });
-  await upi.getByLabel('UPI reference (UTR, optional)').fill(`UTR${u}`);
+  await upi.getByLabel('UPI reference', { exact: true }).fill(`UTR${u}`);
   await btn(page, 'Validate').click();
   await expect(page.getByRole('heading', { name: /^Bill / })).toBeVisible();
   expect(Date.now() - started).toBeLessThan(60_000);
@@ -176,8 +192,8 @@ test('flow 1: a walk-in buys at the counter, from the phone number to the printe
   // The rate comes from the price list and the total from the server's preview, which payment starts from: nothing to type.
   await expect(line.getByLabel('Rate before GST')).toHaveValue('100.00');
   await expect(fact(page, 'Total')).toHaveText('₹105.00');
-  await btn(page, 'Go to payment').click(); step();
   await expect(page.getByLabel('Find by mobile number')).toHaveValue(phone);
+  await btn(page, 'Go to payment').click(); step();
   await btn(page, 'Add cash').click(); step();
   await expect(page.getByRole('group', { name: /^Payment 1: Cash/ }).getByLabel('Amount')).toHaveValue('105.00');
   await btn(page, 'Validate').click(); step();
@@ -194,6 +210,145 @@ test('flow 1: a walk-in buys at the counter, from the phone number to the printe
   expect(seconds).toBeLessThan(GOAL_SECONDS);
   expect(seen.filter((a) => a.includes(phone))).toEqual([]);
   // The books check (RAD-95) ends the test, as it ends every journey.
+});
+
+test('choosing the customer after the lines are on the ticket never overwrites a rate the cashier typed', async ({ page }) => {
+  await startBill(page, '90.00');
+  const rate = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
+  const customer = page.getByRole('combobox', { name: 'Named customer' });
+  await customer.fill(`Rate ${u}`);
+  await page.getByRole('option', { name: `Create “Rate ${u}”` }).click();
+  await expect(customer).toHaveValue(`Rate ${u}`);
+  await expect(rate).toHaveValue('90.00');
+  await btn(page, 'Go to payment').click();
+  await btn(page, 'Back to the items').click();
+  await btn(page, 'Use the Counter customer instead').click();
+  await expect(rate).toHaveValue('90.00');
+});
+
+test('a customer chosen after a round trip to payment reprices the list rate, and a typed rate stays; only rates are sent', async ({ page }) => {
+  const sent: string[] = [];
+  page.on('request', (r) => { if (r.url().includes('/api/sales/quick-bills')) sent.push(r.postData() ?? ''); });
+  await page.goto('/sales/quick-bill');
+  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+  await search(page).fill(BARCODE);
+  await search(page).press('Enter');
+  const atList = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
+  await expect(atList).toHaveValue('100.00');
+  await search(page).fill(`QS-${u}`);
+  await search(page).press('Enter');
+  const scooter = page.getByRole('group', { name: SERIAL });
+  await expect(scooter.getByLabel('Rate before GST')).toHaveValue('5000.00');
+  await scooter.getByLabel('Rate before GST').fill('4500.00');
+  await scooter.getByRole('checkbox', { name: new RegExp(CHASSIS[2]!) }).check();
+  await btn(page, 'Go to payment').click();
+  await btn(page, 'Back to the items').click();
+  const customer = page.getByRole('combobox', { name: 'Named customer' });
+  await customer.fill(DEALER);
+  await page.getByRole('option', { name: DEALER, exact: true }).click();
+  await expect(atList).toHaveValue('80.00');
+  await expect(scooter.getByLabel('Rate before GST')).toHaveValue('4500.00');
+  await expect.poll(() => sent.some((b) => b.includes('"80.00"'))).toBe(true);
+  expect(sent.filter((b) => b.includes('filled'))).toEqual([]);
+});
+
+test.describe('as someone who may leave the Counter customer a balance', () => {
+  test.use({ storageState: stateFor('admin') });
+  test('the payment step says who is billed, and a customer picked by mobile there goes back to the items at their rate', async ({ page }) => {
+    await page.goto('/sales/quick-bill');
+    await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+    await search(page).fill(BARCODE);
+    await search(page).press('Enter');
+    const atList = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
+    await expect(atList).toHaveValue('100.00');
+    await btn(page, 'Go to payment').click();
+    await expect(page.getByText('Billed to the Counter customer')).toBeVisible();
+    // Typing an amount has the figures read again: the hold choice stands through it.
+    const read = (amount: string) => page.waitForResponse((r) => r.url().includes('/sales/quick-bills/preview') && (r.request().postData() ?? '').includes(`"${amount}"`));
+    await btn(page, 'Add cash').click();
+    const amount = page.getByRole('group', { name: /^Payment 1:/ }).getByLabel('Amount');
+    const first = read('10.00');
+    await amount.fill('10.00');
+    await first;
+    const hold = page.getByRole('radio', { name: 'Hold it for approval, then complete' });
+    await hold.check();
+    const second = read('20.00');
+    await amount.fill('20.00');
+    await second;
+    await expect(hold).toBeChecked();
+    await page.getByRole('group', { name: 'A walk-in who leaves a balance' }).getByLabel('Mobile number').fill(PHONE);
+    await btn(page, 'Use this customer').click();
+    await expect(page.getByRole('combobox', { name: 'Named customer' })).toHaveValue(DEALER);
+    await expect(atList).toHaveValue('80.00');
+    await btn(page, 'Go to payment').click();
+    await expect(page.getByText(`Billed to ${DEALER}`)).toBeVisible();
+  });
+  test('a balance refused at Validate is said once', async ({ page, pageProblems }) => {
+    await startBill(page, '100.00', '1');
+    await btn(page, 'Go to payment').click();
+    await btn(page, 'Add cash').click();
+    const amount = page.getByRole('group', { name: /^Payment 1:/ }).getByLabel('Amount');
+    await amount.fill('10.00');
+    await expect(fact(page, 'Left unpaid')).toHaveText('₹95.00');
+    await btn(page, 'Validate').click();
+    const said = page.getByRole('alert').filter({ hasText: 'pays the whole bill' });
+    await expect(said).toBeVisible();
+    await expect(said).not.toContainText('in all');
+    expect(pageProblems.splice(0).filter((p) => !p.startsWith('HTTP 422: POST'))).toEqual([]); // the refusal above is meant
+  });
+});
+
+// quick-bill is not one of the WebKit project's files, so this one opens WebKit itself and keeps this file's seed.
+test('in WebKit a ticket line’s remove button covers no other control, and a large amount is not cut on a phone', async ({ playwright, baseURL }) => {
+  const webkit = await playwright.webkit.launch();
+  const page = await (await webkit.newContext({ storageState: stateFor('admin'), baseURL: baseURL!, viewport: { width: 360, height: 740 } })).newPage();
+  try {
+  await startBill(page, '100.00');
+  const covered = await page.getByRole('group', { name: PLAIN }).evaluate((line) => {
+    const x = line.querySelector('.bill-x')!.getBoundingClientRect();
+    return [...line.querySelectorAll('input, select, label')].filter((o) => {
+      const r = o.getBoundingClientRect();
+      return r.width > 1 && x.left < r.right && r.left < x.right && x.top < r.bottom && r.top < x.bottom;
+    }).map((o) => o.textContent || o.getAttribute('name'));
+  });
+  expect(covered).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 640 });
+  // A large rate is read whole on the narrowest phone.
+  const rate = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
+  await rate.fill('1234567.89');
+  expect(await rate.evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(0);
+  // A box on screen but behind the bar is brought clear when it gets the cursor.
+  await rate.evaluate((n) => { (document.activeElement as HTMLElement | null)?.blur(); window.scrollBy(0, n.getBoundingClientRect().bottom - window.innerHeight + 4); });
+  await rate.focus();
+  expect(await rate.evaluate((n) => n.getBoundingClientRect().bottom - document.querySelector('.kit-save-bar')!.getBoundingClientRect().top)).toBeLessThanOrEqual(1);
+  // A box that has the cursor is not left behind the bar at the foot, on a ticket longer than the screen.
+  await search(page).fill(`QS-${u}`);
+  await search(page).press('Enter');
+  await expect(page.getByRole('group', { name: SERIAL })).toBeVisible();
+  // Payment is reached only once the tracked line names its unit.
+  await page.getByRole('group', { name: SERIAL }).getByRole('checkbox').first().check();
+  for (const box of await page.locator('.bill-body').locator('input, button').all()) {
+    if (!(await box.isVisible())) continue;
+    await box.focus();
+    expect(await box.evaluate((n) => {
+      const r = n.getBoundingClientRect(), bar = document.querySelector('.kit-save-bar')!.getBoundingClientRect();
+      return r.bottom > bar.top + 1 && r.top < bar.bottom ? Math.round(r.bottom - bar.top) : 0;
+    }), `behind the bar: ${await box.evaluate((n) => n.outerHTML.slice(0, 120))}`).toBe(0);
+  }
+  await btn(page, 'Go to payment').click();
+  await btn(page, 'Add cash').click();
+  const amount = page.getByRole('group', { name: /^Payment 1:/ }).getByLabel('Amount');
+  await amount.fill('1000000.00');
+  expect(await amount.evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(0);
+  // Taking a line away leaves the cursor on the next one, or the search box, never on the page.
+  await btn(page, 'Back to the items').click();
+  await btn(page, `Remove ${PLAIN}`).click();
+  await expect(page.getByRole('group', { name: SERIAL }).getByLabel('Quantity')).toBeFocused();
+  await btn(page, `Remove ${SERIAL}`).click();
+  await expect(search(page)).toBeFocused();
+  } finally {
+    await webkit.close();
+  }
 });
 
 test('scan a tracked unit by its chassis number and split the payment between cash and UPI', async ({ page }) => {
@@ -248,8 +403,8 @@ test('a lost answer on Validate never makes two bills, and a failed refresh keep
   // A refresh that fails afterwards never brings the form or its button back.
   let dropped = 0;
   await page.route('**/api/sales/quick-bills/held**', (route) => { dropped += 1; return route.abort('aborted'); });
-  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
-  await expect.poll(() => dropped, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
+  // Sent again until it counts: one that lands while the list is still being read starts no new request.
+  await expect.poll(async () => { await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange'))); return dropped; }, { timeout: 15_000 }).toBeGreaterThanOrEqual(1);
   await expect(page.getByRole('heading', { name: `Bill ${first}` })).toBeVisible();
   await expect(btn(page, 'Validate')).toHaveCount(0);
   await page.unroute('**/api/sales/quick-bills/held**');
@@ -334,6 +489,12 @@ test('a press that only moves to payment saves nothing, so it can be made again'
   await btn(page, 'Go to payment').click();
   await expect(btn(page, 'Back to the items')).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'already saved' })).toHaveCount(0);
+});
+
+test('a rate and quantity typed with spaces round them reach payment as typed without', async ({ page }) => {
+  await startBill(page, ' 100 ', ' 2 ');
+  await btn(page, 'Go to payment').click();
+  await expect(page.locator('.bill-sold strong')).toHaveText('₹210.00');
 });
 
 test('paying more than the bill is said, and Validate is refused', async ({ page }) => {
