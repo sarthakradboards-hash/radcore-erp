@@ -4,7 +4,7 @@
 // (lockPeriod(ctx, 'filed')), so it waits for the postings in flight and none starts until it commits.
 //   locks: the profile and the period lock FOR SHARE → the filed-month row FOR UPDATE → the filing row
 import { accounts, accountsTx, after, filingUndoRequests, gstFilings, journalEntries, journalLines, setFiledLock } from '@radcore/db/accounts';
-import { addDays, period, roundMoney, type In, type Out } from '@radcore/lib-common';
+import { addDays, formatDate, period, roundMoney, type In, type Out } from '@radcore/lib-common';
 import {
   AppError, cursorOf, defineSetting, found, insertOne, pageRows, principalsOf, requestApproval, today, versionHash, type ApprovalSpec, type Ctx, aboutEach } from '@radcore/lib-platform';
 import { and, asc, desc, eq, gt, gte, isNull, lt, lte, sum } from 'drizzle-orm';
@@ -59,7 +59,7 @@ export async function markFiling(ctx: Ctx, f: In<typeof markGstFiling>): Promise
   // carried credit is the opening's (gst_credit_carried), so a RadCore filing for it would give that month two.
   const cutOver = ctx.settings.get(CUT_OVER_DATE);
   if (cutOver !== null && first < cutOver) {
-    refuse('filing_before_cut_over', `${f.month} is before the cut-over (${cutOver}): it was filed from Vyapar`);
+    refuse('filing_before_cut_over', `${f.month} is before the cut-over (${formatDate(cutOver)}): it was filed from Vyapar`);
   }
   if (f.month > start && !(await returnFiled(ctx, f.return, before))) refuse('filing_gap', `Mark ${before} filed first`);
   const lines = await gstLinesOf(ctx, first, last);
