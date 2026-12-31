@@ -60,7 +60,9 @@
 
 .dash-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); margin: 0 0 var(--space-2); padding: 0; list-style: none; }
 .dash-legend li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1); overflow-wrap: anywhere; }
-.dash-swatch { display: inline-block; width: 0.75rem; height: 0.75rem; border-radius: 3px; }
+.dash-swatch { display: inline-block; flex: none; width: 0.75rem; height: 0.75rem; border-radius: 3px; }
+/* The dot stays on its name's line; a long name wraps beside it. */
+.dash-name { display: flex; align-items: center; gap: var(--space-1); min-inline-size: 0; }
 
 .dash-donut { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
 .dash-donut svg { max-width: 100%; height: auto; }

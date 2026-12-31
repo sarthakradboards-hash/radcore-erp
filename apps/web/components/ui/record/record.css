@@ -61,6 +61,8 @@
 .record-lines .record-heads { display: none; }
 .record-line > legend, .record-text > legend { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .record-line .kit-field-hint { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* Except a note that says why a box is empty, such as a rate with no list price. */
+.record-line .record-noted .kit-field-hint { position: static; inline-size: auto; block-size: auto; overflow: visible; clip-path: none; white-space: normal; }
 /* Wider, the line is one row and the heading row shows each box's name; the label stays for a screen reader. */
 @media (min-width: 48rem) {
   .record-lines .record-line[data-cols="2"] { grid-template-columns: minmax(0, 1fr) 5.5rem 8rem 7rem var(--tap); }
@@ -89,3 +91,12 @@ fieldset.record-text { display: grid; grid-template-columns: minmax(0, 1fr); gap
   fieldset.record-text { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
   .record-text .kit-field > label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* A document's totals (RAD-277): clear of the lines above, the figures under one another, the total set apart. */
+.admin-facts.record-totals { grid-template-columns: minmax(0, 1fr) max-content; column-gap: 0; margin-block-start: var(--space-4); }
+/* With room they stand at the right, under the line totals. */
+@media (min-width: 48rem) {
+  .admin-facts.record-totals { grid-template-columns: fit-content(50%) max-content; justify-content: end; padding-inline-end: var(--space-3); }
+}
+.record-totals dt { padding-inline-end: var(--space-5); }
+.record-totals dd { text-align: end; font-variant-numeric: tabular-nums; }
+.record-totals > .record-grand { padding-block-start: var(--space-2); border-block-start: 2px solid var(--border-subtle); font-weight: 700; }

@@ -2,7 +2,6 @@
 // A draft expense rewritten whole (RAD-168 on RAD-152's replaceExpense). A posted or cancelled one isn't a draft any more.
 // One waiting for approval can still be changed: its request then shows as changed, and can only be rejected.
 import { Missing } from '../../../../../../components/ui/record/record.tsx';
-import { PageState } from '../../../../../../components/ui/page-state.tsx';
 import { expenseCashApproval, getExpense, listExpenses, replaceExpense } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -13,6 +12,7 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { ExpenseForm } from '../../expense-form.tsx';
 import { expenseTitle } from '../../expense-values.ts';
 import { expenseToForm } from '../../form-values.ts';
+import { MayNotSave } from '../../../../may-save.tsx';
 
 export default function EditExpensePage() {
   const { id } = useParams<{ id: string }>();
@@ -22,7 +22,7 @@ export default function EditExpensePage() {
   const replace = useApiMutation(replaceExpense, { invalidates: [getExpense, listExpenses, expenseCashApproval.listPending] });
   const e = q.data;
   const back = <p><Link href={`/accounts/expenses/${id}`}>{t('books.expense.form.back')}</Link></p>;
-  if (!may) return <PageState title={t('state.noAccess')} action={back}><p>{t('state.noSave')}</p></PageState>;
+  if (!may) return <MayNotSave action={back} />;
   // A failed re-read keeps the form and what was typed in it: only a first read that fails replaces it.
   if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('books.expense.missing')} error={q.error} retry={q.refetch} />;
   if (e === undefined) return <p>{t('loading')}</p>;

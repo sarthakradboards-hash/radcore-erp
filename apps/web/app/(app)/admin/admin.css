@@ -11,6 +11,8 @@
 .admin-changes { display: grid; gap: var(--space-1); margin: 0; font-size: var(--text-sm); }
 .admin-changes dt { font-weight: 600; }
 .admin-changes dd { margin: 0; overflow-wrap: anywhere; }
+/* A link to a record is a target of its own: 24 px to tap (WCAG 2.2 target size). */
+.admin-changes dd a { display: inline-block; min-block-size: 1.5rem; }
 .admin-more summary { cursor: pointer; padding-block: var(--space-1); }
 /* The audit trail's filters in one row, and its rows read from the top (RAD-277). */
 .admin-audit-bar { display: flex; flex-wrap: wrap; flex: 1 1 100%; gap: var(--space-3); align-items: end; }
@@ -18,11 +20,29 @@
 .admin-toolbar.admin-audit-bar .kit-form { flex: 1 1 40rem; max-inline-size: none; }
 .admin-audit-bar fieldset { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }
 .admin-audit-bar fieldset > :not(button) { flex: 0 1 10rem; }
+/* Without the rule a group of fields draws (globals.css), which ran across the bar beside the other filters, and
+   with one label style and box height, so "Changed by" and the form's boxes stand on one line. */
+.admin-audit-bar fieldset { padding: 0; border: 0; }
+.admin-audit-bar .kit-picker [cmdk-label] { font-weight: 400; font-size: var(--text-sm); color: var(--text-muted); }
+/* The picker's box keeps to its column: at its own width it reached the box beside it. */
+.admin-audit-bar .kit-picker [cmdk-input] { inline-size: 100%; min-inline-size: 0; }
+.admin-audit-bar :is(input, select) { block-size: calc(var(--field-h) + var(--space-1)); }
 /* The label over its box: beside it (the tool row's way), 10rem has no room for both. */
 .admin-toolbar.admin-audit-bar .kit-field { display: grid; gap: var(--space-1); }
+/* Wider than a phone the filters have no box of their own: they flow with the list's tools, so the rows fill from the
+   left edge and the first record stays on screen. */
+@media (min-width: 48.01rem) {
+  .kit-list-bar .admin-audit-bar, .kit-list-bar .admin-audit-bar :is(.kit-form, fieldset) { display: contents; }
+  .kit-list-bar:has(.admin-audit-bar) { align-items: flex-end; }
+  .admin-audit-bar > :not(.kit-form, h2, button) { flex: 0 1 10rem; }
+}
 @media (max-width: 48rem) {
   .admin-audit-bar, .admin-audit-bar fieldset { display: grid; grid-template-columns: minmax(0, 1fr); }
   .admin-audit-bar { grid-column: 1 / -1; }
+  /* "No reason asked" says nothing in a card, where it takes room from who and what. */
+  .admin td:has(> .admin-no-reason) { display: none; }
+  /* The dates take the column like the rest, past form.css's 12rem. */
+  .admin-toolbar.admin-audit-bar .kit-field input[type="date"] { max-inline-size: none; inline-size: 100%; }
 }
 .admin-matrix th[scope="row"] { font-weight: 400; }
 /* A two-line role name doesn't push its button lower than the others. */
@@ -71,15 +91,9 @@
 /* A list of checkboxes (a delivery line's serial numbers, RAD-125). */
 .admin-checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 
-/* The counter quick bill (RAD-227): the product tiles and the ticket beside them, the ticket below the tiles on a phone. */
-.quick-counter { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
-@media (max-width: 48rem) { .quick-counter { grid-template-columns: minmax(0, 1fr); } }
 /* A picture still being checked. A product with none has no box at all (RAD-277). */
 .admin-card-blank { display: grid; place-items: center; aspect-ratio: 3 / 2; background-color: var(--surface); border-radius: var(--radius-sm); }
-.quick-counter > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-content: start; min-inline-size: 0; }
-.quick-counter h2 { margin: 0; }
-.quick-tiles { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); margin: 0; padding: 0; list-style: none; }
-.quick-tile { display: grid; gap: var(--space-1); align-content: start; inline-size: 100%; min-block-size: 2.75rem; padding: var(--space-2); text-align: start; font: inherit; color: inherit; background: none; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); cursor: pointer; }
-.quick-tile img { inline-size: 100%; block-size: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-sm); }
-/* A full-width tile on a phone stays short enough to show whole above a held Save button. */
-.quick-tile img, .quick-tile .admin-card-blank { max-block-size: 8rem; }
+/* A record's facts in cards side by side (RAD-277). A card's own button stays where it is, not stuck to the screen's foot. */
+.admin-fact-cards { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); align-items: start; }
+.admin-fact-cards h2 { margin: 0; }
+.admin-fact-cards .kit-form-foot { position: static; justify-content: flex-start; padding: 0; border: 0; background: none; }

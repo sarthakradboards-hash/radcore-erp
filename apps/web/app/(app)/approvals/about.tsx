@@ -6,6 +6,7 @@ import type { approvalContracts } from '@radcore/lib-platform/contract';
 import type { z } from 'zod';
 import { t } from '../../../lib/i18n/index.ts';
 import { issueWords } from '../sales/issue-words.ts';
+import { monthText } from '../../../lib/month.ts';
 
 export type Row = z.output<ReturnType<typeof approvalContracts<string>>['listPending']['output']>['items'][number];
 type Why = NonNullable<Row['about']>['why'][number];
@@ -15,8 +16,6 @@ type Key = Parameters<typeof t>[0];
 const FIXED = ['purchaseOrder', 'purchaseBill', 'expenseCash', 'cashLimit'];
 /** What a number that isn't the record's own belongs to. */
 const REFS = ['overrideDelivery', 'creditNote', 'purchaseBill', 'expenseCash'];
-
-const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 function reason(key: string, w: Why, date: string | null): string {
   switch (key) {
@@ -42,7 +41,7 @@ export function about(kind: string, row: Row) {
   const doc = cash === undefined ? t(`approvals.doc.${kind}` as Key) : reason(kind, cash, null);
   if (a === null) return { doc, cash, line: '', title: doc };
   const ref = a.ref === null ? null : REFS.includes(kind) ? t(`approvals.ref.${kind}` as Key, { ref: a.ref }) : a.ref;
-  const date = a.date === null ? null : kind === 'filingUndo' || kind === 'payrollMonth' ? MONTH.format(new Date(a.date)) : formatDate(a.date);
+  const date = a.date === null ? null : kind === 'filingUndo' || kind === 'payrollMonth' ? monthText(a.date) : formatDate(a.date);
   const parts = [a.name === null ? null : doc, ref, date].filter((x) => x !== null).join(', ');
   // With no name the line can start at the number's words ("supplier’s invoice …"), so it takes a capital.
   const line = parts.charAt(0).toUpperCase() + parts.slice(1);

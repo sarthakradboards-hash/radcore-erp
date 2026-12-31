@@ -38,7 +38,10 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-no
 .shell { display: flex; flex-direction: column; min-block-size: 100dvh; }
 /* The top of a screen (PageHead): the title and badge, with the actions at the top right (RAD-207, RAD-277). */
 .page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-3); padding-block: var(--space-2) var(--space-1); }
-.page-head h1 { margin: 0; font-size: var(--text-xl); line-height: 1.25; overflow-wrap: anywhere; }
+.page-head h1 { margin: 0; overflow-wrap: anywhere; }
+/* One size for every page's title, the page header's (RAD-277). */
+h1 { font-size: var(--text-xl); line-height: 1.25; }
+@media (max-width: 48rem) { h1 { font-size: var(--text-lg); } }
 .page-head-title, .page-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-inline-size: 0; }
 /* A sentence among the actions takes its own line, never sharing one with a button. */
 .page-head-actions > p { flex-basis: 100%; }
@@ -80,7 +83,8 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-no
   border: 0; border-radius: var(--radius-sm); background: none; color: var(--side-text); font: inherit; text-decoration: none; cursor: pointer; }
 .shell-app-menu::after { content: " ▾" / ""; white-space: pre; }
 .shell-app-menus a:hover, .shell-app-menu:hover, .shell-app-menus [aria-current], .shell-apps:hover { background: var(--side-selected); }
-.shell-app-menus [aria-current] { font-weight: 700; }
+/* Marked heavier without growing wider: bold pushed the open item onto a row of its own (RAD-277). */
+.shell-app-menus [aria-current] { -webkit-text-stroke: 0.04em currentColor; }
 .shell-menu-button { display: none; }
 .shell-wordmark { inline-size: 8rem; block-size: auto; }
 /* Where you are (RAD-208): above the screen. */
@@ -167,7 +171,6 @@ a.kit-button { display: inline-flex; align-items: center; justify-content: cente
 
 /* app/(auth): the sign-in, invite and reset pages. */
 .auth-page { max-width: 28rem; margin: var(--space-8) auto; padding: 0 var(--space-4); }
-.auth-page h1 { font-size: var(--text-xl); line-height: 1.25; }
 .auth-page > .shell-wordmark { display: block; margin: 0 auto var(--space-5); }
 .auth-page :is(h1, p) { margin: 0; }
 /* One column in the narrow card; the button takes its width and stays in place, and /password-reset/new offers no Cancel. */
@@ -219,6 +222,8 @@ button, input, select, textarea {
   background-color: var(--surface-raised);
   border: 1px solid var(--border-field);
 }
+/* The hint inside an empty box: the browser's own grey fails 4.5:1 in dark, and Firefox fades it further. */
+::placeholder { color: var(--text-muted); opacity: 1; }
 
 /* Every text box and dropdown, the kit's field or not (RAD-277). :where() so that a class still wins. */
 :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {

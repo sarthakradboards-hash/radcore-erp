@@ -15,6 +15,7 @@ import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { Loaded, ReportTable } from '../../reports/report-frame.tsx';
 import { ADD_MESSAGES, adjustmentSchema, newAdjustment, REMOVE_MESSAGES, type Adjustment } from './adjustment-values.ts';
 import { HEADS } from './gstr3b-rows.ts';
+import { monthText } from '../../../../../lib/month.ts';
 
 const invalidates = [listGstAdjustments, getGstr3b];
 
@@ -26,13 +27,13 @@ function AddForm({ month }: { month: string }) {
   const [made, setMade] = useState(0);
   return (
     <section aria-labelledby={headingId}>
-      <h3 id={headingId} ref={heading} tabIndex={-1}>{t('gst.adj.add', { month })}</h3>
+      <h3 id={headingId} ref={heading} tabIndex={-1}>{t('gst.adj.add', { month: monthText(month) })}</h3>
       <Form key={made} aria-labelledby={headingId} schema={adjustmentSchema} saved={false} messages={ADD_MESSAGES}
         defaultValues={newAdjustment()}
         onSubmit={async (v) => {
           await save.submit({ month, ...v });
           setMade((n) => n + 1);
-          setTimeout(() => { heading.current?.focus(); announce(t('gst.adj.added', { month })); }, 0);
+          setTimeout(() => { heading.current?.focus(); announce(t('gst.adj.added', { month: monthText(month) })); }, 0);
         }}>
         <SelectField name="kind" label={t('gst.adj.kind')}
           options={(['reversal', 'reclaim'] as const).map((k) => ({ value: k, label: t(`gst.adj.kind.${k}`) }))} />
@@ -77,8 +78,8 @@ export function Adjustments({ month }: { month: string }) {
     <section aria-labelledby={headingId}>
       <h2 id={headingId} ref={heading} tabIndex={-1}>{t('gst.adj.title')}</h2>
       <p>{t('gst.adj.intro')}</p>
-      <Loaded q={q}>{(r) => (r.items.length === 0 ? <p>{t('gst.adj.empty', { month })}</p> : (
-        <ReportTable caption={t('gst.adj.caption', { month })} cols={cols}
+      <Loaded q={q}>{(r) => (r.items.length === 0 ? <p>{t('gst.adj.empty', { month: monthText(month) })}</p> : (
+        <ReportTable caption={t('gst.adj.caption', { month: monthText(month) })} cols={cols}
           rows={r.items.map((a, i) => ({ key: a.id, cells: [String(i + 1), t(`gst.adj.kind.${a.kind}`), ...HEADS.map((h) => formatMoney(a[h])),
             a.reason, ...(mayFile ? [(
               <button key="remove" type="button" className="kit-button" aria-label={t('gst.adj.remove.title', { n: String(i + 1) })}

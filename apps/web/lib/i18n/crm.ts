@@ -20,7 +20,7 @@ export const crm = {
   'crm.board.intro': 'Each lead in its stage, latest enquiry first. Drag a card to another stage, or use its Move to menu.',
   'crm.board.empty': 'No leads at this stage.',
   'crm.board.more': 'Show more',
-  'crm.board.moveFor': 'Move {name} to…',
+  'crm.board.moveFor': 'Move to…',
   'crm.board.moveTo': 'Move to {stage}',
   'crm.board.moved': '{name} moved to {stage}',
   'crm.board.lost.title': 'Why was {name} lost?',

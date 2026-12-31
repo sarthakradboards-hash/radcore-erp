@@ -72,6 +72,27 @@ describe.skipIf(!url)('listAuditTrail and listAuditedTables', () => {
     spy.mockRestore();
   });
 
+  it('names a role\'s rows by the role and the permission as the Roles screen says them', async () => {
+    const key = `audit_${randomBytes(8).toString('hex').replace(/\d/g, 'z')}`;
+    await as('system:test', [["insert into radcore.roles (key, name, description) values ($1, 'Audit head', 'x')", [key]],
+      ["insert into radcore.role_grants (role, permission, scope) values ($1, 'audit:read', 'all')", [key]]]);
+    const rows = (await runInTransaction(db, read, admin, randomUUID(), (ctx) =>
+      listAuditTrailPage(ctx, { filter: { occurred: range, recordId: `${key},audit:read` }, limit: 1 }))).items;
+    expect(rows[0]?.refs[rows[0].recordId]).toEqual({ table: 'role_grants', label: expect.stringMatching(/^Audit head: [A-Z]/) as string });
+    const [[user]] = await as('system:test', [["insert into radcore.users (email, display_name, role) values ($1, 'Asha Rao', $2) returning id",
+      [`${key}@example.com`, key]]]) as [[{ id: string }]];
+    const person = (await runInTransaction(db, read, admin, randomUUID(), (ctx) =>
+      listAuditTrailPage(ctx, { filter: { occurred: range, recordId: user?.id ?? '' }, limit: 1 }))).items;
+    expect(person[0]?.refs[key]).toEqual({ table: 'roles', label: 'Audit head' });
+    // The role and both its limits share one record id: each row keeps its own table.
+    await as('system:test', [['insert into radcore.discount_limits (role, max_percent) values ($1, 5)', [key]],
+      ['insert into radcore.purchase_order_limits (role, max_total) values ($1, 100)', [key]]]);
+    const shared = (await runInTransaction(db, read, admin, randomUUID(), (ctx) =>
+      listAuditTrailPage(ctx, { filter: { occurred: range, recordId: key }, limit: 10 }))).items;
+    expect(shared.map((r) => r.tableName).toSorted()).toEqual(['discount_limits', 'purchase_order_limits', 'roles']);
+    expect(shared.map((r) => r.refs[key])).toEqual(shared.map((r) => ({ table: r.tableName, label: 'Audit head' })));
+  });
+
   it('reads a record\'s history newest first, each value on its side, and who did it by name (RC-030)', async () => {
     const [[user]] = await as('system:test', [["insert into radcore.users (email, display_name, role) values ($1, 'Asha Rao', 'sales') returning id",
       [`asha.${randomBytes(4).toString('hex')}@example.com`]]]) as [[{ id: string }]];

@@ -3,7 +3,6 @@
 // Create "…" and Create and edit… (RAD-221), so a party or a model missing on the day is made here. What the desk records
 // beyond that is the intake's own: the issue, the warranty (worked out from the serial as it is typed), photos and both
 // signatures. The server holds every rule; saving numbers the job and opens it.
-import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { findParties } from '@radcore/lib-accounts/contract';
 import { ITEMS_LEFT, WARRANTIES, findJobDevice, listJobModels, takeInJob } from '@radcore/lib-service/contract';
 import { useRouter } from 'next/navigation';
@@ -20,6 +19,7 @@ import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { customerMasters } from '../../../masters-create.tsx';
 import { PickedField } from '../../../sales/picked-field.tsx';
 import { PhotoPicker, SignaturePad } from '../../intake/uploads.tsx';
+import { MayNotSave } from '../../../may-save.tsx';
 
 const MESSAGES = Object.fromEntries(['warranty_override', 'not_a_model', 'type_from_model', 'company_profile_incomplete', 'not_ready', 'upload_refused', 'wrong_file_kind',
   'too_many_files'].map((code) => [code, t(`jobs.err.${code}` as MessageKey)]));
@@ -95,7 +95,7 @@ export default function NewJobPage() {
   const router = useRouter();
   const may = useMe().permissions.includes('jobs:intake');
   const save = useApiMutation(takeInJob);
-  if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('state.noSave')}</p></PageState>;
+  if (!may) return <MayNotSave />;
   return (
     <>
       <h1 id="new-job">{t('jobs.new')}</h1>

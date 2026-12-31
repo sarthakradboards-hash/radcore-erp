@@ -17,3 +17,6 @@
 .view-switch a[aria-current] { background: var(--surface-selected); font-weight: 700; }
 .board-list { list-style: none; padding: 0; margin: 0 0 var(--space-4); }
 .board-list > li { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
+/* A column is narrow however wide the screen: a form in one (Quick add) is one box a row, the column's full width. */
+.board .board-column .kit-form, .board .board-column .kit-form-controls { grid-template-columns: minmax(0, 1fr); }
+.board .board-column .kit-form { padding: var(--space-2); }

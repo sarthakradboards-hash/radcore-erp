@@ -115,8 +115,8 @@ export default function OrderPage() {
             {order.amounts.placeOfSupply === null ? null : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(order.amounts.placeOfSupply) ?? order.amounts.placeOfSupply}</dd></>}
             {sold ? <><dt>{t('sales.order.invoiceStatus')}</dt><dd>{t(`sales.order.invoiceStatus.${progress.invoice}`)}</dd></> : null}
             {order.stock === null ? null : <><dt>{t('sales.order.stock')}</dt><dd><StockBadge value={order.stock} /> {t('sales.order.stock.hint')}</dd></>}
-            {live.every((d) => d.courier === null) ? null : <><dt>{t('sales.courier')}</dt>{live.map((d) => d.courier === null ? null : (
-              <dd key={d.id}>{t('sales.order.delivery.courier', { number: d.number ?? t('sales.draft'), courier: courierText(d.courier) })}</dd>))}</>}
+            {live.every((d) => d.courier === null) ? null : <><dt>{t('sales.courier')}</dt><dd>{live.map((d) => d.courier === null ? null : (
+              <div key={d.id}>{t('sales.order.delivery.courier', { number: d.number ?? t('sales.draft'), courier: courierText(d.courier) })}</div>))}</dd></>}
             <ShipFact shipTo={order.shipTo} />
             <dt>{t('sales.notes')}</dt><dd>{order.notes ?? t('sales.noNotes')}</dd>
             {order.closeReason === null ? null : <><dt>{t('sales.order.closeReason')}</dt><dd>{order.closeReason}</dd></>}

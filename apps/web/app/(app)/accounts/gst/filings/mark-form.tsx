@@ -7,11 +7,13 @@ import { useId, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
+import { useMonthHint } from '../../../../../components/ui/form/month-hint.ts';
 import { announce } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { lastMonth } from '../gstr1/gstr1-rows.ts';
 import { HEADS, MARK_MESSAGES, markSchema, newFiling, returnName, type MarkInput } from './filing-values.ts';
+import { monthText } from '../../../../../lib/month.ts';
 
 /** 3B's table 5.1, as the portal worked it out. */
 function InterestAndFee() {
@@ -36,6 +38,7 @@ export function MarkForm() {
   const heading = useRef<HTMLHeadingElement>(null);
   const save = useApiMutation(markGstFiling, { invalidates: [listGstFilings] });
   const [made, setMade] = useState(0);
+  const monthHint = useMonthHint(t('gst.month.hint'));
   const today = indiaDate(new Date());
   return (
     <section aria-labelledby={headingId}>
@@ -46,11 +49,11 @@ export function MarkForm() {
         onSubmit={async (v) => {
           await save.submit(v);
           setMade((n) => n + 1);
-          setTimeout(() => { heading.current?.focus(); announce(t('gst.fil.marked', { return: returnName(v.return), month: v.month })); }, 0);
+          setTimeout(() => { heading.current?.focus(); announce(t('gst.fil.marked', { return: returnName(v.return), month: monthText(v.month) })); }, 0);
         }}>
         <SelectField name="return" label={t('gst.fil.return')}
           options={(['gstr1', 'gstr3b'] as const).map((r) => ({ value: r, label: returnName(r) }))} />
-        <TextField name="month" label={t('gst.month')} hint={t('gst.month.hint')} type="month" />
+        <TextField name="month" label={t('gst.month')} hint={monthHint} type="month" />
         <TextField name="arn" label={t('gst.fil.arn')} hint={t('gst.fil.arn.hint')} autoComplete="off" />
         <TextField name="filedOn" label={t('gst.fil.filedOn')} type="date" />
         <InterestAndFee />

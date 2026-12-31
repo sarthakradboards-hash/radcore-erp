@@ -1,5 +1,6 @@
 // RAD-277: on a phone no list hides an amount, a status or a button off the side, sticks out of its card or breaks a
 // word in two. Measured, at 320, 360 and 768 px.
+import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 
@@ -67,6 +68,9 @@ purchases/returns sales/approvals sales/bookings sales/credit-notes sales/delive
 sales/quick-bill sales/quotes sales/test-rides service/my-jobs service/technicians stock/adjustments stock/counts stock/job-work stock/job-work/receipts
 stock/on-hand stock/online-items stock/transfers stock/units tasks/assets tasks/my-work tasks/routines workshop/counter workshop/jobs workshop/register`.split(/\s+/).map((path) => `/${path}`));
 
+/** The grey rows of a list still loading are not its cards yet. A hidden tab's list isn't asked for, so it stays grey. */
+const loaded = (page: Page, path: string) => expect(page.locator('.kit-skeleton-row:visible'), `${path} is still loading`).toHaveCount(0);
+
 for (const width of [320, 360, 768]) {
   test(`every list fits a ${width} px screen`, async ({ page }) => {
     test.setTimeout(300_000);
@@ -77,8 +81,7 @@ for (const width of [320, 360, 768]) {
       await page.goto(path);
       await page.locator('h1').first().waitFor();
       await page.waitForLoadState('networkidle');
-      // The grey rows of a list still loading are not its cards yet.
-      await expect(page.locator('.kit-skeleton-row')).toHaveCount(0);
+      await loaded(page, path);
       wrong.push(...(await page.evaluate(faults)).map((f) => `${path}: ${f}`));
       if ((await page.locator('.kit-table tbody tr:not(:has(.kit-empty))').count()) === 0) empty.push(path);
     }
@@ -138,6 +141,7 @@ for (const width of [320, 360]) {
       await page.goto(path);
       await page.locator('h1').first().waitFor();
       await page.waitForLoadState('networkidle');
+      await loaded(page, path);
       wrong.push(...(await page.evaluate(faults)).map((f) => `${path}: ${f}`));
     }
     expect(wrong).toEqual([]);

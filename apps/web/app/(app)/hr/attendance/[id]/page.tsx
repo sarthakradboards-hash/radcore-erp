@@ -14,6 +14,7 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { wholeList } from '../../../admin/workshop/shared.ts';
 import { HR_MESSAGES } from '../../shared.ts';
+import { monthText } from '../../../../../lib/month.ts';
 
 type Day = z.output<typeof attendanceDays.output>['days'][number];
 const status = (s: string) => t(`hr.att.status.${s}` as MessageKey);
@@ -21,7 +22,9 @@ const schema = z.object({ status: z.enum(DAY_STATUSES), late: z.boolean(), reaso
 
 export default function PersonAttendancePage() {
   const employeeId = String(useParams()['id']);
-  const month = useSearchParams().get('month') ?? indiaDate(new Date()).slice(0, 7);
+  const asked = useSearchParams().get('month');
+  // A bad or missing month in the address shows this month.
+  const month = asked !== null && attendanceMonth.input.safeParse({ month: asked }).success ? asked : indiaDate(new Date()).slice(0, 7);
   const q = useApiQuery(attendanceDays, { employeeId, month });
   const save = useApiMutation(correctDay, { invalidates: [attendanceDays, attendanceMonth] });
   const [fixing, setFixing] = useState<string | null>(null);
@@ -44,7 +47,7 @@ export default function PersonAttendancePage() {
   ];
   return (
     <>
-      <h1>{q.data?.name ?? t('hr.att.title')} · {month}</h1>
+      <h1>{q.data?.name ?? t('hr.att.title')} · {monthText(month)}</h1>
       <DataTable caption={t('hr.att.title')} columns={columns} rowKey={(d) => d.day} empty={t('hr.att.empty')} list={wholeList(q, (d) => d.days)} />
       <FormDialog key={fixing ?? ''} open={fixing !== null} onOpenChange={(o) => { if (!o) setFixing(null); }} title={t('hr.att.correct.title', { day: fixing === null ? '' : formatDate(fixing) })}
         schema={schema} defaultValues={{ status: q.data?.days.find((d) => d.day === fixing)?.status ?? 'present', late: q.data?.days.find((d) => d.day === fixing)?.late ?? false, reason: '' }} messages={HR_MESSAGES} cancel={t('admin.cancel')} action={t('hr.att.correct.action')}
