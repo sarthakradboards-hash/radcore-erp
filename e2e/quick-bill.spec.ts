@@ -200,7 +200,7 @@ test('flow 1: a walk-in buys at the counter, from the phone number to the printe
   await expect(page.getByRole('heading', { name: /^Bill / })).toBeVisible();
   // The printout: the server's PDF for the invoice, opened in its own tab.
   const pdf = page.waitForResponse((r) => /\/sales\/invoices\/[^/]+\/pdf/.test(r.url()));
-  const saved = page.waitForEvent('popup').then((tab) => tab.waitForEvent('download', { timeout: 15_000 })); saved.catch(() => undefined);
+  await page.evaluate(() => { const w = window as unknown as { __blob: string[] }, make = URL.createObjectURL.bind(URL); w.__blob = []; URL.createObjectURL = (b: Blob) => { w.__blob.push(`${b.type} ${b.size}`); return make(b); }; });
   await btn(page, 'Print the invoice (80 mm roll)').click(); step();
   const printed = await pdf;
   expect(printed.status()).toBe(200);
@@ -210,9 +210,9 @@ test('flow 1: a walk-in buys at the counter, from the phone number to the printe
   console.log(`RAD-129: ${steps} steps, ${seconds} s from the phone number to the printed invoice (goal ${GOAL_SECONDS} s)`);
   expect(seconds).toBeLessThan(GOAL_SECONDS);
   expect(seen.filter((a) => a.includes(phone))).toEqual([]);
-  // Test round only: WebKit here has no PDF viewer, so the tab hands the file over as a download. Is it a whole PDF?
-  const chunks: Buffer[] = []; for await (const c of await (await saved).createReadStream()) chunks.push(c as Buffer); const file = Buffer.concat(chunks);
-  console.log(`PRINT836 ${file.length} bytes, starts ${file.subarray(0, 5).toString()}, ends ${JSON.stringify(file.subarray(-8).toString())}, page said ${JSON.stringify(pageProblems)}`);
+  // Test round only: the server's PDF is whole, and the page hands the tab the same bytes. Safari's own viewer is not tested here.
+  const file = await printed.body(); await expect.poll(() => page.evaluate(() => (window as unknown as { __blob: string[] }).__blob)).toEqual([`application/pdf ${file.length}`]);
+  console.log(`PRINT836 ${file.length} bytes, ends ${JSON.stringify(file.subarray(-8).toString())}, page said ${JSON.stringify(pageProblems)}`);
   expect(file.subarray(0, 5).toString()).toBe('%PDF-'); expect(file.subarray(-8).toString()).toContain('%%EOF'); await expect(page.getByRole('alert')).toHaveCount(0);
   const rest = pageProblems.splice(0).filter((x) => !/^request failed: GET blob:.*Frame load interrupted/.test(x)); expect(rest).toEqual([]);
   // The books check (RAD-95) ends the test, as it ends every journey.
