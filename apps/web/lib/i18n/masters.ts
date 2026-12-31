@@ -127,6 +127,7 @@ export const masters = {
   'admin.gst.intro': 'The GST rate for each HSN code from a date, with the notification it comes from. A new rate is added from its date; an older one is never deleted.',
   'admin.gst.search': 'Show HSN codes starting with',
   'admin.gst.empty': 'No GST rates yet.',
+  'admin.gst.noRead': 'Seeing GST rates needs a permission your role doesn’t have. Ask an admin if you need it.',
   'admin.gst.hsn': 'HSN code',
   'admin.gst.hsn.hint': '2, 4, 6 or 8 digits: a chapter, heading, sub-heading or tariff item.',
   'admin.gst.from': 'From',
