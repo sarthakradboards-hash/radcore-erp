@@ -5,6 +5,7 @@
 // (Sarthak, 15 Nov). Each test makes codes of its own, so the shuffled order doesn't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { platformTx, roleGrants } from '@radcore/db/platform';
+import { addPerson, suggestCode, updatePerson } from '@radcore/lib-hr';
 import { AppError, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { testPassword, testSettings } from '@radcore/test-helpers';
@@ -84,6 +85,23 @@ describe.skipIf(!url || !superUrl)('the employee master', () => {
       const { body } = await call('GET', list(code));
       expect(body['items']).toEqual([{ id: added.body['id'], code, name: 'Asha Rao', phone: '+919876543210',
         email: 'asha.rao@example.in', designation: 'Stores keeper', joinedOn: '2026-04-01', active: true }]);
+    });
+  });
+
+  // Forty numbered codes under a letters-only prefix outnumber every other test's, and are rolled back.
+  it('offers the next code of the most used shape, counting those who left', async () => {
+    const prefix = `${[...randomBytes(8)].map((b) => String.fromCharCode(65 + (b % 26))).join('')}-`;
+    let offered: string | null = null;
+    await runInTransaction(db, WRITE, hrStaff(true), randomUUID(), async (ctx: Ctx) => {
+      let last = '';
+      for (let n = 1; n <= 40; n++) last = (await addPerson(ctx, { code: `${prefix}${String(n).padStart(3, '0')}`, name: 'Numbered' })).id;
+      await updatePerson(ctx, { id: last, active: false });
+      offered = (await suggestCode(ctx)).code;
+      throw new Rollback();
+    }).catch((e: unknown) => { if (!(e instanceof Rollback)) throw e; });
+    expect(offered).toBe(`${prefix}041`);
+    await serve(hrStaff(false), async (call) => {
+      expect((await call('GET', `/hr/employee-code?input=${encodeURIComponent('{}')}`)).status).toBe(200);
     });
   });
 
