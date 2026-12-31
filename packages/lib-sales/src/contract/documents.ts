@@ -48,8 +48,9 @@ const quote = z.object({
 });
 const quoteIn = z.object({ partyId: idString(), businessDate: dateString(), validUntil: dateString().nullable(), notes: notes(), lines: lines(), texts: texts() });
 /** A quote cannot run out before it is made (the database holds the same rule). */
-const inDate = [(q: { businessDate: string; validUntil: string | null }) => q.validUntil === null || q.validUntil >= q.businessDate,
-  { path: ['validUntil'], message: 'Valid until cannot be before the quote’s date' }] as const;
+const inDate: [(q: { businessDate: string; validUntil: string | null }) => boolean, { path: string[]; message: string }] = [
+  (q) => q.validUntil === null || q.validUntil >= q.businessDate,
+  { path: ['validUntil'], message: 'Valid until cannot be before the quote’s date' }];
 // A list shows the total stored when a quote was sent or an order confirmed; a draft's isn't worked out for a list.
 /** `orderWaiting`: accepted, but the order it made is still a draft. */
 const quoteRow = quote.omit({ lines: true, texts: true, amounts: true, emailedAt: true, emailedBy: true }).extend({ total: moneyString().nullable(), orderWaiting: z.boolean() });
