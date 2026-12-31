@@ -212,6 +212,19 @@ test('flow 1: a walk-in buys at the counter, from the phone number to the printe
   // The books check (RAD-95) ends the test, as it ends every journey.
 });
 
+test('two customers with one number are both offered, and the one pressed is billed (D-072)', async ({ page }) => {
+  const phone = `97${String(Date.now()).slice(-8)}`;
+  for (const [name, city] of [[`Asha ${u}`, 'Pune'], [`Bela ${u}`, 'Nashik']]) {
+    await api(page.request, 'post', '/parties', { name, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27',
+      phone, email: null, addressLine1: null, addressLine2: null, city, pincode: null });
+  }
+  await page.goto('/sales/quick-bill');
+  await page.getByLabel('Find by mobile number').fill(phone);
+  await expect(page.getByText(`A customer with this number exists: Asha ${u}, Pune.`)).toBeVisible();
+  await page.getByRole('button', { name: 'Use this customer', description: new RegExp(`Bela ${u}, Nashik`) }).click();
+  await expect(page.getByRole('combobox', { name: 'Named customer' })).toHaveValue(`Bela ${u}`);
+});
+
 test('choosing the customer after the lines are on the ticket never overwrites a rate the cashier typed', async ({ page }) => {
   await startBill(page, '90.00');
   const rate = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
@@ -283,7 +296,7 @@ test.describe('as someone who may leave the Counter customer a balance', () => {
     await btn(page, 'Go to payment').click();
     await expect(page.getByText(`Billed to ${DEALER}`)).toBeVisible();
   });
-  test('a balance refused at Validate is said once', async ({ page, pageProblems }) => {
+  test('a balance refused at Validate is said once, and paying it brings Validate back', async ({ page, pageProblems }) => {
     await startBill(page, '100.00', '1');
     await btn(page, 'Go to payment').click();
     await btn(page, 'Add cash').click();
@@ -294,8 +307,30 @@ test.describe('as someone who may leave the Counter customer a balance', () => {
     const said = page.getByRole('alert').filter({ hasText: 'pays the whole bill' });
     await expect(said).toBeVisible();
     await expect(said).not.toContainText('in all');
+    await amount.fill('105.00');
+    await expect(btn(page, 'Validate')).toBeVisible();
     expect(pageProblems.splice(0).filter((p) => !p.startsWith('HTTP 422: POST'))).toEqual([]); // the refusal above is meant
   });
+});
+
+test('a page that changes height does not take back someone who has scrolled away from the box', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await startBill(page, '100.00');
+  const rate = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
+  const grow = () => page.evaluate(() => {
+    const more = document.createElement('div');
+    more.style.blockSize = '1500px';
+    document.querySelector('.bill')!.append(more);
+    return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
+  await rate.focus();
+  await grow(); // room to scroll the box off the screen
+  await page.mouse.move(180, 300);
+  await page.mouse.wheel(0, 3000);
+  await expect(rate).not.toBeInViewport();
+  const at = await page.evaluate(() => scrollY);
+  await grow();
+  expect(await page.evaluate(() => scrollY)).toBe(at);
 });
 
 // quick-bill is not one of the WebKit project's files, so this one opens WebKit itself and keeps this file's seed.

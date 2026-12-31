@@ -3,7 +3,8 @@
 // From a delivery's Return button (RAD-246), that delivery's lines, read afresh, start the form.
 import { createDeliveryReturn, getDelivery, listDeliveryReturns } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';

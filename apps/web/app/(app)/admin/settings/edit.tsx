@@ -4,8 +4,8 @@
 // which it grants only with the second factor); null puts the setting back to its default. A change takes effect from
 // the next request, and what's already posted keeps what it decided (ADR-001 §8c).
 import { listSettings, setSetting } from '@radcore/lib-platform/contract';
-import { listPriceLists } from '@radcore/lib-sales/contract';
-import { useState } from 'react';
+import { getPriceList, listPriceLists } from '@radcore/lib-sales/contract';
+import { useController } from 'react-hook-form';
 import { z } from 'zod';
 import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../components/ui/dialog/form-dialog.tsx';
@@ -13,18 +13,22 @@ import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx
 import { CheckboxField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
+import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { Picker } from '../../../../components/ui/picker/picker.tsx';
-import { useApiMutation, useApiSearch } from '../../../../lib/api/query.ts';
+import { useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
+import { readFailure } from '../../../../lib/api/read-failure.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../decimal.ts';
+import { AccountForm } from './account.tsx';
 import { MESSAGES } from '../shared.tsx';
 import { isPlaceRecord, PlaceForm } from './places.tsx';
 import { sent } from './sent.ts';
+import { pickedSchema, useTyped } from './typed.ts';
 import type { PriceList, Setting } from './types.ts';
 
 const reason = setSetting.input.shape.reason;
 const schema = z.object({ value: z.union([z.string(), z.boolean()]), reason });
-const referenceSchema = z.object({ reason });
+const referenceSchema = pickedSchema({ list: z.custom<PriceList | null>(), reason }, (v) => v.list === null);
 
 /** The value as the box starts: what's stored, written as a person would. */
 function startValue(s: Setting): string | boolean {
@@ -38,18 +42,33 @@ function startValue(s: Setting): string | boolean {
 
 /** The default price list, chosen with the kit's Picker; places have their own form. */
 function ReferenceForm({ setting, onSave }: { setting: Setting; onSave: (id: string | null, why: string) => Promise<unknown> }) {
-  const [query, setQuery] = useState('');
-  const [list, setList] = useState<PriceList | null>(null);
-  const found = useApiSearch(listPriceLists, query, { params: { filter: { status: 'active' } } });
+  const id = typeof setting.value === 'string' ? setting.value : '';
+  const current = useApiQuery(getPriceList, { id }, { enabled: id !== '' });
+  // The box starts with the list in force, so a save that changes only the reason keeps it (RAD-277).
+  if (id !== '' && current.data === undefined) {
+    if (current.error === null) return <p role="status">{t('loading')}</p>;
+    return readFailure(current.error).refused ? <p role="alert" className="kit-form-alert">{t('admin.settings.reference.cantChange')}</p>
+      : <FailedNote error={current.error} retry={current.refetch} />;
+  }
   return (
-    <Form schema={referenceSchema} saved={false} messages={MESSAGES} defaultValues={{ reason: '' }}
-      onSubmit={({ reason: why }) => onSave(list === null ? null : list.id, why)}>
-      <Picker label={setting.label} hint={t('admin.settings.reference.hint')} query={query} onQueryChange={setQuery}
-        options={found.items} loading={found.isFetching} error={found.error} value={list} onChange={setList}
-        optionKey={(l) => l.id} optionLabel={(l) => l.name} optionDetail={() => null} />
+    <Form schema={referenceSchema} saved={false} messages={MESSAGES} defaultValues={{ list: current.data ?? null, typed: '', reason: '' }}
+      onSubmit={({ list, reason: why }) => onSave(list === null ? null : list.id, why)}>
+      <PriceListPicker label={setting.label} />
       <TextAreaField name="reason" label={t('admin.reason')} />
       <FormActions cancel={t('admin.cancel')} submit={t('admin.settings.save')} />
     </Form>
+  );
+}
+
+/** The pick is the form's `list`, so leaving with one unsaved asks first. */
+function PriceListPicker({ label }: { label: string }) {
+  const { field } = useController<{ list: PriceList | null }, 'list'>({ name: 'list' });
+  const typed = useTyped();
+  const found = useApiSearch(listPriceLists, typed.query, { params: { filter: { status: 'active' } } });
+  return (
+    <Picker label={label} hint={t('admin.settings.reference.hint')} {...typed}
+      options={found.items} loading={found.isFetching} error={found.error} value={field.value} onChange={field.onChange}
+      optionKey={(l) => l.id} optionLabel={(l) => l.name} optionDetail={() => null} />
   );
 }
 
@@ -62,6 +81,8 @@ export function EditSetting({ setting, onClose }: { setting: Setting | null; onC
       title={t('admin.settings.change.title', { name: setting?.label ?? '' })} description={t('admin.settings.change.body')}>
       {setting === null || input === undefined ? null : input.kind === 'reference' && isPlaceRecord(input.record) ? (
         <PlaceForm setting={setting} record={input.record} onSave={async (value, why) => { await save.submit({ key: setting.key, value, reason: why }); saved(setting.label); }} />
+      ) : input.kind === 'reference' && input.record === 'account' ? (
+        <AccountForm setting={setting} onSave={async (id, why) => { await save.submit({ key: setting.key, value: id, reason: why }); saved(setting.label); }} />
       ) : input.kind === 'reference' ? (
         <ReferenceForm setting={setting} onSave={async (id, why) => { await save.submit({ key: setting.key, value: id, reason: why }); saved(setting.label); }} />
       ) : (

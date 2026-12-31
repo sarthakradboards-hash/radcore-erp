@@ -141,7 +141,6 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
     expect([o.status, o.lines[0]?.received]).toEqual(['closed', '3.000']);
   });
 
-  // §6: a serial already sold is refused by name, as is one already in stock; one that went back to its supplier comes in.
   it('counts goods with no rejects place, asks for one only when something is rejected, and the database holds that too', async () => {
     const at = await setup({ rate: '100', ordered: '6' });
     const count = () => run((ctx) => addReceipt(ctx, { orderId: at.po.id, businessDate: DATE, locationId: at.stores, supplierRef: null,
@@ -188,6 +187,7 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
     expect((await run((ctx) => getReceiptById(ctx, { id }), at.staff)).rejectsLocationId).toBe(at.rejects);
   });
 
+  // §6: a serial already sold is refused by name, as is one already in stock; one that went back to its supplier comes in.
   it('refuses a sold serial (serial_sold) and one in stock (serial_in_stock)', async () => {
     const [held, sold] = [`S-${tag()}`, `S-${tag()}`];
     const at = await setup({ serialised: true, rate: '62000', ordered: '2', stock: { qty: '2', rate: '60000', serials: [held, sold] } });

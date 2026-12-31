@@ -2,14 +2,14 @@
 import { defineApproval, defineRoute } from '@radcore/lib-platform';
 import {
   addBill, addOrder, addReceipt, billApproval, cancelBillNow, cancelOrder, cancelReceiptNow, changeBill, changeOrder, changeReceipt, closeOrder, dropBill, dropOrder,
-  dropReceipt, getBillById, getOrderById, getReceiptById, listBillsPage, listOrderLimits, listOrdersPage, listReceiptsPage, orderApproval,
+  dropReceipt, getBillById, getOrderById, getReceiptById, listBillsPage, listOrderLimits, listOrdersPage, listReceiptsPage, orderApproval, previewBill,
   placeOrder, postBillNow, postReceipt, setOrderLimit, addReturn, cancelReturnNow, changeReturn, dropReturn, getReturnById,
   listReturnsPage, postReturn, purchasingCounts,
 } from '@radcore/lib-purchasing';
 import {
   cancelGoodsReceipt, cancelPurchaseBill, countPurchasing, cancelPurchaseOrder, closePurchaseOrder, createGoodsReceipt, createPurchaseBill, createPurchaseOrder, deleteGoodsReceipt,
   deletePurchaseBill, deletePurchaseOrder, getGoodsReceipt, getPurchaseBill, getPurchaseOrder, listGoodsReceipts, listPurchaseBills,
-  listPurchaseOrderLimits, listPurchaseOrders, placePurchaseOrder, postGoodsReceipt, postPurchaseBill, purchaseBillApproval, purchaseOrderApproval,
+  listPurchaseOrderLimits, listPurchaseOrders, placePurchaseOrder, postGoodsReceipt, previewPurchaseBill, postPurchaseBill, purchaseBillApproval, purchaseOrderApproval,
   setPurchaseOrderLimit, updateGoodsReceipt, updatePurchaseBill, updatePurchaseOrder, cancelSupplierReturn, createSupplierReturn,
   deleteSupplierReturn, getSupplierReturn, listSupplierReturns, postSupplierReturn, updateSupplierReturn,
 } from '@radcore/lib-purchasing/contract';
@@ -36,6 +36,7 @@ export default [
   defineRoute(cancelGoodsReceipt, cancelReceiptNow),
   defineRoute(listPurchaseBills, listBillsPage),
   defineRoute(getPurchaseBill, getBillById),
+  defineRoute(previewPurchaseBill, previewBill),
   defineRoute(createPurchaseBill, addBill),
   defineRoute(updatePurchaseBill, changeBill),
   defineRoute(deletePurchaseBill, dropBill),

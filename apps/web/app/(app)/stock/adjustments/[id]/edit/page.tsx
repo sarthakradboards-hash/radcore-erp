@@ -3,7 +3,8 @@
 import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getStockAdjustment, listStockAdjustments, updateStockAdjustment } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '../../../../../../components/ui/page-router.ts';
 import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';

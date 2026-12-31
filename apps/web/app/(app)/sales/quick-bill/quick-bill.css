@@ -7,7 +7,7 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
   box-shadow: 0 2px 12px color-mix(in srgb, var(--shadow) 7%, transparent); }
 .bill h2 { margin: 0; }
 /* WebKit scrolls a focused box into view past the page's scroll-padding, so the room over the foot is on the box. */
-.bill :is(input, select, textarea, button, a) { scroll-margin-block: var(--space-4) calc(9rem + env(safe-area-inset-bottom)); }
+:is(.bill, .kit-form:has(.bill-sum)) :is(input, select, textarea, button, a) { scroll-margin-block: var(--space-4) calc(9rem + env(safe-area-inset-bottom)); }
 /* A card's first group needs no rule above it. */
 .bill-card > fieldset:first-child { padding-block-start: 0; border-block-start: 0; }
 .bill-main section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
@@ -104,7 +104,7 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 
 /* The foot is the bar held at the foot of the screen (.kit-save-bar), so its button never moves as the page scrolls or figures arrive
    (RAD-250). Beside the tiles it is only as wide as the panel, and looks like the panel's foot. */
-.bill-side .kit-save-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--space-2) var(--space-3); }
+.kit-save-bar:has(> .bill-sum) { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--space-2) var(--space-3); }
 .bill-sum { flex: 1; min-inline-size: 0; }
 .bill-sum p { margin: 0; }
 /* One left edge: the list scrolls inside a small padding, so the heading and the total take it too. */
@@ -138,7 +138,7 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
   .bill-side { grid-area: 1 / 2 / 3; z-index: 5; block-size: calc(100dvh - var(--shell-header-h) - var(--space-3)); padding-block-end: 9rem; border-end-start-radius: 0; border-end-end-radius: 0; }
   .bill-side .kit-save-bar { inset-inline-start: auto; inset-inline-end: calc(max(0px, (100% - var(--content-w)) / 2) + var(--space-6)); inline-size: 22rem; padding-inline: var(--space-4); border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
-  .bill-sum { flex-basis: 100%; }
+  .bill-side .bill-sum { flex-basis: 100%; }
   .bill-side .kit-save-bar { border-width: 1px 0 0; border-radius: 0; box-shadow: none; }
   .bill-side .kit-save-bar .kit-button-primary { flex: 1; min-block-size: 3rem; }
   /* The page ends where the panel does, so the foot never comes away from it. */

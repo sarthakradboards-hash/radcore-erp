@@ -10,7 +10,8 @@ import {
   printPurchaseOrder, purchaseOrderApproval,
 } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { ReasonDialog } from '../../../../../components/ui/dialog/reason-dialog.tsx';
@@ -20,8 +21,8 @@ import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
-import { AmountsSummary } from '../../../sales/shared.tsx';
-import { numberText, OrderLines, orderSteps, PURCHASE_MESSAGES, showCost, Stale, toHeading } from '../../shared.tsx';
+import { AmountsSummary, useNoteStop } from '../../../sales/shared.tsx';
+import { numberText, OrderLines, orderSteps, PURCHASE_MESSAGES, showCost, Stale, statusName, toHeading } from '../../shared.tsx';
 
 type Dialogs = 'place' | 'delete' | 'close' | 'cancel' | null;
 
@@ -47,11 +48,12 @@ export default function PurchaseOrderPage() {
   const receipts = useApiList(listGoodsReceipts, { filter: { orderId: id } });
   const bills = useApiList(listPurchaseBills, { filter: { orderId: id } });
 
+  const noRate = useNoteStop(read?.amounts.note ?? null);
   if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/orders">{t('purchases.back')}</Link></p>} text={t('purchases.missing')} error={q.error} retry={q.refetch} />;
   if (read === undefined) return <p>{t('loading')}</p>;
   const held = took?.from === read.status && q.error !== null;
   const po = held ? { ...read, status: took.status, number: took.number ?? read.number, awaitingApproval: took.awaiting } : read;
-  const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
+  const open = (which: Exclude<Dialogs, null>) => () => { if (which !== 'place' || !noRate.stop()) setDialog(which); };
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const editable = po.status === 'draft' || po.status === 'placed';
   const count = (n: number, more: boolean) => `${n}${more ? '+' : ''}`;
@@ -61,35 +63,34 @@ export default function PurchaseOrderPage() {
   ];
   const toReceive = po.lines.some((l) => dec(l.toReceive).gt(0));
   const toBill = po.lines.some((l) => l.toBill.length > 0);
+  const receiving = !held && po.status === 'placed' && toReceive && permissions.includes('inward:write');
+  const bill = !held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && sees && toBill ? `/purchases/bills/new?orderId=${id}` : null;
   const after = <T,>(r: T, status: (typeof PURCHASE_ORDER_STATUSES)[number], number: string | null = null, awaiting = false): T => { setTook({ from: read.status, status, number, awaiting }); toHeading(); return r; };
   return (
     <>
+      {noRate.alert}
       <FormView
         actions={(
           <>
-            {!held && po.status === 'placed' && toReceive && permissions.includes('inward:write')
-              ? <Link className="kit-button kit-button-primary" href={`/purchases/receipts/new?orderId=${id}`}>{t('purchases.order.receive')}</Link> : null}
-            {!held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && sees && toBill
-              ? <Link className="kit-button" href={`/purchases/bills/new?orderId=${id}`}>{t('purchases.order.createBill')}</Link> : null}
-            {mayWrite && editable && !held ? (
-              <>
-                {sees ? <Link className="kit-button" href={`/purchases/orders/${id}/edit`}>{t(po.status === 'draft' ? 'purchases.edit' : 'purchases.editLines')}</Link> : null}
-                {po.status === 'draft' ? (
-                  <>
-                    {po.awaitingApproval || !sees ? null
-                      : <button type="button" className="kit-button kit-button-primary" onClick={open('place')}>{t('purchases.place')}</button>}
-                    <button type="button" className="kit-button" onClick={open('delete')}>{t('purchases.delete')}</button>
-                  </>
-                ) : (
-                  <button type="button" className="kit-button" onClick={open('close')}>{t('purchases.close')}</button>
-                )}
-                <button type="button" className="kit-button" onClick={open('cancel')}>{t('purchases.cancelOrder')}</button>
-              </>
-            ) : null}
+            {bill !== null && !receiving ? <Link className="kit-button kit-button-primary" href={bill}>{t('purchases.order.createBill')}</Link> : null}
+            {mayWrite && editable && !held && sees && po.status === 'draft' ? <Link className="kit-button" href={`/purchases/orders/${id}/edit`}>{t('purchases.edit')}</Link> : null}
             {held ? <Stale refetch={q.refetch} /> : null}
             {po.status === 'draft' || !sees ? null : <PrintButtons contract={printPurchaseOrder} id={id} />}
+            {receiving
+              ? <Link className="kit-button kit-button-primary" href={`/purchases/receipts/new?orderId=${id}`}>{t('purchases.order.receive')}</Link> : null}
+            {mayWrite && editable && !held && po.status === 'draft' && !po.awaitingApproval && sees
+              ? <button type="button" className="kit-button kit-button-primary" onClick={open('place')}>{t('purchases.place')}</button> : null}
           </>
         )}
+        more={[
+          // Two print sizes are the plain buttons, so beside Receive the bill waits under More.
+          bill !== null && receiving ? { label: t('purchases.order.createBill'), href: bill } : null,
+          mayWrite && editable && !held && sees && po.status !== 'draft' ? { label: t('purchases.editLines'), href: `/purchases/orders/${id}/edit` } : null,
+          mayWrite && editable && !held && po.status === 'draft' ? { label: t('purchases.delete'), onSelect: open('delete') } : null,
+          mayWrite && editable && !held && po.status !== 'draft' ? { label: t('purchases.close'), onSelect: open('close') } : null,
+          mayWrite && editable && !held ? { label: t('purchases.cancelOrder'), onSelect: open('cancel') } : null,
+        ].filter((x) => x !== null)}
+        badge={statusName(po.status)}
         status={<StatusBar label={t('purchases.status.step')} steps={orderSteps(po.status)} current={po.status} />}
         linked={linked.length === 0 ? undefined : <RelatedRecords label={t('purchases.related')} links={linked} />}
         title={po.number === null ? t('purchases.order.title.draft') : t('purchases.order.title', { number: po.number })}

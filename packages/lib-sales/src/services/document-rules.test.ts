@@ -46,13 +46,13 @@ describe('checkDate', () => {
     expect(outcome(() => checkDate('2026-11-19', '2026-11-19'))).toBe('ok');
     expect(outcome(() => checkDate('2026-11-01', '2026-11-19'))).toBe('ok');
     expect(outcome(() => checkDate('2026-11-20', '2026-11-19')))
-      .toBe('date_in_future: A document can’t be dated after today / businessDate in_future Today is 2026-11-19');
+      .toBe('date_in_future: A document can’t be dated after today / businessDate in_future Today is 19-11-2026');
   });
   it('takes the source’s own day and any after, and refuses the day before', () => {
     const quote = { date: '2026-11-10', what: 'quote' };
     expect(outcome(() => checkDate('2026-11-10', '2026-11-19', quote))).toBe('ok');
     expect(outcome(() => checkDate('2026-11-09', '2026-11-19', quote)))
-      .toBe('date_before_source: It can’t be dated before its quote / businessDate before_source Its quote is dated 2026-11-10');
+      .toBe('date_before_source: It can’t be dated before its quote / businessDate before_source Its quote is dated 10-11-2026');
   });
 });
 

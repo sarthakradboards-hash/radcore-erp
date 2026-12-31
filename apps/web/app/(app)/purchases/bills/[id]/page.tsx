@@ -6,7 +6,8 @@
 import { dec, formatDate, indiaDate, isMasked, type PURCHASE_BILL_STATUSES, reason as reasonString, dateString, stateName } from '@radcore/lib-common';
 import { cancelPurchaseBill, deletePurchaseBill, getPurchaseBill, listPurchaseBills, postPurchaseBill, purchaseBillApproval } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -16,9 +17,9 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
-import { t } from '../../../../../lib/i18n/index.ts';
+import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
-import { AmountsSummary } from '../../../sales/shared.tsx';
+import { AmountsSummary, useNoteStop } from '../../../sales/shared.tsx';
 import { PURCHASE_MESSAGES, showCost, Stale, toHeading } from '../../shared.tsx';
 import { billNumberText, billSteps, MatchView } from '../bill-shared.tsx';
 import { useBillPayment } from '../../../sales/invoices/register-payment.tsx';
@@ -39,13 +40,15 @@ export default function PurchaseBillPage() {
   const post = useApiMutation(postPurchaseBill, { invalidates: again });
   const cancel = useApiMutation(cancelPurchaseBill, { invalidates: again });
   const remove = useApiMutation(deletePurchaseBill, { invalidates: [listPurchaseBills, purchaseBillApproval.listPending] });
-  const [dialog, setDialog] = useState<Dialogs>(null);
+  const [dialog, show] = useState<Dialogs>(null);
   // The status a step was taken at: while the page still reads it and its last refresh failed, its steps stay away.
   // What a step answered (status and number): until a read shows it, the page says it, and a failed refresh brings no step back.
   const [took, setTook] = useState<{ from: string; status: (typeof PURCHASE_BILL_STATUSES)[number]; number: string | null; awaiting: boolean } | null>(null);
   const read = q.data;
   const payment = useBillPayment(read, q);
   // A failed background refresh keeps what's loaded, so an open dialog keeps what's typed.
+  const noRate = useNoteStop(read?.amounts.note ?? null);
+  const setDialog = (which: Dialogs) => { if (which !== 'post' || !noRate.stop()) show(which); };
   if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>} text={t('purchases.bill.missing')} error={q.error} retry={q.refetch} />;
   if (read === undefined) return <p>{t('loading')}</p>;
   const held = took?.from === read.status && q.error !== null;
@@ -56,18 +59,22 @@ export default function PurchaseBillPage() {
   return (
     <>
       {payment.dialog}
+      {noRate.alert}
       <FormView
         actions={(
           <>
+            {mayWrite && sees && !held && draft ? <Link className="kit-button" href={`/purchases/bills/${id}/edit`}>{t('purchases.edit')}</Link> : null}
+            {draft ? null : <JournalButton table="purchase_bills" id={id} />}
             {mayWrite && sees && !held && draft && !b.awaitingApproval
               ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('post')}>{t('purchases.bill.post')}</button> : null}
             {held ? <Stale refetch={q.refetch} /> : payment.button}
-            {mayWrite && sees && !held && draft ? <Link className="kit-button" href={`/purchases/bills/${id}/edit`}>{t('purchases.edit')}</Link> : null}
-            {mayWrite && !held && draft ? <button type="button" className="kit-button" onClick={() => setDialog('delete')}>{t('purchases.delete')}</button> : null}
-            {mayWrite && !held && b.status === 'posted' ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('purchases.bill.cancel')}</button> : null}
-            {draft ? null : <JournalButton table="purchase_bills" id={id} />}
           </>
         )}
+        more={[
+          mayWrite && !held && draft ? { label: t('purchases.delete'), onSelect: () => setDialog('delete') } : null,
+          mayWrite && !held && b.status === 'posted' ? { label: t('purchases.bill.cancel'), onSelect: () => setDialog('cancel') } : null,
+        ].filter((x) => x !== null)}
+        badge={t(`purchases.bill.status.${b.status}` as MessageKey)}
         status={<StatusBar label={t('purchases.status.step')} steps={billSteps(b.status)} current={b.status} />}
         title={b.number === null ? t('purchases.bill.title.draft', { invoice: b.supplierInvoiceNumber }) : t('purchases.bill.title', { number: b.number })}
         fields={(

@@ -2,7 +2,7 @@
 // every refused row out, then the chain against the lines already stored either side of it. No I/O, but in services/,
 // not rules/: it reads cells with lib-platform's parsers, which a pure rule can't import (D6). Row numbers are as a
 // spreadsheet shows them, title lines above the header included, so the person finds the row in the bank's file.
-import { dec, roundMoney, type Money } from '@radcore/lib-common';
+import { dec, formatDate, roundMoney, type Money } from '@radcore/lib-common';
 import { parseAmountCell, parseDateCell, type Table } from '@radcore/lib-platform';
 
 /** The account's layout: the header names of its columns (`reference` may be absent), and the row order. */
@@ -125,16 +125,16 @@ export function chainToStored(lines: readonly StatementLine[], stored: Stored, b
   for (const s of stored.within.filter((x) => !inFile.has(keyOf(x)))) {
     const near = lines.find((l) => l.valueDate >= s.valueDate) ?? last;
     refusals.push({ row: near.rowNo, column: balanceColumn, code: 'balance_chain_broken',
-      message: `The line of ${s.valueDate} for ${s.amount} (balance ${s.balance}), already imported, isn’t in this file` });
+      message: `The line of ${formatDate(s.valueDate)} for ${s.amount} (balance ${s.balance}), already imported, isn’t in this file` });
   }
   const opening = dec(first.balance).minus(signed(first));
   if (stored.before !== undefined && !opening.eq(dec(stored.before.balance))) {
     refusals.push({ row: first.rowNo, column: balanceColumn, code: 'balance_gap',
-      message: `This file opens at ${roundMoney(opening)}, but the statement already imported closed at ${stored.before.balance} on ${stored.before.valueDate}: a part is missing between them` });
+      message: `This file opens at ${roundMoney(opening)}, but the statement already imported closed at ${stored.before.balance} on ${formatDate(stored.before.valueDate)}: a part is missing between them` });
   }
   if (stored.after !== undefined && !dec(stored.after.balance).minus(signed(stored.after)).eq(dec(last.balance))) {
     refusals.push({ row: last.rowNo, column: balanceColumn, code: 'balance_gap',
-      message: `This file closes at ${last.balance}, but the statement already imported goes on from ${roundMoney(dec(stored.after.balance).minus(signed(stored.after)))} on ${stored.after.valueDate}: a part is missing between them` });
+      message: `This file closes at ${last.balance}, but the statement already imported goes on from ${roundMoney(dec(stored.after.balance).minus(signed(stored.after)))} on ${formatDate(stored.after.valueDate)}: a part is missing between them` });
   }
   return { fresh, present: lines.length - fresh.length, refusals };
 }

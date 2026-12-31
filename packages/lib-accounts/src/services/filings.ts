@@ -4,7 +4,7 @@
 // (lockPeriod(ctx, 'filed')), so it waits for the postings in flight and none starts until it commits.
 //   locks: the profile and the period lock FOR SHARE → the filed-month row FOR UPDATE → the filing row
 import { accounts, accountsTx, after, filingUndoRequests, gstFilings, journalEntries, journalLines, setFiledLock } from '@radcore/db/accounts';
-import { addDays, period, roundMoney, type In, type Out } from '@radcore/lib-common';
+import { addDays, formatDate, period, roundMoney, type In, type Out } from '@radcore/lib-common';
 import {
   AppError, cursorOf, defineSetting, found, insertOne, pageRows, principalsOf, requestApproval, today, versionHash, type ApprovalSpec, type Ctx, aboutEach } from '@radcore/lib-platform';
 import { and, asc, desc, eq, gt, gte, isNull, lt, lte, sum } from 'drizzle-orm';
@@ -16,6 +16,7 @@ import { settle, unsettle, type Heads } from './gst-settlement.ts';
 import { CUT_OVER_DATE } from './cut-over.ts';
 
 const refuse = (code: string, message: string): never => { throw new AppError(code, message); };
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 /** How often the returns are filed (CA-03): monthly, the only value built; QRMP waits on the CA (ADR-010). */
 export const FILING_FREQUENCY = defineSetting('gst.filing_frequency', z.enum(['monthly']), 'monthly', {
@@ -54,12 +55,12 @@ export async function markFiling(ctx: Ctx, f: In<typeof markGstFiling>): Promise
   const start = ctx.settings.get(FILING_START);
   if (start === null) return refuse('filing_start_not_set', 'First set “First month filed from RadCore” in Admin settings, or ask an admin to.');
   if (await returnFiled(ctx, f.return, f.month)) refuse('already_filed', `${f.return.toUpperCase()} is already filed for ${f.month}`);
-  if (f.month < start) refuse('filing_gap', `RadCore files from ${start}`);
+  if (f.month < start) refuse('filing_before_start', `Filing in RadCore starts with ${MONTHS[Number(start.slice(5)) - 1]} ${start.slice(0, 4)}`);
   // Each month is filed from one system (the architect on #558): one before the cut-over was filed from Vyapar, and its
   // carried credit is the opening's (gst_credit_carried), so a RadCore filing for it would give that month two.
   const cutOver = ctx.settings.get(CUT_OVER_DATE);
   if (cutOver !== null && first < cutOver) {
-    refuse('filing_before_cut_over', `${f.month} is before the cut-over (${cutOver}): it was filed from Vyapar`);
+    refuse('filing_before_cut_over', `${f.month} is before the cut-over (${formatDate(cutOver)}): it was filed from Vyapar`);
   }
   if (f.month > start && !(await returnFiled(ctx, f.return, before))) refuse('filing_gap', `Mark ${before} filed first`);
   const lines = await gstLinesOf(ctx, first, last);
