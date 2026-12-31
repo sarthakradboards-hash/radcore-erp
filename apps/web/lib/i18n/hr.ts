@@ -146,7 +146,7 @@ export const hr = {
   'hr.profile.manager': 'Manager',
   'hr.profile.state': 'Works in',
   'hr.stat.intro': 'The work state sets professional tax and LWF; the UAN and ESIC number go on the PF and ESIC returns. A month can’t be approved while someone has no work state.',
-  'hr.stat.choose': 'Choose a state', 'hr.stat.blank': 'Leave blank to keep what is saved', 'hr.stat.saved': 'Saved.',
+  'hr.stat.choose': 'Choose a state', 'hr.stat.blank': 'Leave blank to keep what is saved', 'hr.stat.saved': 'Saved.', 'hr.stat.both': 'Remove is ticked as well: untick it, or leave this as it was.',
   'hr.stat.eps': 'In the Employees’ Pension Scheme (EPS)', 'hr.stat.epsHint': 'Untick for someone outside EPS: the employer’s whole PF share then goes to EPF.',
   'hr.stat.ptExempt': 'Exempt from professional tax', 'hr.stat.ptExemptHint': 'For a state’s exemption, such as women up to a limit in Maharashtra. Your labour adviser says who.',
   'hr.stat.err.uan': 'A UAN is 12 digits', 'hr.stat.err.esic': 'An ESIC number is 10 to 17 digits',
