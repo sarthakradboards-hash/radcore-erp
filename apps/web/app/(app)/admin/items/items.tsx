@@ -7,7 +7,7 @@ import {
 } from '@radcore/lib-stock/contract';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { Dialog } from '../../../../components/ui/dialog/dialog.tsx';

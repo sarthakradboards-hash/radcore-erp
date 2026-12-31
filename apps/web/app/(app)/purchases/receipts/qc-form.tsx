@@ -7,8 +7,10 @@
 import { getItem } from '@radcore/lib-stock/contract';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
+import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
+import { readFailure } from '../../../../lib/api/read-failure.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { anyRejected, qcSchema, type QcInput, type QcValues } from './qc-values.ts';
@@ -69,12 +71,20 @@ function Units({ index, itemId }: { index: number; itemId: string }) {
 }
 
 /** Asked once something is rejected, and not before (the draft's own, if it has one, is already chosen). */
-function RejectsPlace({ options }: { options: { value: string; label: string }[] }) {
+function RejectsPlace({ places, kept }: { places: ReturnType<typeof usePlaceChoices>; kept: boolean }) {
   const { control } = useFormContext<QcInput>();
   const lines = useWatch({ control, name: 'lines' });
   if (!anyRejected(lines)) return null;
-  return <SelectField name="rejectsLocationId" label={t('inward.form.rejects')} hint={t('inward.form.rejects.hint')}
-    placeholder={t('inward.form.place.none')} options={options} />;
+  return (
+    <>
+      {places.error === null ? null : readFailure(places.error).refused
+        // With the draft's own place already chosen it posts all the same, so nothing to say.
+        ? kept ? null : <p role="alert" className="kit-form-alert">{t('inward.qc.places.hidden')}</p>
+        : <FailedNote error={places.error} retry={places.retry} />}
+      <SelectField required name="rejectsLocationId" label={t('inward.form.rejects')} hint={t('inward.form.rejects.hint')}
+        placeholder={t('inward.form.place.none')} options={places.options} />
+    </>
+  );
 }
 
 function Lines() {
@@ -96,15 +106,14 @@ function Lines() {
 }
 
 /** The form. `initial` has each line's received quantity accepted whole; the inspector changes what was not. */
-export function QcForm({ labelledBy, initial, onSubmit }: { labelledBy: string; initial: QcInput; onSubmit: (values: QcValues) => Promise<unknown> }) {
-  const rejects = usePlaceChoices(initial.rejectsLocationId ?? '', 'rejected');
-  // A select's chosen value is lost if its options arrive after it, so the form waits for the places.
+export function QcForm({ labelledBy, initial, rejectsName, onSubmit }: { labelledBy: string; initial: QcInput; rejectsName: string | null; onSubmit: (values: QcValues) => Promise<unknown> }) {
+  const rejects = usePlaceChoices(initial.rejectsLocationId ?? '', 'rejected', rejectsName);
   if (!rejects.ready) return <p>{t('loading')}</p>;
   return (
     <Form aria-labelledby={labelledBy} schema={qcSchema} saved={false} messages={RECEIPT_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
       <p>{t('inward.qc.intro')}</p>
       <Lines />
-      <RejectsPlace options={rejects.options} />
+      <RejectsPlace places={rejects} kept={(initial.rejectsLocationId ?? '') !== ''} />
       <SubmitButton>{t('inward.qc.save')}</SubmitButton>
     </Form>
   );

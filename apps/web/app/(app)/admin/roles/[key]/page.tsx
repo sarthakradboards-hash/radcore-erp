@@ -7,7 +7,8 @@ import { ReadFailure } from '../../../../../components/ui/page-state.tsx';
 import {
   deleteRole, getPermissionMatrix, listRoles, resetRole, setRolePermissions, updateRole,
 } from '@radcore/lib-platform/contract';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';

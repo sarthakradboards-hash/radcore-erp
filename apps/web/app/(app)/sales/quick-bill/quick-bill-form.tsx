@@ -284,7 +284,7 @@ export function Payments({ total, hint = 'sales.quick.payments.hint' }: { total:
 }
 
 /** The foot of the ticket (the foot of the screen on a phone): the total, a line under it, and the main button. */
-function Foot({ figures, sub, children }: { figures: Figures | null; sub: string; children: ReactNode }) {
+export function Foot({ figures, sub, children }: { figures: Pick<Figures, 'total'> | null; sub: string; children: ReactNode }) {
   return (
     <SaveBar>
       <div className="bill-sum">
