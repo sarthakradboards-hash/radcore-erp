@@ -98,6 +98,8 @@ export const stock = {
   'stock.adjustment.missing': 'This adjustment could not be loaded.',
   'stock.adjustment.pickPlace': 'Choose the place first, to pick what goes out.',
   'stock.adjustment.err.pick': 'Name how many come from which batch.',
+  'stock.adjustment.err.batch': 'Choose the batch the goods are in, or type their serials.',
+  'stock.adjustment.noBatch': 'No batch of this item is in stock. Receive new goods with a goods receipt.',
 
   'stock.nav.transfers': 'Transfers',
   'stock.transfers.title': 'Stock transfers',
