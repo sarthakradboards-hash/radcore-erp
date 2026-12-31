@@ -5,6 +5,7 @@
 // the server refuses a wrong one. The server posts it all in one save and judges every refusal (units sold or in stock, the stock
 // and the ledger); the screen only words them.
 import { getItem } from '@radcore/lib-stock/contract';
+import { useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { FailedNote } from '../../../../components/ui/page-state.tsx';
@@ -71,14 +72,15 @@ function Units({ index, itemId }: { index: number; itemId: string }) {
 }
 
 /** Asked once something is rejected, and not before (the draft's own, if it has one, is already chosen). */
-function RejectsPlace({ places }: { places: ReturnType<typeof usePlaceChoices> }) {
+function RejectsPlace({ places, kept }: { places: ReturnType<typeof usePlaceChoices>; kept: boolean }) {
   const { control } = useFormContext<QcInput>();
   const lines = useWatch({ control, name: 'lines' });
   if (!anyRejected(lines)) return null;
   return (
     <>
       {places.error === null ? null : readFailure(places.error).refused
-        ? <p role="alert" className="kit-form-alert">{t('inward.qc.places.hidden')}</p>
+        // With the draft's own place already chosen it posts all the same, so nothing to say.
+        ? kept ? null : <p role="alert" className="kit-form-alert">{t('inward.qc.places.hidden')}</p>
         : <FailedNote error={places.error} retry={places.retry} />}
       <SelectField required name="rejectsLocationId" label={t('inward.form.rejects')} hint={t('inward.form.rejects.hint')}
         placeholder={t('inward.form.place.none')} options={places.options} />
@@ -107,13 +109,16 @@ function Lines() {
 /** The form. `initial` has each line's received quantity accepted whole; the inspector changes what was not. */
 export function QcForm({ labelledBy, initial, rejectsName, onSubmit }: { labelledBy: string; initial: QcInput; rejectsName: string | null; onSubmit: (values: QcValues) => Promise<unknown> }) {
   const rejects = usePlaceChoices(initial.rejectsLocationId ?? '', 'rejected', rejectsName);
-  // A select's chosen value is lost if its options arrive after it, so the form waits for the places.
-  if (!rejects.ready) return <p>{t('loading')}</p>;
+  // A select's chosen value is lost if its options arrive after it, so the form waits for the places. Once drawn it
+  // stays: "Try again" reads them anew, and swapping the form for "Loading…" would lose what was typed.
+  const [drawn, setDrawn] = useState(rejects.ready);
+  if (rejects.ready && !drawn) setDrawn(true);
+  if (!drawn && !rejects.ready) return <p>{t('loading')}</p>;
   return (
     <Form aria-labelledby={labelledBy} schema={qcSchema} saved={false} messages={RECEIPT_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
       <p>{t('inward.qc.intro')}</p>
       <Lines />
-      <RejectsPlace places={rejects} />
+      <RejectsPlace places={rejects} kept={(initial.rejectsLocationId ?? '') !== ''} />
       <SubmitButton>{t('inward.qc.save')}</SubmitButton>
     </Form>
   );
