@@ -131,6 +131,7 @@ test('a job that can’t be fixed goes to ready, not repaired', async ({ page })
   await dialog.getByRole('button', { name: 'Can’t be fixed' }).click();
   await expect(page.getByText('Marked as can’t be fixed: ready for pickup, nothing to pay.').first()).toBeVisible();
   await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
+  await page.getByRole('tab', { name: 'History' }).click();
   await expect(page.getByText(/Frame cracked beyond repair/)).toBeVisible();
 });
 
