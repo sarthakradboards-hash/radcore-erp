@@ -191,18 +191,19 @@ export async function waitOutRateLimit(send: () => Promise<APIResponse>): Promis
 export async function apiSignIn(baseURL: string, email: string): Promise<APIRequestContext> {
   // Empty on purpose: inside a test a new context takes the test's signed-in state, and a sign-in that carries a session ends it.
   const api = await request.newContext({ baseURL, extraHTTPHeaders: { origin: new URL(baseURL).origin }, storageState: { cookies: [], origins: [] } });
-  const post = async (path: string, data: unknown, headers: Record<string, string> = {}) => {
-    const res = await waitOutRateLimit(() => api.post(`/api${path}`, { data, headers }));
+  // The body is made on each send: a code made before a wait on the limit would be out of date after it.
+  const post = async (path: string, data: () => unknown, headers: Record<string, string> = {}) => {
+    const res = await waitOutRateLimit(async () => api.post(`/api${path}`, { data: await data(), headers }));
     if (!res.ok()) throw new Error(`POST ${path} for ${email}: ${res.status()} ${await res.text()}`);
     return res.json() as Promise<Record<string, unknown>>;
   };
-  const first = await post('/sign-in', { email, password: password() });
+  const first = await post('/sign-in', () => ({ email, password: password() }));
   if (first['next'] === 'enrol_second_factor') {
-    const { otpauthUri } = await post('/sign-in/second-factor/enrolment', {}, { 'idempotency-key': randomUUID() });
+    const { otpauthUri } = await post('/sign-in/second-factor/enrolment', () => ({}), { 'idempotency-key': randomUUID() });
     rememberSecret(email, String(otpauthUri));
-    await post('/sign-in/second-factor/enrolment/confirm', { code: await codeFor(email) });
+    await post('/sign-in/second-factor/enrolment/confirm', async () => ({ code: await codeFor(email) }));
   } else if (first['next'] === 'second_factor') {
-    await post('/sign-in/second-factor', { kind: 'totp', code: await codeFor(email) });
+    await post('/sign-in/second-factor', async () => ({ kind: 'totp', code: await codeFor(email) }));
   }
   return api;
 }

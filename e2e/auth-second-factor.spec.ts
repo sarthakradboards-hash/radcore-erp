@@ -26,8 +26,8 @@ for (const role of ['owner', 'admin']) {
     await signInRoom(page);
     await page.getByRole('button', { name: 'Turn on and continue' }).click();
     await expect(page.getByRole('alert').filter({ hasText: /didn’t work/ })).toBeVisible();
-    await page.getByLabel('Code from your authenticator app').fill(await codeFor(person.email));
     await signInRoom(page);
+    await page.getByLabel('Code from your authenticator app').fill(await codeFor(person.email));
     await page.getByRole('button', { name: 'Turn on and continue' }).click();
 
     const codes = page.locator('.recovery-codes li');
@@ -60,8 +60,8 @@ for (const role of ['owner', 'admin']) {
       await signInRoom(p2);
       await p2.getByRole('button', { name: 'Continue', exact: true }).click();
       await expect(p2.getByRole('alert').filter({ hasText: /didn’t work/ })).toBeVisible();
-      await code.fill(await codeFor(person.email));
       await signInRoom(p2);
+      await code.fill(await codeFor(person.email));
       await p2.getByRole('button', { name: 'Continue', exact: true }).click();
       await expect(p2.getByText(`Signed in as ${person.name}`)).toBeVisible({ timeout: 15_000 });
     } finally { await other.close(); }

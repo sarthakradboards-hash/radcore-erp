@@ -31,13 +31,13 @@ export async function signInThroughScreen(page: Page, scope: Page | Locator, ema
     const started = await enrolment;
     if (started === null) throw new Error('enrolment never started');
     rememberSecret(email, ((await started.json()) as { otpauthUri: string }).otpauthUri);
-    await scope.getByLabel('Code from your authenticator app').fill(await codeFor(email));
     await signInRoom(page);
+    await scope.getByLabel('Code from your authenticator app').fill(await codeFor(email));
     await scope.getByRole('button', { name: 'Turn on and continue' }).click();
     await scope.getByRole('button', { name: 'I’ve saved them, continue' }).click();
   } else if (next === 'second_factor') {
-    await scope.getByLabel('Code from your authenticator app').fill(await codeFor(email));
     await signInRoom(page);
+    await scope.getByLabel('Code from your authenticator app').fill(await codeFor(email));
     await scope.getByRole('button', { name: 'Continue', exact: true }).click();
   }
   await expect(page.getByText(/^Signed in as /)).toBeVisible({ timeout: 15_000 });
