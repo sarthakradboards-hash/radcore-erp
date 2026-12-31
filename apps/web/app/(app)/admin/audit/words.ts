@@ -48,6 +48,8 @@ const WORDED_IN = names('jobs.outcome jobs.warranty leads.stage estimates.answer
 // Codes by the column's ending too (entry_kind, gst_type), and the ones named otherwise.
 const CODED_ENDING = /_(kind|type|status|mode)$|^system_key$/;
 const WORD = /^[a-z]+(_[a-z0-9]+)*$/;
+const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH_WORDS = new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 // As Postgres writes a timestamptz into JSON, with its offset.
 const MOMENT = z.iso.datetime({ offset: true });
 
@@ -124,6 +126,8 @@ export function auditValue(table: string, column: string, v: unknown): string | 
   if (typeof v !== 'string') return listed(table, column, v as object);
   if (dateString().safeParse(v).success) return formatDate(v);
   if (MOMENT.safeParse(v).success) return formatMoment(new Date(v));
+  // A month column, or a setting that holds a month.
+  if (MONTH.test(v) && (/(^|_)month$/.test(column) || table === 'settings')) return MONTH_WORDS.format(new Date(`${v}-01T00:00:00Z`));
   // document_table and its like hold a table's name.
   if (column.endsWith('_table') && WORD.test(v)) return tableName(v);
   const coded = WORDED.has(column) || CODED_ENDING.test(column) || WORDED_IN.has(`${table}.${column}`) || (table === '' && EVENT_WORDED.has(column));
