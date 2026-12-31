@@ -23,6 +23,7 @@ import { DocPicker, PickedField } from '../../sales/picked-field.tsx';
 import { focusSoon, rowIssues, rowsAmong, TextRowFieldset } from '../../sales/text-rows.tsx';
 import { priceText } from '../cost-text.ts';
 import { PURCHASE_MESSAGES, ReadFailed } from '../shared.tsx';
+import { GstinField, LineWorked, Worked } from './bill-preview.tsx';
 import { billSchema, blankCharge, categoryChoices, type BillInput, type BillLineInput } from './bill-values.ts';
 
 const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
@@ -274,6 +275,7 @@ function Lines() {
               <ChargeCategory index={i} />
             </>
           )}
+          <LineWorked index={i} />
           <button type="button" className="kit-button" onClick={() => removeAt(i)}>{t('purchases.bill.removeLine', { n: numberOf(i) })}</button>
         </fieldset>
       )))}
@@ -296,8 +298,9 @@ export function BillForm({ labelledBy, initial, supplier, submit, onSubmit }: {
       <TextField name="supplierInvoiceNumber" label={t('purchases.bill.invoiceNumber')} hint={t('purchases.bill.invoiceNumber.hint')} autoComplete="off" />
       <TextField name="supplierInvoiceDate" label={t('purchases.bill.invoiceDate')} type="date" />
       <TextField name="businessDate" label={t('purchases.bill.date')} hint={t('purchases.bill.date.hint')} type="date" />
-      <TextField name="supplierGstin" label={t('purchases.bill.supplierGstin')} hint={t('purchases.bill.gstin.hint')} autoComplete="off" />
+      <GstinField />
       <TextField name="statedTotal" label={t('purchases.bill.statedTotal')} hint={t('purchases.bill.statedTotal.hint')} inputMode="decimal" autoComplete="off" />
+      <Worked />
       <BillFile />
       <TextAreaField name="notes" label={t('purchases.order.notes')} />
       <Lines />

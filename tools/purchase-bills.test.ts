@@ -10,7 +10,7 @@ import { gstinCheckChar, moneyString, percentString, PURCHASE_BILL_STATUSES, qua
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { addBill, addOrder, changeBill, changeOrder, dropBill, getBillById, getOrderById, listBillsPage, overPoRate, purchasingCounts } from '@radcore/lib-purchasing';
+import { addBill, addOrder, changeBill, changeOrder, dropBill, getBillById, getOrderById, listBillsPage, overPoRate, previewBill, purchasingCounts } from '@radcore/lib-purchasing';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -134,6 +134,18 @@ describe.skipIf(!url || !superUrl)('purchase bills as drafts', () => {
       '106180.00']);
     // 1% of the goods in charges is within the 2% tolerance.
     expect(b.chargesOverTolerance).toBe(false);
+  });
+
+  it('works out an unsaved form’s lines as the saved draft’s read does, only for one who may see cost (RAD-277)', async () => {
+    const at = await setup();
+    await run((ctx) => putGstRate(ctx, { hsn: '9965', effectiveFrom: '2026-04-01', rate: percentString().parse('18'), source: 'Test', note: null,
+      reason: 'Test' })).catch(() => undefined);
+    const lines = [goods(at.poLineId, '2', '50000.55'), freight('1000')];
+    const asked = { supplierId: at.supplierId, supplierInvoiceDate: DATE, lines };
+    const saved = await run(async (ctx) => getBillById(ctx, await addBill(ctx, bill(at, { lines }))));
+    expect(await run((ctx) => previewBill(ctx, asked))).toEqual({ amounts: saved.amounts, lines: saved.lines.map((l) => l.amounts) });
+    expect(await code(run((ctx) => previewBill(ctx, { ...asked, lines: [goods(randomUUID())] })))).toBe('unknown_po_line');
+    expect(await code(run((ctx) => previewBill(ctx, asked), { ...STAFF, permissions: KEYS.filter((k) => k !== 'cost:read') }))).toBe('cost_read_needed');
   });
 
   it('judges a line against its PO rate: 2.00% over is within the tolerance, 2.01% is past it; a free item billed has no percentage', () => {
