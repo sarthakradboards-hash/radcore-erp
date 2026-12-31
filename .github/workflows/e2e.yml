@@ -24,7 +24,7 @@ jobs:
       matrix:
         include:
           - { name: bill-chromium, specs: "v1018 --workers=1 -g 1018-4", engine: "chromium", base: "" }
-          - { name: bill-firefox, specs: "v1018 --workers=1 -g 1018-(4|6|9)", engine: "firefox", base: "" }
+          - { name: bill-firefox, specs: "v1018 --workers=1 -g 1018-[469]", engine: "firefox", base: "" }
           - { name: bill-webkit, specs: "v1018 --workers=1 -g 1018-4", engine: "webkit", base: "" }
     runs-on: ubuntu-24.04
     timeout-minutes: 40

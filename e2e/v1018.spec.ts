@@ -222,3 +222,4 @@ test('1018-10 typing, then scrolling up to the totals before the answer lands', 
   const a = row(page, 3).getByLabel('Amount before GST'); await a.click(); await a.fill('100'); await box(page).evaluate((e) => e.scrollIntoView({ block: 'center' })); const y0 = await page.evaluate(() => Math.round(scrollY)); await expect(box(page).locator('dl')).toHaveCount(1, { timeout: 15_000 }); await page.waitForTimeout(300);
   say('scrolled up to read the totals, before and after the answer', [y0, await page.evaluate(() => Math.round(scrollY)), `totals in view ${await box(page).evaluate((e) => { const q = e.getBoundingClientRect(); return q.bottom > 0 && q.top < innerHeight; })}`]);
 });
+// second try
