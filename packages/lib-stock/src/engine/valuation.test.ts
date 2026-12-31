@@ -82,7 +82,7 @@ describe('averageIssue', () => {
   it('takes no more than it may from its date on, but up to that exactly', () => {
     expect(averageIssue(at('15', '1500'), q('1'), dec('1'), '2026-11-11')).toBe('100.00');
     expect(outcome(() => averageIssue(at('15', '1500'), q('2'), dec('1'), '2026-11-11')))
-      .toBe('not_enough_stock: There isn’t that much of this item here / qty short Only 1 on hand from 2026-11-11 on');
+      .toBe('not_enough_stock: There isn’t that much of this item here / qty short Only 1 on hand from 11-11-2026 on');
   });
 });
 

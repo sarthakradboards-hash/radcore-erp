@@ -6,7 +6,7 @@
 // own layout; the masked samples (Gate 0) say whether a real export needs another spelling.
 import { accountsTx, openingBillLines, openingBills, openingInvoiceLines, openingInvoices, openingPayments, openingReceipts, parties } from '@radcore/db/accounts';
 import { vPurchaseBillNumbers } from '@radcore/db/views';
-import { addDays, dec, financialYear, roundMoney, stateCodeString, sum } from '@radcore/lib-common';
+import { addDays, dec, financialYear, formatDate, roundMoney, stateCodeString, sum } from '@radcore/lib-common';
 import { amountCell, AppError, dateCell, holdSeries, importCommitted, importOf, insertOne, type Ctx, type ImportRow, type RowError } from '@radcore/lib-platform';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
@@ -112,7 +112,7 @@ async function check(ctx: Ctx, rows: readonly ImportRow<Sheet>[]): Promise<RowEr
     if (matches.length !== 1) bad(row, 'Party', matches.length === 0 ? 'There’s no party with this name: import the parties first' : 'Two parties have this name');
     else if (!wanted) bad(row, 'Party', v['Type'] === 'invoice' || v['Type'] === 'advance received' ? 'This party isn’t a customer' : 'This party isn’t a supplier');
     const date = v['Date'] ?? '';
-    if (date > day) bad(row, 'Date', `Write a date before the cut-over (on or before ${day})`);
+    if (date > day) bad(row, 'Date', `Write a date before the cut-over (on or before ${formatDate(day)})`);
     if (!charge(v['Type'])) continue;
     if ((v['Due Date'] ?? '') < date) bad(row, 'Due Date', 'The due date isn’t before the date');
     // ADR-008 §7's check: an invoice's number once a year, a supplier's bill number once a year for that supplier.
