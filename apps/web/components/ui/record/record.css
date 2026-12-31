@@ -92,4 +92,4 @@ fieldset.record-text { display: grid; grid-template-columns: minmax(0, 1fr); gap
 }
 .record-totals dt { padding-inline-end: var(--space-5); }
 .record-totals dd { text-align: end; font-variant-numeric: tabular-nums; }
-.record-totals > :nth-last-child(-n + 2) { padding-block-start: var(--space-2); border-block-start: 2px solid var(--border-subtle); font-weight: 700; }
+.record-totals > .record-grand { padding-block-start: var(--space-2); border-block-start: 2px solid var(--border-subtle); font-weight: 700; }

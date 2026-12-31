@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
-import { stateFor } from './people.ts';
+import { seedCompany, stateFor } from './people.ts';
 
 test.use({ storageState: stateFor('admin') });
 
@@ -25,6 +25,11 @@ async function pick(page: Page, label: string, name: string) {
 const carded = (page: Page) => page.locator('#main .kit-table-stack').first().evaluate((el) => el.classList.contains('kit-table-carded'));
 
 test('a quote’s lines in lakhs: a table where it fits, cards where it doesn’t, never a swipe or a flip', async ({ page }) => {
+  // A draft's tax needs the company's state and the item's rate: without them CGST is blank and its cell hidden.
+  await seedCompany();
+  const rate = await page.request.put('/api/gst/rates', { data: { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' },
+    headers: { 'idempotency-key': randomUUID(), origin: origin() } });
+  expect(rate.status(), await rate.text()).toBe(200);
   const { id: categoryId } = await api(page.request, '/item-categories', { name: `Fit goods ${u}` });
   await api(page.request, '/items', { sku: `FIT-${u}`, name: ITEM, categoryId, hsn: '9503', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: '30' });
   await api(page.request, '/parties', { name: BUYER, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null,

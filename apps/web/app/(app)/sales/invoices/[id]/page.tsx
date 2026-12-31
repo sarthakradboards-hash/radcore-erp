@@ -48,7 +48,10 @@ function Totals({ i }: { i: Invoice }) {
   ];
   return (
     <dl className="admin-facts record-totals" aria-label={t('sales.invoice.totals', { number: i.number ?? t('sales.draft') })}>
-      {rows.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}
+      {rows.map(([label, value]) => {
+        const grand = label === t('sales.invoice.total') ? 'record-grand' : undefined;
+        return <Fragment key={label}><dt className={grand}>{label}</dt><dd className={grand}>{value}</dd></Fragment>;
+      })}
     </dl>
   );
 }

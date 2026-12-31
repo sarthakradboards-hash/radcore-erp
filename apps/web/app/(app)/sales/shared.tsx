@@ -84,7 +84,10 @@ export function AmountsSummary({ number, amounts }: { number: string | null; amo
     <>
       {amounts.note === null ? null : <p className="admin-notice">{amounts.note}</p>}
       <dl className="admin-facts record-totals" aria-label={t('sales.amounts.of', { number: numberText(number) })}>
-        {rows.filter(([, v]) => v !== null).map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}
+        {rows.filter(([, v]) => v !== null).map(([label, value]) => {
+          const grand = label === t('sales.amounts.total') ? 'record-grand' : undefined;
+          return <Fragment key={label}><dt className={grand}>{label}</dt><dd className={grand}>{value}</dd></Fragment>;
+        })}
       </dl>
     </>
   );

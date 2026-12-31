@@ -107,6 +107,7 @@ describe('display, en-IN', () => {
     expect(formatNumber('12', 0)).toBe('12');
     expect(formatRate('4500000')).toBe('₹45,00,000.00');
     expect(formatRate('12.345000')).toBe('₹12.345');
+    expect(formatRate('999999999999.999999')).toBe('₹9,99,99,99,99,999.999999');
   });
 
   it('formats exactly beyond float precision', () => {
