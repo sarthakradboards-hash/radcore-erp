@@ -20,12 +20,13 @@ const address = (parts: readonly (string | null)[]) => parts.filter((p): p is st
 
 function Lines({ v }: { v: View }) {
   return (
-    <Table caption={t('sales.public.lines')} rows={withTexts(v.lines.map((l) => ({ ...l, id: String(l.lineNo) })), v.texts)} rowKey={(e) => e.id} columns={[
+    <Table stack caption={t('sales.public.lines')} rows={withTexts(v.lines.map((l) => ({ ...l, id: String(l.lineNo) })), v.texts)} rowKey={(e) => e.id} columns={[
       { header: t('sales.public.col.item'), cell: (e) => (e.line === undefined ? textCell(e.text) : (
-        <>
+        // One element: a phone card lays a cell's parts side by side, which squeezed the condition to a letter or two a line.
+        <div>
           {e.line.name} ({e.line.sku})
           {e.line.unitCondition === null ? null : <><br /><small>{t(`sales.public.condition.${e.line.unitCondition}`)}</small></>}
-        </>
+        </div>
       )) },
       { header: t('sales.public.col.hsn'), cell: onLine((l) => l.hsn ?? '') },
       { header: t('sales.public.col.qty'), numeric: true, cell: onLine((l) => <>{asWritten(l.qty)} {l.unit}</>) },
@@ -53,6 +54,8 @@ function Invoice({ v }: { v: View }) {
     <>
       <h1>{t('sales.public.title.number', { number: v.number })}</h1>
       <p>{t('sales.public.note')}</p>
+      {/* A phone says the total before the lines; the print and wider screens have it under them. */}
+      <p className="public-invoice-first"><strong>{t('sales.amounts.total')}: {formatMoney(v.total)}</strong></p>
       <section className="public-invoice-parties">
         <div>
           <h2>{t('sales.public.issuer')}</h2>

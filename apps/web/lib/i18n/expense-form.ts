@@ -6,7 +6,6 @@ export const expenseForm = {
   'books.expense.form.back': 'Back to the expense',
   'books.expense.form.save': 'Save the draft',
   'books.expense.form.saved': 'The draft is saved',
-  'books.expense.form.cannot': 'You can’t record or change expenses.',
   'books.expense.form.notDraft': 'Only a draft can be changed. This expense isn’t one any more.',
   'books.expense.form.awaiting': 'This draft waits for approval. If you change it, that request can only be rejected, and it has to be posted again.',
   'books.expense.form.supplier': 'Supplier (optional)',

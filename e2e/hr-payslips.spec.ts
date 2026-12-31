@@ -57,6 +57,9 @@ test('an employee sees only their own payslip, shares it as a link anyone can op
   await expect(open.getByRole('heading', { name: 'Payslip for 2031-03' })).toBeVisible();
   await expect(open.getByText('₹31,000.50').first()).toBeVisible();
   await noSideways(open);
+  // The public page keeps its own layout under the shell's page rule, and names no deductions when there are none.
+  await expect(open.locator('main#main')).toHaveCSS('display', 'grid');
+  await expect(open.getByRole('heading', { name: 'Deductions' })).toHaveCount(0);
   await stranger.close();
 
   // The printout is made by the server, for the person it belongs to.

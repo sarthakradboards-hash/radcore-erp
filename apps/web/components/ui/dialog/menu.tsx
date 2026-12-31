@@ -15,7 +15,7 @@ export type MenuItem = { label: string; /** A heading over the first of its item
 
 /** `label` names the button, for example "Actions for INV-0042"; give it the row's name so each one differs. */
 /** `icon` and `className` dress the button for a rail that shows icons only (RAD-208): the label is then for speech alone. */
-export function Menu({ label, items, icon, className = 'kit-button', current }: { label: string; items: readonly MenuItem[]; icon?: ReactNode; className?: string; current?: boolean }) {
+export function Menu({ label, items, icon, className = 'kit-button', current }: { label: ReactNode; items: readonly MenuItem[]; icon?: ReactNode; className?: string; current?: boolean }) {
   // The chosen action runs once the menu has closed and handed focus back to its button. Run any sooner, and a
   // dialog it opens loses focus to that button, leaving keyboard users outside the dialog.
   const chosen = useRef<(() => void) | null>(null);

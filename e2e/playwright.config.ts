@@ -33,10 +33,12 @@ const FIREFOX = [
   'form-narrowing',
   'half-date',
   'hr-employees',
+  'invoice-new',
   'kit',
   'leave-guard',
   'new-row-focus',
   'list-tools',
+  'page-frame',
   'new-document',
   'table-fit',
 ];
