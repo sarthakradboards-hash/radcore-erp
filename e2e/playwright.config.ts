@@ -33,11 +33,13 @@ const FIREFOX = [
   'form-narrowing',
   'half-date',
   'hr-employees',
+  'invoice-new',
   'kit',
   'leave-guard',
   'new-row-focus',
   'list-tools',
   'phone-tables',
+  'page-frame',
   'table-fit',
 ];
 const WEBKIT = [

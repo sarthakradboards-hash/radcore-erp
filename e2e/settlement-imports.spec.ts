@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { formatDate, indiaDate } from '@radcore/lib-common';
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test';
-import { expect, expectAccessible, test } from './fixtures.ts';
+import { expect, expectAccessible, showTheme, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
@@ -255,9 +255,9 @@ test('the screen is usable by keyboard, at 320 px and in the dark, and axe finds
   await page.keyboard.press('Tab'); // on to the button
   await expect(page.getByRole('button', { name: 'Check the file' })).toBeFocused();
   await expectAccessible(page);
-  await page.emulateMedia({ colorScheme: 'dark' });
+  await showTheme(page, 'dark');
   await expectAccessible(page);
-  await page.emulateMedia({ colorScheme: 'light' });
+  await showTheme(page, 'light');
   await page.setViewportSize({ width: 320, height: 640 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await expectAccessible(page);
