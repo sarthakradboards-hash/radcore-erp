@@ -59,7 +59,8 @@ it('splits a line by batch, with units, and sends empty boxes as nulls', () => {
 it('shows a split that does not add up on the first batch, a missing reason on its box and a unit without a serial on the unit', () => {
   const start = qcStart(received).lines[0]!;
   expect(paths(qcSchema.safeParse({ lines: [{ ...start, batches: [{ batchNo: '', accepted: '3', rejected: '' }] }] }))).toEqual(['lines.0.batches.0.accepted']);
-  expect(paths(qcSchema.safeParse({ lines: [{ ...start, batches: [{ batchNo: '', accepted: '4', rejected: '1' }] }] }))).toEqual(['lines.0.rejectReason']);
+  // Rejected, and no place said yet: both boxes are flagged at once.
+  expect(paths(qcSchema.safeParse({ lines: [{ ...start, batches: [{ batchNo: '', accepted: '4', rejected: '1' }] }] })).sort()).toEqual(['lines.0.rejectReason', 'rejectsLocationId']);
   expect(paths(qcSchema.safeParse({ lines: [{ ...start, serials: [{ serialNo: ' ', chassisNo: '', batchNo: '', rejected: false }] }] }))).toEqual(['lines.0.serials.0.serialNo']);
   expect(paths(qcSchema.safeParse({ lines: [{ ...start, batches: [{ batchNo: '', accepted: 'x', rejected: '' }] }] }))).toEqual(['lines.0.batches.0.accepted']);
 });
