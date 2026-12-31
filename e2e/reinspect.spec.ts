@@ -22,7 +22,7 @@ async function api<T>(request: APIRequestContext, method: 'get' | 'post' | 'put'
   return (await res.json()) as T;
 }
 
-test('a returned scooter is re-inspected out of rejects and can be sold again', async ({ page }) => {
+test('a returned scooter is re-inspected out of rejects and can be sold again', async ({ page, browser, baseURL }) => {
   test.setTimeout(120_000);
   const r = page.request;
   const today = indiaDate(new Date());
@@ -40,6 +40,21 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
   const { id: partyId } = await api<{ id: string }>(r, 'post', '/parties', { name: `Reinspect buyer ${u}`, kinds: ['customer'], gstin: null, pan: null,
     composition: false, stateCode: '27', phone: null, email: null, addressLine1: `${u} Road`, addressLine2: null, city: 'Pune', pincode: '411001' });
   await api(r, 'put', `/parties/${partyId}/credit`, { id: partyId, creditDays: 30, creditLimit: '1000000.00', reason: 'E2E: terms' });
+  // An order confirms only against a list price (RAD-92): drafted, approved by the owner, given to the buyer.
+  const list = await api<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name: `Reinspect list ${u}`, taxInclusive: false });
+  await api(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: [{ itemId, rate: '45000' }] });
+  await api(r, 'post', `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
+  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
+  try {
+    const o = owner.request;
+    const pending = await api<{ items: { id: string; recordId: string }[] }>(o, 'get', `/approvals/price-list?input=${enc({ filter: {}, limit: 100 })}`);
+    const request = pending.items.find((p) => p.recordId === list.draftId)!.id;
+    const { versionHash } = await api<{ versionHash: string }>(o, 'get', `/approvals/price-list/${request}?input=${enc({ id: request })}`);
+    await api(o, 'post', `/approvals/price-list/${request}/decision`, { id: request, decision: 'approve', versionHash });
+    await api(o, 'put', `/sales/party-price-lists/${partyId}`, { partyId, priceListId: list.id, reason: 'E2E: price list' });
+  } finally {
+    await owner.close();
+  }
   const order = async () => {
     const { id } = await api<{ id: string }>(r, 'post', '/sales/orders', { partyId, businessDate: today, notes: null,
       lines: [{ itemId, qty: '1', rate: '45000', discountPercent: '0' }] });
