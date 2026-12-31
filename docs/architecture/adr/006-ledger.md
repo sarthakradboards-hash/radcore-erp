@@ -410,6 +410,9 @@ be sold. A returned unit's sale is cleared (RC-128), which ends the customer war
 
 - **One row per serial.** A unique key on `(item_id, serial_key)`, where `serial_key` is a generated column: the
   serial in upper case without spaces. A unit has one `location_id`, so it can't be on two shelves.
+  - **A serial that differs only by hyphens** from one the item already has is refused where a unit comes in: goods
+    receipt QC, opening stock, a unit found on an adjustment (`serial_written_differently`, RAD-278). The service
+    compares; the key keeps hyphens, so units already written both ways stay, each found by its own serial.
 - **Events are the only way in.** `unit_events` is append-only (ADR-005 §7). A trigger applies each event to its
   `units` row, and the runtime login has no `INSERT` or `UPDATE` on `units` (M1-06). So every path goes through
   the units engine (RC-026).

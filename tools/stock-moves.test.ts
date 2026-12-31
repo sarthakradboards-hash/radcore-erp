@@ -362,6 +362,20 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     expect([await onHand(at.itemId, demo), batches]).toEqual([{ qty: '4', value: '800.00' }, [number]]);
   });
 
+  // RAD-278 D-067: a line that matches the books has no difference to post, and mustn't stop the rest.
+  it('posts a count with a line that matches the books, moving only what differs', async () => {
+    const boss = await approver();
+    const at = await setup(['store'], { stock: '7', rate: '200', batches: [{ batchNo: 'B1', qty: '5' }, { batchNo: 'B2', qty: '2' }] });
+    const [store] = at.places as [string];
+    const [b1, b2] = at.batchIds as [string, string];
+    const countedAt = await countedAfter(at.itemId);
+    const { id } = await run((ctx) => addCount(ctx, { locationId: store, countedAt, businessDate: DATE, reason: 'Month end',
+      lines: [{ itemId: at.itemId, batchId: b1, qty: q('5'), serials: [] }, { itemId: at.itemId, batchId: b2, qty: q('1'), serials: [] }] }));
+    await decide(countApprovalSpec, boss, await run((ctx) => askCountApproval(ctx, { id })));
+    const posted = await run((ctx) => getCountById(ctx, { id }));
+    expect([posted.status, await onHand(at.itemId, store)]).toEqual(['posted', { qty: '6', value: '1200.00' }]);
+  });
+
   // §10: a serial found here but booked at another place is a transfer, not a gain here and a loss there.
   it('refuses a count naming a serial booked at another place (serial_elsewhere) or one the books don’t hold (serial_unknown)', async () => {
     const serials = [`S-${tag()}`];
