@@ -92,11 +92,11 @@ export default function OrderPage() {
             ) : null}
             {mayWrite && order.status === 'draft' && !order.fromJob && order.override !== 'pending'
               ? <button type="button" className="kit-button kit-button-primary" onClick={open('confirm')}>{t('sales.order.confirm')}</button> : null}
-            {sold && permissions.includes('invoices:write') ? (
-              <CreateInvoice partyId={order.partyId} texts={order.texts} deliveryIds={live.filter((d) => d.status === 'posted').map((d) => d.id)} />
-            ) : null}
             {start ? (
               <Link className={progress.invoice === 'to_invoice' ? 'kit-button' : 'kit-button kit-button-primary'} href={`/sales/deliveries/new?orderId=${id}`}>{t('sales.order.delivery')}</Link>
+            ) : null}
+            {sold && permissions.includes('invoices:write') ? (
+              <CreateInvoice partyId={order.partyId} texts={order.texts} deliveryIds={live.filter((d) => d.status === 'posted').map((d) => d.id)} />
             ) : null}
           </>
         )}
