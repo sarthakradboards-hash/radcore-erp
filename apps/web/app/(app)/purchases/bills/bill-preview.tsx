@@ -3,14 +3,18 @@
 // lines (previewPurchaseBill) as they're filled in. Nothing is added up here.
 import { getParty } from '@radcore/lib-accounts/contract';
 import { previewPurchaseBill } from '@radcore/lib-purchasing/contract';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { createContext, useContext, type ReactNode } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
+import { SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { useDebounced } from '../../sales/quick-bill/quick-bill-extras.tsx';
+import { Foot } from '../../sales/quick-bill/quick-bill-form.tsx';
 import { AmountsSummary } from '../../sales/shared.tsx';
 import { costWords, PURCHASE_MESSAGES, ReadFailed } from '../shared.tsx';
 import { rcmTax } from './bill-shared.tsx';
@@ -83,6 +87,22 @@ export function Worked() {
         </>
       )}
     </section>
+  );
+}
+
+/** The total beside Save, on screen while any line is typed (walk finding 19): New invoice's foot. */
+export function BillFoot({ submit }: { submit: string }) {
+  const preview = useContext(Preview);
+  const data = preview?.data;
+  const total = data?.amounts.total;
+  // The bar hides the form's own Cancel, so a new bill brings its own.
+  const fresh = usePathname()?.endsWith('/new') === true;
+  return (
+    <Foot figures={typeof total === 'string' ? { total } : null} sub={data === undefined ? t(preview?.working === true ? 'purchases.bill.worked.working' : 'purchases.bill.foot.needs')
+      : data.mismatch !== null ? t('purchases.bill.foot.differs') : data.beforeTds ? t('purchases.bill.foot.beforeTds') : '\u00a0'}>
+      {fresh ? <Link className="bill-cancel" href="/purchases/bills">{t('kit.cancel')}</Link> : null}
+      <SubmitButton>{submit}</SubmitButton>
+    </Foot>
   );
 }
 

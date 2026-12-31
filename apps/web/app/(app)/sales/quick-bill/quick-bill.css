@@ -104,7 +104,7 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 
 /* The foot is the bar held at the foot of the screen (.kit-save-bar), so its button never moves as the page scrolls or figures arrive
    (RAD-250). Beside the tiles it is only as wide as the panel, and looks like the panel's foot. */
-.bill-side .kit-save-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--space-2) var(--space-3); }
+.kit-save-bar:has(> .bill-sum) { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: var(--space-2) var(--space-3); }
 .bill-sum { flex: 1; min-inline-size: 0; }
 .bill-sum p { margin: 0; }
 /* One left edge: the list scrolls inside a small padding, so the heading and the total take it too. */

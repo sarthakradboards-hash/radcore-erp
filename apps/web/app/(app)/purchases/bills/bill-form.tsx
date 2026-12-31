@@ -11,7 +11,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { ActButton, Form, SubmitButton, useBoxError, useFieldName } from '../../../../components/ui/form/form.tsx';
+import { ActButton, Form, useBoxError, useFieldName } from '../../../../components/ui/form/form.tsx';
 import { AddTextButtons } from '../../../../components/ui/record/inline-lines.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
@@ -23,7 +23,7 @@ import { DocPicker, PickedField } from '../../sales/picked-field.tsx';
 import { focusSoon, rowIssues, rowsAmong, TextRowFieldset } from '../../sales/text-rows.tsx';
 import { priceText } from '../cost-text.ts';
 import { PURCHASE_MESSAGES, ReadFailed } from '../shared.tsx';
-import { GstinField, LineWorked, PreviewProvider, Worked } from './bill-preview.tsx';
+import { BillFoot, GstinField, LineWorked, PreviewProvider, Worked } from './bill-preview.tsx';
 import { billSchema, blankCharge, categoryChoices, type BillInput, type BillLineInput } from './bill-values.ts';
 
 const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
@@ -305,7 +305,7 @@ export function BillForm({ labelledBy, initial, supplier, submit, onSubmit }: {
       <BillFile />
       <TextAreaField name="notes" label={t('purchases.order.notes')} />
       <Lines />
-      <SubmitButton>{submit}</SubmitButton>
+      <BillFoot submit={submit} />
       </PreviewProvider>
     </Form>
   );
