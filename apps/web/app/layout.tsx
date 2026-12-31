@@ -26,11 +26,12 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <ClientErrorListener />
         <OfflineBanner />
+        {/* Ahead of the page: its message with a link sits in the flow, above it. */}
+        <LiveRegion />
         <ApiProvider>
           {children}
           <SignedOutDialog />
         </ApiProvider>
-        <LiveRegion />
         {/* Shown by CSS alone, and only below the supported-browser floor (decisions.md, 7 Nov). */}
         <div className="browser-floor">
           {/* Not an h1: Next reads the first one out on a page change, hidden or not (RAD-269). */}

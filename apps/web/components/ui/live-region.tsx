@@ -61,7 +61,8 @@ export function LiveRegion() {
   return (
     <div role="status" className="kit-toast" data-empty={message.text === '' && link === ''}>
       <span key={message.id}>{message.text}</span>
-      {link === '' ? null : <Link href={link} onClick={() => setBehind('')}>{t('kit.form.openSaved')}</Link>}
+      {/* A click the leave guard cancelled ("stay") keeps the link. */}
+      {link === '' ? null : <Link href={link} onClick={(e) => { if (!e.defaultPrevented) setBehind(''); }}>{t('kit.form.openSaved')}</Link>}
     </div>
   );
 }

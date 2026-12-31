@@ -4,5 +4,7 @@
   box-shadow: 0 4px 16px color-mix(in srgb, var(--shadow) 25%, transparent); font-size: var(--text-sm); font-weight: 600; pointer-events: none; }
 /* The box lets clicks through to what it covers; its link doesn't. */
 .kit-toast a { display: inline-flex; align-items: center; min-block-size: 1.5rem; margin-inline-start: var(--space-3); color: inherit; pointer-events: auto; }
+/* With a link it stays for a while, so it takes a place at the top of the page: floating, it lay over boxes and buttons. */
+.kit-toast:has(a) { position: static; inline-size: fit-content; margin: var(--space-3) auto 0; pointer-events: auto; }
 /* Not display: none, so the region stays in the accessibility tree and the next message is still announced. */
 .kit-toast[data-empty="true"] { padding: 0; opacity: 0; overflow: hidden; inline-size: 1px; block-size: 1px; pointer-events: none; }
