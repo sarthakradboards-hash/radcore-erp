@@ -164,9 +164,13 @@ test('Escape in a dialog closes the picker’s list first, and the next one the 
   await page.keyboard.press('Escape');
   await expect(box).toHaveAttribute('aria-expanded', 'false');
   await expect(box).toHaveValue(ITEM);
-  // Closed, Enter picks nothing: the rows are hidden, not gone.
+  // Closed, Enter picks nothing: the rows are hidden, not gone. Part of the name, so a pick would show.
+  const part = ITEM.slice(0, -1);
+  await box.fill(part);
+  await expect(dialog.getByRole('option', { name: ITEM }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
   await box.press('Enter');
-  await expect(box).toHaveValue(ITEM);
+  await expect(box).toHaveValue(part);
   await expect(box).toHaveAttribute('aria-expanded', 'false');
   // With only "Nothing matches" showing, Escape takes that away and leaves the dialog.
   await box.fill('zzzz');
