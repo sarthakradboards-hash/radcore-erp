@@ -193,7 +193,7 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
     hsn: invoiceLines.hsn, gstRate: invoiceLines.gstRate, gstRateSource: invoiceLines.gstRateSource, taxable: invoiceLines.taxable,
     cgst: invoiceLines.cgst, sgst: invoiceLines.sgst, igst: invoiceLines.igst, cessAdValorem: invoiceLines.cessAdValorem,
     cessPerUnitAmount: invoiceLines.cessPerUnitAmount, lineTotal: invoiceLines.lineTotal, cost: invoiceLines.cost,
-    deliveryTaxable: invoiceLines.deliveryTaxable, deliveryGst: invoiceLines.deliveryGst, unitCondition: invoiceLines.unitCondition })
+    deliveryTaxable: invoiceLines.deliveryTaxable, deliveryGst: invoiceLines.deliveryGst, unitCondition: invoiceLines.unitCondition, itemName: invoiceLines.itemName })
     .from(invoiceLines).where(eq(invoiceLines.invoiceId, id)).orderBy(asc(invoiceLines.lineNo));
   const frozen = r.status !== 'draft';
   // A draft's units' condition is read as it stands; a posted line's is the one it carries (the architect on RAD-112).
@@ -204,7 +204,7 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
     .where(and(eq(invoices.id, id), listScope(ctx, 'sales:read', invoices.owner)));
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
   // A draft's line carries no HSN yet, so it's the item's, which posting will store (RAD-277).
-  const shown = lines.map((l) => ({ ...l, sku: labels.get(l.itemId)?.sku ?? '', name: labels.get(l.itemId)?.name ?? '', hsn: l.hsn ?? labels.get(l.itemId)?.hsn ?? null,
+  const shown = lines.map(({ itemName, ...l }) => ({ ...l, sku: labels.get(l.itemId)?.sku ?? '', name: itemName ?? labels.get(l.itemId)?.name ?? '', hsn: l.hsn ?? labels.get(l.itemId)?.hsn ?? null,
     unitCondition: (frozen ? l.unitCondition : live.get(l.deliveryLineId) ?? null) as 'demo' | 'used' | 'damaged' | null,
     goods: goods.get(l.deliveryLineId) ?? { batches: [], units: [] } }));
   const [mail] = await salesTx(ctx).select({ at: invoiceEmails.emailedAt, by: invoiceEmails.emailedBy }).from(invoiceEmails).where(eq(invoiceEmails.invoiceId, id));
