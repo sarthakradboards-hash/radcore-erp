@@ -105,12 +105,14 @@ const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, r
   signal.addEventListener('abort', () => { clearTimeout(t); reject(signal.reason); }, { once: true });
 });
 
-type SearchOptions<C extends Contract> = { params?: ListParams<C>; limit?: number; minChars?: number; debounceMs?: number };
+type SearchOptions<C extends Contract> = { params?: ListParams<C>; limit?: number; minChars?: number; debounceMs?: number;
+  /** What the typed text is sent as, when it is not always `{ search }`. */
+  filterFor?: (text: string) => object };
 
-/** The typed text goes in `filter.search`, the list convention for server search (A-4: never a fixed slice). */
+/** The typed text goes in `filter.search` (or where filterFor puts it), the list convention for server search (A-4: never a fixed slice). */
 export const apiSearchOptions = <C extends Contract>(c: C, text: string, o: SearchOptions<C> = {}) => {
   const params = (o.params ?? { filter: {} }) as { filter?: object };
-  const input = { ...params, filter: { ...params.filter, search: text.trim() }, limit: o.limit ?? 20 };
+  const input = { ...params, filter: { ...params.filter, ...(o.filterFor?.(text.trim()) ?? { search: text.trim() }) }, limit: o.limit ?? 20 };
   return queryOptions({
     queryKey: keyOf(c, input),
     // Changing the text moves the hook to a new query, and TanStack aborts this one: during the pause, or mid-fetch.

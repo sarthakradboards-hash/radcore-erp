@@ -192,6 +192,7 @@ export const masters = {
   'admin.parties.yes': 'Yes',
   'admin.parties.no': 'No',
   'admin.parties.phone': 'Phone',
+  'admin.parties.phoneTaken': 'Already saved with this number:',
   'admin.parties.email': 'Email',
   'admin.parties.address': 'Address',
   'admin.parties.address1': 'Address',
