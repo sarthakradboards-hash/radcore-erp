@@ -10,7 +10,7 @@ import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, principalsOf, rowOf, today, wrongStatus,
   resolvedTexts,
 } from '@radcore/lib-platform';
-import { checkQuantity, soldCondition, soldUnits } from '@radcore/lib-stock';
+import { checkQuantity, itemLabels, soldCondition, soldUnits } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { datedPage, partyName } from './party-names.ts';
 import type { createInvoice, getInvoice, listInvoices, updateInvoice } from '../contract.ts';
@@ -20,7 +20,7 @@ import { checkDate } from './document-rules.ts';
 import { approvedBy } from './order-checks.ts';
 import { invoiceOwner } from './invoice-rules.ts';
 import { listRatesOf, priceListOf } from './party-price-lists.ts';
-import { atPath, labelled, numberedBatches, sellingTo } from './document-lines.ts';
+import { atPath, numberedBatches, sellingTo } from './document-lines.ts';
 
 export type LineIn = In<typeof createInvoice>['lines'][number];
 type Status = 'draft' | 'posted' | 'cancelled';
@@ -202,7 +202,9 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
   const [settled] = await salesTx(ctx).select({ is: paymentStatusWhere(invoices.total) }).from(invoices)
     .leftJoin(vDocumentPaid, and(eq(vDocumentPaid.documentTable, 'invoices'), eq(vDocumentPaid.documentId, invoices.id)))
     .where(and(eq(invoices.id, id), listScope(ctx, 'sales:read', invoices.owner)));
-  const shown = (await labelled(ctx, lines)).map((l) => ({ ...l,
+  const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
+  // A draft's line carries no HSN yet, so it's the item's, which posting will store (RAD-277).
+  const shown = lines.map((l) => ({ ...l, sku: labels.get(l.itemId)?.sku ?? '', name: labels.get(l.itemId)?.name ?? '', hsn: l.hsn ?? labels.get(l.itemId)?.hsn ?? null,
     unitCondition: (frozen ? l.unitCondition : live.get(l.deliveryLineId) ?? null) as 'demo' | 'used' | 'damaged' | null,
     goods: goods.get(l.deliveryLineId) ?? { batches: [], units: [] } }));
   const [mail] = await salesTx(ctx).select({ at: invoiceEmails.emailedAt, by: invoiceEmails.emailedBy }).from(invoiceEmails).where(eq(invoiceEmails.invoiceId, id));
