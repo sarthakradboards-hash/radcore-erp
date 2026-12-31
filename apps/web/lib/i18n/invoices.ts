@@ -38,7 +38,7 @@ export const invoices = {
   'sales.invoice.edit.title': 'Edit the draft invoice',
   'sales.invoice.new.title': 'Invoice posted deliveries',
   'sales.invoice.direct.title': 'New invoice',
-  'sales.invoice.direct.intro': 'Saving makes the order, the delivery and the invoice, takes the goods out of stock at once, and makes receipts for what is paid.',
+  'sales.invoice.direct.intro': 'Saving makes the order, the delivery and the invoice.',
   'sales.invoice.handover': 'How the goods leave',
   'sales.invoice.handover.shop': 'Handed over at the shop',
   'sales.invoice.handover.sent': 'Sent to the customer',
