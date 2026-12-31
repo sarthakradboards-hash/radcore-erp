@@ -470,11 +470,14 @@ paid in cash. Category "Staff welfare", blocked under 17(5)(b).
   sheet; the cash book and the bank book; stock valuation as at a date; profit by bill and by customer; the HSN summary.
   Each is a GET under `reports:read`, paged, with an export (`defineExport`, csv-stringify's `escape_formulas`).
 - **Added up in the database (RC-176).** No report reads a whole ledger to show a page. Totals are SQL aggregates. A
-  page is a keyset page on `(business_date, id)`: a date and a tie-break, so no timestamp cursor is involved. A ledger's
+  page is a keyset page on `(business_date, posted_at, id)`, so a day's rows stand in the order they were posted
+  (RAD-278). The journal's triggers stamp `posted_at` with `clock_timestamp()`, so entries of one save are in order too,
+  and the cursor keeps its microseconds (`momentKey`). Rows of one save from before that fall back to the id. A ledger's
   running balance is a window over the page, started from one indexed aggregate of everything before the page's first
   row. Where Drizzle can't express a window or a grouping, a view in packages/db does (ADR-002 §3).
-- **Indexes** M5-14 adds: `journal_lines (account_id, business_date, id)`, `journal_lines (party_id, business_date, id)`
-  where the party is set, and any other a report's query plan shows it needs.
+- **Indexes** M5-14 adds: `journal_lines (account_id, business_date, posted_at, id)`, `journal_lines (party_id,
+  business_date, posted_at, id)` where the party is set, `journal_entries (business_date, posted_at, id)`, and
+  any other a report's query plan shows it needs.
 - **To pay** (`GET /to-pay`, `reports:read`, RAD-274) lists what suppliers are owed from the payables ageing's own
   balances and `v_open_bills`, so the two always agree. A bill's amounts are `cost()`, and its supplier's number shows
   only to someone who may read every document of its kind.
