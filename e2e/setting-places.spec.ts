@@ -122,7 +122,7 @@ test('an account and the price list are picked and shown by name', async ({ page
   await create('/api/price-lists', { name: `Counter ${R}`, taxInclusive: true });
   await admin.dispose();
   values['sales.card_account'] = first!.id;
-  const { dialog, row, change, pick, reason, press, asks } = screen(page);
+  const { dialog, row, change, reason, press, asks } = screen(page);
 
   await page.goto('/admin/settings');
   await expect(row('Account for card payments')).toContainText(first!.name);
