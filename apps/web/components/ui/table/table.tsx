@@ -1,7 +1,7 @@
 'use client';
 // A table of rows the screen already holds, such as a document's lines (RAD-177): no paging and no sort, so not
 // DataTable. It scrolls sideways on a narrow screen as DataTable does, and its caption names it.
-import { useId, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react';
 import './table.css';
 import { keepWhole } from './keep-whole.tsx';
 
@@ -14,19 +14,60 @@ export type TableColumn<T> = {
   rowHeader?: boolean;
 };
 
+/** Turns a stacking table into cards where it has a phone's or a tablet's width, or where its columns don't fit: judged on
+ * what they need in this browser with these figures, so no page or breakpoint is named. Both widths are read with the table
+ * set one fixed way, so the answer doesn't depend on how it is drawn now and can't flip back and forth. */
+function fit(el: HTMLElement) {
+  const scroll = el.querySelector<HTMLElement>('.kit-table-scroll')!;
+  if (el.clientWidth === 0) return; // not shown; the observer calls again when it is
+  // A phone's or a tablet's width needs no measure: cards, left as they are.
+  if (el.clientWidth <= 768) { el.classList.add('kit-table-carded'); return; }
+  const table = scroll.querySelector('table')!;
+  // Measuring takes the cards away for a moment, and what is shorter for it (the page, or a box that scrolls, as in a
+  // dialog) moves its reader up: put them back.
+  const scrolled: [Element, number][] = [];
+  for (let box = el.parentElement; box; box = box.parentElement) if (box.scrollTop > 0) scrolled.push([box, box.scrollTop]);
+  // Drawn as cards, the table is a block as wide as its place: that is the room.
+  el.classList.add('kit-table-carded');
+  const room = table.offsetWidth;
+  el.classList.remove('kit-table-carded');
+  el.classList.add('kit-table-measuring');
+  const need = table.offsetWidth;
+  el.classList.remove('kit-table-measuring');
+  el.classList.toggle('kit-table-carded', need > room);
+  // Only when it moved: writing it anyway would cut short a smooth scroll that is under way.
+  for (const [box, top] of scrolled) if (box.scrollTop !== top) box.scrollTop = top;
+}
+
 const align = (c: { numeric?: boolean }) => (c.numeric === true ? 'kit-numeric' : undefined);
 
 export function Table<T>({ caption, columns, rows, rowKey, foot, stack }: {
   caption: ReactNode; columns: readonly (TableColumn<T> | false)[]; rows: readonly T[]; rowKey: (row: T) => string;
   /** A `<tfoot>`, for totals. */
   foot?: ReactNode;
-  /** On a phone each row is a card of named values instead of a table to swipe; the headers must be words. */
+  /** Where there is no room each row is a card of named values instead of a table to swipe; the headers must be words. */
   stack?: boolean;
 }) {
   const captionId = useId();
   const cols = columns.filter((c) => c !== false);
+  const box = useRef<HTMLDivElement>(null);
+  // After every draw, as a cell's words may have arrived; and when the width it is given changes.
+  useLayoutEffect(() => { if (stack === true) fit(box.current!); });
+  useLayoutEffect(() => {
+    if (stack !== true) return undefined;
+    const el = box.current!;
+    let width = el.clientWidth, frame = 0;
+    const watch = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => fit(el));
+    });
+    watch.observe(el);
+    return () => { cancelAnimationFrame(frame); watch.disconnect(); };
+  }, [stack]);
   return (
-    <div className={stack === true ? 'kit-table kit-table-stack' : 'kit-table'}>
+    <div ref={box} className={stack === true ? 'kit-table kit-table-stack' : 'kit-table'}>
       <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
         <table>
           <caption id={captionId}>{caption}</caption>

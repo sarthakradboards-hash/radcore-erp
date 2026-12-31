@@ -165,7 +165,7 @@ export function Credits({ supplier }: { supplier: Supplier }) {
                     </td>
                     <td>
                       <span className="to-pay-line">
-                        <span>{t('books.toPay.credit.col.bill')} {doc(a.documentTable, a.documentId, a.documentNumber, a.documentEntryNumber)}</span>
+                        <span className="to-pay-bill">{t('books.toPay.credit.col.bill')} {doc(a.documentTable, a.documentId, a.documentNumber, a.documentEntryNumber)}</span>
                         {' · '}<span>{t('books.collect.bills.col.date')} {formatDate(a.date)}</span> · <span>{t('books.collect.bills.col.amount')} {showCost(a.amount)}</span>
                       </span>
                     </td>

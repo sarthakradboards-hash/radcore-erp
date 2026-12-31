@@ -14,7 +14,7 @@
     padding: var(--space-2) var(--space-3); border-block-end: 1px solid var(--border-subtle); }
   :is(.to-pay-bills, .to-pay-credits) tbody tr:last-child { border-block-end: 0; }
   /* A bill's number may be 40 characters: it wraps in the line under the card's name, and the button sits below. */
-  .to-pay-credits .to-pay-line > span { white-space: normal; }
+  .to-pay-credits .to-pay-line > .to-pay-bill { white-space: normal; }
   .kit-table .to-pay-credits td:has(> button) { grid-column: 1 / -1; }
   .kit-table :is(.to-pay-bills, .to-pay-credits) td { block-size: auto; padding: 0; border: 0; overflow-wrap: anywhere; }
   .kit-table :is(.to-pay-bills, .to-pay-credits) td[data-wide] { display: none; }

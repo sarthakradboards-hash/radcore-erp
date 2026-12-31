@@ -46,7 +46,7 @@ export default function StockTransferPage() {
         <dt>{t('stock.date')}</dt><dd>{formatDate(tr.businessDate)}</dd>
         <dt>{t('stock.reason')}</dt><dd>{tr.reason}</dd>
       </dl>
-      <Table caption={t('stock.lines')} rows={tr.lines} rowKey={(l) => l.id} columns={[
+      <Table caption={t('stock.lines')} rows={tr.lines} rowKey={(l) => l.id} stack columns={[
         { header: t('stock.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('stock.transfer.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
         { header: t('stock.line.batch'), cell: (l) => l.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asWritten(b.qty)})`).join(', ') },

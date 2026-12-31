@@ -5,7 +5,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { formatDate, indiaDate } from '@radcore/lib-common';
 import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
-import { expect, expectAccessible, test } from './fixtures.ts';
+import { expect, expectAccessible, showTheme, test } from './fixtures.ts';
 import { apiSignIn, seedPerson, seedReadyFile, stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
@@ -138,11 +138,7 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense', 
     }
   }
   await page.setViewportSize({ width: 1366, height: 800 });
-  // The app goes dark by the person's stored choice, not the system's.
-  await page.evaluate(() => localStorage.setItem('radcore-theme', 'dark'));
-  await page.reload();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(bill(page, second)).toBeVisible();
+  await showTheme(page, 'dark');
   await expectAccessible(page);
   await page.screenshot({ path: 'e2e/pictures/to-pay-supplier-1366-dark.png', fullPage: true });
 });

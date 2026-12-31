@@ -47,7 +47,7 @@ export default function StockCountPage() {
         <dt>{t('stock.date')}</dt><dd>{formatDate(c.businessDate)}</dd>
         <dt>{t('stock.reason')}</dt><dd>{c.reason}</dd>
       </dl>
-      <Table caption={t('stock.lines')} rows={c.lines} rowKey={(l) => l.id} columns={[
+      <Table caption={t('stock.lines')} rows={c.lines} rowKey={(l) => l.id} stack columns={[
         { header: t('stock.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('stock.line.batch'), cell: (l) => l.batchNo ?? t('stock.batch.none') },
         { header: t('stock.count.found'), numeric: true, cell: (l) => asWritten(l.found) },
