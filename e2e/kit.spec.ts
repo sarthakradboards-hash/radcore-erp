@@ -3,7 +3,7 @@
 // its saves and its 2,100-party list are local fakes, answered after a short delay. Like every journey, each test fails
 // on a console error, an uncaught error, a failed request or a CSP violation (fixtures.ts).
 import type { Page } from '@playwright/test';
-import { expect, expectAccessible, test } from './fixtures.ts';
+import { expect, expectAccessible, showTheme, test } from './fixtures.ts';
 
 // Under CI load a browser can hold the fake's 150 ms delay for seconds (RAD-74), so a fetch gets this long.
 const LOAD = { timeout: 30_000 };
@@ -40,8 +40,7 @@ async function open(page: Page, first: 'list' | 'board' = 'list') {
 for (const scheme of ['light', 'dark'] as const) {
   test(`${scheme}: /kit passes axe, with the picker's list open`, async ({ page }) => {
     await open(page);
-    await page.emulateMedia({ colorScheme: scheme }); // after loading: Firefox drops a scheme set before navigating
-    expect(await page.evaluate(() => matchMedia('(prefers-color-scheme: dark)').matches)).toBe(scheme === 'dark');
+    await showTheme(page, scheme);
     await picker(page).fill('Farida');
     await expect(suggestions(page).first()).toBeVisible(LOAD);
     await expectAccessible(page);
