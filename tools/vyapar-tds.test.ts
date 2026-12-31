@@ -72,7 +72,7 @@ describe.skipIf(!adminUrl)('the Vyapar TDS step', { timeout: 120_000 }, () => {
       `${party},${section},${date},${base},1,${amount},${deposited}`;
     const bad = await upload([HEADER, line('15-03-2026', '100', '1', 'Yes'), line('15-05-2026', '100', '101', 'No', 'Made-up Nobody', 'NOPE')].join('\n'));
     expect((await run(importer, bad, false)).problems).toEqual([
-      { row: 2, column: 'Date', message: 'Write a date from 2026-04-01 to 2026-11-30' },
+      { row: 2, column: 'Date', message: 'Write a date from 01-04-2026 to 30-11-2026' },
       { row: 3, column: 'Party', message: 'There’s no party with this name: import the parties first' },
       { row: 3, column: 'Section', message: 'There’s no TDS section with this code' },
       { row: 3, column: 'Amount', message: 'More than its base' },

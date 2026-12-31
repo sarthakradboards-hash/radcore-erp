@@ -3,7 +3,7 @@
 // puts it in force from that day and supersedes the one before. Only a version in force prices anything (priceFor, on
 // a document's business date), so a price never changes without a second person.
 import { after, priceListRates, priceListVersions, priceLists, salesTx, searchWords } from '@radcore/db/sales';
-import { type In, indiaDate, type Out, type Rate } from '@radcore/lib-common';
+import { type In, formatDate, indiaDate, type Out, type Rate } from '@radcore/lib-common';
 import { AppError, type ApprovalSpec, type Ctx, cursorOf, insertOne, pageRows, requestApproval, sortedCursor, aboutEach } from '@radcore/lib-platform';
 import { and, asc, eq, gt, inArray, isNotNull, isNull, lte, or } from 'drizzle-orm';
 import { z } from 'zod';
@@ -214,7 +214,7 @@ export async function priceFor(ctx: Ctx, listId: string, itemId: string, on: str
     .innerJoin(priceLists, and(eq(priceLists.id, priceListVersions.priceListId), eq(priceLists.active, true)))
     .innerJoin(priceListRates, and(eq(priceListRates.versionId, priceListVersions.id), eq(priceListRates.itemId, itemId)))
     .where(and(eq(priceListVersions.priceListId, listId), inForceOn(on)));
-  if (row === undefined) throw new AppError('no_price', `This price list had no approved price for this item on ${on}`);
+  if (row === undefined) throw new AppError('no_price', `This price list had no approved price for this item on ${formatDate(on)}`);
   // A unitPrice() column: numeric(18,6), a Rate.
   return { ...row, rate: row.rate as Rate };
 }
