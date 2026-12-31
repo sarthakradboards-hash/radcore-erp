@@ -8,7 +8,7 @@ import { getPartyById, holdParty, holdPeriod, listFilterOf, shipAddressText } fr
 import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
 import {
   AppError, awaitingApproval, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
-  today, withdrawPending,
+  today, withdrawPending, refuseStale,
   checkedTexts, resolvedTexts,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
@@ -48,7 +48,7 @@ export async function partyShipTo(ctx: Ctx, partyId: string) {
  * its quote's date: an order isn't dated before its quote (§4). The quote is read apart, so only the order is locked. */
 async function orderOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
   const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesOrders.createdBy, overrideVersion: salesOrders.overrideVersion, source: salesOrders.source,
-    overrideAfter: salesOrders.overrideAfter,
+    overrideAfter: salesOrders.overrideAfter, updatedAt: salesOrders.updatedAt,
     stored: { placeOfSupply: salesOrders.placeOfSupply, taxable: salesOrders.taxable, cgst: salesOrders.cgst, sgst: salesOrders.sgst,
       igst: salesOrders.igst, roundOff: salesOrders.roundOff, total: salesOrders.total },
     ship: { name: salesOrders.shipToName, address: salesOrders.shipToAddress, stateCode: salesOrders.shipToStateCode } })
@@ -131,9 +131,9 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
   // fits), or neither. A change clears an approved one.
   const pending = (await awaitingApproval(ctx, orderOverride, [id])).has(id);
   const override = pending ? 'pending' as const : row.overrideVersion !== null ? 'approved' as const : 'none' as const;
-  const { source, ship, ...rest } = row;
+  const { source, ship, updatedAt, ...rest } = row;
   const [read] = await withProgress(ctx, [rest]);
-  return { ...read!, shipTo: ship.stateCode === null ? null : { ...ship, stateCode: ship.stateCode }, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
+  return { ...read!, version: updatedAt.toISOString(), shipTo: ship.stateCode === null ? null : { ...ship, stateCode: ship.stateCode }, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
     lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku, name: l.name, qty: l.qty,
       rate: l.rate, discountPercent: l.discountPercent, amounts: l.amounts, delivered: delivered.get(l.id) ?? '0',
       invoiced: invoiced.get(l.id) ?? '0' })) };
@@ -188,6 +188,7 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOr
   const seen = await orderOf(ctx, id, 'sales:write');
   if (seen.status === 'confirmed') await holdPeriod(ctx, seen.businessDate);
   const now = await orderOf(ctx, id, 'sales:write', true);
+  refuseStale(input.version, now.updatedAt); // before any other check
   if (now.status === 'confirmed' && (seen.status !== 'confirmed' || now.businessDate !== seen.businessDate)) {
     throw new AppError('version_changed', 'This order changed while it was being changed: change it again');
   }
