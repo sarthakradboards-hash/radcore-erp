@@ -77,7 +77,7 @@ test('a month is run, approved by someone else, and paid by a third person', asy
   await page.getByRole('button', { name: `Pay what’s left for ${SAID}` }).click();
   await page.getByLabel('Pay from').selectOption({ label: 'Cash' });
   await page.getByRole('dialog').getByRole('button', { name: 'Pay what’s left' }).click();
-  await expect(page.getByRole('row', { name: new RegExp(`${SAID}.*Paid`) })).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(`${SAID}.*Paid`) })).toBeVisible();
   await noSideways(page);
 });
 
