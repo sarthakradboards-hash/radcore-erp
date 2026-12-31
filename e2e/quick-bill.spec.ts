@@ -336,8 +336,8 @@ for (const width of [1366, 390]) {
   });
 }
 
-test('at 320 the account a UPI payment goes into reads whole', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 640 });
+for (const width of [320, 390, 1366]) test(`at ${width} the account a UPI payment goes into reads whole`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 640 });
   await startBill(page, '100.00', '1');
   await btn(page, 'Go to payment').click();
   await btn(page, 'Add UPI').click();
@@ -352,6 +352,19 @@ test('at 320 the account a UPI payment goes into reads whole', async ({ page }) 
     return Math.ceil(need - list.getBoundingClientRect().width);
   });
   expect(short).toBeLessThanOrEqual(0);
+});
+
+test('a payment added while a changed bill is being worked out is left empty', async ({ page }) => {
+  await startBill(page, '100.00', '1');
+  await btn(page, 'Go to payment').click();
+  await expect(page.locator('.bill-total')).toContainText('105.00');
+  await btn(page, 'Back to the items').click();
+  await page.route('**/api/sales/quick-bills/preview**', () => {}); // never answered
+  await page.getByLabel('Rate before GST').fill('500.00');
+  await btn(page, 'Go to payment').click();
+  await expect(page.locator('.bill-total')).toContainText('—');
+  await btn(page, 'Add cash').click();
+  await expect(page.getByRole('group', { name: /^Payment 1:/ }).getByLabel('Amount')).toHaveValue('');
 });
 
 // quick-bill is not one of the WebKit project's files, so this one opens WebKit itself and keeps this file's seed.

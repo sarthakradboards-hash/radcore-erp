@@ -92,7 +92,7 @@ export default function NewDirectInvoicePage() {
             before={<><Customer /><TextField name="businessDate" label={t('sales.date')} type="date" /><PlaceBox options={places.options} /><Sending filledRef={filled} /></>}
             foot={<SubmitLabel figures={figures} save="sales.invoice.save" cancel={<Link className="bill-cancel" href="/sales/invoices">{t('sales.cancel')}</Link>} />}>
             <Preview onFigures={onFigures} schema={schema} />
-            <Payments total={figures?.total ?? null} hint="sales.invoice.direct.payments.hint" />
+            <Payments figures={figures} hint="sales.invoice.direct.payments.hint" />
             <p className="kit-field-hint">{t('sales.invoice.direct.credit')}</p>
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
             <HoldChoice figures={figures} refused={refused} />

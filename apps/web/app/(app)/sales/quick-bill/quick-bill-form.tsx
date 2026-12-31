@@ -25,7 +25,7 @@ import {
   blankLine, blankPayment, PAYMENT_METHODS, quickBillSchema, rateFor, type QuickBillInput, type QuickBillValues, type Refusal,
 } from './quick-bill-values.ts';
 import { keepClearOfBar, removeThen } from './quick-bill-focus.ts';
-import { BuyerBox, type Figures, HoldChoice, PhoneMatch, Preview, usePartyName } from './quick-bill-extras.tsx';
+import { billKey, BuyerBox, type Figures, HoldChoice, PhoneMatch, Preview, usePartyName } from './quick-bill-extras.tsx';
 import { Tiles, type Tile } from './quick-bill-tiles.tsx';
 import { QUICK_BILL_MESSAGES } from './shared.ts';
 import './quick-bill.css';
@@ -235,16 +235,17 @@ function PaymentsTotal() {
 
 /** Payments, split as the customer pays. A new payment starts with what is still left to pay and, when there is one account to pay into, that
  * account. What is left is the server's total less the amounts entered now: the preview's own `left` lags a payment just added. */
-export function Payments({ total, hint = 'sales.quick.payments.hint' }: { total: string | null; hint?: 'sales.quick.payments.hint' | 'sales.invoice.direct.payments.hint' }) {
+export function Payments({ figures, hint = 'sales.quick.payments.hint' }: { figures: Figures | null; hint?: 'sales.quick.payments.hint' | 'sales.invoice.direct.payments.hint' }) {
   const { control } = useFormContext<QuickBillInput>();
   const { fields, append, remove } = useFieldArray({ control, name: 'payments' });
   const payments = useWatch({ control, name: 'payments' });
   const accounts = useUpiAccounts();
   const hold = useWatch({ control, name: 'mode' }) === 'hold';
-  // A bill being read again has no total for a moment: the last one stands.
-  const [known, setKnown] = useState(total);
-  if (total !== null && total !== known) setKnown(total);
-  const left = known === null ? null : dec(known).minus(sum(entered(payments)));
+  // A bill being read again has no figures for a moment: the last total stands, but only while the payments alone have changed.
+  const bill = billKey(useWatch({ control }));
+  const [known, setKnown] = useState(figures);
+  if (figures !== null && figures !== known) setKnown(figures);
+  const left = known?.of !== bill ? null : dec(known.total).minus(sum(entered(payments)));
   const start = (m: (typeof PAYMENT_METHODS)[number]) => append({
     ...blankPayment(m), amount: left !== null && left.gt(0) ? roundMoney(left) : '',
     accountId: (m === 'upi' || m === 'bank') && accounts !== 'hidden' && accounts.length === 1 ? accounts[0]!.value : '',
@@ -376,7 +377,7 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
       ) : (
         <div className="bill" ref={keepClearOfBar}>
           <div className="bill-main bill-card">
-            <Payments total={figures?.total ?? null} />
+            <Payments figures={figures} />
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
             <HoldChoice figures={figures} refused={refused} />
             {/* Their rates are set on the ticket, so a customer picked here goes back to it. */}
