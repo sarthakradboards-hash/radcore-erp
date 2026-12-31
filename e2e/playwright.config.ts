@@ -81,7 +81,7 @@ export default defineConfig({
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: inEngine(FIREFOX) },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: inEngine(WEBKIT) },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   // Never reuse a server already on a port: it may be another checkout's code. A busy port fails the run instead.
   webServer: [
