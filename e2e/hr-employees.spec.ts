@@ -98,7 +98,7 @@ test('an employee’s details are corrected on their page, sending only what cha
   expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: PATCH .*\/api\/hr\/employees\//)]);
   await dialog.getByLabel('Employee code').fill(`ED3-${u}`);
   await dialog.getByLabel('Name').fill(`After ${u}`);
-  await dialog.getByLabel('Phone').fill('9876543210');
+  await dialog.getByLabel('Phone', { exact: true }).fill('9876543210');
   await dialog.getByLabel('Designation').fill('Fitter');
   // WebKit's date box here is a plain text box, so half a date is refused as not a date.
   if (browserName !== 'webkit') {
@@ -141,7 +141,7 @@ test('without personal data the masked phone is never saved back, and without em
   await as('hr_edit_no_pii');
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('Phone')).toHaveValue('');
+  await expect(dialog.getByLabel('Phone', { exact: true })).toHaveValue('');
   await dialog.getByLabel('Designation').fill('Painter');
   const sent = page.waitForRequest((r) => r.method() === 'PATCH');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
