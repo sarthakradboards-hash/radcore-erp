@@ -212,6 +212,19 @@ test('flow 1: a walk-in buys at the counter, from the phone number to the printe
   // The books check (RAD-95) ends the test, as it ends every journey.
 });
 
+test('two customers with one number are both offered, and the one pressed is billed (D-072)', async ({ page }) => {
+  const phone = `97${String(Date.now()).slice(-8)}`;
+  for (const [name, city] of [[`Asha ${u}`, 'Pune'], [`Bela ${u}`, 'Nashik']]) {
+    await api(page.request, 'post', '/parties', { name, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27',
+      phone, email: null, addressLine1: null, addressLine2: null, city, pincode: null });
+  }
+  await page.goto('/sales/quick-bill');
+  await page.getByLabel('Find by mobile number').fill(phone);
+  await expect(page.getByText(`A customer with this number exists: Asha ${u}, Pune.`)).toBeVisible();
+  await page.getByRole('button', { name: 'Use this customer', description: new RegExp(`Bela ${u}, Nashik`) }).click();
+  await expect(page.getByRole('combobox', { name: 'Named customer' })).toHaveValue(`Bela ${u}`);
+});
+
 test('choosing the customer after the lines are on the ticket never overwrites a rate the cashier typed', async ({ page }) => {
   await startBill(page, '90.00');
   const rate = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
