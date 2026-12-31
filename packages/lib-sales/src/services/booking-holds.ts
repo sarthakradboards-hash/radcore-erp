@@ -5,12 +5,13 @@
 // E7's exemption (the architect on RAD-117, on delivered.ts's terms): these read past the principal's own bookings,
 // since someone delivering or changing an order may hold no bookings key. Each is keyed by an order, order lines or a
 // lead the calling service already has in scope, and answers only booleans, counts and ids: no booking row leaves here.
-import { salesOrderLines, salesTx, vehicleBookings } from '@radcore/db/sales';
+import { deliveryLines, salesOrderLines, salesTx, vehicleBookings } from '@radcore/db/sales';
 import { dec } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { postUnitEvents } from '@radcore/lib-stock';
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import { netDelivered } from './delivered.ts';
+import type { Named } from './kept-lines.ts';
 
 /** A live booking as the documents around it see it: its id, its line and item, and whether it's delivered. */
 export type LiveBooking = Readonly<{ id: string; orderLineId: string; itemId: string; delivered: boolean }>;
@@ -33,26 +34,33 @@ export async function otherLiveBooking(ctx: Ctx, leadId: string, exceptId: strin
   return other !== undefined;
 }
 
-// shortcut: changeOrder deletes and reinserts every line (new ids), and a booking names its line by id (restricting the
-// delete, cancelled or not), so any rewrite of an order that ever had a booking is refused, not only one changing the
-// booked line; upgrade when changeOrder keeps unchanged lines' ids (the architect on RAD-117, auditor-2 on #286).
+/** The order's lines something still names by id: a live booking, or a cancelled booking or delivery. Draft and posted
+ * deliveries are refused before this is asked. Answers line ids and a word each. */
+export async function namedLines(ctx: Ctx, orderId: string): Promise<Map<string, Named>> {
+  const tx = salesTx(ctx);
+  const sent = await tx.select({ line: deliveryLines.orderLineId }).from(deliveryLines)
+    .innerJoin(salesOrderLines, eq(salesOrderLines.id, deliveryLines.orderLineId)).where(eq(salesOrderLines.orderId, orderId));
+  const booked = await tx.select({ line: vehicleBookings.orderLineId, status: vehicleBookings.status }).from(vehicleBookings)
+    .where(eq(vehicleBookings.orderId, orderId));
+  const named = new Map<string, Named>([...sent, ...booked].map((r) => [r.line, 'past']));
+  for (const b of booked) if (b.status !== 'cancelled') named.set(b.line, 'live');
+  return named;
+}
+
 const NEXT_STEP = {
-  rewrite: 'make a new order for extras or another vehicle',
   cancel: 'cancel its booking first, so its advance is explained',
   close: 'cancel its booking first, so its advance is explained',
 } as const;
 
-/** Refused while a booking still holds a unit for a line of the order (to cancel it or close it short), or, to rewrite
- * its lines, while any booking names one. Names the line, not the booking: the caller may hold no bookings key.
+/** Refused while a booking still holds a unit for a line of the order (to cancel it or close it short). Names the line, not the booking: the caller may hold no bookings key.
  * Answers nothing, or refuses. */
 export async function refuseWhileBooked(ctx: Ctx, orderId: string, change: keyof typeof NEXT_STEP): Promise<void> {
   const [live] = await salesTx(ctx).select({ lineNo: salesOrderLines.lineNo }).from(vehicleBookings)
     .innerJoin(salesOrderLines, eq(salesOrderLines.id, vehicleBookings.orderLineId))
-    .where(and(eq(vehicleBookings.orderId, orderId), change === 'rewrite' ? undefined : eq(vehicleBookings.status, 'booked')))
+    .where(and(eq(vehicleBookings.orderId, orderId), eq(vehicleBookings.status, 'booked')))
     .orderBy(asc(salesOrderLines.lineNo)).limit(1);
   if (live !== undefined) {
-    const what = change === 'rewrite' ? 'has a booking, so this order’s lines are fixed' : 'has a vehicle booked on it';
-    throw new AppError('booking_live', `Line ${String(live.lineNo)} ${what}: ${NEXT_STEP[change]}`);
+    throw new AppError('booking_live', `Line ${String(live.lineNo)} has a vehicle booked on it: ${NEXT_STEP[change]}`);
   }
 }
 

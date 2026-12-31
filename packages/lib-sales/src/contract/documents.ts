@@ -173,7 +173,7 @@ export const createOrder = sessionContract('POST', '/sales/orders', 'sales:write
 /** A draft order, rewritten whole; a confirmed one's lines too, through the checks again (§1), refused if they'd need an
  * override (`change_over_checks`): only a draft gets one. */
 export const updateOrder = sessionContract('PUT', '/sales/orders/:id', 'sales:write', {
-  input: orderIn.extend({ id: idString() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'change_over_checks', 'no_gst_rate', 'order_delivered', 'company_profile_incomplete', 'version_changed',
+  input: orderIn.extend({ id: idString() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'change_over_checks', 'no_gst_rate', 'order_delivered', 'company_profile_incomplete', 'version_changed', 'party_fixed', 'line_named',
     'period_locked', 'month_filed', 'year_not_open', 'booking_live', 'counter_customer_only', 'quick_bill_held'],
 });
 /** A draft order, thrown away. */

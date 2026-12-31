@@ -218,7 +218,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   // Only at prices no worse than the order's the owner saw: a lower rate or a deeper discount asks again.
   const byOrder = approval !== null && coveredBy(approval, result) && w.lines.every((l) => priceNotWorse(l, l.ordered));
   if (byOrder) await tx.update(invoices).set({ overrideVersion: approval.version, overrideAfter: String(approval.after) }).where(eq(invoices.id, id));
-  if (!covered && !byOrder) sayOutgrown(approval, result, () => overridden(inv, figuresOf(inv, w.lines), result, 'invoice', 'posted'));
+  if (!covered && !byOrder) sayOutgrown(approval, result, () => overridden(ctx, inv, figuresOf(inv, w.lines), result, 'invoice', 'posted'));
   // The lines' figures first: once the invoice is posted, its lines are fixed (guard_document_line). Each carries its
   // units' condition when they aren't all new, read now (the architect on RAD-112).
   const conditions = await soldCondition(ctx, w.figures.map((f) => f.deliveryLineId));
