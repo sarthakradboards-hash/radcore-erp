@@ -5,6 +5,7 @@ export const kit = {
   'kit.form.unshown': 'This screen cannot save: it needs something it does not show. Please report it',
   'kit.form.alreadySaved': 'This was already saved; check the list before saving again.',
   'kit.form.saved': 'Saved',
+  'kit.form.openSaved': 'Saved — open it',
   'kit.cancel': 'Cancel',
   'kit.form.pickFirst': 'Choose from “{what}” first.',
   'kit.form.required': 'Required',

@@ -7,7 +7,7 @@ import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx
 import { findParties } from '@radcore/lib-accounts/contract';
 import { listItems } from '@radcore/lib-stock/contract';
 import { ITEMS_LEFT, WARRANTIES, findJobDevice, listJobModels, takeInJob } from '@radcore/lib-service/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useEffect, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';

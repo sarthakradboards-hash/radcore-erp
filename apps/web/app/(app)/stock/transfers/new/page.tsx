@@ -6,7 +6,7 @@
 // refuses the same place twice, rejects to a sellable place (QC's), and job work places (a challan's).
 import { indiaDate } from '@radcore/lib-common';
 import { createStockTransfer, getItem, listItems, listStockTransfers, stockTransferApproval } from '@radcore/lib-stock/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useEffect, useRef } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';

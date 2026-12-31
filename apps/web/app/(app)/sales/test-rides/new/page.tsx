@@ -3,7 +3,7 @@
 import { PageState } from '../../../../../components/ui/page-state.tsx';
 import { listTestRides, scheduleTestRide } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
