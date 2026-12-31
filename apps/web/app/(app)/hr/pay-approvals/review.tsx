@@ -6,6 +6,7 @@ import { Fragment } from 'react';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ApprovalReview } from '../../approval-review.tsx';
 import { HR_MESSAGES } from '../shared.ts';
+import { monthText } from '../../../../lib/month.ts';
 
 type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
 export type Approval = typeof salaryApproval;
@@ -18,7 +19,7 @@ function facts(v: unknown): [string, string][] | null {
   const r = v as Record<string, unknown>;
   if (Array.isArray(r['payslips'])) {
     const slips = r['payslips'] as { name?: string; code?: string; paidDays?: string; net?: string }[];
-    return [[t('hr.pr.col.month'), text(r['month'])], [t('hr.pr.col.total'), formatMoney(sum(slips.map((s) => dec(s.net ?? '0'))))],
+    return [[t('hr.pr.col.month'), monthText(text(r['month']))], [t('hr.pr.col.total'), formatMoney(sum(slips.map((s) => dec(s.net ?? '0'))))],
       ...slips.map((s): [string, string] => [`${s.name ?? ''} (${s.code ?? ''})`, t('hr.payApprovals.slip', { days: s.paidDays ?? '', net: formatMoney(s.net ?? '0') })])];
   }
   const base: [string, string][] = [[t('hr.payApprovals.employee'), `${text(r['name'])} (${text(r['code'])})`], [t('hr.pay.from'), formatDate(text(r['fromDate']))]];

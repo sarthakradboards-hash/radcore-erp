@@ -53,8 +53,8 @@ export function leftBehind(href: string): void {
 /** Mounted once, in the root layout. It is also the "Saved" message in the corner (RAD-207): what is said is shown, for as long as it is held. */
 export function LiveRegion() {
   const message = useSyncExternalStore(subscribe, () => current, () => EMPTY);
-  // A new key replaces the node, so the same text said twice ("Saved", "Saved") is announced twice.
   const link = useSyncExternalStore(subscribe, () => behind, () => '');
+  // A new key replaces the node, so the same text said twice ("Saved", "Saved") is announced twice.
   return (
     <div role="status" className="kit-toast" data-empty={message.text === '' && link === ''}>
       <span key={message.id}>{message.text}</span>

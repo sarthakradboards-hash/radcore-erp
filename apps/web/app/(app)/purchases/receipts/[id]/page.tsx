@@ -85,7 +85,7 @@ export default function ReceiptPage() {
             <dt>{t('inward.rec.supplier')}</dt><dd>{receipt.supplierName}</dd>
             <dt>{t('inward.rec.date')}</dt><dd>{formatDate(receipt.businessDate)}</dd>
             <dt>{t('inward.rec.place')}</dt><dd>{receipt.locationName}</dd>
-            <dt>{t('inward.rec.rejects')}</dt><dd>{receipt.rejectsLocationName}</dd>
+            <dt>{t('inward.rec.rejects')}</dt><dd>{receipt.rejectsLocationName ?? t('inward.rec.none')}</dd>
             <dt>{t('inward.rec.supplierRef')}</dt><dd>{receipt.supplierRef ?? t('inward.rec.none')}</dd>
             <dt>{t('inward.rec.notes')}</dt><dd>{receipt.notes ?? t('inward.rec.none')}</dd>
             {typeof receipt.value !== 'string' ? null : <><dt>{t('inward.rec.value')}</dt><dd>{formatMoney(receipt.value)}</dd></>}

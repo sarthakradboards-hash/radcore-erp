@@ -1,6 +1,5 @@
 'use client';
 // A new delivery (RAD-125): a draft against a confirmed order, which gets its number only when it's posted.
-import { PageState } from '../../../../../components/ui/page-state.tsx';
 import { createDelivery, getOrder, listDeliveries } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -12,6 +11,7 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { DeliveryForm } from '../delivery-form.tsx';
 import { linesLeft, NEW_DELIVERY } from '../delivery-values.ts';
+import { MayNotSave } from '../../../may-save.tsx';
 
 export default function NewDeliveryPage() {
   const router = useRouter();
@@ -21,7 +21,7 @@ export default function NewDeliveryPage() {
   const orderId = useSearchParams().get('orderId') ?? '';
   const order = useApiQuery(getOrder, { id: orderId }, { enabled: orderId !== '' });
   const initial = order.data === undefined ? NEW_DELIVERY : { ...NEW_DELIVERY, orderId, lines: linesLeft(order.data.lines) };
-  if (!mayWrite) return <PageState title={t('state.noAccess')} action={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>}><p>{t('sales.delivery.err.forbidden')}</p></PageState>;
+  if (!mayWrite) return <MayNotSave action={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} />;
   // Only when nothing was read: a failed background refresh must not wipe a half-filled delivery.
   if (order.data === undefined && order.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.delivery.order.failed')} error={order.error} retry={order.refetch} />;
   return (

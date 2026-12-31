@@ -2,7 +2,6 @@
 // New quotation from a lead (RAD-224; BRD AC-04): the quote form, saved through the lead convert route, which links the
 // matching customer or makes one in Masters, and marks the lead converted. The server decides who the customer is.
 import { Missing } from '../../../../../../components/ui/record/record.tsx';
-import { PageState } from '../../../../../../components/ui/page-state.tsx';
 import { getLead, listLeads } from '@radcore/lib-crm/contract';
 import { listQuotes, quoteLead } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
@@ -16,6 +15,7 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { LeadQuoteForm } from '../../../../sales/document-form.tsx';
 import { SALES_MESSAGES } from '../../../../sales/shared.tsx';
 import { LEAD_MESSAGES } from '../../../shared.ts';
+import { MayNotSave } from '../../../../may-save.tsx';
 
 const MESSAGES: Partial<Record<string, string>> = {
   ...SALES_MESSAGES, ...Object.fromEntries((['choose_party', 'gstin_taken', 'counter_customer_only', 'forbidden'] as const)
@@ -41,7 +41,7 @@ export default function LeadQuotePage() {
   const [older, setOlder] = useState<string | null>(null);
   const quote = useApiMutation(quoteLead, { invalidates: [getLead, listLeads, listQuotes] });
   const back = <p><Link href={`/crm/leads/${id}`}>{t('sales.lead.back')}</Link></p>;
-  if (!mayQuote) return <PageState title={t('state.noAccess')} action={back}><p>{t('sales.lead.cannot')}</p></PageState>;
+  if (!mayQuote) return <MayNotSave action={back} />;
   // A failed background refresh keeps what is on screen: only a first read that fails replaces it.
   if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('crm.missing')} error={q.error} retry={q.refetch} />;
   if (quotes.data === undefined && quotes.error !== null) return <Missing back={back} text={t('crm.lead.docsFailed')} error={quotes.error} retry={quotes.refetch} />;

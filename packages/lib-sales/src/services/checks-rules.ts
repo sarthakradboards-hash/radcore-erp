@@ -55,9 +55,11 @@ export function discountPercent(listRate: DecimalInput | null, rate: DecimalInpu
 }
 
 /** Whether a line's rate is further below its list rate than the person's limit allows: below list × (1 − limit/100),
- * worked exactly, never through the rounded percent (the architect on RAD-111). No list rate, no discount to judge. */
+ * worked exactly, never through the rounded percent (the architect on RAD-111). No list rate, no discount to judge.
+ * Less than a paisa under the list rate is the list rate (Sarthak on RAD-277): a price with GST rarely comes out to whole
+ * paise before it. */
 export function overDiscount(listRate: DecimalInput | null, rate: DecimalInput, allowedPercent: DecimalInput): boolean {
-  if (listRate === null) return false;
+  if (listRate === null || dec(listRate).minus(dec(rate)).lt(dec('0.01'))) return false;
   return dec(rate).lt(dec(listRate).times(dec('100').minus(dec(allowedPercent))).div('100'));
 }
 

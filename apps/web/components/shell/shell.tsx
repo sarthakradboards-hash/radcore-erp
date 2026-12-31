@@ -50,6 +50,8 @@ export function Shell({ children }: { children: ReactNode }) {
             </svg>
             <span className="visually-hidden">{t('nav.home')}</span>
           </Link>
+          {/* Approvals gathers every app's, so it belongs to none: the bar still says where you are (RAD-277). */}
+          {path === '/approvals' ? <span className="shell-app">{t('approvals.title')}</span> : null}
           {app === undefined ? null : (
             <>
               <span className="shell-app">{t(app.label)}</span>

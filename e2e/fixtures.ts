@@ -148,6 +148,13 @@ export const test = base.extend<Options & Fixtures>({
   ],
 });
 
+/** Shows the page in `theme`, as if the person had chosen it. The device's own scheme changes nothing (apps/web/lib/theme.ts), so
+ * `emulateMedia({ colorScheme })` alone tests light twice. The page's computed colour scheme proves the styles took it. */
+export async function showTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
+  await page.evaluate((t) => { localStorage.setItem('radcore-theme', t); document.documentElement.dataset['theme'] = t; }, theme);
+  await expect(page.locator('html')).toHaveCSS('color-scheme', theme);
+}
+
 /** axe's violations of `tags` on the page as it is now. A page still loading has no title yet and axe would flag it, so this waits
  * for one first; a page that never gets one still fails. Every axe scan in e2e/ goes through here. */
 export async function axeViolations(page: Page, tags: string[]) {
