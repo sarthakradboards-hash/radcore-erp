@@ -88,6 +88,7 @@ export function withTexts<L extends { id: string }>(lines: readonly L[], texts: 
   const at = (n: number): Entry<L>[] => texts.flatMap((x, k) => (x.afterLine === n ? [{ id: `text-${k}`, text: x }] : []));
   return [...at(0), ...lines.flatMap((l, k): Entry<L>[] => [{ id: l.id, line: l }, ...at(k + 1)])];
 }
-export const textCell = (x: SavedText | undefined) => (x?.kind === 'section' ? <strong>{x.text}</strong> : <span className="record-note">{x?.text}</span>);
+export const textCell = (x: Pick<SavedText, 'kind' | 'text'> | undefined) => (x?.kind === 'section'
+  ? <strong className="record-section">{x.text}</strong> : <span className="record-note">{x?.text}</span>);
 /** A column's cell that is blank on a text row. */
 export const onLine = <L,>(f: (l: L) => ReactNode) => (e: Entry<L>): ReactNode => (e.line === undefined ? '' : f(e.line));

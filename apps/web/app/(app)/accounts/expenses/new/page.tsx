@@ -3,13 +3,13 @@
 import { createExpense, listExpenses } from '@radcore/lib-accounts/contract';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ExpenseForm } from '../expense-form.tsx';
 import { blankExpense } from '../form-values.ts';
+import { MayNotSave } from '../../../may-save.tsx';
 
 export default function NewExpensePage() {
   const { permissions } = useMe();
@@ -17,7 +17,7 @@ export default function NewExpensePage() {
   const router = useRouter();
   const create = useApiMutation(createExpense, { invalidates: [listExpenses] });
   const [initial] = useState(blankExpense);
-  if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('books.expense.form.cannot')}</p></PageState>;
+  if (!may) return <MayNotSave />;
   return (
     <>
       <h1 id="new-expense">{t('books.expense.form.new')}</h1>
