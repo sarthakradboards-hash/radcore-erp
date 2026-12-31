@@ -5,11 +5,11 @@
 // promise, a condition, a chassis number, a customer's vehicle in or out of service) are `postUnitEvents`. The
 // database refuses an event its unit's state doesn't allow (RA008), and checks at commit that each movement has as
 // many units as its quantity, batch by batch (RA007); this engine answers the plain mistakes first, by name.
-import { escapeLike, items, stockTx, unitEvents, units } from '@radcore/db/stock';
+import { items, stockTx, unitEvents, units } from '@radcore/db/stock';
 import { holdPeriod } from '@radcore/lib-accounts';
 import { dec, type UnitCondition, type UnitEventKind } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, inArray, isNotNull, ne, like, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
 
 /** One unit on a stock line: its serial, and on goods in, which of the line's batches it came in (when the line has
@@ -80,8 +80,8 @@ export async function otherSpellings(ctx: Ctx, named: readonly { itemId: string;
   Promise<(itemId: string, serialNo: string) => string | undefined> {
   if (named.length === 0) return () => undefined;
   const rows = await stockTx(ctx).select({ itemId: units.itemId, serialNo: units.serialNo, key: units.serialKey }).from(units)
-    // LIKE narrows to the same characters in order; the map below is what judges.
-    .where(or(...named.map((u) => and(eq(units.itemId, u.itemId), like(units.serialKey, `%${Array.from(chassisKey(u.serialNo), escapeLike).join('%')}%`)))));
+    // The items' units read once and compared here: a LIKE per serial took seconds on a big sheet.
+    .where(inArray(units.itemId, [...new Set(named.map((u) => u.itemId))]));
   const exact = new Set(rows.map((r) => `${r.itemId} ${r.key}`));
   const bare = new Map(rows.map((r) => [`${r.itemId} ${chassisKey(r.serialNo)}`, r.serialNo]));
   return (itemId, serialNo) => (exact.has(`${itemId} ${serialKey(serialNo)}`) ? undefined : bare.get(`${itemId} ${chassisKey(serialNo)}`));
