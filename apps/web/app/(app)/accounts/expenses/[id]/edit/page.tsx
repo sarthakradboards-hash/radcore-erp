@@ -18,7 +18,7 @@ export default function EditExpensePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const may = useMe().permissions.includes('expenses:write');
-  const q = useApiQuery(getExpense, { id });
+  const q = useApiQuery(getExpense, { id }, { enabled: may });
   const replace = useApiMutation(replaceExpense, { invalidates: [getExpense, listExpenses, expenseCashApproval.listPending] });
   const e = q.data;
   const back = <p><Link href={`/accounts/expenses/${id}`}>{t('books.expense.form.back')}</Link></p>;

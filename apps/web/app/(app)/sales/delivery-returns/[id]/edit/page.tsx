@@ -17,7 +17,7 @@ export default function EditDeliveryReturnPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const mayWrite = useMe().permissions.includes('deliveries:write');
-  const q = useApiQuery(getDeliveryReturn, { id });
+  const q = useApiQuery(getDeliveryReturn, { id }, { enabled: mayWrite });
   const update = useApiMutation(updateDeliveryReturn, { invalidates: [getDeliveryReturn, listDeliveryReturns] });
   const ret = q.data;
   const back = <p><Link href={`/sales/delivery-returns/${id}`}>{t('sales.back')}</Link></p>;

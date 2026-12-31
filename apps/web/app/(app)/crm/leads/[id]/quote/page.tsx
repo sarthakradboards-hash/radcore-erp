@@ -28,7 +28,7 @@ export default function LeadQuotePage() {
   const router = useRouter();
   const may = useMe().permissions;
   const mayQuote = ['leads:write', 'sales:write', 'sales:read'].every((p) => (may as readonly string[]).includes(p));
-  const q = useApiQuery(getLead, { id });
+  const q = useApiQuery(getLead, { id }, { enabled: mayQuote });
   // Its own limit: the lead page reads this list as pages, which may not share a cache entry with one read.
   const quotes = useApiQuery(listQuotes, { filter: { leadId: id }, limit: 100 }, { enabled: mayQuote });
   const live = quotes.data?.items.find((x) => x.status !== 'declined' && x.status !== 'expired');
