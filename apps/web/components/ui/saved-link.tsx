@@ -18,7 +18,10 @@ function setSaved(href: string): void {
   // Queued, as flushSync may not run inside an effect.
   queueMicrotask(() => {
     const main = document.querySelector('main');
-    const at = window.scrollY > 0 && main !== null ? (main.contains(document.activeElement) ? document.activeElement! : main) : null;
+    // A button held at the foot of the screen stays put whatever the page does, so the page itself is measured then.
+    const active = document.activeElement;
+    const moving = active !== null && main?.contains(active) && active.closest('.kit-form-foot, .kit-save-bar') === null;
+    const at = window.scrollY > 0 && main !== null ? (moving ? active : main) : null;
     const root = document.documentElement;
     // The browser's own anchoring is off meanwhile, or it would move the page a second time. WebKit may have none.
     root.style.overflowAnchor = 'none';
@@ -50,12 +53,17 @@ export function SavedLink() {
     watch.observe(line.current!);
     return () => watch.disconnect();
   }, [href, path]);
-  if (href === '') return null;
+  // The wrapper is always there, so a screen reader is told when the line appears in it.
   return (
-    <div ref={line} className="kit-saved-link">
-      {/* A click the leave guard cancelled ("stay") keeps the link. */}
-      <Link href={href} onClick={(e) => { if (!e.defaultPrevented) setSaved(''); }}>{t('kit.form.openSaved')}</Link>
-      <button type="button" onClick={() => setSaved('')}>{t('kit.dialog.close')}</button>
+    <div role="status">
+      {href === '' ? null : (
+        <div ref={line} className="kit-saved-link">
+          {/* A click the leave guard cancelled ("stay") keeps the link. */}
+          <Link href={href} onClick={(e) => { if (!e.defaultPrevented) setSaved(''); }}>{t('kit.form.openSaved')}</Link>
+          {/* The button goes with the line, so the keyboard is first left on the screen. */}
+          <button type="button" onClick={() => { document.querySelector('main')?.focus({ preventScroll: true }); setSaved(''); }}>{t('kit.dialog.close')}</button>
+        </div>
+      )}
     </div>
   );
 }
