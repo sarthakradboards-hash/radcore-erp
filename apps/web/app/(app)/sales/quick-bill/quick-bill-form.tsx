@@ -13,6 +13,7 @@ import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { ActButton, Form, SaveBar, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { keepInView } from '../../../../components/ui/form/keep-in-view.ts';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -24,7 +25,7 @@ import { PickedField } from '../picked-field.tsx';
 import {
   blankLine, blankPayment, PAYMENT_METHODS, quickBillSchema, rateFor, type QuickBillInput, type QuickBillValues, type Refusal,
 } from './quick-bill-values.ts';
-import { keepClearOfBar, removeThen } from './quick-bill-focus.ts';
+import { removeThen } from './quick-bill-focus.ts';
 import { BuyerBox, type Figures, HoldChoice, PhoneMatch, Preview, usePartyName } from './quick-bill-extras.tsx';
 import { Tiles, type Tile } from './quick-bill-tiles.tsx';
 import { QUICK_BILL_MESSAGES } from './shared.ts';
@@ -153,7 +154,7 @@ export function Counter({ figures, before, children, foot, below }: { figures: F
     }
   };
   return (
-    <div className="bill" ref={keepClearOfBar}>
+    <div className="bill" ref={keepInView}>
       <div className="bill-main">
         <div className="bill-card bill-top">{before}</div>
         <div className="bill-card"><Tiles onPick={add} picked={picked} /></div>
@@ -368,7 +369,7 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
           <Preview onFigures={onFigures} />
         </Counter>
       ) : (
-        <div className="bill" ref={keepClearOfBar}>
+        <div className="bill" ref={keepInView}>
           <div className="bill-main bill-card">
             <Payments left={figures?.left ?? null} />
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
