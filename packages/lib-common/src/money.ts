@@ -106,6 +106,10 @@ export function asPrice(x: DecimalInput): string {
 
 /** "₹1,25,000.50". */
 export const formatMoney = (x: DecimalInput): string => money.format(numeric(x));
+const unit = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2,
+  maximumFractionDigits: RATE_PLACES, signDisplay: 'negative' });
+/** A rate as money: paise always, more places only when they hold something ("₹45,00,000.00", "₹12.345"). */
+export const formatRate = (x: DecimalInput): string => unit.format(numeric(x));
 /** Lakh and crore grouping with 0 to 6 places, without "₹". */
 export function formatNumber(x: DecimalInput, places: number): string {
   const f = plain[places];

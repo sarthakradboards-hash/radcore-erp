@@ -3,12 +3,12 @@
 // The match view is three-way: each goods line's PO and receipt, its rate against the PO's, and whether that's past
 // purchasing.bill_tolerance_pct, all as the server reports them (overPoRate, overTolerance). Nothing is worked out here.
 // A reverse-charge charge (RAD-169 on RAD-153, ADR-010 §4) shows the GST we pay ourselves, by head, as the server reports it.
-import { dec, isMasked, type Masked } from '@radcore/lib-common';
+import { dec, isMasked, type Masked, formatRate } from '@radcore/lib-common';
 import { FREE_ITEM, type getPurchaseBill } from '@radcore/lib-purchasing/contract';
 import type { z } from 'zod';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asPrice, asWritten } from '../../admin/decimal.ts';
+import { asWritten } from '../../admin/decimal.ts';
 import { showCost, showCosts } from '../shared.tsx';
 import { textCell } from '../../sales/text-rows.tsx';
 
@@ -48,8 +48,8 @@ export function MatchView({ bill }: { bill: Bill }) {
         { header: t('purchases.bill.col.po'), cell: (l) => l.poNumber },
         { header: t('purchases.bill.col.received'), cell: (l) => l.receiptLineId === null ? t('purchases.bill.notReceived') : t('purchases.bill.received') },
         { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
-        { header: t('purchases.bill.col.poRate'), numeric: true, cell: (l) => showCost(l.poRate, asPrice) },
-        { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => showCost(l.rate, asPrice) },
+        { header: t('purchases.bill.col.poRate'), numeric: true, cell: (l) => showCost(l.poRate, formatRate) },
+        { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => showCost(l.rate, formatRate) },
         { header: t('purchases.bill.col.over'), numeric: true, cell: (l) => l.overPoRate === FREE_ITEM ? t('purchases.bill.freeItem') : percent(l.overPoRate) },
         { header: t('purchases.bill.col.verdict'), cell: (l) => l.overTolerance ? <strong>{t('purchases.bill.pastTolerance')}</strong> : t('purchases.bill.withinTolerance') },
         { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },
@@ -74,8 +74,8 @@ export function MatchView({ bill }: { bill: Bill }) {
           { header: t('purchases.bill.jobWork.made'), cell: (l) => <>{l.name} ({l.sku})</> },
           { header: t('purchases.bill.jobWork.receipt'), cell: (l) => l.receiptNumber ?? '' },
           { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
-          { header: t('purchases.bill.jobWork.chargeRate'), numeric: true, cell: (l) => l.chargeRate === null ? '' : asPrice(l.chargeRate) },
-          { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => showCost(l.rate, asPrice) },
+          { header: t('purchases.bill.jobWork.chargeRate'), numeric: true, cell: (l) => l.chargeRate === null ? '' : formatRate(l.chargeRate) },
+          { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => showCost(l.rate, formatRate) },
           { header: t('purchases.bill.jobWork.over'), numeric: true, cell: (l) => l.overChargeRate === FREE_ITEM ? t('purchases.bill.freeItem') : percent(l.overChargeRate) },
           { header: t('purchases.bill.col.verdict'), cell: (l) => l.overTolerance === null ? '' : l.overTolerance ? <strong>{t('purchases.bill.pastTolerance')}</strong> : t('purchases.bill.withinTolerance') },
           { header: t('purchases.bill.col.hsn'), cell: (l) => l.hsn },

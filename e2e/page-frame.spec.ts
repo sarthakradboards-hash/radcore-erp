@@ -1,0 +1,26 @@
+// RAD-277: what every page shares: the top bar's rows, the title's size, a filter's button and a month box's hint.
+import { expect, test } from './fixtures.ts';
+import { stateFor } from './people.ts';
+
+test.use({ storageState: stateFor('admin'), viewport: { width: 1366, height: 768 } });
+
+test('the open GST page takes no more rows in the top bar, and its title, button and month hint are right', async ({ page }) => {
+  const bar = async (path: string) => {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('font-size', '24px');
+    return (await page.locator('.shell-header').boundingBox())!.height;
+  };
+  const elsewhere = await bar('/accounts/journal');
+  expect(await bar('/accounts/gst/gstr1')).toBe(elsewhere);
+
+  const month = page.getByLabel('Month');
+  const box = (await month.boundingBox())!;
+  const show = (await page.getByRole('button', { name: 'Show', exact: true }).boundingBox())!;
+  expect(show.width).toBeLessThan(160);
+  expect(show.x).toBeGreaterThan(box.x + box.width);
+  // Level with the box, the Firefox hint under it included.
+  expect(Math.abs(show.y + show.height - (box.y + box.height))).toBeLessThanOrEqual(2);
+  // The format is said only where the browser draws a plain text box (Firefox, desktop Safari).
+  const plain = await month.evaluate((i) => (i as HTMLInputElement).type === 'text');
+  await expect(page.getByText('YYYY-MM, for example 2026-10')).toHaveCount(plain ? 1 : 0);
+});

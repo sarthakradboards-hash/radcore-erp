@@ -26,6 +26,7 @@ export function SettlementList({ mayUndo }: { mayUndo: boolean }) {
   const [undoing, setUndoing] = useState<Row | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const statusLine = useRef<HTMLDivElement>(null);
+  const sent = useRef(false); // whether the open box's undo was sent: done or refused
   const name = (r: Row) => r.filename ?? formatMoment(r.createdAt);
   const cols: Column<Row>[] = [
     { id: 'when', header: t('books.settle.list.col.when'), cell: (r) => formatMoment(r.createdAt) },
@@ -35,7 +36,7 @@ export function SettlementList({ mayUndo }: { mayUndo: boolean }) {
     { id: 'status', header: t('books.settle.list.col.status'), cell: (r) => t(`books.settle.list.status.${r.status}`) },
     { id: 'counts', header: t('books.settle.list.col.counts'), cell: (r) => (r.status === 'queued' || r.status === 'refused' ? '' : t('books.settle.counts', { booked: String(r.booked ?? 0), held: String(r.held ?? 0), present: String(r.present ?? 0) })) },
     ...(mayUndo ? [{ id: 'actions', header: t('books.settle.list.col.actions'), cell: (r: Row) => (r.status !== 'imported' ? null : (
-      <button type="button" className="kit-button" aria-label={t('books.settle.undo.for', { name: name(r) })} onClick={() => setUndoing(r)}>{t('books.settle.undo')}</button>
+      <button type="button" className="kit-button" aria-label={t('books.settle.undo.for', { name: name(r) })} onClick={() => { sent.current = false; setUndoing(r); }}>{t('books.settle.undo')}</button>
     )) }] : []),
   ];
   return (
@@ -48,12 +49,14 @@ export function SettlementList({ mayUndo }: { mayUndo: boolean }) {
           setUndoing(null);
           // Refused or done, the list as it now is (a refusal may mean it changed under the person).
           void client.invalidateQueries({ queryKey: keyOf(listSettlementImports) });
-          // However the box closed, after it gives its focus back, or its trap keeps it.
-          setTimeout(() => statusLine.current?.focus(), 0);
+          // Closed without sending, the box gives focus back to the Undo button. Otherwise the button may be gone: after the
+          // box has given focus back (or its trap keeps it), go to the status line.
+          if (sent.current) setTimeout(() => statusLine.current?.focus(), 0);
         } }} title={t('books.settle.undo.for', { name: name(undoing) })}
           description={t('books.settle.undo.body', { name: name(undoing), kind: t(`books.settle.source.${undoing.source}`), n: String(undoing.booked ?? 0), held: String(undoing.held ?? 0) })}
           action={t('books.settle.undo')} done={t('books.settle.undone')} messages={MESSAGES}
           onConfirm={async (reason) => {
+            sent.current = true;
             const { leftBookedByHand: n } = await undo.submit({ id: undoing.id, reason });
             setSaid(n === 0 ? t('books.settle.undone') : `${t('books.settle.undone')} ${t('books.settle.undone.byHand', { n: String(n) })}`);
           }} />
