@@ -164,6 +164,17 @@ test('Escape in a dialog closes the picker’s list first, and the next one the 
   await page.keyboard.press('Escape');
   await expect(box).toHaveAttribute('aria-expanded', 'false');
   await expect(box).toHaveValue(ITEM);
+  // Closed, Enter picks nothing: the rows are hidden, not gone.
+  await box.press('Enter');
+  await expect(box).toHaveValue(ITEM);
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  // With only "Nothing matches" showing, Escape takes that away and leaves the dialog.
+  await box.fill('zzzz');
+  await expect(dialog.getByText('Nothing matches “zzzz”')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByText('Nothing matches “zzzz”')).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await box.fill('');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });
