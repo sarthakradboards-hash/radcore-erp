@@ -10,10 +10,13 @@ import Link from 'next/link';
 import { useContext, useId, useRef, useState } from 'react';
 import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
 import { DecidedContext, onScreen, useDecide, useFocusWhenGone } from '../../approval-review.tsx';
 import { issueWords } from '../issue-words.ts';
+import { asPrice } from '../../admin/decimal.ts';
+import { CreditLines, DeliveryLines, InvoiceLines, OrderLines } from '../../approvals/lines.tsx';
 import { SALES_MESSAGES } from '../shared.tsx';
 
 export const KINDS = [
@@ -55,18 +58,40 @@ function CreditFigures({ id }: { id: string }) {
   );
 }
 
-/** The issues an override's version names, in the screen's words (the server sends each with its own code). */
-function Issues({ version }: { version: unknown }) {
+type Version = {
+  issues?: { code: string; line?: number }[];
+  figures?: { lines?: { listRate?: string | null; listTaxInclusive?: boolean | null }[] };
+} | null;
+
+/** An override: its lines with what is wrong at each, then what is wrong with the whole. The issues are the version's (the
+ * server sends each with its own code). A person who can't read the document gets every issue in the list instead. */
+function Override({ kind, id, version, changed }: { kind: 'order' | 'delivery' | 'invoice'; id: string; version: unknown; changed: boolean }) {
   const headingId = useId();
-  const issues = typeof version === 'object' && version !== null && 'issues' in version && Array.isArray(version.issues) ? version.issues : [];
-  const codes = issues.flatMap((i: unknown) => (typeof i === 'object' && i !== null && 'code' in i && typeof i.code === 'string' ? [i.code] : []));
+  const v = version as Version;
+  const issues = v?.issues ?? [];
+  const read = useApiQuery(kind === 'order' ? getOrder : kind === 'invoice' ? getInvoice : getDelivery, { id });
+  // Reasons name lines by place: beside them only while the document is still the one asked about.
+  const atLines = kind !== 'delivery' && !changed && onScreen(read);
+  const seesPrices = useMe().permissions.includes('prices:read');
+  const notes = new Map<number, string[]>();
+  for (const i of atLines ? issues : []) {
+    if (i.line === undefined) continue;
+    const list = v?.figures?.lines?.[i.line];
+    const price = !seesPrices || list?.listRate == null ? [] : [t(list.listTaxInclusive === true ? 'approvals.lines.listGst' : 'approvals.lines.list', { price: asPrice(list.listRate) })];
+    notes.set(i.line, [...(notes.get(i.line)?.filter((n) => !price.includes(n)) ?? []), issueWords(i.code), ...price]);
+  }
+  const rest = issues.filter((i) => !atLines || i.line === undefined);
+  const Lines = kind === 'order' ? OrderLines : kind === 'invoice' ? InvoiceLines : DeliveryLines;
   return (
-    <section aria-labelledby={headingId}>
-      <h3 id={headingId}>{t('sales.approvals.issues')}</h3>
-      {codes.length === 0 ? <p>{t('sales.approvals.issues.none')}</p> : (
-        <ul>{codes.map((c, n) => <li key={n}>{issueWords(c)}</li>)}</ul>
+    <>
+      <Lines id={id} notes={notes} />
+      {rest.length === 0 && issues.length > 0 ? null : (
+        <section aria-labelledby={headingId}>
+          <h3 id={headingId}>{t('sales.approvals.issues')}</h3>
+          {rest.length === 0 ? <p>{t('sales.approvals.issues.none')}</p> : <ul>{rest.map((i, n) => <li key={n}>{issueWords(i.code)}</li>)}</ul>}
+        </section>
       )}
-    </section>
+    </>
   );
 }
 
@@ -98,7 +123,8 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
       <h2 id={headingId} ref={heading} tabIndex={-1}>{t('sales.approvals.heading', { who: who(a.requestedBy), when: formatMoment(a.requestedAt) })}</h2>
       <p><Link href={kind.href(a.recordId)}>{t('sales.approvals.open.doc', { doc: t(`sales.approvals.doc.${kind.key}`) })}</Link></p>
       {a.changed ? <p role="alert" className="kit-form-alert">{t('sales.approvals.changed')}</p> : null}
-      {credit ? <><p>{t('sales.approvals.credit.note')}</p><CreditFigures id={a.recordId} /></> : <Issues version={a.version} />}
+      {credit ? <><p>{t('sales.approvals.credit.note')}</p><CreditFigures id={a.recordId} /><CreditLines id={a.recordId} /></>
+        : <Override kind={kind.key as 'order' | 'delivery' | 'invoice'} id={a.recordId} version={a.version} changed={a.changed} />}
       {a.status !== 'pending' ? <p>{t(`sales.approvals.status.${a.status}`)}</p> : (
         <div className="kit-actions">
           <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t('sales.approvals.reject')}</button>

@@ -10,6 +10,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
 import type { z } from 'zod';
 import { failure } from '../shared.ts';
+import { monthText } from '../../../../lib/month.ts';
 
 type Row = z.output<typeof bankList.output>['items'][number];
 const text = (v: unknown) => (typeof v === 'string' && !isMasked(v) ? v : '');
@@ -42,8 +43,8 @@ export function BankList({ id }: { id: string }) {
   };
   return (
     <section aria-labelledby="bank-title">
-      <h2 id="bank-title">{t('hr.bank.title', { month: d?.month ?? '' })}</h2>
-      <DataTable caption={t('hr.bank.title', { month: d?.month ?? '' })} columns={columns} rowKey={(r) => r.id} empty={t('hr.bank.none')} list={wholeList(q, (x) => x.items)} />
+      <h2 id="bank-title">{t('hr.bank.title', { month: monthText(d?.month ?? '') })}</h2>
+      <DataTable caption={t('hr.bank.title', { month: monthText(d?.month ?? '') })} columns={columns} rowKey={(r) => r.id} empty={t('hr.bank.none')} list={wholeList(q, (x) => x.items)} />
       {d === undefined ? null : (
         <>
           <p>{t('hr.bank.total', { total: formatMoney(d.total) })}</p>

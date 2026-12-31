@@ -135,6 +135,8 @@ export const inward = {
   'inward.err.unknown_order': 'That purchase order isn’t there any more.',
   'inward.err.order_not_placed': 'Goods are received against a placed purchase order.',
   'inward.err.unknown_order_line': 'One of the order’s lines isn’t there any more.',
+  'inward.err.rejects_place_required': 'Say where the rejected goods go.',
+  'inward.qc.err.rejects': 'Say where the rejected goods go.',
   'inward.err.not_a_rejects_place': 'Rejected goods go to a place of the rejects kind. Choose one.',
   'inward.err.over_ordered': 'That is more than is left to come on the order. Extra goods need a line of their own on the order.',
   'inward.err.qc_mismatch': 'On a line, accepted and rejected must add up to what was received, and every line has to be inspected.',

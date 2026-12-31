@@ -31,8 +31,8 @@ export function Leaving({ e }: { e: Employee }) {
   if (e.exit === null) {
     if (!may.includes('employees:write')) return null;
     return (
-      <section aria-labelledby="exit-title">
-        <h2 id="exit-title">{t('hr.exit.title')}</h2>
+      <section className="kit-card" aria-labelledby="exit-title">
+        <h2 className="kit-card-title" id="exit-title">{t('hr.exit.title')}</h2>
         <p>{t('hr.exit.intro')}</p>
         <Form schema={schema} defaultValues={{ kind: '', lastDay: '', reason: '' }} saved={false} messages={HR_MESSAGES} onSubmit={(v) => { setPending(v); return Promise.resolve(false); }}>
           <SelectField name="kind" label={t('hr.exit.kind')} placeholder={t('hr.exit.kind.pick')}
@@ -53,8 +53,8 @@ export function Leaving({ e }: { e: Employee }) {
     );
   }
   return (
-    <section aria-labelledby="exit-title">
-      <h2 id="exit-title">{t('hr.exit.title')}</h2>
+    <section className="kit-card" aria-labelledby="exit-title">
+      <h2 className="kit-card-title" id="exit-title">{t('hr.exit.title')}</h2>
       <p>{t('hr.exit.recorded', { kind: t(`hr.exit.${e.exit.kind}`), day: formatDate(e.exit.lastDay) })}{e.exit.reason === null ? '' : ` ${e.exit.reason}`}</p>
       {may.includes('pay:write') && !e.active ? (
         <p>
