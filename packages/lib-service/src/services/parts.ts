@@ -95,7 +95,9 @@ export async function resumeRepair(ctx: Ctx, { id }: In<typeof resumeJobRepair>)
 async function oldestBatches(ctx: Ctx, itemId: string, place: string, qty: Quantity): Promise<{ batchId: string | null; qty: Quantity }[]> {
   let left = dec(qty);
   const taken: { batchId: string | null; qty: Quantity }[] = [];
-  for (const b of (await onHand(ctx, { itemId, locationId: place, limit: 1 })).batches) {
+  // By number, as ever: the read lists them by the day they came in, for the forms (RAD-277), and what is taken here doesn't change.
+  const held = (await onHand(ctx, { itemId, locationId: place, limit: 1 })).batches.toSorted((a, b) => (a.batchNo ?? '').localeCompare(b.batchNo ?? ''));
+  for (const b of held) {
     if (left.lte(0)) break;
     const part = Decimal.min(left, dec(b.qty));
     if (part.gt(0)) taken.push({ batchId: b.batchId, qty: quantityString().parse(part.toFixed()) });

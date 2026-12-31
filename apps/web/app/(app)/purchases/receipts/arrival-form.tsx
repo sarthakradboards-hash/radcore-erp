@@ -1,5 +1,5 @@
 'use client';
-// The form an arrival is written in (RAD-143 on RAD-137's contracts): a placed purchase order, where the accepted goods and the rejects
+// The form an arrival is written in (RAD-143 on RAD-137's contracts): a placed purchase order, where the accepted goods
 // will go, the date, the supplier's own number and a line for each order line that came, with how much. Choosing an order offers its
 // lines with what is left to come as the quantity to start from. What may be received (the quantity left, the places' kinds, the
 // order being placed) is the server's to say; the form is checked with the contract's own schema.
@@ -98,16 +98,13 @@ export function ArrivalForm({ labelledBy, initial, submit, fixedOrder = false, p
   labelledBy: string; initial: ArrivalInput; submit: string; fixedOrder?: boolean; preset?: string; onSubmit: (values: ArrivalValues) => Promise<unknown>;
 }) {
   const accepted = usePlaceChoices(initial.locationId, 'sellable');
-  const rejects = usePlaceChoices(initial.rejectsLocationId, 'rejected');
   // A select's chosen value is lost if its options arrive after it, so the form waits for the places.
-  if (!accepted.ready || !rejects.ready) return <p>{t('loading')}</p>;
+  if (!accepted.ready) return <p>{t('loading')}</p>;
   return (
     <Form aria-labelledby={labelledBy} schema={arrivalSchema} saved={false} messages={RECEIPT_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
       <p>{t('inward.form.intro')}</p>
       <TextField name="businessDate" label={t('inward.form.date')} type="date" />
       <SelectField name="locationId" label={t('inward.form.place')} placeholder={t('inward.form.place.none')} options={accepted.options} />
-      <SelectField name="rejectsLocationId" label={t('inward.form.rejects')} hint={t('inward.form.rejects.hint')}
-        placeholder={t('inward.form.place.none')} options={rejects.options} />
       <TextField name="supplierRef" label={t('inward.form.supplierRef')} hint={t('inward.form.supplierRef.hint')} autoComplete="off" />
       <TextAreaField name="notes" label={t('inward.form.notes')} />
       <Lines fixed={fixedOrder} preset={preset} />
