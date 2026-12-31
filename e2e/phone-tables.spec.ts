@@ -182,3 +182,26 @@ test('a list drawn as cards still says it is a table', async ({ page }) => {
   await page.goto('/admin/users');
   await expect(page.locator('.kit-table-cards [role="table"] [role="row"] [role="cell"]').nth(1)).toBeVisible();
 });
+
+/** Every drawn cell of a card is paired, by its column number, with the heading of the same name. */
+async function headingsMatch(page: Page, value: string) {
+  const cells = page.locator('tbody [role="cell"][data-label]:visible');
+  await expect(cells.filter({ hasText: value }).first()).toBeVisible();
+  for (const cell of await cells.all()) {
+    const column = await cell.getAttribute('aria-colindex');
+    await expect(page.locator(`thead [role="columnheader"][aria-colindex="${column}"]`)).toContainText((await cell.getAttribute('data-label'))!);
+  }
+}
+
+test('a card’s values keep their own headings, on an invoice list and a line table', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  // Made-up rows: a posted invoice hides its date and status in the card, which is where a count of cells went wrong.
+  const row = { id: ID, number: 'INV/26-27/0000277', partyId: ID, partyName: 'Made-up Ravi', businessDate: '2026-02-15', dueDate: null,
+    status: 'posted', notes: null, total: '1180.00', paymentStatus: null };
+  await page.route(/\/api\/sales\/invoices(\?|$)/, (r) => r.fulfill({ json: { items: [row], next: null } }));
+  await page.goto('/sales/invoices');
+  await headingsMatch(page, '1,180.00');
+  await page.route(`**/api/opening/documents/invoice/${ID}`, (r) => r.fulfill({ json: openDoc }));
+  await page.goto(`/accounts/vyapar/documents/invoice/${ID}`);
+  await headingsMatch(page, '1,000.00');
+});

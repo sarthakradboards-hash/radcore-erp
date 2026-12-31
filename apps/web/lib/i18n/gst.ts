@@ -63,6 +63,7 @@ export const gst = {
   'gst.rcm.title': 'Reverse-charge rules',
   'gst.rcm.intro': 'A bought service (by its SAC) or a notified good (by its HSN) whose code starts with a rule’s prefix, from a supplier the rule covers, on or after its date, is under reverse charge: we pay its GST, not the supplier. A rule is never deleted; one stays unconfirmed until the CA confirms it.',
   'gst.rcm.empty': 'No reverse-charge rules yet.',
+  'gst.rcm.noRead': 'Seeing reverse-charge rules needs a permission your role doesn’t have. Ask an admin if you need it.',
   'gst.rcm.prefix': 'SAC or HSN prefix',
   'gst.rcm.prefix.hint': '2 to 8 digits: every code starting with these is covered.',
   'gst.rcm.supplier': 'Supplier',
