@@ -204,12 +204,12 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       const stray = await failure(goodsBack(ctx, at, { ...inv, lineId: randomUUID() }, '1'));
       const ofParty = async (partyId: string) => (await listCreditNotesPage(ctx, { limit: 10, filter: { partyId } })).items.length;
       expect([await ofParty(at.partyId), await ofParty(randomUUID())]).toEqual([3, 0]);
-      // The dashboard takes off what was credited (D-042): both posted notes, not the drafts.
-      const { total, credited } = await salesDashboard(ctx, { dates: { from: DATE, to: DATE } });
-      return { sold: [total, credited], entry, over, rest: (await getCreditNoteById(ctx, { id: rest.id })).total, more, two, stray, stock: await onHand(ctx, at),
+      // The dashboard takes off what was credited (D-042): both posted notes, not the drafts, from its status's part too.
+      const { total, credited, byStatus } = await salesDashboard(ctx, { dates: { from: DATE, to: DATE } });
+      return { sold: [total, credited, byStatus.reversed], entry, over, rest: (await getCreditNoteById(ctx, { id: rest.id })).total, more, two, stray, stock: await onHand(ctx, at),
         stale: [staleShown.total, staleShown.lines[0]?.lineTotal, staleShown.amountsNote] };
     });
-    expect(out).toEqual({ sold: ['84000.00', '84000.00'], entry: ['Sales 1000.00 0.00', 'Output CGST 25.00 0.00', 'Output SGST 25.00 0.00', 'Debtors 0.00 1050.00'],
+    expect(out).toEqual({ sold: ['84000.00', '84000.00', '0.00'], entry: ['Sales 1000.00 0.00', 'Output CGST 25.00 0.00', 'Output SGST 25.00 0.00', 'Debtors 0.00 1050.00'],
       over: 'exceeds_invoice', rest: '82950.00', more: 'exceeds_invoice', two: 'exceeds_invoice', stray: 'not_on_source', stock: { qty: '0', value: '0.00' },
       stale: ['0.00', null, 'A credit note can’t exceed what’s left of its invoice'] });
   });

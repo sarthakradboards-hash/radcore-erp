@@ -18,9 +18,14 @@ export default function SalesDashboardPage() {
   return <Gate perm="sales:read"><SalesDashboard /></Gate>;
 }
 
-/** What credit notes take off a figure, and what's left; nothing to say when there are none. */
-const credits = (of: { total: string; credited: string } | undefined) => (of === undefined || dec(of.credited).isZero() ? ''
-  : ` · ${t('dash.netOfCredits', { credited: formatMoney(of.credited), net: formatMoney(dec(of.total).minus(of.credited).toFixed(2)) })}`);
+/** Sales: what was invoiced, less its credit notes. */
+const sales = (of: { total: string; credited: string }) => dec(of.total).minus(of.credited).toFixed(2);
+const NONE = { total: '0.00', credited: '0.00' };
+
+/** Under a sales figure: the invoiced amount, which opens the invoices it adds up, and the credit notes taken off. */
+function Parts({ of, href }: { of: { total: string; credited: string }; href: string }) {
+  return <Note><Opens alone href={href}>{t('dash.invoicedAmount', { amount: formatMoney(of.total) })}</Opens> · {t('dash.creditedAmount', { amount: formatMoney(of.credited) })}</Note>;
+}
 
 function SalesDashboard() {
   const today = indiaDate(new Date());
@@ -39,13 +44,15 @@ function SalesDashboard() {
         <Tabs />
       </div>
       <section aria-label={t('dash.figures')} className="dash-kpis">
-        <Card tint={0} label={t('dash.invoicedMonth', { month: monthName(now) })}>
-          {q.error !== null ? <Failed /> : q.data === undefined ? null : <p className="dash-kpi-value"><Opens href={posted(now.start)}>{formatMoney(current?.total ?? '0')}</Opens></p>}
-          <Note>{q.data === undefined ? '' : `${inv(current?.count ?? 0)} · `}{t('dash.withGst')}{credits(current)}</Note>
+        <Card tint={0} label={t('dash.soldMonth', { month: monthName(now) })}>
+          {q.error !== null ? <Failed /> : q.data === undefined ? null : <p className="dash-kpi-value">{formatMoney(sales(current ?? NONE))}</p>}
+          {q.data === undefined ? null : <Parts of={current ?? NONE} href={posted(now.start)} />}
+          <Note>{q.data === undefined ? '' : `${inv(current?.count ?? 0)} · `}{t('dash.withGst')}</Note>
         </Card>
-        <Card tint={1} label={t('dash.invoiced6')}>
-          {q.error !== null ? <Failed /> : q.data === undefined ? null : <p className="dash-kpi-value"><Opens href={posted(first.start)}>{formatMoney(q.data.total)}</Opens></p>}
-          <Note>{q.data === undefined ? '' : `${inv(q.data.count)} · `}{t('dash.withGst')} · {formatDate(first.start)} – {formatDate(today)}{credits(q.data)}</Note>
+        <Card tint={1} label={t('dash.sold6')}>
+          {q.error !== null ? <Failed /> : q.data === undefined ? null : <p className="dash-kpi-value">{formatMoney(sales(q.data))}</p>}
+          {q.data === undefined ? null : <Parts of={q.data} href={posted(first.start)} />}
+          <Note>{q.data === undefined ? '' : `${inv(q.data.count)} · `}{t('dash.withGst')} · {formatDate(first.start)} – {formatDate(today)}</Note>
         </Card>
         <Card tint={2} label={t('dash.draftInvoices')}>
           {drafts.error !== null ? <Failed /> : drafts.data === undefined ? null : <p className="dash-kpi-value"><Opens href="/sales/invoices?status=draft">{drafts.data.invoices}</Opens></p>}
@@ -57,8 +64,8 @@ function SalesDashboard() {
           {q.error !== null ? <Failed /> : q.data === undefined ? null : (
             <StackedBars caption={t('dash.byStatus')} rowHead={t('dash.month')}
               parts={[{ name: t('dash.s.not_paid'), tone: 3 }, { name: t('dash.s.partially_paid'), tone: 4 }, { name: t('dash.s.paid'), tone: 2 }, { name: t('dash.s.reversed'), tone: 1 }]}
-              extra={[t('dash.invoiced'), t('dash.credited')]}
-              rows={months.map((s) => { const m = q.data.months.find((x) => x.month === s.label); return { name: monthOf(s.label), values: [m?.byStatus.not_paid ?? '0.00', m?.byStatus.partially_paid ?? '0.00', m?.byStatus.paid ?? '0.00', m?.byStatus.reversed ?? '0.00'], extra: [m?.total ?? '0.00', m?.credited ?? '0.00'] }; })} />
+              extra={[t('dash.invoiced'), t('dash.credited'), t('dash.sales')]}
+              rows={months.map((s) => { const m = q.data.months.find((x) => x.month === s.label); return { name: monthOf(s.label), values: [m?.byStatus.not_paid ?? '0.00', m?.byStatus.partially_paid ?? '0.00', m?.byStatus.paid ?? '0.00', m?.byStatus.reversed ?? '0.00'], extra: [m?.total ?? '0.00', m?.credited ?? '0.00', sales(m ?? NONE)] }; })} />
           )}
         </ChartCard>
       </section>
