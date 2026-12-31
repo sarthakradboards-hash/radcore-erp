@@ -9,7 +9,7 @@ import { items, stockTx, unitEvents, units } from '@radcore/db/stock';
 import { holdPeriod } from '@radcore/lib-accounts';
 import { dec, type UnitCondition, type UnitEventKind } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, inArray, isNotNull, ne, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 /** One unit on a stock line: its serial, and on goods in, which of the line's batches it came in (when the line has
@@ -71,6 +71,27 @@ export async function unitOwners(ctx: Ctx, itemId: string, serials: readonly str
     .where(and(eq(units.itemId, itemId), inArray(units.serialKey, serials.map(serialKey))));
   return new Map(rows.map((r) => [r.key, r.ownership]));
 }
+
+/** A serial without its hyphens: two that differ only there are taken for the same number where a unit comes in (D-065). */
+export const bareSerialKey = chassisKey;
+
+/** For goods coming in: the serial a unit of the item already has that is `serialNo` but for its hyphens, whatever
+ * became of that unit; nothing for one the books hold exactly as typed, whose own refusals apply. `serial_key` keeps
+ * the hyphens (the architect on RAD-278).
+ * shortcut: two receipts saving the two spellings at the same instant both pass; a second unique key if that happens. */
+export async function otherSpellings(ctx: Ctx, named: readonly { itemId: string; serialNo: string }[]):
+  Promise<(itemId: string, serialNo: string) => string | undefined> {
+  if (named.length === 0) return () => undefined;
+  const rows = await stockTx(ctx).select({ itemId: units.itemId, serialNo: units.serialNo, key: units.serialKey }).from(units)
+    .where(and(inArray(units.itemId, [...new Set(named.map((u) => u.itemId))]),
+      inArray(sql`replace(${units.serialKey}, '-', '')`, named.map((u) => bareSerialKey(u.serialNo)))));
+  const exact = new Set(rows.map((r) => `${r.itemId} ${r.key}`));
+  const bare = new Map(rows.map((r) => [`${r.itemId} ${bareSerialKey(r.serialNo)}`, r.serialNo]));
+  return (itemId, serialNo) => (exact.has(`${itemId} ${serialKey(serialNo)}`) ? undefined : bare.get(`${itemId} ${bareSerialKey(serialNo)}`));
+}
+
+/** What a person is told of one (D-065). */
+export const spelledOtherwise = (held: string): string => `This item already has ${held}. Type it that way if it’s the same unit.`;
 
 /** The serialised items among `itemIds`. */
 export async function serialisedItems(ctx: Ctx, itemIds: readonly string[]): Promise<Set<string>> {

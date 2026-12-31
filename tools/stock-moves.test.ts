@@ -191,6 +191,12 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
       await draft({ itemId: at.itemId, direction: 'in', qty: q('1'), condition: null, batches: [],
         serials: [{ serialNo: `N-${tag()}`, chassisNo: null }] }),
     ]).toEqual(['serials_mismatch', 'condition_required']);
+    // A unit found under a serial written without the hyphen the books have is the same number, not a new unit (D-065).
+    const held = `HY-${tag()}`;
+    const hy = await setup(['store'], { stock: '1', rate: '100', serials: [held] });
+    const found = (...serialNos: string[]) => code(run((ctx) => addAdjustment(ctx, { locationId: hy.places[0] as string, businessDate: DATE, reason: 'Test',
+      lines: [{ itemId: hy.itemId, direction: 'in', qty: q(String(serialNos.length)), condition: 'new', batches: [], serials: serialNos.map((serialNo) => ({ serialNo, chassisNo: null })) }] })));
+    expect([await found(held.replace('-', '')), await found('N-1', 'N1')]).toEqual(['serial_written_differently', 'serial_twice']);
   });
 
   // backend's owner read on #367: approvedFor answers only records with an approved request, not one pending, refused
