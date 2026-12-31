@@ -1,11 +1,11 @@
 // GET /sales/dashboard (RAD-211): the invoice list's posted rows, summed in SQL by day and payment status, then by month
 // here: its scope (listScope), its dates and its payment status conditions (paymentStatusWhere), not copies of them.
-import { invoices, onDates, salesTx } from '@radcore/db/sales';
+import { creditNotes, invoices, onDates, salesTx } from '@radcore/db/sales';
 import { vDocumentPaid } from '@radcore/db/views';
 import { paymentStatusWhere } from '@radcore/lib-accounts';
 import { roundMoney, sum, type In, type Out } from '@radcore/lib-common';
 import { listScope, type Ctx } from '@radcore/lib-platform';
-import { and, count, eq, sum as sumOf } from 'drizzle-orm';
+import { and, count, eq, isNotNull, sum as sumOf } from 'drizzle-orm';
 import type { getSalesDashboard } from '../contract.ts';
 
 type Split = Out<typeof getSalesDashboard>['byStatus'];
@@ -22,12 +22,17 @@ export async function salesDashboard(ctx: Ctx, { dates }: In<typeof getSalesDash
   const rows = await salesTx(ctx).select({ day: posted.day, not_paid: posted.not_paid, partially_paid: posted.partially_paid, paid: posted.paid,
     reversed: posted.reversed, n: count(), total: sumOf(posted.total) }).from(posted)
     .groupBy(posted.day, posted.not_paid, posted.partially_paid, posted.paid, posted.reversed).orderBy(posted.day);
-  const months = [...new Set(rows.map((r) => r.day.slice(0, 7)))].map((month) => {
+  // Notes against an opening invoice stay out: that invoice was never in these totals.
+  const notes = await salesTx(ctx).select({ day: creditNotes.businessDate, total: sumOf(creditNotes.total) }).from(creditNotes)
+    .where(and(eq(creditNotes.status, 'posted'), isNotNull(creditNotes.invoiceId), listScope(ctx, 'sales:read', creditNotes.owner),
+      dates === undefined ? undefined : onDates(creditNotes.businessDate, dates))).groupBy(creditNotes.businessDate);
+  const months = [...new Set([...rows, ...notes].map((r) => r.day.slice(0, 7)))].toSorted().map((month) => {
     const own = rows.filter((r) => r.day.startsWith(month));
+    const credited = roundMoney(sum(notes.filter((n) => n.day.startsWith(month)).map((n) => n.total ?? '0')));
     // A day's group is in one status at most: the status is its true flag, none for an invoice with no status.
     const by = (s: (typeof STATUSES)[number]) => roundMoney(sum(own.filter((r) => r[s] === true).map((r) => r.total ?? '0')));
-    return { month, count: own.reduce((n, r) => n + r.n, 0), total: roundMoney(sum(own.map((r) => r.total ?? '0'))), byStatus: split(by) };
+    return { month, count: own.reduce((n, r) => n + r.n, 0), total: roundMoney(sum(own.map((r) => r.total ?? '0'))), byStatus: split(by), credited };
   });
-  return { months, count: months.reduce((n, m) => n + m.count, 0), total: roundMoney(sum(months.map((m) => m.total))),
+  return { months, count: months.reduce((n, m) => n + m.count, 0), total: roundMoney(sum(months.map((m) => m.total))), credited: roundMoney(sum(months.map((m) => m.credited))),
     byStatus: split((s) => roundMoney(sum(months.map((m) => m.byStatus[s])))) };
 }

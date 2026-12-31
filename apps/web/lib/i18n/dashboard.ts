@@ -71,6 +71,8 @@ export const dashboard = {
   'dash.invoicedMonth': 'Invoiced, {month}',
   'dash.invoiced6': 'Invoiced, last 6 months',
   'dash.invoiced': 'Invoiced',
+  'dash.credited': 'Credit notes',
+  'dash.netOfCredits': '{credited} of credit notes, {net} after them',
   'dash.invoiceCount.one': '1 invoice',
   'dash.invoiceCount.other': '{count} invoices',
   'dash.draftInvoices': 'Draft invoices',

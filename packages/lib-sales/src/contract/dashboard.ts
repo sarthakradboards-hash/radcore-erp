@@ -3,7 +3,7 @@ import { dateRange, moneyString, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 const byStatus = z.object({ not_paid: moneyString(), partially_paid: moneyString(), paid: moneyString(), reversed: moneyString() });
-const figures = { count: z.number().int().nonnegative(), total: moneyString(), byStatus };
+const figures = { count: z.number().int().nonnegative(), total: moneyString(), byStatus, credited: moneyString() };
 
 /**
  * GET /sales/dashboard (sales:read, at the person's record scope as /sales/invoices is): the posted invoices whose business
@@ -11,6 +11,8 @@ const figures = { count: z.number().int().nonnegative(), total: moneyString(), b
  * ask, GST included, so it equals the sum of the invoice list's posted rows for the same dates. `byStatus` splits it by
  * the payment status the list shows; an invoice with none is in `total` only. A month with no posted invoice is left out,
  * so a chart fills it with zero.
+ * `credited` is the posted credit notes dated in the month, GST included: `total` less it is what was really sold. A
+ * month with credit notes and no invoice is listed for them.
  */
 export const getSalesDashboard = sessionContract('GET', '/sales/dashboard', 'sales:read', {
   input: z.object({ dates: dateRange().optional() }),
