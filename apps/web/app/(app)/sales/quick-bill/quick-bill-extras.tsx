@@ -4,10 +4,10 @@
 // walk-in who leaves a balance (a name and mobile, and the address a big bill needs), under sales:counter_credit. Nothing is worked
 // out here: the total, the tax, the round-off, what the payments leave and which checks need an approval are the preview's; whether a
 // hold may be made, and a buyer's phone matching a customer already, are the server's refusals, worded.
-import { dec, formatMoney, moneyString, stateName } from '@radcore/lib-common';
+import { dec, formatMoney, type Issue, moneyString, stateName } from '@radcore/lib-common';
 import { findParties, getParty } from '@radcore/lib-accounts/contract';
 import { previewQuickBill } from '@radcore/lib-sales/contract';
-import { useEffect, useMemo, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { RadioField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -34,7 +34,9 @@ export type Figures = { total: string; paid: string; left: string; issues: reado
 
 /** The bill's figures from the server's preview (invoices:write, read only): the total, what the payments leave, and the checks that would
  * need an approval. `onFigures` tells the page the total shown, so a save can tell when the figures moved since the cashier looked. */
-export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (figures: Figures | null) => void;
+export function Preview({ onFigures, refusal, schema = quickBillSchema }: { onFigures: (figures: Figures | null) => void;
+  /** Kept at what the server refused of the bill as last read, for the button that moves on. */
+  refusal?: RefObject<readonly Issue[]> | undefined;
   schema?: ReturnType<typeof newInvoiceSchema> | typeof quickBillSchema | undefined }) {
   const { control } = useFormContext<QuickBillInput>();
   const values = useWatch({ control });
@@ -56,6 +58,8 @@ export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (f
   // Quick bill's foot already shows these figures, so there the list is read, not shown. New invoice also shows its tax.
   const unseen = schema === quickBillSchema ? 'visually-hidden' : undefined;
   useEffect(() => { onFigures(data === undefined ? null : { total: data.total, paid: data.paid, left: data.left, issues: data.issues, lines: data.lines }); }, [data, onFigures]);
+  const refused = data === undefined && preview.error instanceof ApiError ? preview.error.envelope.issues : null;
+  useEffect(() => { if (refusal !== undefined) refusal.current = refused ?? []; }, [refused, refusal]);
   if (input === null) return null;
   // A failed refresh keeps the figures already read; only a bill never read is an error.
   if (data === undefined && preview.error !== null) {

@@ -499,6 +499,14 @@ test('a quantity of 0 or none is said on its line, and the bill stays on the ite
   await btn(page, 'Go to payment').click();
   await expect(page.getByText('Enter a quantity with up to 3 decimals')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Items', exact: true, level: 2 })).toBeVisible();
+  // More than is here is said on the line at once, and a part of one once the preview has refused it (D-061).
+  await quantity.fill('60');
+  await expect(page.getByRole('group', { name: PLAIN }).getByText(/short: there isn’t enough here/)).toBeVisible();
+  await quantity.fill('1.5');
+  await expect(page.getByRole('alert').filter({ hasText: 'more decimal places' })).toBeVisible();
+  await btn(page, 'Go to payment').click();
+  await expect(page.getByRole('group', { name: PLAIN }).getByText(/counted whole/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Items', exact: true, level: 2 })).toBeVisible();
   await quantity.fill('1');
   await btn(page, 'Go to payment').click();
   await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
