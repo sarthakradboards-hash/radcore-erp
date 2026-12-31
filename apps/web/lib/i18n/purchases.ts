@@ -158,7 +158,6 @@ export const purchases = {
   'purchases.err.item_inactive': 'That item is switched off.',
   'purchases.err.quantity_too_precise': 'That quantity has more decimal places than the item’s unit allows.',
   'purchases.err.wrong_status': 'This purchase order has moved on, so that can’t be done now. Reload to see where it is.',
-  'purchases.err.no_gst_rate': 'An item has no GST rate yet. Set it in Admin, then try again.',
   'purchases.err.company_profile_incomplete': 'The company’s state isn’t set, so GST can’t be worked out. Set it in Admin.',
   'purchases.err.version_changed': 'The purchase order changed since this was asked. Reload it.',
   'purchases.err.series_full': 'The purchase order numbers for this year have run out. Ask your admin.',

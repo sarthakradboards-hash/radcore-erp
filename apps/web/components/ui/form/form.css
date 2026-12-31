@@ -92,6 +92,13 @@ a.kit-button-primary { border-color: var(--accent); }
   border-block-start: 1px solid var(--border-subtle); background: var(--surface-raised); }
 .kit-form-foot > .kit-form-alert { flex: 1 1 100%; }
 .kit-dialog .kit-form-foot, .kit-actions .kit-form-foot, .kit-save-bar .kit-form-foot, .kit-filter .kit-form-foot { display: contents; }
+/* A filter's button sits beside its boxes at its own width (RAD-277): a label's line down, level with the box whatever hint
+   or error is under it. On a phone it keeps the full width. Boxes and button are given one height: a box's own depends on
+   its kind (a month box stands taller than the button). */
+@media (min-width: 48.0625rem) {
+  .kit-filter .kit-field :is(input:not([type="checkbox"], [type="radio"]), select), .kit-filter .kit-form-foot > .kit-button { block-size: calc(var(--field-h) + var(--space-1)); }
+  .kit-filter .kit-form-foot > .kit-button { justify-self: start; align-self: start; margin-block-start: calc(1lh + var(--space-1)); }
+}
 /* In a card the foot reaches the card's edges; on a phone the save takes the width beside Cancel. */
 .kit-form:not(.kit-dialog *, .kit-card *, .auth-page *, .admin-toolbar *) .kit-form-foot { margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5)); padding-inline: var(--space-5); border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
 @media (max-width: 48rem) {

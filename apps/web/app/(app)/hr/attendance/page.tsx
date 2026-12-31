@@ -6,6 +6,7 @@ import { attendanceMonth } from '@radcore/lib-hr/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
+import { useMonthHint } from '../../../../components/ui/form/month-hint.ts';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -15,6 +16,7 @@ type Row = z.output<typeof attendanceMonth.output>['items'][number];
 
 export default function AttendancePage() {
   const [month, setMonth] = useState(indiaDate(new Date()).slice(0, 7));
+  const hint = useMonthHint(t('hr.att.monthHint'));
   const q = useApiQuery(attendanceMonth, { month }, { enabled: /^\d{4}-\d{2}$/.test(month) });
   const num = (k: keyof Row & ('present' | 'halfDay' | 'absent' | 'late' | 'lateHalfDays' | 'weeklyOff' | 'holiday' | 'leave')) => (r: Row) => r[k];
   const columns: Column<Row>[] = [
@@ -32,8 +34,8 @@ export default function AttendancePage() {
     <>
       <h1>{t('hr.att.title')}</h1>
       <p>{t('hr.att.intro')}</p>
-      <label>{t('hr.att.month')} <input type="month" value={month} placeholder={t('hr.att.monthHint')} aria-describedby="month-hint" onChange={(e) => setMonth(e.target.value)} /></label>
-      <p id="month-hint">{t('hr.att.monthHint')}</p>
+      <label>{t('hr.att.month')} <input type="month" value={month} placeholder={t('hr.att.monthHint')} aria-describedby={hint === undefined ? undefined : 'month-hint'} onChange={(e) => setMonth(e.target.value)} /></label>
+      {hint === undefined ? null : <p id="month-hint">{hint}</p>}
       <DataTable caption={t('hr.att.title')} columns={columns} rowKey={(r) => r.id} empty={t('hr.att.empty')} list={wholeList(q, (d) => d.items)} />
     </>
   );

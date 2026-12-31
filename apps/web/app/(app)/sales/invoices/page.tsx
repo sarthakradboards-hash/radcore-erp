@@ -1,7 +1,7 @@
 'use client';
 // Invoices (RAD-125 on RAD-113's contracts): what has been billed, newest first, a page at a time and filtered by status.
 // invoices:write starts a new one; its page posts it, or cancels a posted one.
-import { formatDate, formatMoney } from '@radcore/lib-common';
+import { formatDate } from '@radcore/lib-common';
 import { listInvoices } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -13,6 +13,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { DocList } from '../../doc-list.tsx';
 import { numberText } from '../shared.tsx';
 import { QUICK_BILL_NEEDS } from '../quick-bill/shared.ts';
+import { listTotal } from './list-total.tsx';
 import { INVOICE_STATUSES, type InvoiceRow } from './shared.ts';
 import { PAYMENT_STATES, PaymentBadge, PaymentFilter, type PaymentShow } from '../../payment-status.tsx';
 
@@ -22,7 +23,7 @@ const columns: Column<InvoiceRow>[] = [
   { id: 'number', header: t('sales.number'), cell: (i) => <Link href={`/sales/invoices/${i.id}`}>{numberText(i.number)}</Link> },
   { id: 'party', header: t('sales.party'), cell: (i) => i.partyName },
   { id: 'date', minor: true, header: t('sales.date'), cell: (i) => formatDate(i.businessDate) },
-  { id: 'total', header: t('sales.invoice.col.total'), numeric: true, total: (i) => i.total, cell: (i) => formatMoney(i.total) },
+  { id: 'total', header: t('sales.invoice.col.total'), numeric: true, total: (i) => (i.status === 'draft' ? null : i.total), cell: listTotal },
   { id: 'status', minor: (i) => i.status === 'posted', header: t('sales.status'), cell: (i) => t(`sales.invoice.status.${i.status}`) },
   { id: 'payment', header: t('books.pay.paid.label'), cell: (i) => (i.paymentStatus === null ? '' : <PaymentBadge status={i.paymentStatus} />) },
 ];

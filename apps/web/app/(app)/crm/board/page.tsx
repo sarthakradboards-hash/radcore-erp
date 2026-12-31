@@ -53,7 +53,9 @@ function Card({ lead, meId, mayWrite, onMove, onDrag }: { lead: Lead } & Props) 
       <p><Pii value={lead.phone} /></p>
       <p className="kit-field-hint">{ownerText(lead.owner, meId)}</p>
       {mayWrite ? (
-        <Menu label={t('crm.board.moveFor', { name })} items={LEAD_STAGES.filter((s) => s !== lead.stage)
+        <Menu
+          // Seen as "Move to…"; the lead's name follows for speech, so each button reads differently and voice control still finds it by its words.
+          label={<>{t('crm.board.moveFor')} <span className="visually-hidden">{name}</span></>} items={LEAD_STAGES.filter((s) => s !== lead.stage)
           .map((s) => ({ label: t('crm.board.moveTo', { stage: stageName(s) }), onSelect: () => onMove(lead, s) }))} />
       ) : null}
     </li>

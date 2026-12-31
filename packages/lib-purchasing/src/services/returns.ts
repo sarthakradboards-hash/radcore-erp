@@ -9,7 +9,7 @@
 // Lock order (§12): period → its POs → its receipts → the return → its bills → stock → the JV, SR and DBN turns → numbers.
 import { after, purchaseBills, purchaseOrderLines, purchasingTx, supplierReturnLines, supplierReturns } from '@radcore/db/purchasing';
 import { listFilterOf, creditApplicationsOf, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, supplierNumbers, type JournalLine } from '@radcore/lib-accounts';
-import { dec, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
+import { dec, formatDate, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
 import {
   AppError, cursorOf, DATED_PAGE_KEY, defineSeries, holdSeries, insertOne, listScope, nextNumber, pageRows, principalId, rowOf, today, wrongStatus,
   type Ctx,
@@ -188,7 +188,7 @@ export async function postReturn(ctx: Ctx, { id }: In<typeof postSupplierReturn>
   const splits = await splitLines(ctx, lines, receivedBy(receipt), { forUpdate: true });
   for (const [n, s] of splits.entries()) {
     for (const d of s.debits) {
-      if (r.businessDate < d.billDate) throw refuse('date_before_source', `Bill ${d.billNumber} is dated ${d.billDate}`, ['lines', n, 'receiptLineId']);
+      if (r.businessDate < d.billDate) throw refuse('date_before_source', `Bill ${d.billNumber} is dated ${formatDate(d.billDate)}`, ['lines', n, 'receiptLineId']);
     }
   }
   const dn = debitTotals(splits);
@@ -253,7 +253,7 @@ export async function cancelReturnNow(ctx: Ctx, { id, businessDate, reason }: In
   if (r.status !== 'posted') throw wrongStatus('return', r.status, 'cancelled');
   await lockDebitedBills(ctx, id);
   if (businessDate > today()) throw refuse('date_in_future', 'A cancellation can’t be dated after today', ['businessDate']);
-  if (businessDate < r.businessDate) throw refuse('date_before_source', `The return is dated ${r.businessDate}`, ['businessDate']);
+  if (businessDate < r.businessDate) throw refuse('date_before_source', `The return is dated ${formatDate(r.businessDate)}`, ['businessDate']);
   const back = new Map<string, ReturnType<typeof dec>>();
   for (const l of first) {
     const orderLineId = sources.get(l.receiptLineId)?.orderLineId;
