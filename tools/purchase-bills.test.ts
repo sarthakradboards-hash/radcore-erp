@@ -143,7 +143,22 @@ describe.skipIf(!url || !superUrl)('purchase bills as drafts', () => {
     const lines = [goods(at.poLineId, '2', '50000.55'), freight('1000')];
     const asked = { supplierId: at.supplierId, supplierInvoiceDate: DATE, lines };
     const saved = await run(async (ctx) => getBillById(ctx, await addBill(ctx, bill(at, { lines }))));
-    expect(await run((ctx) => previewBill(ctx, asked))).toEqual({ amounts: saved.amounts, lines: saved.lines.map((l) => l.amounts) });
+    const same = { amounts: saved.amounts, lines: saved.lines.map((l) => l.amounts), mismatch: null, beforeTds: false };
+    expect(await run((ctx) => previewBill(ctx, asked))).toEqual(same);
+    const off = await run((ctx) => previewBill(ctx, { ...asked, statedTotal: moneyString().parse('1') }));
+    expect(off.mismatch).toContain(`works out at ${saved.amounts.total as string}, not the 1`);
+    // Legal services are under reverse charge by a seeded rule: our tax, beside the supplier's total.
+    await run((ctx) => putGstRate(ctx, { hsn: '998211', effectiveFrom: '2026-04-01', rate: percentString().parse('18'), source: 'Test', note: null,
+      reason: 'Test' })).catch(() => undefined);
+    const legal = [{ ...freight('1000'), hsn: '998211' }];
+    const theirs = await run(async (ctx) => getBillById(ctx, await addBill(ctx, bill(at, { lines: legal }))));
+    const ours = await run((ctx) => previewBill(ctx, { ...asked, lines: legal }));
+    expect([ours, ours.amounts.reverseCharge === null]).toEqual([{ amounts: theirs.amounts, lines: theirs.lines.map((l) => l.amounts), mismatch: null, beforeTds: false }, false]);
+    // A job worker's charge is taxed at its own SAC; a SAC with no rate says why and leaves the total out.
+    const work = { kind: 'job_work' as const, qty: quantityString().parse('2'), rate: unitPriceString().parse('100'), hsn: '9965' };
+    expect((await run((ctx) => previewBill(ctx, { ...asked, lines: [work] }))).amounts.total).toBe('236.00');
+    const unrated = await run((ctx) => previewBill(ctx, { ...asked, lines: [{ ...freight('10'), hsn: '98765432' }] }));
+    expect([unrated.amounts.total, unrated.amounts.note === null, unrated.amounts.taxable]).toEqual([null, false, '10.00']);
     expect(await code(run((ctx) => previewBill(ctx, { ...asked, lines: [goods(randomUUID())] })))).toBe('unknown_po_line');
     expect(await code(run((ctx) => previewBill(ctx, asked), { ...STAFF, permissions: KEYS.filter((k) => k !== 'cost:read') }))).toBe('cost_read_needed');
   });

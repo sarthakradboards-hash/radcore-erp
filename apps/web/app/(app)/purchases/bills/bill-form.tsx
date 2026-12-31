@@ -23,7 +23,7 @@ import { DocPicker, PickedField } from '../../sales/picked-field.tsx';
 import { focusSoon, rowIssues, rowsAmong, TextRowFieldset } from '../../sales/text-rows.tsx';
 import { priceText } from '../cost-text.ts';
 import { PURCHASE_MESSAGES, ReadFailed } from '../shared.tsx';
-import { GstinField, LineWorked, Worked } from './bill-preview.tsx';
+import { GstinField, LineWorked, PreviewProvider, Worked } from './bill-preview.tsx';
 import { billSchema, blankCharge, categoryChoices, type BillInput, type BillLineInput } from './bill-values.ts';
 
 const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
@@ -294,6 +294,7 @@ export function BillForm({ labelledBy, initial, supplier, submit, onSubmit }: {
   return (
     <Form aria-labelledby={labelledBy} schema={billSchema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={initial} onSubmit={onSubmit}
       mapIssues={(issues, v) => rowIssues(issues, v.lines)}>
+      <PreviewProvider>
       <PickedField name="supplierId" label={t('purchases.order.supplier')} initial={supplier ?? null} useSearch={useSuppliers} optionLabel={(p) => p.name} masters={supplierMasters} />
       <TextField name="supplierInvoiceNumber" label={t('purchases.bill.invoiceNumber')} hint={t('purchases.bill.invoiceNumber.hint')} autoComplete="off" />
       <TextField name="supplierInvoiceDate" label={t('purchases.bill.invoiceDate')} type="date" />
@@ -305,6 +306,7 @@ export function BillForm({ labelledBy, initial, supplier, submit, onSubmit }: {
       <TextAreaField name="notes" label={t('purchases.order.notes')} />
       <Lines />
       <SubmitButton>{submit}</SubmitButton>
+      </PreviewProvider>
     </Form>
   );
 }

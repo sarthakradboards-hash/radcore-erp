@@ -206,7 +206,7 @@ export async function amountsOf(ctx: Ctx, supplier: RcmParty & { stateCode: stri
 
 /** The bill's stated total against the worked-out one, within a rupee: total_mismatch, or rcm_bill_has_tax when the
  * supplier charged the tax we owe under reverse charge (ADR-010 §4), which its bill then states and ours doesn't. */
-export function checkStated(a: Awaited<ReturnType<typeof amountsOf>>, stated: string): void {
+export function checkStated(a: { totals: { total: Money }; lines: readonly { reverseCharge: { cgst: string; sgst: string; igst: string } | null }[] }, stated: string): void {
   const off = (more: Money | '0') => dec(a.totals.total).plus(dec(more)).minus(dec(stated)).abs().gte(1);
   if (!off('0')) return;
   const ours = roundMoney(a.lines.reduce((s, l) => (l.reverseCharge === null ? s : s.plus(heads(l.reverseCharge))), dec('0')));

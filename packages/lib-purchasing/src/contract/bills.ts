@@ -137,10 +137,11 @@ export const getPurchaseBill = sessionContract('GET', '/purchasing/bills/:id', '
  * so the form never adds money up itself. Read only. A line needs only what its tax is worked from. */
 export const previewPurchaseBill = sessionContract('POST', '/purchasing/bills/preview', 'bills:write', {
   tx: READ_TX,
-  input: billShape.pick({ supplierId: true, supplierInvoiceDate: true }).extend({ lines: z.array(z.discriminatedUnion('kind', [
-    goodsIn.pick({ kind: true, poLineId: true, qty: true, rate: true }), chargeIn.pick({ kind: true, hsn: true, amount: true }),
+  input: billShape.pick({ supplierId: true, supplierInvoiceDate: true }).extend({ statedTotal: moneyString().optional(), lines: z.array(z.discriminatedUnion('kind', [
+    goodsIn.pick({ kind: true, poLineId: true, qty: true, rate: true }), chargeIn.pick({ kind: true, hsn: true, amount: true, expenseCategoryId: true, expenseAccountId: true }),
     jobWorkIn.pick({ kind: true, qty: true, rate: true, hsn: true })])).min(1).max(200) }),
-  output: z.object({ amounts, lines: z.array(lineAmounts) }),
+  // `mismatch`: what posting would say of the typed total; `beforeTds`: a service line has a TDS section, so less may be owed.
+  output: z.object({ amounts, lines: z.array(lineAmounts), mismatch: z.string().nullable(), beforeTds: z.boolean() }),
   errors: ['cost_read_needed', 'unknown_party', 'not_a_supplier', 'unknown_po_line'],
 });
 /** A new draft bill. */

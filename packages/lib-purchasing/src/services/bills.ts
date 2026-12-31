@@ -5,7 +5,7 @@
 // Posting, the three-way match against receipts and the approval join with M4-02's goods receipts (RAD-138 PR 3).
 import { after, purchaseBillLines, purchaseBillTexts, purchaseBills, purchaseOrderLines, purchasingTx, searchWords } from '@radcore/db/purchasing';
 import { vDocumentPaid } from '@radcore/db/views';
-import { listFilterOf, getPartyById, paidOf, paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
+import { categoryPairs, defaultTdsSection, listFilterOf, getPartyById, paidOf, paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
 import { dec, roundMoney, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   AppError, awaitingApproval, cursorOf, DATED_PAGE_KEY, insertOne, listScope, pageRows, withdrawPending, wrongStatus, type Ctx,
@@ -16,7 +16,7 @@ import { and, asc, desc, eq, exists, gt, isNull, or } from 'drizzle-orm';
 import { FREE_ITEM } from '../contract/bills.ts';
 import type { createPurchaseBill, deletePurchaseBill, getPurchaseBill, listPurchaseBills, previewPurchaseBill, updatePurchaseBill } from '../contract.ts';
 import {
-  amountsOf, BILL_TOLERANCE, billOf, chargesPast, checkDraft, holdJobWork, holdOrders, jobWorkLineIdsOf, linesOf, overPoRate, pastTolerance,
+  amountsOf, BILL_TOLERANCE, billOf, chargesPast, checkDraft, checkStated, holdJobWork, holdOrders, jobWorkLineIdsOf, linesOf, overPoRate, pastTolerance,
   poLineIdsOf, poLinesOf, type BillIn, type BillOut, type LineAmounts, type LineIn, type Status,
 } from './bill-checks.ts';
 import { billApproval } from './bill-post.ts';
@@ -187,7 +187,25 @@ export async function previewBill(ctx: Ctx, input: In<typeof previewPurchaseBill
     return { ...at, itemId: line.itemId, qty: l.qty, rate: l.rate };
   });
   const { amounts, lineAmounts } = await draftAmounts(ctx, supplier, input.supplierInvoiceDate, rows);
-  return { amounts: withReverseCharge(amounts, lineAmounts), lines: lineAmounts };
+  let mismatch: string | null = null;
+  if (input.statedTotal !== undefined && amounts.total !== null) {
+    try {
+      checkStated({ totals: { total: amounts.total as Money }, lines: lineAmounts }, input.statedTotal);
+    } catch (e) {
+      if (!(e instanceof AppError)) throw e;
+      mismatch = e.message;
+    }
+  }
+  return { amounts: withReverseCharge(amounts, lineAmounts), lines: lineAmounts, mismatch, beforeTds: await mayHoldTds(ctx, input) };
+}
+
+/** Whether a service line would get a TDS section by default (ADR-009 §4): the supplier's, else its category's. */
+async function mayHoldTds(ctx: Ctx, { supplierId, lines }: In<typeof previewPurchaseBill>): Promise<boolean> {
+  if (lines.every((l) => l.kind === 'goods')) return false;
+  if (await defaultTdsSection(ctx, supplierId) !== null) return true;
+  const named = lines.flatMap((l) => (l.kind === 'charge' && l.expenseCategoryId != null && l.expenseAccountId != null
+    ? [{ categoryId: l.expenseCategoryId, accountId: l.expenseAccountId }] : []));
+  return [...(await categoryPairs(ctx, named)).values()].some((p) => p.defaultTds !== null);
 }
 
 /** GET /purchasing/bills/:id (purchasing:read): with its lines, how each goods line stands against its PO rate, and its

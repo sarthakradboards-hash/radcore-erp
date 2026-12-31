@@ -164,6 +164,8 @@ export const purchaseBills = {
   'purchases.bill.gstin.differs': 'This differs from the one on file, so the bill won’t save. Check their bill, or the party’s details.',
   'purchases.bill.worked.title': 'Worked out from the lines',
   'purchases.bill.worked.needs': 'The worked-out total shows once the supplier, their bill date and every line’s figures are in.',
+  'purchases.bill.worked.beforeTds': 'This total is before TDS: tax held back at posting comes out of what you pay.',
+  'purchases.bill.worked.working': 'Working it out…',
   'purchases.bill.worked.failed': 'The total couldn’t be worked out just now.',
   'purchases.bill.worked.line': 'Taxable {taxable}, with GST {total}',
   'purchases.bill.worked.lineTaxable': 'Taxable {taxable}',
