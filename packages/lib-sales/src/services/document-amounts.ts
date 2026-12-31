@@ -5,7 +5,7 @@
 // confirming an order stores them, and they're never worked out again.
 import { getCompanyProfile, getPartyById } from '@radcore/lib-accounts';
 import { type Money, dec, roundMoney } from '@radcore/lib-common';
-import { gstRateFor } from '@radcore/lib-gst';
+import { gstRateFor, namingItem } from '@radcore/lib-gst';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
 import { atPath } from './document-lines.ts';
@@ -35,7 +35,7 @@ async function taxed(ctx: Ctx, on: string, lines: readonly Line[], intraState: b
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
   const priced: PricedLine[] = [];
   for (const [n, l] of lines.entries()) {
-    const rate = await gstRateFor(ctx, labels.get(l.itemId)?.hsn ?? '', on).catch(atPath(['lines', n, 'itemId']));
+    const rate = await gstRateFor(ctx, labels.get(l.itemId)?.hsn ?? '', on).catch(namingItem(labels.get(l.itemId)?.name)).catch(atPath(['lines', n, 'itemId']));
     priced.push({ ...lineTax({ ...l, gstPercent: rate.rate }, intraState), gstRate: rate.rate, gstRateSource: rate.source });
   }
   return priced;

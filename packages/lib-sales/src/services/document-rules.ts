@@ -1,7 +1,7 @@
 // The sales documents' rules, from what the services read (ADR-007 §1, §4; M3-08, RAD-112): which status moves each allows, and
 // the bounds on a document's date (RC-111). The services call these with what they read; their unit tests reach every
 // branch, so Stryker can judge them.
-import { dec, roundMoney, roundRate, type DecimalInput, type Money, type Rate, type SalesOrderStatus, type SalesQuoteStatus } from '@radcore/lib-common';
+import { dec, formatDate, roundMoney, roundRate, type DecimalInput, type Money, type Rate, type SalesOrderStatus, type SalesQuoteStatus } from '@radcore/lib-common';
 import { AppError } from '@radcore/lib-platform';
 
 /** The moves each document's service makes (ADR-007 §1). Quotes and orders post nothing, so a CHECK holds the values
@@ -32,11 +32,11 @@ export function mayEdit(kind: 'quote' | 'order', status: string, alsoConfirmed =
 export function checkDate(date: string, today: string, source?: { date: string; what: string }): void {
   if (date > today) {
     throw new AppError('date_in_future', 'A document can’t be dated after today',
-      [{ path: ['businessDate'], code: 'in_future', message: `Today is ${today}` }]);
+      [{ path: ['businessDate'], code: 'in_future', message: `Today is ${formatDate(today)}` }]);
   }
   if (source !== undefined && date < source.date) {
     throw new AppError('date_before_source', `It can’t be dated before its ${source.what}`,
-      [{ path: ['businessDate'], code: 'before_source', message: `Its ${source.what} is dated ${source.date}` }]);
+      [{ path: ['businessDate'], code: 'before_source', message: `Its ${source.what} is dated ${formatDate(source.date)}` }]);
   }
 }
 

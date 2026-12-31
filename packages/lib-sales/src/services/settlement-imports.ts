@@ -4,7 +4,7 @@
 //   POST /sales/settlement-imports -> queued -> job: read file (before) -> storeSettlements -> imported | refused
 import { after, channelPayouts, salesTx, settlementImports } from '@radcore/db/sales';
 import { lockPeriod, refuseIfAnyMatched, reverseEntry } from '@radcore/lib-accounts';
-import { dec, fitsUnit, idString, type In, type Out } from '@radcore/lib-common';
+import { dec, fitsUnit, formatDate, idString, type In, type Out } from '@radcore/lib-common';
 import { AppError, checkRows, amountCell, dateCell, found, holdTurn, ImportFileError, insertOne, isoMoment, MOMENT_PAGE_KEY, pageRows, principalsOf, cursorOf, readTable, readyFile, today, type BeforeJob, type Ctx,
   type JobContract, type JobMeta, type Table, wrongStatus } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
@@ -92,7 +92,7 @@ export async function storeSettlements(ctx: Ctx, { importId }: JobIn, { before }
       eq(channelPayouts.paidOn, value.date), eq(channelPayouts.net, value.net), ne(channelPayouts.status, 'undone'))).limit(1);
     const kind = other === 'card' ? 'a card machine settlement' : 'a Shopify payout';
     if (clash?.status === 'closed') errors.push({ row, column: 'reference', message: `Row ${row} was booked by hand as ${kind}: take it out of the file.` });
-    else if (clash !== undefined) errors.push({ row, column: 'reference', message: `${value.reference} on ${value.date} is already taken as ${kind}: undo that import first, or choose the other kind` });
+    else if (clash !== undefined) errors.push({ row, column: 'reference', message: `${value.reference} on ${formatDate(value.date)} is already taken as ${kind}: undo that import first, or choose the other kind` });
   }
   if (errors.length === 0 && read.rows.length === 0) errors.push(...refuseWhole('The file has no rows'));
   if (errors.length > 0) return void await refused(errors);

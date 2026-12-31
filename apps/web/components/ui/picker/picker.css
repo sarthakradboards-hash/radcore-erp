@@ -17,8 +17,15 @@
   border-radius: var(--radius-sm);
 }
 .kit-picker [cmdk-list] {
-  max-block-size: 20rem;
+  /* Over the page, where place.ts puts it: the browser's own popover box is centred and framed. */
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 0;
   overflow-y: auto;
+  color: inherit;
+  box-shadow: 0 0.5rem 1.5rem color-mix(in srgb, var(--shadow) 18%, transparent);
+  max-block-size: 20rem;
   border: 1px solid var(--border-field);
   border-radius: var(--radius-sm);
   background-color: var(--surface-raised);

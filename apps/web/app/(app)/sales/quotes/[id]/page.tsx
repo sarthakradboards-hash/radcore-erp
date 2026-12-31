@@ -20,7 +20,7 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
-import { AmountsSummary, LinesTable, SALES_MESSAGES } from '../../shared.tsx';
+import { AmountsSummary, LinesTable, SALES_MESSAGES, useNoteStop } from '../../shared.tsx';
 import { EMAIL_MESSAGES } from '../email-messages.ts';
 import { quoteSteps } from '../../status.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
@@ -51,13 +51,14 @@ export default function QuotePage() {
   const quote = q.data;
   const order = useApiQuery(getOrder, { id: quote?.orderId ?? '' }, { enabled: typeof quote?.orderId === 'string' }).data;
 
+  const noRate = useNoteStop(quote?.amounts.note ?? null);
   if (q.error !== null) return <Missing back={<p><Link href="/sales/quotes">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (quote === undefined) return <p>{t('loading')}</p>;
   const links = [
     ...(quote.leadId !== null && permissions.includes('leads:read') ? [{ label: t('sales.quote.lead'), href: `/crm/leads/${quote.leadId}` }] : []),
     ...(quote.orderId === null ? [] : [{ label: t('sales.quote.order'), href: `/sales/orders/${quote.orderId}` }]),
   ];
-  const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
+  const open = (which: Exclude<Dialogs, null>) => () => { if (which !== 'send' || !noRate.stop()) setDialog(which); };
   const shut = (isOpen: boolean) => {
     if (isOpen) return;
     setDialog(null);
@@ -69,6 +70,7 @@ export default function QuotePage() {
 
   return (
     <>
+      {noRate.alert}
       <FormView
         actions={(
           <>
