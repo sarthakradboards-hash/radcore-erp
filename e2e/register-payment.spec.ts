@@ -30,8 +30,8 @@ async function api<T>(request: APIRequestContext, method: 'get' | 'post' | 'put'
   return (await res.json()) as T;
 }
 
-/** A posted invoice to the dealer for `qty` of the part, at 1,000.00 + 5% each. */
-async function invoiceFor(r: APIRequestContext, qty: string): Promise<{ id: string; number: string }> {
+/** An invoice to the dealer for `qty` of the part, at 1,000.00 + 5% each: posted, or left a draft (no number). */
+async function invoiceFor(r: APIRequestContext, qty: string, post = true): Promise<{ id: string; number: string }> {
   const order = await api<{ id: string }>(r, 'post', '/sales/orders', { partyId: dealerId, businessDate: today, notes: null,
     lines: [{ itemId, qty, rate: '1000.00', discountPercent: '0' }] });
   await api(r, 'post', `/sales/orders/${order.id}/confirm`, { id: order.id });
@@ -42,6 +42,7 @@ async function invoiceFor(r: APIRequestContext, qty: string): Promise<{ id: stri
   const delivered = await api<{ lines: { id: string }[] }>(r, 'get', `/sales/deliveries/${delivery.id}?input=${enc({ id: delivery.id })}`);
   const draft = await api<{ id: string }>(r, 'post', '/sales/invoices', { partyId: dealerId, businessDate: today, notes: null, shipTo: null,
     lines: [{ deliveryLineId: delivered.lines[0]!.id, qty }] });
+  if (!post) return { id: draft.id, number: '' };
   const { number } = await api<{ number: string }>(r, 'post', `/sales/invoices/${draft.id}/post`, { id: draft.id });
   return { id: draft.id, number };
 }
@@ -84,6 +85,21 @@ const account = async (page: Page, name: RegExp) => {
   const select = pay(page).getByLabel('Money account');
   await select.selectOption({ label: (await select.locator('option', { hasText: name }).first().textContent())! });
 };
+
+test('a draft shows its figures marked as a draft’s, and the list keeps them off', async ({ page }) => {
+  const draft = await invoiceFor(setup, '1', false);
+  await page.goto(`/sales/invoices/${draft.id}`);
+  await expect(fact(page, 'Draft total').first()).toHaveText('₹1,050.00');
+  await expect(main(page).getByText('These are a draft’s figures')).toBeVisible();
+  await page.goto('/sales/invoices');
+  const row = main(page).getByRole('row').filter({ has: page.locator(`a[href="/sales/invoices/${draft.id}"]`) });
+  await expect(row).toContainText('No total until it’s posted');
+  await expect(row).not.toContainText('1,050.00');
+  await api(setup, 'post', `/sales/invoices/${draft.id}/post`, { id: draft.id });
+  await page.goto(`/sales/invoices/${draft.id}`);
+  await expect(main(page).getByText('Not paid', { exact: true })).toBeVisible();
+  await expect(main(page).getByText('Draft total')).toHaveCount(0);
+});
 
 // Each test makes its own invoices: a retry seeds everything again, so nothing may lean on an earlier test's money.
 test('one receipt against two invoices, with warnings for money that has not reached a bill', async ({ page }) => {
