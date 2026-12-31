@@ -96,9 +96,9 @@ test.describe('as the admin', () => {
     await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
     await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
     await page.getByLabel('Rate before GST').fill('100.00');
-    await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
     await expect(page.getByRole('combobox', { name: 'Named customer' })).toHaveValue(KNOWN);
     await expect(page.getByLabel('Find by mobile number')).toHaveValue(new RegExp(`${KNOWN_PHONE}$`));
+    await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
     expect(seen.filter((a) => a.includes(KNOWN_PHONE))).toEqual([]);
   });
 
@@ -126,15 +126,15 @@ test.describe('as the admin', () => {
     await page.getByLabel('Buying now: open the quick bill').check();
     await page.getByRole('button', { name: 'Open the quick bill' }).click();
     await expect(page).toHaveURL(/\/sales\/quick-bill\?party=[0-9a-f-]{36}$/);
-    // The quick bill finds the same customer by the number typed into its own box, at the payment step.
+    // The quick bill finds the same customer by the number typed into its own box, on the items step.
     await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
     await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
     await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
     await expect(page.getByRole('group', { name: `Walk-in part ${u}` })).toBeVisible();
     await page.getByLabel('Rate before GST').fill('100');
-    await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
     await page.getByLabel('Find by mobile number').fill(`+91 ${KNOWN_PHONE}`);
     await expect(page.getByText(`A customer with this number exists: ${KNOWN}.`)).toBeVisible();
+    await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
     // The shell's search, where people type a phone too, asks in a body as well.
     await page.keyboard.press('Control+k');
     await page.getByRole('dialog', { name: 'Search' }).getByLabel('Find a party, item, job, lead or document').fill(KNOWN_PHONE);
@@ -165,16 +165,16 @@ test.describe('as the admin', () => {
     await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
     await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
     await page.getByLabel('Rate before GST').fill('100.00');
-    await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
     await expect(page.getByLabel('Find by mobile number')).toHaveValue(mine);
+    await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
     await page.reload();
     await expect(page.getByRole('heading', { name: 'Quick bill', level: 1 })).toBeVisible();
     await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
     await page.getByRole('searchbox', { name: 'Search or scan' }).fill(BARCODE);
     await page.getByRole('searchbox', { name: 'Search or scan' }).press('Enter');
     await page.getByLabel('Rate before GST').fill('100.00');
-    await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
     await expect(page.getByLabel('Find by mobile number')).toHaveValue('');
+    await page.getByRole('button', { name: 'Go to payment', exact: true }).click();
     expect(seen.filter((a) => a.includes(mine))).toEqual([]);
     // No lead was made by pressing it: the same number saved now is a new lead, not a joined one.
     await page.goto('/crm/walk-in');
