@@ -25,6 +25,7 @@ jobs:
       matrix:
         include:
           - { name: opreview-webkit, args: "opreview --workers=1 --project=webkit", only: "" }
+          - { name: more-chromium, args: "sweep-more --workers=1 --project=chromium", only: "" }
     timeout-minutes: 90
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
@@ -71,7 +72,7 @@ jobs:
           MIGRATION_DATABASE_URL: postgres://radcore_owner@postgres:5432/radcore_e2e
       - name: The apps run as the runtime login
         run: |
-          case "$ARGS" in *sweep*) npm run e2e -- flow-04 flow-07 flow-09 purchase-flow crm-leads hr- --project=chromium --workers=3 --retries=1 || echo 'some journeys failed';; esac
+          case "$ARGS" in *sweep.spec*) npm run e2e -- flow-04 flow-07 flow-09 purchase-flow crm-leads hr- --project=chromium --workers=3 --retries=1 || echo 'some journeys failed';; esac
           npm run e2e -- ${{ matrix.args }} --retries=0
         env:
           E2E_WEB_PORT: '3100'
