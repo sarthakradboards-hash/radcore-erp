@@ -15,7 +15,7 @@ import { vDeliveryLeft } from '@radcore/db/views';
 import { dec, roundMoney, roundQty, type Decimal, type Money, type Quantity } from '@radcore/lib-common';
 import { systemPartyId } from '@radcore/lib-accounts';
 import type { Ctx } from '@radcore/lib-platform';
-import { serialKey } from '@radcore/lib-stock';
+import { serialKey, unitsChangedAfter } from '@radcore/lib-stock';
 import { and, asc, eq, inArray, isNotNull, ne, sum } from 'drizzle-orm';
 import { toRupee } from './invoice-rules.ts';
 
@@ -107,15 +107,18 @@ export async function returnedOf(ctx: Ctx, lines: readonly { id: string; picks: 
 }
 
 /** Each of the caller's delivery lines' serials less those a posted delivery return took back: what was left to bill.
- * Goods back on a credit note stay, as their invoice billed them (D-015). */
-export async function billableSerials(ctx: Ctx, deliveryLineIds: readonly string[]): Promise<Map<string, string[]>> {
+ * Goods back on a credit note stay, as their invoice billed them, and so does a return posted after `until`, when a
+ * cancelled invoice's billed goods could come back (D-015). */
+export async function billableSerials(ctx: Ctx, deliveryLineIds: readonly string[], until: Date | null): Promise<Map<string, string[]>> {
   if (deliveryLineIds.length === 0) return new Map();
   const tx = salesTx(ctx);
   const sent = await tx.select({ id: deliveryLines.id, picks: deliveryLines.picks }).from(deliveryLines)
     .where(inArray(deliveryLines.id, [...deliveryLineIds]));
-  const back = await tx.select({ line: deliveryReturnLines.deliveryLineId, picks: deliveryReturnLines.picks }).from(deliveryReturnLines)
+  const rows = await tx.select({ line: deliveryReturnLines.deliveryLineId, picks: deliveryReturnLines.picks, returnId: deliveryReturns.id }).from(deliveryReturnLines)
     .innerJoin(deliveryReturns, and(eq(deliveryReturns.id, deliveryReturnLines.returnId), eq(deliveryReturns.status, 'posted')))
     .where(inArray(deliveryReturnLines.deliveryLineId, [...deliveryLineIds]));
+  const late = until === null ? new Set<string>() : await unitsChangedAfter(ctx, 'delivery_returns', rows.map((r) => r.returnId), until);
+  const back = rows.filter((r) => !late.has(r.returnId));
   return new Map(sent.map((l) => {
     const came = new Set(back.filter((r) => r.line === l.id).flatMap((r) => picksOf(r.picks).serials.map(serialKey)));
     return [l.id, picksOf(l.picks).serials.filter((x) => !came.has(serialKey(x)))];

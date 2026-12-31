@@ -20,7 +20,7 @@ export const invoicePrint: PrintDef<Issued> = {
     const eInvoice = r.irn === null ? null : { irn: r.irn, ackNumber: r.irnAckNumber ?? '', ackDate: r.irnAckDate ?? '', qr: r.irnQr ?? '',
       live: r.irnCancelledAt === null };
     return { ...(await issuedInvoice(ctx, { ...r, number: r.number })), cancelled: r.status === 'cancelled', partyId: r.partyId, dueDate: r.dueDate,
-      amendedGstin: await amendedGstinOf(ctx, id), eInvoice, units: await billedUnits(ctx, id) };
+      amendedGstin: await amendedGstinOf(ctx, id), eInvoice, units: await billedUnits(ctx, id, r.cancelledAt) };
   },
   title: (m) => `Tax invoice ${m.number}`,
   // Its frozen buyer's address is on every copy (Rule 46): a look at the party, so the audit shows who printed it.
@@ -28,6 +28,12 @@ export const invoicePrint: PrintDef<Issued> = {
   layout: (m) => {
     // Without the column, rate times quantity doesn't come to the taxable value and nothing says why (D-107).
     const discounted = m.lines.some((l) => !dec(l.discountPercent).isZero());
+    // Each line's units in a row of their own under it, full width: a long list runs on to the next page, which a cell
+    // of the line's row can't (auditor-backend on D-015).
+    const units = m.lines.flatMap((l, i) => {
+      const text = m.units.get(l.lineNo);
+      return text === undefined ? [] : [{ afterLine: i + 1, kind: 'note', text }];
+    });
     return [
       { kind: 'heading', text: m.cancelled ? 'Tax invoice (cancelled)' : 'Tax invoice' },
       ...issuerBlocks(m.issuer),
@@ -46,12 +52,9 @@ export const invoicePrint: PrintDef<Issued> = {
         ...(discounted ? [{ label: 'Disc.', share: 1, align: 'right', onThermal: false } as const] : []),
         { label: 'Taxable', share: 2, align: 'right', onThermal: false }, { label: 'GST', share: 1, align: 'right', onThermal: false },
         { label: 'Amount', share: 2, align: 'right' }],
-      rows: rowsWithTexts(m.lines, m.texts, (l) => {
-        const units = m.units.get(l.lineNo);
-        return [String(l.lineNo), `${l.name}${l.unitCondition === null ? '' : ` (${l.unitCondition})`}${units === undefined ? '' : `\n${units}`}`,
-          l.hsn ?? '', quantity(l.qty, l.unit), rupees(l.rate), ...(discounted ? [percent(l.discountPercent)] : []), rupees(l.taxable),
-          percent(l.gstRate), rupees(l.lineTotal)];
-      }) },
+      rows: rowsWithTexts(m.lines, [...units, ...m.texts], (l) => [String(l.lineNo), `${l.name}${l.unitCondition === null ? '' : ` (${l.unitCondition})`}`,
+        l.hsn ?? '', quantity(l.qty, l.unit), rupees(l.rate), ...(discounted ? [percent(l.discountPercent)] : []), rupees(l.taxable),
+        percent(l.gstRate), rupees(l.lineTotal)]) },
       { kind: 'totals', rows: taxTotals({ ...m, roundOff: m.roundOff }) },
       { kind: 'text', text: amountInWords(m.total), small: true },
       { kind: 'text', text: 'Tax payable on reverse charge: No', small: true },

@@ -49,6 +49,6 @@ export async function postedDelivery(run: <T>(fn: (ctx: Ctx) => Promise<T>) => P
     const { id } = await addDelivery(ctx, { orderId, locationId: made.placeId, businessDate: DATE, notes: null,
       lines: [{ orderLineId, qty: sold, batches: [{ batchId: batch?.id ?? '', qty: sold }], serials }] });
     await postDeliveryNow(ctx, { id });
-    return { partyId: made.partyId, itemId: made.itemId, serials, deliveryId: id, deliveryLineId: (await getDeliveryById(ctx, { id })).lines[0]?.id ?? '' };
+    return { partyId: made.partyId, itemId: made.itemId, placeId: made.placeId, serials, deliveryId: id, deliveryLineId: (await getDeliveryById(ctx, { id })).lines[0]?.id ?? '' };
   });
 }

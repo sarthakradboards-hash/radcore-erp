@@ -161,10 +161,10 @@ async function goodsOf(ctx: Ctx, deliveryLineIds: readonly string[]) {
  * (never goods.units, which drops one that came back), with the chassis number where the unit has one.
  * shortcut: a line billing only part of what was left prints none, as which units it bills isn't stored; store them on
  * the invoice line (a migration) if part-billing units is used. */
-export async function billedUnits(ctx: Ctx, invoiceId: string): Promise<Map<number, string>> {
+export async function billedUnits(ctx: Ctx, invoiceId: string, cancelledAt: Date | null): Promise<Map<number, string>> {
   const lines = await salesTx(ctx).select({ lineNo: invoiceLines.lineNo, deliveryLineId: invoiceLines.deliveryLineId, itemId: invoiceLines.itemId,
     qty: invoiceLines.qty }).from(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId));
-  const left = await billableSerials(ctx, lines.map((l) => l.deliveryLineId));
+  const left = await billableSerials(ctx, lines.map((l) => l.deliveryLineId), cancelledAt);
   const billed = lines.map((l) => {
     const serials = left.get(l.deliveryLineId) ?? [];
     return { ...l, serials: dec(l.qty).eq(serials.length) ? serials : [] };
@@ -173,7 +173,7 @@ export async function billedUnits(ctx: Ctx, invoiceId: string): Promise<Map<numb
   return new Map(billed.flatMap((l) => (l.serials.length === 0 ? [] : [[l.lineNo, l.serials.map((s) => {
     const no = chassis.get(`${l.itemId}:${serialKey(s)}`);
     return `Serial ${s}${no === undefined ? '' : `, chassis ${no}`}`;
-  }).join('; ')] as const])));
+  }).join('\n')] as const])));
 }
 
 /** An invoice's ship-to, and its issuer and buyer as frozen onto it when it posted. */
