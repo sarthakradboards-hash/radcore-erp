@@ -6,6 +6,7 @@ import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ApprovalReview, onScreen } from '../../approval-review.tsx';
 import { PURCHASE_MESSAGES, showCost } from '../shared.tsx';
+import { PurchaseOrderLines } from '../../approvals/lines.tsx';
 
 type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
 /** Who asked, by name; never the raw id. */
@@ -33,7 +34,7 @@ export function Review({ request }: { request: Pending }) {
   return (
     <ApprovalReview approval={purchaseOrderApproval} id={request.id} refresh={[getPurchaseOrder, listPurchaseOrders]} p="purchases.approvals"
       who={who} messages={PURCHASE_MESSAGES} link={(id) => <Link href={href(id)}>{t('purchases.approvals.open')}</Link>} focus mayApprove={() => shown}>
-      {(a) => <Figures id={a.recordId} />}
+      {(a) => <><Figures id={a.recordId} /><PurchaseOrderLines id={a.recordId} /></>}
     </ApprovalReview>
   );
 }
