@@ -77,7 +77,7 @@ test('an employee is added, found by code, and listed under Left once they have 
 test('an employee’s details are corrected on their page, sending only what changed', async ({ page, browserName, pageProblems }) => {
   const u = randomBytes(3).toString('hex').toUpperCase();
   const dialog = page.getByRole('dialog');
-  const facts = page.locator('.admin-facts');
+  const facts = page.locator('.admin-fact-cards');
   const make = async (code: string) => {
     await page.goto('/hr/employees');
     await page.getByRole('button', { name: 'Add employee' }).first().click();
@@ -98,7 +98,7 @@ test('an employee’s details are corrected on their page, sending only what cha
   expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: PATCH .*\/api\/hr\/employees\//)]);
   await dialog.getByLabel('Employee code').fill(`ED3-${u}`);
   await dialog.getByLabel('Name').fill(`After ${u}`);
-  await dialog.getByLabel('Phone').fill('9876543210');
+  await dialog.getByLabel('Phone', { exact: true }).fill('9876543210');
   await dialog.getByLabel('Designation').fill('Fitter');
   // WebKit's date box here is a plain text box, so half a date is refused as not a date.
   if (browserName !== 'webkit') {
@@ -126,6 +126,10 @@ test('without personal data the masked phone is never saved back, and without em
     headers: { 'idempotency-key': randomUUID(), origin } });
   expect(made.status(), await made.text()).toBe(200);
   const { id } = await made.json() as { id: string };
+  // Every other value the page masks, so "only the designation is sent" covers them all.
+  const personal = await page.request.patch(`/api/hr/employees/${id}`, { data: { id, email: `mk.${u.toLowerCase()}@e2e.test`, pan: 'ABCPE1234F',
+    uan: '123456789012', esicNumber: '1234567890' }, headers: { 'idempotency-key': randomUUID(), origin } });
+  expect(personal.status(), await personal.text()).toBe(200);
   const as = async (role: string) => {
     const api = await apiSignIn(baseURL!, (await seedPerson(role)).email);
     await changePerson(page, (await api.storageState()).cookies);
@@ -137,7 +141,7 @@ test('without personal data the masked phone is never saved back, and without em
   await as('hr_edit_no_pii');
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('Phone')).toHaveValue('');
+  await expect(dialog.getByLabel('Phone', { exact: true })).toHaveValue('');
   await dialog.getByLabel('Designation').fill('Painter');
   const sent = page.waitForRequest((r) => r.method() === 'PATCH');
   await dialog.getByRole('button', { name: 'Save changes' }).click();

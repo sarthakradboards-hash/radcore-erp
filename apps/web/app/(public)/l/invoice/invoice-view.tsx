@@ -3,13 +3,13 @@
 // GST, the totals, and a unit's condition when it isn't new. The contract leaves out everything else personal and every cost, so
 // the screen shows what it is given and works nothing out. Each opening is logged by the server; the page is read once and not
 // refetched on focus or reconnect, so a tab left open doesn't count as more looks.
-import { dec, formatDate, formatMoney, stateName } from '@radcore/lib-common';
+import { dec, formatDate, formatMoney, stateName, formatRate } from '@radcore/lib-common';
 import { viewInvoiceLink } from '@radcore/lib-sales/contract';
 import { useLinkToken } from '../../../../components/auth/link-token.ts';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asPrice, asWritten } from '../../../(app)/admin/decimal.ts';
+import { asWritten } from '../../../(app)/admin/decimal.ts';
 import { onLine, textCell, withTexts } from '../../../(app)/sales/text-rows.tsx';
 import './invoice.css';
 
@@ -30,7 +30,7 @@ function Lines({ v }: { v: View }) {
       )) },
       { header: t('sales.public.col.hsn'), cell: onLine((l) => l.hsn ?? '') },
       { header: t('sales.public.col.qty'), numeric: true, cell: onLine((l) => <>{asWritten(l.qty)} {l.unit}</>) },
-      { header: t('sales.public.col.rate'), numeric: true, cell: onLine((l) => asPrice(l.rate)) },
+      { header: t('sales.public.col.rate'), numeric: true, cell: onLine((l) => formatRate(l.rate)) },
       { header: t('sales.public.col.discount'), numeric: true, cell: onLine((l) => asWritten(l.discountPercent)) },
       { header: t('sales.public.col.taxable'), numeric: true, cell: onLine((l) => money(l.taxable)) },
       { header: t('sales.public.col.gst'), numeric: true, cell: onLine((l) => (l.gstRate === null ? '' : asWritten(l.gstRate))) },

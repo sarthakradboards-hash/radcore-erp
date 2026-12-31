@@ -1,7 +1,7 @@
 'use client';
 // The customer's job: where it stands, and the estimate while it waits, which they may decline with a reason. The server decides
 // what is shown (no staff name, no cost); the page shows what it is given and works nothing out.
-import { formatDate, formatMoney } from '@radcore/lib-common';
+import { formatDate, formatMoney, formatRate } from '@radcore/lib-common';
 import { approveJobLink, confirmJobPhotos, declineJobLink, startJobPhoto, startJobSignature, viewJobLink, viewJobReceipts } from '@radcore/lib-service/contract';
 import { useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
@@ -15,7 +15,6 @@ import { SignatureCanvas } from '../../counter/counter-form.tsx';
 import { photoMessage, photoType } from './photo-errors.ts';
 import { postToBucket } from '../../../../lib/files/post-to-bucket.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
-import { asPrice } from '../../../(app)/admin/decimal.ts';
 import '../invoice/invoice.css';
 
 const STATUSES = ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready', 'handed_back', 'returned', 'cancelled'];
@@ -112,7 +111,7 @@ function Lines({ q, caption }: { q: { lines: NonNullable<View['quotation']>['lin
       <Table stack caption={caption} rows={q.lines} rowKey={(l) => String(l.lineNo)} columns={[
         { header: t('service.public.col.item'), cell: (l) => l.name },
         { header: t('service.public.col.qty'), numeric: true, cell: (l) => String(l.count) },
-        { header: t('service.public.col.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
+        { header: t('service.public.col.rate'), numeric: true, cell: (l) => formatRate(l.rate) },
         { header: t('service.public.col.amount'), numeric: true, cell: (l) => formatMoney(l.amount) },
       ]} />
       <p><strong>{t('service.public.total', { total: formatMoney(q.total) })}</strong></p>

@@ -103,7 +103,7 @@ test('the admin sees every price on the same pages', async ({ page, baseURL }) =
   await signedIn(page, baseURL!, admin);
   await page.goto(`/purchases/orders/${ids.order}`);
   await expect(page.getByText('Print (A4)')).toBeVisible();
-  await expect(page.locator('main')).toContainText(/12345\.00/);
+  await expect(page.locator('main')).toContainText(/₹12,345\.00/);
   await expect(page.locator('main')).toContainText(/29,134\.00/);
   await page.goto(`/purchases/receipts/${ids.receipt}`);
   await expect(page.locator('main')).toContainText(/24,690\.00/);
