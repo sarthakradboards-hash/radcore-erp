@@ -18,7 +18,7 @@ it('sends an arrival with empty boxes as nulls and each line as the order line a
   expect(arrivalSchema.parse({ ...arrival, supplierRef: ' DC-17 ' }).supplierRef).toBe('DC-17');
 });
 
-it('asks for an order, both places and a quantity more than nothing on each line, and at least one line', () => {
+it('asks for an order, the place and a quantity more than nothing on each line, and at least one line', () => {
   expect(paths(arrivalSchema.safeParse({ ...arrival, orderId: '', locationId: '' })).sort()).toEqual(['locationId', 'orderId']);
   expect(paths(arrivalSchema.safeParse({ ...arrival, lines: [{ ...arrival.lines[0]!, received: '0' }] }))).toEqual(['lines.0.received']);
   expect(paths(arrivalSchema.safeParse({ ...arrival, lines: [{ ...arrival.lines[0]!, received: '' }] }))).toEqual(['lines.0.received']);
@@ -69,6 +69,9 @@ it('a rejection needs its place; nothing rejected sends none', () => {
   const start = qcStart([{ id: id(5), itemId: id(6), name: 'Hub motor', sku: 'HM-1', received: '5.000' }]);
   const rejected = { ...start, lines: [{ ...start.lines[0]!, rejectReason: 'Dented', batches: [{ batchNo: '', accepted: '4', rejected: '1' }] }] };
   expect(paths(qcSchema.safeParse(rejected))).toEqual(['rejectsLocationId']);
+  // Both at once, and a quantity typed with a space still counts.
+  const bare = { ...rejected, lines: [{ ...rejected.lines[0]!, rejectReason: '', batches: [{ batchNo: '', accepted: '4', rejected: ' 1' }] }] };
+  expect(paths(qcSchema.safeParse(bare)).sort()).toEqual(['lines.0.rejectReason', 'rejectsLocationId']);
   expect(qcSchema.parse({ ...rejected, rejectsLocationId: id(3) })).toMatchObject({ rejectsLocationId: id(3) });
   expect(qcSchema.parse({ ...start, rejectsLocationId: id(3) })).not.toHaveProperty('rejectsLocationId');
 });
