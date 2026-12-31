@@ -1,4 +1,4 @@
-// RAD-278 D-081: goods found go out to the server with the batch they're in, or their approval is refused.
+// RAD-278 D-081: goods found go out to the server with the batch they're in, or none for a new batch.
 import { describe, expect, it } from 'vitest';
 import { adjustmentSchema, newAdjustment } from './adjustment-form.tsx';
 
@@ -10,8 +10,8 @@ describe('the adjustment form, goods found', () => {
   it('sends the batch chosen, with the quantity', () => {
     expect(adjustmentSchema.parse(found({ batchId: id })).lines[0]?.batches).toEqual([{ batchId: id, qty: '80' }]);
   });
-  it('asks for a batch when no serials are typed, and none for serialised units', () => {
-    expect(adjustmentSchema.safeParse(found({ batchId: '' })).success).toBe(false);
+  it('sends no batch for a new one, and none for serialised units', () => {
+    expect(adjustmentSchema.parse(found({ batchId: '' })).lines[0]?.batches).toEqual([]);
     expect(adjustmentSchema.parse(found({ qty: '1', unitsText: 'SN1', condition: 'new' })).lines[0]?.batches).toEqual([]);
   });
 });

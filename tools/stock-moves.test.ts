@@ -9,7 +9,7 @@ import { AppError, approvedFor, decideApproval, loadConfig, Settings, type Ctx, 
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addAdjustment, addCategory, addCount, addItem, addPlace, addTransfer, ADJUSTMENT_SERIES, adjustmentApprovalSpec, askAdjustmentApproval, askCountApproval,
-  cancelAdjustmentNow, cancelTransferNow, dropTransfer, requalifyTransfer, countApprovalSpec, getCountById, getTransferById, transferApprovalSpec,
+  cancelAdjustmentNow, cancelTransferNow, dropTransfer, requalifyTransfer, countApprovalSpec, getAdjustmentById, getCountById, getTransferById, transferApprovalSpec,
 } from '@radcore/lib-stock';
 import { getStockAdjustment, getStockCount, getStockTransfer } from '@radcore/lib-stock/contract';
 import { testSettings } from '@radcore/test-helpers';
@@ -346,6 +346,20 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     expect(unposted).toEqual({ qty: '6', value: '1200.00' });
     expect(await entryOf(id, 'stock_adjustment')).toEqual(['Stock in Hand 0.00 200.00', 'Stock Adjustment 200.00 0.00']);
     expect(await onHand(at.itemId, showroom)).toEqual({ qty: '5', value: '1000.00' });
+  });
+
+  // RAD-278 D-081 (ADR-006 §4a): goods found with no batch named take the adjustment's number as their batch.
+  it('brings goods found with nothing on hand in under the adjustment’s number', async () => {
+    const boss = await approver();
+    const at = await setup(['store', 'demo'], { stock: '7', rate: '200' });
+    const [, demo] = at.places as [string, string];
+    const found = { itemId: at.itemId, direction: 'in' as const, qty: q('3'), batches: [], serials: [], condition: null };
+    const { id } = await run((ctx) => addAdjustment(ctx, { locationId: demo, businessDate: DATE, reason: 'Found', lines: [found, { ...found, qty: q('1') }] }));
+    await decide(adjustmentApprovalSpec, boss, await run((ctx) => askAdjustmentApproval(ctx, { id })));
+    const number = (await run((ctx) => getAdjustmentById(ctx, { id }))).number;
+    const batches = (await pool.query<{ n: string }>(`select distinct b.batch_no as n from radcore.stock_movements m join radcore.batches b on b.id = m.batch_id
+      where m.item_id = $1 and m.location_id = $2`, [at.itemId, demo])).rows.map((r) => r.n);
+    expect([await onHand(at.itemId, demo), batches]).toEqual([{ qty: '4', value: '800.00' }, [number]]);
   });
 
   // §10: a serial found here but booked at another place is a transfer, not a gain here and a loss there.

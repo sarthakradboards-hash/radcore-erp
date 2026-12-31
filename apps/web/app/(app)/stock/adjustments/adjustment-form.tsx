@@ -3,7 +3,7 @@
 // each an item in or out. Goods going out are picked from what's on hand, by batch and serial, with the delivery form's
 // picker (ui-2's StockPick, which reads and writes `locationId` and each line's `qty`, `pick` and `serials`). A found
 // serialised unit names its serial, its condition and, where the item keeps one, its chassis number (F22). The server
-// judges stock, batches, serials and chassis numbers again as it posts. Goods found that carry no serials name their batch.
+// judges stock, batches, serials and chassis numbers again as it posts. Goods found may name their batch, or start one under the adjustment's number.
 import { indiaDate, UNIT_CONDITIONS } from '@radcore/lib-common';
 import { createStockAdjustment, getItem, listItems, listStockOnHand } from '@radcore/lib-stock/contract';
 import { useEffect, useRef } from 'react';
@@ -34,10 +34,6 @@ const line = z.object({
     return z.NEVER;
   }
   const serials = l.direction === 'in' ? unitsFromText(l.unitsText) : l.serials.map((serialNo) => ({ serialNo, chassisNo: null }));
-  if (l.direction === 'in' && l.batchId === '' && serials.length === 0) {
-    ctx.addIssue({ code: 'custom', message: t('stock.adjustment.err.batch'), path: ['qty'] });
-    return z.NEVER;
-  }
   // A condition is a found unit's: an out line sends none, whatever its box last held (auditor-3 on #352).
   return { itemId: l.itemId, direction: l.direction, qty: l.qty.trim(), batches, serials,
     condition: l.direction === 'in' && l.condition !== '' ? l.condition : null };
@@ -57,15 +53,15 @@ export const newAdjustment = (): AdjustmentInput => ({ locationId: '', businessD
 
 const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
 
-/** The batch goods found come in to: one of the item's with stock anywhere the person may see. */
+/** The batch goods found come in to: one of the item's with stock anywhere the person may see, or a new one (ADR-006 §4a). */
 function FoundBatch({ index, itemId }: { index: number; itemId: string }) {
   const current = useWatch({ control: useFormContext<AdjustmentInput>().control, name: `lines.${index}.batchId` });
   const rows = useApiQuery(listStockOnHand, { filter: { itemId }, limit: 100 }).data?.items;
   const named = new Map((rows ?? []).flatMap((r) => r.batches).flatMap((b) => (b.batchId === null ? [] : [[b.batchId, b.batchNo ?? '']])));
   if (current !== '' && !named.has(current)) named.set(current, t('stock.line.batch'));
   return (
-    <SelectField name={`lines.${index}.batchId`} label={t('stock.line.batch')} {...(rows !== undefined && named.size === 0 ? { hint: t('stock.adjustment.noBatch') } : {})}
-      options={[{ value: '', label: t('stock.batch.none') }, ...[...named].map(([value, label]) => ({ value, label }))]} />
+    <SelectField name={`lines.${index}.batchId`} label={t('stock.line.batch')}
+      options={[{ value: '', label: t('stock.adjustment.newBatch') }, ...[...named].map(([value, label]) => ({ value, label }))]} />
   );
 }
 
