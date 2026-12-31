@@ -16,7 +16,7 @@
   padding: var(--space-2);
   border-radius: var(--radius-sm);
 }
-.kit-picker [cmdk-list] {
+.kit-picker-pop {
   /* Over the page, where place.ts puts it: the browser's own popover box is centred and framed. */
   position: fixed;
   inset: auto;
@@ -30,8 +30,8 @@
   border-radius: var(--radius-sm);
   background-color: var(--surface-raised);
 }
-.kit-picker [cmdk-list][hidden] { display: none; }
-.kit-picker [cmdk-item], .kit-picker [cmdk-empty], .kit-picker [cmdk-loading] {
+.kit-picker-pop[hidden], .kit-picker [cmdk-list][hidden] { display: none; }
+.kit-picker [cmdk-item], .kit-picker-note {
   display: grid;
   min-block-size: var(--tap);
   align-content: center;
