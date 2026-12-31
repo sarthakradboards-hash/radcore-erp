@@ -6,6 +6,7 @@ import { viewPayslipLink } from '@radcore/lib-payroll/contract';
 import { useLinkToken } from '../../../../components/auth/link-token.ts';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
+import { monthText } from '../../../../lib/month.ts';
 import '../invoice/invoice.css';
 
 const EARN = ['basic', 'hra', 'otherAllowances', 'adjustment'] as const;
@@ -21,7 +22,7 @@ export function PayslipView() {
     : <div key={k} className="public-invoice-total"><dt>{t(`hr.slip.item.${k}` as MessageKey)}</dt><dd>{formatMoney(v[k])}</dd></div>);
   return (
     <>
-      <h1>{t('hr.slip.public.heading', { month: v.month })}</h1>
+      <h1>{t('hr.slip.public.heading', { month: monthText(v.month) })}</h1>
       <p>{v.company === null ? '' : `${v.company}. `}{t('hr.slip.public.for', { name: v.name, code: v.code, days: v.paidDays })}</p>
       <h2>{t('hr.slip.earnings')}</h2>
       <dl className="public-invoice-facts">{EARN.map(row)}</dl>

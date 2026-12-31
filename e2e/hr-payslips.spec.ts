@@ -5,11 +5,13 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { apiSignIn, changePerson, seedEmailChange, seedEmployee, seedNoAddressRow, seedPaidMonth, seedPayrollReset, seedPerson, seedUnconfirmedEmployee, type Person } from './people.ts';
+import { monthText } from '../apps/web/lib/month.ts';
 
 test.describe.configure({ mode: 'serial' });
 
 const R = randomBytes(3).toString('hex').toUpperCase();
 const MONTH = '2031-03';
+const SAID = monthText(MONTH); // as the screens say it
 let admin: Person;
 let alice: Person;
 let bob: Person;
@@ -43,9 +45,9 @@ test('an employee sees only their own payslip, shares it as a link anyone can op
   await page.setViewportSize({ width: 320, height: 800 });
   await signedIn(page, baseURL!, alice);
   await page.goto('/tasks/my-work');
-  await expect(page.getByRole('row', { name: /2031-03.*₹31,000\.50/ })).toBeVisible();
+  await expect(page.getByRole('row', { name: /March 2031.*₹31,000\.50/ })).toBeVisible();
   await expect(page.getByText('₹20,000.00')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Make a new link to the 2031-03 payslip' }).click();
+  await page.getByRole('button', { name: 'Make a new link to the March 2031 payslip' }).click();
   const address = await page.getByLabel('Link', { exact: true }).inputValue();
   expect(address).toContain('/l/payslip#token=');
   await noSideways(page);
@@ -54,7 +56,7 @@ test('an employee sees only their own payslip, shares it as a link anyone can op
   const stranger = await browser.newContext({ viewport: { width: 320, height: 800 } });
   const open = await stranger.newPage();
   await open.goto(address);
-  await expect(open.getByRole('heading', { name: 'Payslip for 2031-03' })).toBeVisible();
+  await expect(open.getByRole('heading', { name: 'Payslip for March 2031' })).toBeVisible();
   await expect(open.getByText('₹31,000.50').first()).toBeVisible();
   await noSideways(open);
   // The public page keeps its own layout under the shell's page rule, and names no deductions when there are none.
@@ -83,7 +85,7 @@ test('accounts’ bank list totals the net pay, leaves out nil pay and names who
   await page.setViewportSize({ width: 320, height: 800 });
   await signedIn(page, baseURL!, admin);
   await page.goto('/hr/payroll');
-  await page.getByRole('button', { name: `Bank list for ${MONTH}` }).click();
+  await page.getByRole('button', { name: `Bank list for ${SAID}` }).click();
   await expect(page.getByText('Total to transfer: ₹51,000.50')).toBeVisible();
   await expect(page.getByText(`E2E Slip Carol ${R}`, { exact: false }).first()).toBeVisible();
   await expect(page.getByRole('row', { name: new RegExp(`E2E Slip Dave ${R}`) })).toHaveCount(0);
@@ -101,7 +103,7 @@ test.describe('confirming an address', () => {
     await page.setViewportSize({ width: 320, height: 800 });
     await signedIn(page, baseURL!, admin);
     await page.goto('/hr/payroll');
-    await page.getByRole('button', { name: 'Payslip emails for 2031-04' }).click();
+    await page.getByRole('button', { name: 'Payslip emails for April 2031' }).click();
     const review = page.getByRole('button', { name: `Review address: ${name}` });
     await expect(review).toBeVisible();
     await review.click();
@@ -118,7 +120,7 @@ test.describe('confirming an address', () => {
     await page.getByRole('button', { name: `Confirm this address: ${name}` }).click();
     await expect(page.getByRole('heading', { name: `Confirm the address for ${name}` })).toHaveCount(0);
     await expect(page.getByRole('button', { name: `Review address: ${name}` })).toHaveCount(0);
-    await expect(page.getByRole('heading', { name: 'Payslip emails for 2031-04' })).toBeFocused(); // the opener is gone, so the status heading
+    await expect(page.getByRole('heading', { name: 'Payslip emails for April 2031' })).toBeFocused(); // the opener is gone, so the status heading
     await expect(page.getByText('Address confirmed, not sent yet')).toBeVisible();
     await expect(page.getByText('No email address', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('link', { name: `Add an email address for ${name}` })).toHaveCount(0);

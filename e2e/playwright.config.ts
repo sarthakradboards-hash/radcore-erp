@@ -53,6 +53,7 @@ const WEBKIT = [
   'leave-guard',
   'new-row-focus',
   'list-tools',
+  'table-dates',
   'new-document',
   'table-fit',
 ];

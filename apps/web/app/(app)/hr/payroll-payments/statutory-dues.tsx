@@ -14,6 +14,7 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
+import { monthText } from '../../../../lib/month.ts';
 
 type Due = z.output<typeof listStatutoryDues.output>['items'][number];
 type Payment = z.output<typeof listStatutoryPayments.output>['items'][number];
@@ -45,18 +46,18 @@ export function StatutoryDues() {
   const done = (message: string) => setTimeout(() => { heading.current?.focus(); later(message); }, 0);
   const duesColumns: Column<Due>[] = [
     { id: 'scheme', header: t('hr.sp.col.scheme'), cell: (d) => scheme(d.scheme) },
-    { id: 'month', header: t('hr.pr.col.month'), cell: (d) => d.month },
+    { id: 'month', header: t('hr.pr.col.month'), cell: (d) => monthText(d.month) },
     { id: 'people', header: t('hr.sp.col.people'), numeric: true, cell: (d) => d.people },
     { id: 'owed', header: t('hr.sp.col.owed'), numeric: true, cell: (d) => formatMoney(d.owed) },
     { id: 'paid', header: t('hr.sp.col.paid'), numeric: true, cell: (d) => formatMoney(d.paid) },
     { id: 'left', header: t('hr.sp.col.left'), numeric: true, cell: (d) => formatMoney(d.left) },
     { id: 'act', header: '', cell: (d) => (dec(d.left).gt(0) ? (
-      <button type="button" className="kit-button" aria-label={t('hr.sp.payBtn', { scheme: scheme(d.scheme), month: d.month })} onClick={() => setPaying(d)}>{t('hr.sp.pay')}</button>) : null) },
+      <button type="button" className="kit-button" aria-label={t('hr.sp.payBtn', { scheme: scheme(d.scheme), month: monthText(d.month) })} onClick={() => setPaying(d)}>{t('hr.sp.pay')}</button>) : null) },
   ];
   const paymentColumns: Column<Payment>[] = [
     { id: 'number', header: t('hr.sp.col.number'), cell: (p) => p.number },
     { id: 'date', header: t('hr.sp.col.date'), cell: (p) => formatDate(p.businessDate) },
-    { id: 'scheme', header: t('hr.sp.col.scheme'), cell: (p) => `${scheme(p.scheme)}, ${p.month}` },
+    { id: 'scheme', header: t('hr.sp.col.scheme'), cell: (p) => `${scheme(p.scheme)}, ${monthText(p.month)}` },
     { id: 'challan', header: t('hr.sp.challan'), cell: (p) => p.challanNumber },
     { id: 'account', header: t('hr.sp.account'), cell: (p) => p.accountName },
     { id: 'amount', header: t('hr.sp.col.amount'), numeric: true, cell: (p) => formatMoney(p.amount) },
@@ -71,7 +72,7 @@ export function StatutoryDues() {
       <DataTable caption={t('hr.sp.dues')} columns={duesColumns} rowKey={(d) => `${d.scheme}-${d.month}`} empty={t('hr.sp.none')} list={wholeList(dues, (d) => d.items)} />
       <DataTable caption={t('hr.sp.payments')} columns={paymentColumns} rowKey={(p) => p.id} empty={t('hr.sp.noPayments')} list={list} />
       <FormDialog key={paying === null ? '' : `${paying.scheme}-${paying.month}`} open={paying !== null} onOpenChange={(o) => { if (!o) setPaying(null); }}
-        title={t('hr.sp.payFor', { scheme: scheme(paying?.scheme ?? 'pf'), month: paying?.month ?? '' })}
+        title={t('hr.sp.payFor', { scheme: scheme(paying?.scheme ?? 'pf'), month: monthText(paying?.month ?? '') })}
         description={current !== null && !dec(current.left).gt(0) ? t('hr.sp.nothingLeft') : t('hr.sp.confirm', { left: formatMoney(current?.left ?? '0') })}
         schema={schema} defaultValues={{ accountId: '', businessDate: indiaDate(new Date()), challanNumber: '', amount: paying?.left ?? '' }}
         messages={MESSAGES} cancel={t('admin.cancel')} action={t('hr.sp.pay')}
