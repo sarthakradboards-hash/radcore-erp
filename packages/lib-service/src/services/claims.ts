@@ -3,7 +3,7 @@
 // credit service. Lock order (§9): the period (when booking), then the jobs by id, then the claim; a cancel locks only the claim.
 import { after, jobParts, jobs, serviceTx, warrantyClaimLines, warrantyClaims } from '@radcore/db/service';
 import { holdPeriod } from '@radcore/lib-accounts';
-import { type In, type Out, type Quantity, type Money } from '@radcore/lib-common';
+import { formatDate, type In, type Out, type Quantity, type Money } from '@radcore/lib-common';
 import { AppError, cursorOf, DATED_PAGE_KEY, pageRows, today, type Ctx } from '@radcore/lib-platform';
 import { buyingFrom, postSupplierCredit, supplierCreditsOf, supplierNames } from '@radcore/lib-purchasing';
 import { itemLabels } from '@radcore/lib-stock';
@@ -88,7 +88,7 @@ export async function bookCredit(ctx: Ctx, { id, businessDate, noteNumber, noteD
   const [claim] = await tx.select().from(warrantyClaims).where(eq(warrantyClaims.id, id)).for('update');
   if (claim === undefined) throw new AppError('not_found', 'There is no such claim');
   if (claim.status !== 'open') throw new AppError('wrong_status', `This claim is ${claim.status}`);
-  if (businessDate < claim.claimedOn) throw refuse('date_before_source', `The claim was made on ${claim.claimedOn}`, ['businessDate']);
+  if (businessDate < claim.claimedOn) throw refuse('date_before_source', `The claim was made on ${formatDate(claim.claimedOn)}`, ['businessDate']);
   const lines = await tx.select({ jobPartId: warrantyClaimLines.jobPartId, count: warrantyClaimLines.count, itemId: jobParts.itemId }).from(warrantyClaimLines)
     .innerJoin(jobParts, eq(jobParts.id, warrantyClaimLines.jobPartId)).where(eq(warrantyClaimLines.claimId, id)).orderBy(asc(warrantyClaimLines.id));
   if (rates.length !== lines.length || lines.some((l) => rates.filter((r) => r.jobPartId === l.jobPartId).length !== 1)) {

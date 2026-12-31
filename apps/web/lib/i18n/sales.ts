@@ -179,6 +179,8 @@ export const sales = {
   'sales.amounts.igst': 'IGST',
   'sales.amounts.roundOff': 'Round-off',
   'sales.amounts.total': 'Total',
+  'sales.amounts.openRates': 'Open GST rates',
+  'sales.amounts.askAdmin': 'Ask an admin to add it.',
   'sales.amounts.lineTotal': 'Line total',
   'sales.amounts.of': 'Amounts of {number}',
   'sales.amounts.placeOfSupply': 'Place of supply',

@@ -7,7 +7,7 @@
 // and GRN turns → its number → its batches → the posting (the architect on RAD-141, ADR-008 §12). Cancelling mirrors it.
 import { after, goodsReceiptLines, goodsReceipts, purchaseOrderLines, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
 import { listFilterOf, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
-import { dec, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
+import { dec, formatDate, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
 import {
   AppError, cursorOf, DATED_PAGE_KEY, defineSeries, holdSeries, insertOne, listScope, nextNumber, pageRows, principalId, rowOf, today, wrongStatus,
   type Ctx,
@@ -63,7 +63,7 @@ type Order = Awaited<ReturnType<typeof orderFor>>;
 async function checkArrival(ctx: Ctx, a: Arrival, { order, lines }: Order, o: { except?: string; posting: boolean }): Promise<void> {
   if (order.status !== 'placed') throw refuse('order_not_placed', `This purchase order is ${order.status}: goods come in only on a placed one`, ['orderId']);
   if (a.businessDate > today()) throw refuse('date_in_future', 'A receipt can’t be dated after today', ['businessDate']);
-  if (a.businessDate < order.businessDate) throw refuse('date_before_source', `The purchase order is dated ${order.businessDate}`, ['businessDate']);
+  if (a.businessDate < order.businessDate) throw refuse('date_before_source', `The purchase order is dated ${formatDate(order.businessDate)}`, ['businessDate']);
   await holdPeriod(ctx, a.businessDate);
   await checkPlace(ctx, a.locationId, { sellable: true });
   // At posting the rejects place is judged after QC, and only if something is rejected.
@@ -278,7 +278,7 @@ export async function cancelReceiptNow(ctx: Ctx, { id, businessDate, reason }: I
   const r = await receiptOf(ctx, id, 'inward:qc', true);
   if (r.status !== 'posted') throw wrongStatus('receipt', r.status, 'cancelled');
   if (businessDate > today()) throw refuse('date_in_future', 'A cancellation can’t be dated after today', ['businessDate']);
-  if (businessDate < r.businessDate) throw refuse('date_before_source', `The receipt is dated ${r.businessDate}`, ['businessDate']);
+  if (businessDate < r.businessDate) throw refuse('date_before_source', `The receipt is dated ${formatDate(r.businessDate)}`, ['businessDate']);
   // A receipt any of it was billed on (RAD-138) or sent back on a posted return (RAD-140) stays: cancel those first.
   const ids = (await linesOf(ctx, id)).map((l) => l.id);
   if ([...(await billedQty(ctx, ids)).values()].some((q) => q.gt(0))) {
