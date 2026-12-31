@@ -111,6 +111,11 @@ it('meets WCAG AA contrast for every token pair, in light and dark, and every to
   expect(check(css)).toEqual([]);
 });
 
+// Boxes, disabled and invalid ones too, are on --surface-raised, where --text-muted is one of the pairs above.
+it('paints the hint in an empty box in the muted text, unfaded', () => {
+  expect(readFileSync('apps/web/styles/globals.css', 'utf8')).toContain('::placeholder { color: var(--text-muted); opacity: 1; }');
+});
+
 describe('the token guard', () => {
   const root = css.slice(0, css.indexOf('}') + 1);
   const withRoot = (extra: string) => check(root.replace(/}\s*$/, `${extra}\n}`));

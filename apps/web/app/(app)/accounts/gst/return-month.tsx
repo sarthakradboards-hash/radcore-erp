@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { useFormContext } from 'react-hook-form';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { useMonthHint } from '../../../../components/ui/form/month-hint.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { lastMonth } from './gstr1/gstr1-rows.ts';
 
@@ -25,11 +26,12 @@ function FollowMonth({ month }: { month: string }) {
 
 export function MonthForm({ month }: { month: string }) {
   const router = useRouter();
+  const hint = useMonthHint(t('gst.month.hint'));
   return (
     <Form schema={getGstr1.input} saved={false} filter defaultValues={{ month }}
       onSubmit={async (v) => { router.replace(`?month=${v.month}`); }}>
       <FollowMonth month={month} />
-      <TextField name="month" label={t('gst.month')} hint={t('gst.month.hint')} type="month" />
+      <TextField name="month" label={t('gst.month')} hint={hint} type="month" />
       <SubmitButton>{t('gst.show')}</SubmitButton>
     </Form>
   );

@@ -11,6 +11,7 @@ import { useApiList, useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { returnName, UNDO_MESSAGES, type Filing } from './filing-values.ts';
 import { MarkForm } from './mark-form.tsx';
+import { monthText } from '../../../../../lib/month.ts';
 
 export default function GstFilingsPage() {
   const { permissions } = useMe();
@@ -20,9 +21,9 @@ export default function GstFilingsPage() {
   const undo = useApiMutation(askFilingUndo, { invalidates: [listGstFilings] });
   const [undoing, setUndoing] = useState<Filing | null>(null);
   const listHeading = useRef<HTMLHeadingElement>(null);
-  const name = (f: Filing) => ({ return: returnName(f.return), month: f.month });
+  const name = (f: Filing) => ({ return: returnName(f.return), month: monthText(f.month) });
   const columns: Column<Filing>[] = [
-    { id: 'month', header: t('gst.month'), cell: (f) => f.month },
+    { id: 'month', header: t('gst.month'), cell: (f) => monthText(f.month) },
     { id: 'return', header: t('gst.fil.return'), cell: (f) => returnName(f.return) },
     { id: 'arn', header: t('gst.fil.arn'), cell: (f) => f.arn },
     { id: 'filedOn', header: t('gst.fil.filedOn'), cell: (f) => formatDate(f.filedOn) },
