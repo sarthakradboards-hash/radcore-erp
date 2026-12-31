@@ -5,6 +5,7 @@ import { formatMoney } from '@radcore/lib-common';
 import { getPriceList } from '@radcore/lib-sales/contract';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { monthSaid } from '../../../../lib/month.ts';
 import { asWritten } from '../decimal.ts';
 import { AccountName } from './account.tsx';
 import { isPlaceRecord, PlaceNames } from './places.tsx';
@@ -29,6 +30,6 @@ export function SettingValue({ input, value }: { input: Setting['input']; value:
       if (value === '') return t('admin.settings.none');
       return isPlaceRecord(input.record) ? <PlaceNames value={value} />
         : input.record === 'account' ? <AccountName id={value} /> : <Reference record={input.record} id={value} />;
-    default: return String(value);
+    default: return monthSaid(String(value));
   }
 }
