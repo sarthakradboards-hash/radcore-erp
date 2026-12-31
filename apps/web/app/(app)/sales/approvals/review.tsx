@@ -10,10 +10,12 @@ import Link from 'next/link';
 import { useContext, useId, useRef, useState } from 'react';
 import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
 import { DecidedContext, onScreen, useDecide, useFocusWhenGone } from '../../approval-review.tsx';
 import { issueWords } from '../issue-words.ts';
+import { asPrice } from '../../admin/decimal.ts';
 import { CreditLines, DeliveryLines, InvoiceLines, OrderLines } from '../../approvals/lines.tsx';
 import { SALES_MESSAGES } from '../shared.tsx';
 
@@ -70,11 +72,12 @@ function Override({ kind, id, version, changed }: { kind: 'order' | 'delivery' |
   const read = useApiQuery(kind === 'order' ? getOrder : kind === 'invoice' ? getInvoice : getDelivery, { id });
   // Reasons name lines by place: beside them only while the document is still the one asked about.
   const atLines = kind !== 'delivery' && !changed && onScreen(read);
+  const seesPrices = useMe().permissions.includes('prices:read');
   const notes = new Map<number, string[]>();
   for (const i of atLines ? issues : []) {
     if (i.line === undefined) continue;
     const list = v?.figures?.lines?.[i.line];
-    const price = list?.listRate == null ? [] : [t(list.listTaxInclusive === true ? 'approvals.lines.listGst' : 'approvals.lines.list', { price: formatMoney(list.listRate) })];
+    const price = !seesPrices || list?.listRate == null ? [] : [t(list.listTaxInclusive === true ? 'approvals.lines.listGst' : 'approvals.lines.list', { price: asPrice(list.listRate) })];
     notes.set(i.line, [...(notes.get(i.line)?.filter((n) => !price.includes(n)) ?? []), issueWords(i.code), ...price]);
   }
   const rest = issues.filter((i) => !atLines || i.line === undefined);
