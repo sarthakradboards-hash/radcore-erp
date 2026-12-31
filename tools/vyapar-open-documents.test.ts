@@ -33,7 +33,7 @@ describe.skipIf(!adminUrl)('the Vyapar open documents step', { timeout: 120_000 
       { row: 4, column: 'Unpaid', message: 'Write the same Unpaid on each of this document’s rows' },
       { row: 5, column: 'Party', message: 'There’s no party with this name: import the parties first' },
       { row: 6, column: 'Party', message: 'This party isn’t a customer' },
-      { row: 7, column: 'Date', message: 'Write a date before the cut-over (on or before 2026-03-31)' },
+      { row: 7, column: 'Date', message: 'Write a date before the cut-over (on or before 31-03-2026)' },
       { row: 8, column: 'Due Date', message: 'The due date isn’t before the date' },
       { row: 8, column: 'Unpaid', message: 'More than the 118.00 billed' },
       { row: 9, column: 'Unpaid', message: 'More than the 1180.59 billed' },

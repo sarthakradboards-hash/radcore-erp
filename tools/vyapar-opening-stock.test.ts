@@ -268,7 +268,7 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
     await working;
     const refused = await result(importer, late, getBalances);
     expect(refused.status).toBe('refused');
-    expect(refused.problems[0]?.message).toContain('locked through 2026-11-30');
+    expect(refused.problems[0]?.message).toContain('locked through 30-11-2026');
     expect((await su().query('select 1 from radcore.opening_balances where kind = $1', ['balances'])).rowCount).toBe(0);
   });
 });
