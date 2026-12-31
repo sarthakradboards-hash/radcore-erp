@@ -4,7 +4,7 @@
 // here, and the payments, split as the customer pays: cash, UPI or a bank transfer (both into an account, with a reference), or a card
 // by its approval code alone. What the bill totals, the tax, whether it needs an approval, the day's cash limit and what is left unpaid
 // are the server's to work out and refuse; this form only fills the contract in and words what comes back.
-import { dec, formatMoney, indiaDate, moneyString, quantityString, sum } from '@radcore/lib-common';
+import { dec, formatMoney, indiaDate, moneyString, quantityString, roundMoney, sum } from '@radcore/lib-common';
 import { getPartyStatement, listMoneyAccounts, findParties } from '@radcore/lib-accounts/contract';
 import { getSalePrice } from '@radcore/lib-sales/contract';
 import { getItem, getOnHand } from '@radcore/lib-stock/contract';
@@ -223,24 +223,30 @@ function useUpiAccounts(): { value: string; label: string }[] | 'hidden' {
   return (q.data?.items ?? []).filter((a) => !a.cash).map((a) => ({ value: a.id, label: a.name }));
 }
 
+const entered = (payments: QuickBillInput['payments']) => payments.map((p) => p.amount.trim()).filter((a) => moneyString().safeParse(a).success);
+
 /** What the payments entered add up to: a figure for the person at the till, not the bill's total (the server works that out). */
 function PaymentsTotal() {
   const { control } = useFormContext<QuickBillInput>();
   const payments = useWatch({ control, name: 'payments' });
-  const amounts = payments.map((p) => p.amount.trim()).filter((a) => moneyString().safeParse(a).success);
+  const amounts = entered(payments);
   return amounts.length === 0 ? <p>{t('sales.quick.payments.none')}</p> : <p>{t('sales.quick.payments.total', { amount: formatMoney(sum(amounts)) })}</p>;
 }
 
-/** Payments, split as the customer pays. A new payment starts with what is still left to pay (the server's preview) and, when there is
- * one account to pay into, that account. */
-export function Payments({ left, hint = 'sales.quick.payments.hint' }: { left: string | null; hint?: 'sales.quick.payments.hint' | 'sales.invoice.direct.payments.hint' }) {
+/** Payments, split as the customer pays. A new payment starts with what is still left to pay and, when there is one account to pay into, that
+ * account. What is left is the server's total less the amounts entered now: the preview's own `left` lags a payment just added. */
+export function Payments({ total, hint = 'sales.quick.payments.hint' }: { total: string | null; hint?: 'sales.quick.payments.hint' | 'sales.invoice.direct.payments.hint' }) {
   const { control } = useFormContext<QuickBillInput>();
   const { fields, append, remove } = useFieldArray({ control, name: 'payments' });
   const payments = useWatch({ control, name: 'payments' });
   const accounts = useUpiAccounts();
   const hold = useWatch({ control, name: 'mode' }) === 'hold';
+  // A bill being read again has no total for a moment: the last one stands.
+  const [known, setKnown] = useState(total);
+  if (total !== null && total !== known) setKnown(total);
+  const left = known === null ? null : dec(known).minus(sum(entered(payments)));
   const start = (m: (typeof PAYMENT_METHODS)[number]) => append({
-    ...blankPayment(m), amount: left !== null && dec(left).gt(0) ? left : '',
+    ...blankPayment(m), amount: left !== null && left.gt(0) ? roundMoney(left) : '',
     accountId: (m === 'upi' || m === 'bank') && accounts !== 'hidden' && accounts.length === 1 ? accounts[0]!.value : '',
   });
   return (
@@ -370,7 +376,7 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
       ) : (
         <div className="bill" ref={keepClearOfBar}>
           <div className="bill-main bill-card">
-            <Payments left={figures?.left ?? null} />
+            <Payments total={figures?.total ?? null} />
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
             <HoldChoice figures={figures} refused={refused} />
             {/* Their rates are set on the ticket, so a customer picked here goes back to it. */}

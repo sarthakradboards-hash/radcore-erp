@@ -320,6 +320,40 @@ test('a page that changes height does not take back someone who has scrolled awa
   expect(await page.evaluate(() => scrollY)).toBe(at);
 });
 
+for (const width of [1366, 390]) {
+  test(`at ${width} a second payment added straight after the first takes what is still left`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await startBill(page, '100.00', '1');
+    await btn(page, 'Go to payment').click();
+    await btn(page, 'Add cash').click();
+    const cash = page.getByRole('group', { name: /^Payment 1:/ }).getByLabel('Amount');
+    await expect(cash).toHaveValue('105.00');
+    await cash.fill('10.00');
+    await btn(page, 'Add UPI').click(); // before the figures are read again
+    await expect(page.getByRole('group', { name: /^Payment 2:/ }).getByLabel('Amount')).toHaveValue('95.00');
+    await btn(page, 'Add card').click();
+    await expect(page.getByRole('group', { name: /^Payment 3:/ }).getByLabel('Amount')).toHaveValue('');
+  });
+}
+
+test('at 320 the account a UPI payment goes into reads whole', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await startBill(page, '100.00', '1');
+  await btn(page, 'Go to payment').click();
+  await btn(page, 'Add UPI').click();
+  const short = await page.getByRole('group', { name: /^Payment 1:/ }).getByLabel('Paid into').evaluate((list: HTMLSelectElement) => {
+    // What the list needs to show its chosen words, against what it has.
+    const whole = list.cloneNode(false) as HTMLSelectElement;
+    whole.append(list.selectedOptions[0]!.cloneNode(true));
+    whole.style.cssText = 'position:absolute;inline-size:max-content;max-inline-size:none';
+    list.parentElement!.append(whole);
+    const need = whole.getBoundingClientRect().width;
+    whole.remove();
+    return Math.ceil(need - list.getBoundingClientRect().width);
+  });
+  expect(short).toBeLessThanOrEqual(0);
+});
+
 // quick-bill is not one of the WebKit project's files, so this one opens WebKit itself and keeps this file's seed.
 test('in WebKit a ticket line’s remove button covers no other control, and a large amount is not cut on a phone', async ({ playwright, baseURL }) => {
   const webkit = await playwright.webkit.launch();
