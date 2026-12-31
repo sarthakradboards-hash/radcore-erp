@@ -6,7 +6,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { AppError, decideApproval, rowsWithTexts, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, rowsWithTexts, showApproval, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   acceptQuoteNow, addOrder, addQuote, askOrderOverride, orderOverride, cancelOrderNow, dropOrder, changeOrder, changeQuote, closeOrderNow, confirmOrderNow, getOrderById, getQuoteById,
@@ -261,9 +261,32 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     const { id } = await run((ctx) => addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [eight] }), maker);
     const refused = await run((ctx) => confirmOrderNow(ctx, { id }), maker).then(() => null, (e: unknown) => e as AppError);
     expect(refused?.issues.map((i) => i.code)).toEqual(['over_discount']);
+    // The refusal says what was compared; the list price only to someone who may see prices (RAD-277).
+    expect(refused?.issues[0]?.message).toMatch(/^Electric scooter: ₹61250(\.00)? less 8% is further below its list price than your discount limit allows$/);
+    const priceReader = await run((ctx) => confirmOrderNow(ctx, { id }), { ...maker, permissions: [...maker.permissions, 'prices:read'] } as typeof maker)
+      .then(() => null, (e: unknown) => e as AppError);
+    expect(priceReader?.issues[0]?.message).toContain('its list price of ₹61250');
     const request = await run((ctx) => askOrderOverride(ctx, { id }), maker);
+    // The sent copy holds the list price only for who may see prices; the hash is of the whole one for both (RAD-277).
+    const seen = (who: typeof approver) => run((ctx) => showApproval(ctx, orderOverride, request.id), who);
+    const bare = await seen(approver);
+    const priced = await seen({ ...approver, permissions: [...approver.permissions, 'prices:read'] } as typeof approver);
+    const listRates = (a: typeof bare) => (a.version as { figures: { lines: { listRate: string | null }[] } }).figures.lines.map((l) => l.listRate);
+    expect([listRates(bare), listRates(priced).map(Number)]).toEqual([[null], [61250]]);
+    expect([bare.currentHash, bare.changed, priced.changed]).toEqual([priced.currentHash, false, false]);
     await run((ctx) => decideApproval(ctx, orderOverride, request.id, { decision: 'approve', versionHash: request.versionHash }), approver);
     expect((await run((ctx) => confirmOrderNow(ctx, { id }), maker)).number).toMatch(/^SO\//);
+  });
+
+  it('lets a rate under the party’s own list price by less than a paisa through, and not by a paisa', async () => {
+    const maker = await newUser(KEYS, await roleWithLimit('0'));
+    const refusals = [];
+    for (const listRate of ['61250.0076', '61250.0099', '61250.01']) {
+      const at = await setup(['customer'], { listRate });
+      const { id } = await run((ctx) => addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [line(at.itemId)] }), maker);
+      refusals.push(await run((ctx) => confirmOrderNow(ctx, { id }), maker).then(() => [], (e: unknown) => (e as AppError).issues.map((i) => i.code)));
+    }
+    expect(refusals).toEqual([[], [], ['over_discount']]);
   });
 
   // Refs RAD-112 (the architect on RAD-113 and #256): a line's discount is measured from its party's list, never from a

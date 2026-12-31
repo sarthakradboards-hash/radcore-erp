@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { formatDate, indiaDate } from '@radcore/lib-common';
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test';
-import { expect, expectAccessible, test } from './fixtures.ts';
+import { expect, expectAccessible, showTheme, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
@@ -92,8 +92,17 @@ test('a card machine file and a store payout file: what is booked, what is held,
   await expect(row(ref('S2'))).toBeVisible();
   await expect(table).not.toContainText(ref('C1'));
 
+  // Left without closing, by Escape or "Keep it", the cursor goes back to the row's button.
+  const closeC2 = page.getByRole('button', { name: `Close payout ${ref('C2')}` });
+  for (const leave of [() => page.keyboard.press('Escape'), () => page.getByRole('dialog').getByRole('button', { name: 'Keep it' }).press('Enter')]) {
+    await closeC2.press('Enter');
+    await expect(page.getByRole('dialog').getByLabel('Reason')).toBeVisible();
+    await leave();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(closeC2).toBeFocused();
+  }
   // Closing one: a reason is asked, the box says it's done and focus goes to the status line.
-  await page.getByRole('button', { name: `Close payout ${ref('C2')}` }).click();
+  await closeC2.click();
   await page.getByRole('dialog').getByLabel('Reason').fill('E2E: booked by hand');
   await page.getByRole('dialog').getByRole('button', { name: 'Close payout', exact: true }).click();
   await expect(row(ref('C2'))).toHaveCount(0);
@@ -143,8 +152,17 @@ test('a file imported as the wrong kind is undone from the list, then imported a
   const list = page.getByRole('table', { name: 'Settlement imports made' });
   const newestCard = list.getByRole('row').filter({ hasText: 'card.csv' }).first(); // newest first: this test's file
   await expect(newestCard).toContainText('Imported');
-  await newestCard.getByRole('button', { name: /^Undo the import/ }).click();
   const dialog = page.getByRole('dialog');
+  // Left without undoing, by Escape or "Keep it", the cursor goes back to the button, not to the empty status line.
+  const undo = newestCard.getByRole('button', { name: /^Undo the import/ });
+  for (const leave of [() => page.keyboard.press('Escape'), () => dialog.getByRole('button', { name: 'Keep it' }).press('Enter')]) {
+    await undo.press('Enter');
+    await expect(dialog).toContainText('reverses every payout');
+    await leave();
+    await expect(dialog).toHaveCount(0);
+    await expect(undo).toBeFocused();
+  }
+  await undo.click();
   await expect(dialog).toContainText('reverses every payout');
   await dialog.getByLabel('Reason').fill('E2E: chose the wrong kind');
   await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -255,9 +273,9 @@ test('the screen is usable by keyboard, at 320 px and in the dark, and axe finds
   await page.keyboard.press('Tab'); // on to the button
   await expect(page.getByRole('button', { name: 'Check the file' })).toBeFocused();
   await expectAccessible(page);
-  await page.emulateMedia({ colorScheme: 'dark' });
+  await showTheme(page, 'dark');
   await expectAccessible(page);
-  await page.emulateMedia({ colorScheme: 'light' });
+  await showTheme(page, 'light');
   await page.setViewportSize({ width: 320, height: 640 });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await expectAccessible(page);

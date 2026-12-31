@@ -1,7 +1,7 @@
 // The sales documents' rules, from what the services read (ADR-007 §1, §4; M3-08, RAD-112): which status moves each allows, and
 // the bounds on a document's date (RC-111). The services call these with what they read; their unit tests reach every
 // branch, so Stryker can judge them.
-import { dec, roundMoney, roundRate, type DecimalInput, type Money, type Rate, type SalesOrderStatus, type SalesQuoteStatus } from '@radcore/lib-common';
+import { dec, formatDate, roundMoney, roundRate, type DecimalInput, type Money, type Rate, type SalesOrderStatus, type SalesQuoteStatus } from '@radcore/lib-common';
 import { AppError } from '@radcore/lib-platform';
 
 /** The moves each document's service makes (ADR-007 §1). Quotes and orders post nothing, so a CHECK holds the values
@@ -32,11 +32,11 @@ export function mayEdit(kind: 'quote' | 'order', status: string, alsoConfirmed =
 export function checkDate(date: string, today: string, source?: { date: string; what: string }): void {
   if (date > today) {
     throw new AppError('date_in_future', 'A document can’t be dated after today',
-      [{ path: ['businessDate'], code: 'in_future', message: `Today is ${today}` }]);
+      [{ path: ['businessDate'], code: 'in_future', message: `Today is ${formatDate(today)}` }]);
   }
   if (source !== undefined && date < source.date) {
     throw new AppError('date_before_source', `It can’t be dated before its ${source.what}`,
-      [{ path: ['businessDate'], code: 'before_source', message: `Its ${source.what} is dated ${source.date}` }]);
+      [{ path: ['businessDate'], code: 'before_source', message: `Its ${source.what} is dated ${formatDate(source.date)}` }]);
   }
 }
 
@@ -70,8 +70,8 @@ export function shareOf(total: DecimalInput, lineQty: DecimalInput, back: { qty:
 
 /** A list rate as the price check compares it, before GST (the architect on RAD-113): a tax-inclusive list's rate less
  * any per-unit cess, × 100 / (100 + GST % + ad valorem cess %), at the GST rate in force for the line on its date. Exact,
- * never rounded before the comparison, since rounding can flip strictly-below at the boundary; a copy stored or shown
- * rounds to RATE_PLACES. Cess is 0 until CA-50. */
+ * never rounded before the comparison, since rounding can flip it at the boundary (overDiscount, which lets less than a
+ * paisa under pass); a copy stored or shown rounds to RATE_PLACES. Cess is 0 until CA-50. */
 export function listRateBeforeTax(listRate: DecimalInput, taxInclusive: boolean, gstPercent: DecimalInput,
   cess: { percent: DecimalInput; perUnit: DecimalInput } = { percent: '0', perUnit: '0' }): string {
   if (!taxInclusive) return dec(listRate).toFixed();

@@ -19,7 +19,7 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
-import { AmountsSummary } from '../../../sales/shared.tsx';
+import { AmountsSummary, useNoteStop } from '../../../sales/shared.tsx';
 import { PURCHASE_MESSAGES, showCost, Stale, toHeading } from '../../shared.tsx';
 import { billNumberText, billSteps, MatchView } from '../bill-shared.tsx';
 import { useBillPayment } from '../../../sales/invoices/register-payment.tsx';
@@ -40,7 +40,7 @@ export default function PurchaseBillPage() {
   const post = useApiMutation(postPurchaseBill, { invalidates: again });
   const cancel = useApiMutation(cancelPurchaseBill, { invalidates: again });
   const remove = useApiMutation(deletePurchaseBill, { invalidates: [listPurchaseBills, purchaseBillApproval.listPending] });
-  const [dialog, setDialog] = useState<Dialogs>(null);
+  const [dialog, show] = useState<Dialogs>(null);
   // The status a step was taken at: while the page still reads it and its last refresh failed, its steps stay away.
   // What a step answered (status and number): until a read shows it, the page says it, and a failed refresh brings no step back.
   const [took, setTook] = useState<{ from: string; status: (typeof PURCHASE_BILL_STATUSES)[number]; number: string | null; awaiting: boolean } | null>(null);
@@ -48,6 +48,8 @@ export default function PurchaseBillPage() {
   useCrumb(read === undefined ? null : read.number ?? t('sales.draft'));
   const payment = useBillPayment(read, q);
   // A failed background refresh keeps what's loaded, so an open dialog keeps what's typed.
+  const noRate = useNoteStop(read?.amounts.note ?? null);
+  const setDialog = (which: Dialogs) => { if (which !== 'post' || !noRate.stop()) show(which); };
   if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/bills">{t('purchases.bill.back')}</Link></p>} text={t('purchases.bill.missing')} error={q.error} retry={q.refetch} />;
   if (read === undefined) return <p>{t('loading')}</p>;
   const held = took?.from === read.status && q.error !== null;
@@ -58,6 +60,7 @@ export default function PurchaseBillPage() {
   return (
     <>
       {payment.dialog}
+      {noRate.alert}
       <FormView
         actions={(
           <>

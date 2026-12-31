@@ -9,9 +9,8 @@ import { ApiError, callContract } from '../../../../lib/api-client.ts';
 import { keyOf, useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import type { Sold } from './quick-bill-done.tsx';
+import type { Figures } from './quick-bill-extras.tsx';
 import type { QuickBillValues, Refusal } from './quick-bill-values.ts';
-
-type Figures = { total: string; left: string; issues: readonly string[] };
 
 export function useBillSave() {
   const client = useQueryClient();
@@ -30,7 +29,7 @@ export function useBillSave() {
     // Once more before the save: if the total is not what the person was looking at, they look again first.
     const fresh = await callContract(previewQuickBill, v.bill, { idempotencyKey: crypto.randomUUID() });
     if (figures !== null && !dec(fresh.total).eq(figures.total)) {
-      setFigures({ total: fresh.total, left: fresh.left, issues: fresh.issues });
+      setFigures({ total: fresh.total, paid: fresh.paid, left: fresh.left, issues: fresh.issues, lines: fresh.lines });
       // The figures on screen are the old ones until the preview is read again.
       await client.invalidateQueries({ queryKey: keyOf(previewQuickBill) });
       const message = t('sales.quick.preview.moved', { total: formatMoney(fresh.total) });
