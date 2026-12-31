@@ -112,7 +112,7 @@ for (const [path, label] of [['/sales/quotes/new', 'Item'], ['/sales/invoices/ne
     await page.route(/\/api\/parties\/find/, (route) => route.fulfill({ json: { items: parties, next: null } }));
     let release = () => {};
     const held = new Promise<void>((done) => { release = done; });
-    await page.route(/\/api\//, async (route) => { await held; await route.fallback(); });
+    await page.route(/\/api\//, async (route) => { if (!route.request().url().includes('/api/stock/location')) await held; await route.fallback(); });
     await page.goto(path);
     const box = page.getByRole('combobox', { name: label, exact: true });
     await expect.poll(() => box.evaluate((e) => Object.keys(e).some((k) => k.startsWith('__reactProps')))).toBe(true);
