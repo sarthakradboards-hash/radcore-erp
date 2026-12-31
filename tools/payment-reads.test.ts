@@ -86,6 +86,8 @@ describe.skipIf(!url || !superUrl)('reading receipts, payments and refunds', { t
     await write((ctx) => recordPayment(ctx, { kind: 'refund', partyId: p, businessDate: '2026-12-01', amount: m('10.00'), accountId: account, refundOf: first.id }));
     const bounced = await day('2026-12-01', 'receipt', '700.00');
     await write((ctx) => cancelPayment(ctx, { id: bounced.id, businessDate: '2026-12-01', reason: 'Cheque bounced' }));
+    // A cancelled receipt has nothing left (RAD-278 D-085).
+    expect((await read((ctx) => getPaymentById(ctx, { id: bounced.id }))).left).toBe('0.00');
     await day('2026-10-31', 'receipt', '5.00');
     const dates = { from: '2026-11-30', to: '2026-12-31' };
     const listed = new Map<string, { count: number; cents: number }>();
