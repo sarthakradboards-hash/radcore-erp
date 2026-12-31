@@ -9,7 +9,6 @@ import { getPartyStatement, listMoneyAccounts, findParties } from '@radcore/lib-
 import { getSalePrice } from '@radcore/lib-sales/contract';
 import { getItem, getOnHand } from '@radcore/lib-stock/contract';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -25,6 +24,7 @@ import { PickedField } from '../picked-field.tsx';
 import {
   blankLine, blankPayment, PAYMENT_METHODS, quickBillSchema, rateFor, type QuickBillInput, type QuickBillValues, type Refusal,
 } from './quick-bill-values.ts';
+import { keepClearOfBar, removeThen } from './quick-bill-focus.ts';
 import { BuyerBox, type Figures, HoldChoice, PhoneMatch, Preview, usePartyName } from './quick-bill-extras.tsx';
 import { Tiles, type Tile } from './quick-bill-tiles.tsx';
 import { QUICK_BILL_MESSAGES } from './shared.ts';
@@ -335,30 +335,6 @@ function ToPayment({ figures, onClick }: { figures: Figures | null; onClick: () 
 }
 
 export type Step = 'items' | 'payment';
-
-/** Takes a line or a payment away and puts the cursor on the first of these still there, not on the page's body. */
-function removeThen(from: Element, remove: () => void, next: string[]) {
-  const form = from.closest('form');
-  flushSync(remove);
-  next.map((s) => form?.querySelector<HTMLElement>(s)).find((e) => e)?.focus();
-}
-
-/** Keeps the box with the cursor above the bar at the foot (its scroll-margin is in quick-bill.css). WebKit doesn't scroll one that is on
- * screen but behind the bar, and the page can change height after any browser's own scroll (a row added, the figures arriving). Only a box
- * reached by keyboard or script, or typed in: a clicked button would move from under the pointer. */
-function keepClearOfBar(bill: HTMLElement | null) {
-  if (bill === null) return undefined;
-  const clear = () => {
-    const box = document.activeElement;
-    if (box !== null && bill.contains(box) && box.matches(':focus-visible') && box.closest('.kit-save-bar') === null) box.scrollIntoView({ block: 'nearest' });
-  };
-  const watch = new ResizeObserver(clear);
-  watch.observe(bill);
-  const bar = bill.querySelector('.kit-save-bar');
-  if (bar !== null) watch.observe(bar);
-  bill.addEventListener('focusin', clear);
-  return () => { watch.disconnect(); bill.removeEventListener('focusin', clear); };
-}
 
 /** The form, in two steps: the products on the ticket, then payment (how it is paid, Validate). `refused` is set when a
  * save was refused in a way a hold answers; `figures` are the preview's, kept by the page. */
