@@ -106,6 +106,22 @@ export async function returnedOf(ctx: Ctx, lines: readonly { id: string; picks: 
   return back;
 }
 
+/** Each of the caller's delivery lines' serials less those a posted delivery return took back: what was left to bill.
+ * Goods back on a credit note stay, as their invoice billed them (D-015). */
+export async function billableSerials(ctx: Ctx, deliveryLineIds: readonly string[]): Promise<Map<string, string[]>> {
+  if (deliveryLineIds.length === 0) return new Map();
+  const tx = salesTx(ctx);
+  const sent = await tx.select({ id: deliveryLines.id, picks: deliveryLines.picks }).from(deliveryLines)
+    .where(inArray(deliveryLines.id, [...deliveryLineIds]));
+  const back = await tx.select({ line: deliveryReturnLines.deliveryLineId, picks: deliveryReturnLines.picks }).from(deliveryReturnLines)
+    .innerJoin(deliveryReturns, and(eq(deliveryReturns.id, deliveryReturnLines.returnId), eq(deliveryReturns.status, 'posted')))
+    .where(inArray(deliveryReturnLines.deliveryLineId, [...deliveryLineIds]));
+  return new Map(sent.map((l) => {
+    const came = new Set(back.filter((r) => r.line === l.id).flatMap((r) => picksOf(r.picks).serials.map(serialKey)));
+    return [l.id, picksOf(l.picks).serials.filter((x) => !came.has(serialKey(x)))];
+  }));
+}
+
 /**
  * What a party has been delivered and not yet invoiced, at its selling value with GST (M3-07's credit exposure, counted
  * once): its posted deliveries' lines less what's been taken back and what's been invoiced.

@@ -17,8 +17,11 @@ const q = (s: string) => quantityString().parse(s);
 
 /** `run` commits its work as the staff member the test acts as; `su` is the superuser's pool; `DATE` the business day. */
 export async function postedDelivery(run: <T>(fn: (ctx: Ctx) => Promise<T>) => Promise<T>, su: pg.Pool, DATE: string,
-  condition?: UnitCondition, o: { gst?: string; hsn?: string; rate?: string } = {}) {
-  const serial = condition === undefined ? undefined : `SN-${tag()}`;
+  condition?: UnitCondition, o: { gst?: string; hsn?: string; rate?: string; units?: number; chassis?: boolean } = {}) {
+  const serials = condition === undefined ? [] : Array.from({ length: o.units ?? 1 }, () => `SN-${tag()}`);
+  const serialised = serials.length > 0;
+  const stocked = q(String(serialised ? serials.length : 2));
+  const sold = q(String(serials.length || 1));
   const made = await run(async (ctx) => {
     await openFinancialYear(ctx, DATE);
     const { id: partyId } = await addParty(ctx, { name: `Party ${tag()}`, kinds: ['customer'], gstin: null, pan: null, composition: false,
@@ -29,23 +32,23 @@ export async function postedDelivery(run: <T>(fn: (ctx: Ctx) => Promise<T>) => P
     await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse(o.gst ?? '5'), source: 'Notification 1/2017-CT(R)', note: null,
       reason: 'Test' });
     const { id: itemId } = await addItem(ctx, { sku: `I-${tag()}`, name: 'Scooter', categoryId, hsn, unit: 'NOS', barcode: null,
-      serialised: serial !== undefined, hasChassis: false, purchasePrice: unitPriceString().parse('1') });
+      serialised, hasChassis: o.chassis === true, purchasePrice: unitPriceString().parse('1') });
     const { id: placeId } = await addPlace(ctx, { code: `L${tag()}`, name: `Store ${tag()}`, kind: 'store' });
     await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId, locationId: placeId,
-      qty: q(serial === undefined ? '2' : '1'), rate: unitPriceString().parse('61250'), batches: [{ batchNo: 'B1', qty: q(serial === undefined ? '2' : '1') }],
-      ...(serial === undefined ? {} : { units: [{ serialNo: serial, condition: condition ?? 'new' }] }) }] });
+      qty: stocked, rate: unitPriceString().parse('61250'), batches: [{ batchNo: 'B1', qty: stocked }],
+      ...(serialised ? { units: serials.map((serialNo) => ({ serialNo, condition: condition ?? 'new', ...(o.chassis === true ? { chassisNo: `CH${serialNo}` } : {}) })) } : {}) }] });
     return { partyId, itemId, placeId };
   });
   await priceListFrom(su, DATE, { [made.itemId]: o.rate ?? '80000' }, { partyId: made.partyId });
   const { rows: [batch] } = await su.query<{ id: string }>('select id from radcore.batches where item_id = $1', [made.itemId]);
   return run(async (ctx) => {
     const { id: orderId } = await addOrder(ctx, { partyId: made.partyId, businessDate: DATE, notes: null, lines: [{ itemId: made.itemId,
-      qty: q('1'), rate: unitPriceString().parse(o.rate ?? '80000'), discountPercent: percentString({ max: '100' }).parse('0') }] });
+      qty: sold, rate: unitPriceString().parse(o.rate ?? '80000'), discountPercent: percentString({ max: '100' }).parse('0') }] });
     await confirmOrderNow(ctx, { id: orderId });
     const orderLineId = (await getOrderById(ctx, { id: orderId })).lines[0]?.id ?? '';
     const { id } = await addDelivery(ctx, { orderId, locationId: made.placeId, businessDate: DATE, notes: null,
-      lines: [{ orderLineId, qty: q('1'), batches: [{ batchId: batch?.id ?? '', qty: q('1') }], serials: serial === undefined ? [] : [serial] }] });
+      lines: [{ orderLineId, qty: sold, batches: [{ batchId: batch?.id ?? '', qty: sold }], serials }] });
     await postDeliveryNow(ctx, { id });
-    return { partyId: made.partyId, itemId: made.itemId, deliveryId: id, deliveryLineId: (await getDeliveryById(ctx, { id })).lines[0]?.id ?? '' };
+    return { partyId: made.partyId, itemId: made.itemId, serials, deliveryId: id, deliveryLineId: (await getDeliveryById(ctx, { id })).lines[0]?.id ?? '' };
   });
 }

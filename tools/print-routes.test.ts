@@ -153,6 +153,32 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
     }
   }, 60_000);
 
+  // RAD-278: the invoice names the state (D-025), shows a discount (D-107) and the units it bills (D-015).
+  it('prints the state by name, a line’s discount, and the units a whole line bills, none on a part', async () => {
+    const at = await postedDelivery(run, su, DATE, 'new', { units: 2, chassis: true });
+    const billing = async (qty: string) => {
+      let out = { words: '', discounted: '' };
+      await run(async (ctx) => {
+        await setCompanyProfile(ctx, COMPANY);
+        const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+          lines: [{ deliveryLineId: at.deliveryLineId, qty: q(qty) }] });
+        await postInvoiceNow(ctx, { id });
+        const m = await invoicePrint.read(ctx, id);
+        const words = (x: typeof m) => JSON.stringify(invoicePrint.layout(x, 'a4'));
+        out = { words: words(m), discounted: words({ ...m, lines: m.lines.map((l) => ({ ...l, discountPercent: '10.00' })) }) };
+        throw new RolledBack();
+      }).catch((e: unknown) => {
+        if (!(e instanceof RolledBack)) throw e;
+      });
+      return out;
+    };
+    const whole = await billing('2');
+    expect(whole.words).toContain('["Place of supply","Maharashtra (27)"]');
+    for (const s of at.serials) expect(whole.words).toContain(`Serial ${s}, chassis CH${s}`);
+    expect([whole.words.includes('Disc.'), whole.discounted.includes('"Disc."'), whole.discounted.includes('"10%"')]).toEqual([false, true, true]);
+    expect((await billing('1')).words).not.toContain('Serial ');
+  }, 60_000);
+
   // RAD-161 (ADR-010 §12, RC-116, Rule 48(4)): the e-invoice, entered once, prints its IRN and acknowledgement, and its
   // signed QR as a QR code drawn in the print thread while the IRN is live; a live IRN blocks cancelling the invoice.
   it('prints an e-invoice’s IRN and its QR while live, refuses a second entry, and cancels the invoice only once the IRN is', async () => {

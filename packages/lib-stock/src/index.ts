@@ -28,7 +28,7 @@ export { addPlace, checkPlace, isServiceBay, listPlaces, updatePlace } from './s
 export { placeNames } from './services/moves-lines.ts';
 export { stockSheets } from './sheets.ts';
 export {
-  postUnitEvents, releasePromises, serialKey, soldCondition, soldUnits, unitFor, unitOwners, type InUnitEvent, type MoveUnitEvent, type OutUnitEvent,
+  chassisNumbers, postUnitEvents, releasePromises, serialKey, soldCondition, soldUnits, unitFor, unitOwners, type InUnitEvent, type MoveUnitEvent, type OutUnitEvent,
   type UnitChange, type UnitOnLine,
 } from './engine/units.ts';
 export {

@@ -72,6 +72,14 @@ export async function unitOwners(ctx: Ctx, itemId: string, serials: readonly str
   return new Map(rows.map((r) => [r.key, r.ownership]));
 }
 
+/** The chassis numbers of these units, keyed `itemId:serialKey`; a unit with none is left out (a printout's, D-015). */
+export async function chassisNumbers(ctx: Ctx, named: readonly { itemId: string; serialNo: string }[]): Promise<Map<string, string>> {
+  if (named.length === 0) return new Map();
+  const rows = await stockTx(ctx).select({ itemId: units.itemId, key: units.serialKey, chassisNo: units.chassisNo }).from(units)
+    .where(or(...named.map((u) => and(eq(units.itemId, u.itemId), eq(units.serialKey, serialKey(u.serialNo))))));
+  return new Map(rows.flatMap((r) => (r.chassisNo === null ? [] : [[`${r.itemId}:${r.key}`, r.chassisNo] as const])));
+}
+
 /** The serialised items among `itemIds`. */
 export async function serialisedItems(ctx: Ctx, itemIds: readonly string[]): Promise<Set<string>> {
   if (itemIds.length === 0) return new Set();
