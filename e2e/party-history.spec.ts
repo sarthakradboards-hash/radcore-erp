@@ -169,7 +169,9 @@ test('an order with two couriers keeps each fact beside its heading, long names 
     body.items = [['D-1', 'Blue Dart'], ['D-2', long]].map(([number, name]) => ({ id: number, number, status: 'posted', courier: { name, trackingNumber: null } }));
     await route.fulfill({ json: body });
   });
-  const { items } = (await (await page.request.get(`/api/sales/orders?input=${enc({ partyId })}`)).json()) as { items: { id: string }[] };
+  const list = await page.request.get(`/api/sales/orders?input=${enc({ filter: { partyId }, limit: 20 })}`);
+  expect(list.status(), await list.text()).toBe(200);
+  const { items } = (await list.json()) as { items: { id: string }[] };
   await page.goto(`/sales/orders/${items[0]!.id}`);
   const facts = page.locator('dl.admin-facts[aria-label="Facts"]');
   await expect(facts).toContainText('Blue Dart');
