@@ -25,7 +25,6 @@ export const arrivalSchema = z.object({
   orderId: z.string().min(1, t('inward.form.order.required')).pipe(shape.orderId),
   businessDate: shape.businessDate,
   locationId: z.string().min(1, t('inward.form.place.none')).pipe(shape.locationId),
-  rejectsLocationId: z.string().min(1, t('inward.form.place.none')).pipe(shape.rejectsLocationId),
   supplierRef: emptyIsNull(shape.supplierRef),
   notes: emptyIsNull(shape.notes),
   lines: z.array(line).min(1, t('inward.form.lines.none')).max(200, t('inward.form.lines.max')),
@@ -36,7 +35,7 @@ export type ArrivalLine = ArrivalInput['lines'][number];
 
 /** What a new arrival starts from: today, nothing chosen. */
 export const NEW_ARRIVAL: ArrivalInput = {
-  orderId: '', businessDate: indiaDate(new Date()), locationId: '', rejectsLocationId: '', supplierRef: '', notes: '', lines: [],
+  orderId: '', businessDate: indiaDate(new Date()), locationId: '', supplierRef: '', notes: '', lines: [],
 };
 
 /** The hint under a line's quantity: what its order line asked for and has had so far. Empty when the order couldn't be read. */

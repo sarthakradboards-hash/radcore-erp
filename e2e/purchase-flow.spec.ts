@@ -247,14 +247,8 @@ async function receive(page: Page, o: { fills: string; units: string[]; first: b
   await expect(page).toHaveURL(/\/purchases\/receipts\/new\?orderId=/);
   // Only what is still to come is filled in.
   await expect(line(page).getByLabel('Received')).toHaveValue(o.fills);
-  if (o.first) {
-    await line(page).getByLabel('Received').fill(String(o.units.length));
-    await page.getByLabel('Accepted goods go to').selectOption({ label: STORE });
-    await page.getByLabel('Rejected goods go to').selectOption({ label: REJECTS });
-  } else {
-    await page.getByLabel('Accepted goods go to').selectOption({ label: STORE });
-    await page.getByLabel('Rejected goods go to').selectOption({ label: REJECTS });
-  }
+  if (o.first) await line(page).getByLabel('Received').fill(String(o.units.length));
+  await page.getByLabel('Accepted goods go to').selectOption({ label: STORE });
   await btn(page, 'Save the arrival').click();
   await expect(page).toHaveURL(/\/purchases\/receipts\/[0-9a-f-]{36}$/);
   const path = new URL(page.url()).pathname;
