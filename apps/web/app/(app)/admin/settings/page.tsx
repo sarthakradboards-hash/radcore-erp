@@ -32,7 +32,7 @@ export default function SettingsPage() {
     <>
       <h1>{t('admin.settings.title')}</h1>
       <p>{t('admin.settings.intro')}</p>
-      <Table caption={t('admin.settings.title')} rows={rows} rowKey={(s) => s.key} columns={[
+      <Table stack caption={t('admin.settings.title')} rows={rows} rowKey={(s) => s.key} columns={[
         { header: t('admin.settings.col.setting'), cell: (s) => <><strong>{s.label}</strong><br />{s.description}</> },
         { header: t('admin.settings.col.value'), cell: (s) => <SettingValue input={s.input} value={s.value} /> },
         { header: t('admin.settings.col.default'), cell: (s) => <SettingValue input={s.input} value={s.default} /> },

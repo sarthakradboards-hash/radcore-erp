@@ -48,7 +48,7 @@ export default function NumberSeriesPage() {
     <>
       <h1>{t('admin.series.title')}</h1>
       <p>{t('admin.series.intro', { year: thisYear.label })}</p>
-      <Table caption={t('admin.series.title')} rows={data.series} rowKey={(s) => s.key} columns={[
+      <Table stack caption={t('admin.series.title')} rows={data.series} rowKey={(s) => s.key} columns={[
         { header: t('admin.series.col.series'), cell: (s) => s.label },
         { header: t('admin.series.col.thisYear', { year: thisYear.label }), cell: (s) => s.prefixThisYear },
         { header: t('admin.series.col.nextYear', { year: nextYear.label }), cell: (s) => s.prefixNextYear },
