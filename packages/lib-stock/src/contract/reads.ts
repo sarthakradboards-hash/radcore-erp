@@ -38,7 +38,7 @@ const valuationFilter = z.object({ asAt: dateString().optional(), itemId: idStri
 export const stockValuationContract = sessionContract('GET', '/reports/stock-valuation', 'reports:read', {
   tx: { readOnly: true, isolation: 'repeatable read' },
   input: listInput(valuationFilter),
-  output: listOf(listStockOnHand.output.shape.items.element.extend({ rate: cost(unitPriceString({ signed: true })).nullable() }))
+  output: listOf(listStockOnHand.output.shape.items.element.omit({ held: true }).extend({ rate: cost(unitPriceString({ signed: true })).nullable() }))
     .extend({ asAt: dateString(), totals: z.object({ value: cost(moneyString({ signed: true })) }) }),
 });
 
