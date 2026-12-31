@@ -97,7 +97,7 @@ export default function PayrollPage() {
         {hint === undefined ? null : <span id="pr-month-hint">{hint}</span>}{' '}
         <button type="submit" className="kit-button" disabled={month === '' || wrong || prepare.isPending}>{t('hr.pr.prepare')}</button>
       </form>
-      {wrong ? <p id="pr-month-error" role="status" className="kit-field-error">{t('kit.form.partialMonth')}</p> : null}
+      {wrong ? <p id="pr-month-error" role="status" className="kit-field-error">{t('kit.form.wrongMonth')}</p> : null}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       {months.error instanceof ApiError && months.error.status === 403
         ? <p role="status">{t('hr.pr.noAccess')}</p>

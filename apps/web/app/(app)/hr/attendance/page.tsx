@@ -42,7 +42,7 @@ export default function AttendancePage() {
         aria-describedby={[whole ? '' : 'month-error', hint === undefined ? '' : 'month-hint'].join(' ').trim() || undefined}
         onChange={(e) => { const v = e.target.value; setTyped(v); if (attendanceMonth.input.safeParse({ month: v }).success) setMonth(v); }} /></label>
       {hint === undefined ? null : <p id="month-hint">{hint}</p>}
-      {whole ? null : <p id="month-error" role="status" className="kit-field-error">{t('kit.form.partialMonth')}</p>}
+      {whole ? null : <p id="month-error" role="status" className="kit-field-error">{t(typed === '' ? 'kit.form.partialMonth' : 'kit.form.wrongMonth')}</p>}
       <DataTable caption={t('hr.att.title')} columns={columns} rowKey={(r) => r.id} empty={t('hr.att.empty')} list={wholeList(q, (d) => d.items)} />
     </>
   );

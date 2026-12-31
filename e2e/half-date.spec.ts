@@ -205,7 +205,7 @@ for (const [path, button] of [['/hr/attendance', null], ['/hr/payroll', 'Prepare
     await page.goto(path);
     const box = page.getByLabel('Month', { exact: true });
     await box.fill('2026-13');
-    await expect(box).toHaveAccessibleDescription(/Type both the month and the year\./);
+    await expect(box).toHaveAccessibleDescription(/Type a real month, as YYYY-MM\./);
     if (button !== null) await expect(page.getByRole('button', { name: button })).toBeDisabled();
     await expect(page.getByText('Loading…')).toHaveCount(0);
   });
