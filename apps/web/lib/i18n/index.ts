@@ -229,6 +229,7 @@ export const core = {
   'signIn.useApp': 'Use the authenticator app instead',
   'signIn.enrolIntro': 'Your role needs a second step at sign-in. Scan this code with an authenticator app, then enter the code it shows.',
   'signIn.enrolConfirm': 'Turn on and continue',
+  'signIn.codesTitle': 'Save your recovery codes',
   'signIn.codesIntro': 'Save these recovery codes somewhere safe. Each one signs you in once if you lose your phone. They won’t be shown again.',
   'signIn.codesSaved': 'I’ve saved them, continue',
   'signedOut.title': 'You’ve been signed out',

@@ -17,7 +17,7 @@ export function ChangePassword() {
     <>
       {ended !== null ? <p role="status">{t('password.changed', { count: String(ended) })}</p> : null}
       <Form schema={changePassword.input} defaultValues={{ currentPassword: '', newPassword: '' }} saved={t('password.changedShort')}
-        aria-labelledby="page-title"
+        aria-label={t('password.title')}
         onSubmit={async (values) => setEnded((await change.submit(values)).otherSessionsEnded)}>
         <TextField name="currentPassword" label={t('password.current')} type="password" autoComplete="current-password"
           maxLength={PASSWORD_MAX_LENGTH} />

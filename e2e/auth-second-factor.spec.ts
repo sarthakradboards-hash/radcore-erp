@@ -30,6 +30,8 @@ for (const role of ['owner', 'admin']) {
 
     const codes = page.locator('.recovery-codes li');
     await expect(codes).toHaveCount(10);
+    // The heading says what this step asks for, not "Sign in".
+    await expect(page.getByRole('heading', { level: 1, name: 'Save your recovery codes' })).toBeVisible();
     const recovery = (await codes.allInnerTexts()).map((c) => c.trim());
     // At 320 px: each code on one line, inside its own row and the card, none printed over another.
     await page.setViewportSize({ width: 320, height: 700 });
