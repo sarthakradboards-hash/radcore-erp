@@ -114,7 +114,7 @@ test('places are named in the list, picked by name and saved as ids, at 320 px',
 });
 
 test('an account and the price list are picked and shown by name', async ({ page, baseURL }) => {
-  const values: Record<string, string> = {};
+  const values: Record<string, unknown> = {};
   const { admin, saved, create } = await open(page, baseURL!, values);
   const res = await admin.get('/api/money-accounts?input=%7B%7D');
   const { items } = (await res.json()) as { items: { id: string; name: string }[] };
