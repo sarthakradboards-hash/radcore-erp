@@ -300,6 +300,26 @@ test.describe('as someone who may leave the Counter customer a balance', () => {
   });
 });
 
+test('a page that changes height does not take back someone who has scrolled away from the box', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 640 });
+  await startBill(page, '100.00');
+  const rate = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
+  const grow = () => page.evaluate(() => {
+    const more = document.createElement('div');
+    more.style.blockSize = '1500px';
+    document.querySelector('.bill')!.append(more);
+    return new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  });
+  await rate.focus();
+  await grow(); // room to scroll the box off the screen
+  await page.mouse.move(180, 300);
+  await page.mouse.wheel(0, 3000);
+  await expect(rate).not.toBeInViewport();
+  const at = await page.evaluate(() => scrollY);
+  await grow();
+  expect(await page.evaluate(() => scrollY)).toBe(at);
+});
+
 // quick-bill is not one of the WebKit project's files, so this one opens WebKit itself and keeps this file's seed.
 test('in WebKit a ticket line’s remove button covers no other control, and a large amount is not cut on a phone', async ({ playwright, baseURL }) => {
   const webkit = await playwright.webkit.launch();
