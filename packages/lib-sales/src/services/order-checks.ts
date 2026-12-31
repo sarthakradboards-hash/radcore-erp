@@ -73,6 +73,9 @@ export const orderOverride = overrideApproval({
   kind: 'sales-order-override',
   table: 'sales_orders',
   parts: ['sales_order_lines'],
+  // A list price is for who may see prices: the sent copy leaves it out, the hashed one keeps it (RAD-277).
+  shown: (ctx, v) => ctx.can('prices:read') ? v : { ...v, figures: figuresOf(v.figures as Order, (v.figures as { lines: Line[] }).lines
+    .map((l) => ({ ...l, listRate: null, listTaxInclusive: null }))) },
   read: readOrder,
   // It records what was approved; confirming the order is its maker's next step. A held quick bill's figure is with its
   // planned payments taken, as readOrder judges it (the architect on RAD-135).

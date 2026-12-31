@@ -6,7 +6,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { AppError, decideApproval, rowsWithTexts, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, rowsWithTexts, showApproval, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   acceptQuoteNow, addOrder, addQuote, askOrderOverride, orderOverride, cancelOrderNow, dropOrder, changeOrder, changeQuote, closeOrderNow, confirmOrderNow, getOrderById, getQuoteById,
@@ -262,6 +262,13 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     const refused = await run((ctx) => confirmOrderNow(ctx, { id }), maker).then(() => null, (e: unknown) => e as AppError);
     expect(refused?.issues.map((i) => i.code)).toEqual(['over_discount']);
     const request = await run((ctx) => askOrderOverride(ctx, { id }), maker);
+    // The sent copy holds the list price only for who may see prices; the hash is of the whole one for both (RAD-277).
+    const seen = (who: typeof approver) => run((ctx) => showApproval(ctx, orderOverride, request.id), who);
+    const bare = await seen(approver);
+    const priced = await seen({ ...approver, permissions: [...approver.permissions, 'prices:read'] } as typeof approver);
+    const listRates = (a: typeof bare) => (a.version as { figures: { lines: { listRate: string | null }[] } }).figures.lines.map((l) => l.listRate);
+    expect([listRates(bare), listRates(priced).map(Number)]).toEqual([[null], [61250]]);
+    expect([bare.currentHash, bare.changed, priced.changed]).toEqual([priced.currentHash, false, false]);
     await run((ctx) => decideApproval(ctx, orderOverride, request.id, { decision: 'approve', versionHash: request.versionHash }), approver);
     expect((await run((ctx) => confirmOrderNow(ctx, { id }), maker)).number).toMatch(/^SO\//);
   });
