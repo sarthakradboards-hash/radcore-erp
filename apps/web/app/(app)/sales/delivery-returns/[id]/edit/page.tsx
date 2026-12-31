@@ -1,6 +1,5 @@
 'use client';
 // Editing a draft delivery return (RAD-125): it is rewritten whole. A posted return is never edited (it is cancelled).
-import { PageState } from '../../../../../../components/ui/page-state.tsx';
 import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getDeliveryReturn, listDeliveryReturns, updateDeliveryReturn } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
@@ -12,6 +11,7 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../../admin/decimal.ts';
 import { ReturnForm } from '../../return-form.tsx';
 import { batchKey } from '../../return-values.ts';
+import { MayNotSave } from '../../../../may-save.tsx';
 
 export default function EditDeliveryReturnPage() {
   const { id } = useParams<{ id: string }>();
@@ -21,7 +21,7 @@ export default function EditDeliveryReturnPage() {
   const update = useApiMutation(updateDeliveryReturn, { invalidates: [getDeliveryReturn, listDeliveryReturns] });
   const ret = q.data;
   const back = <p><Link href={`/sales/delivery-returns/${id}`}>{t('sales.back')}</Link></p>;
-  if (!mayWrite) return <PageState title={t('state.noAccess')} action={back}><p>{t('sales.return.err.forbidden')}</p></PageState>;
+  if (!mayWrite) return <MayNotSave action={back} />;
   // A failed re-read keeps the form and what was typed in it: only a first read that fails replaces it.
   if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (ret === undefined) return <p>{t('loading')}</p>;

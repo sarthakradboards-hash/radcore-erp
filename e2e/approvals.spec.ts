@@ -83,6 +83,7 @@ test('a person who may approve two kinds reaches both from Home', async ({ page 
   await expect(page.getByRole('region', { name: 'Waiting for you' }).getByRole('link', { name: new RegExp(CASH) })).toBeVisible();
   await press(page, 'link', 'All approvals');
   await expect(page.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible();
+  await expect(page.locator('.shell-app')).toHaveText('Approvals');
   await expect(page.getByRole('table', { name: CASH })).toBeVisible();
   await expect(page.getByRole('table', { name: PRICES })).toBeVisible();
   await expect(page.getByText('Nothing is waiting.')).toBeHidden();
