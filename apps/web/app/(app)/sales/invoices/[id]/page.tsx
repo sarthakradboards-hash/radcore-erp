@@ -4,7 +4,7 @@
 // edited, posted (the checks run; when they find issues the dialog names them and offers to ask for an override) or
 // deleted. A posted invoice is cancelled with a date and a reason, which mirrors its entry and opens its deliveries for
 // invoicing again. invoices:write and invoices:cancel are the server's keys; it says whether the status still allows it.
-import { dateString, formatDate, formatMoment, formatMoney, indiaDate, isMasked, stateName, type Masked } from '@radcore/lib-common';
+import { dateString, formatDate, formatMoment, formatMoney, indiaDate, isMasked, stateName, type Masked, formatRate } from '@radcore/lib-common';
 import { cancelInvoice, deleteInvoice, getInvoice, listInvoices, postInvoice, printInvoice, requestInvoiceOverride } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -20,7 +20,7 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { asPrice, asWritten } from '../../../admin/decimal.ts';
+import { asWritten } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { SALES_MESSAGES } from '../../shared.tsx';
@@ -31,7 +31,7 @@ import { SendInvoice } from '../../send-invoice.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useInvoicePayment } from '../register-payment.tsx';
 import { JournalButton, PaymentBadge } from '../../../payment-status.tsx';
-import { rowsAmong } from '../../text-rows.tsx';
+import { rowsAmong, textCell } from '../../text-rows.tsx';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelInvoice.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
@@ -47,8 +47,11 @@ function Totals({ i }: { i: Invoice }) {
     [t('sales.invoice.total'), formatMoney(i.total)],
   ];
   return (
-    <dl className="admin-facts" aria-label={t('sales.invoice.totals', { number: i.number ?? t('sales.draft') })}>
-      {rows.map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}
+    <dl className="admin-facts record-totals" aria-label={t('sales.invoice.totals', { number: i.number ?? t('sales.draft') })}>
+      {rows.map(([label, value]) => {
+        const grand = label === t('sales.invoice.total') ? 'record-grand' : undefined;
+        return <Fragment key={label}><dt className={grand}>{label}</dt><dd className={grand}>{value}</dd></Fragment>;
+      })}
     </dl>
   );
 }
@@ -62,17 +65,16 @@ function Lines({ i }: { i: Invoice }) {
   const num = (f: (l: Invoice['lines'][number]) => ReactNode) => (r: Row): ReactNode => ('line' in r ? f(r.line) : '');
   return (
     <Table caption={i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })} rows={rows} rowKey={(r) => ('line' in r ? r.line.id : `${r.kind}-${rows.indexOf(r)}`)} stack columns={[
-      { header: t('sales.line.item'), cell: (r) => ('line' in r ? <>{r.line.name} ({r.line.sku})</>
-        : r.kind === 'section' ? <strong>{r.text}</strong> : <span className="record-note">{r.text}</span>) },
+      { header: t('sales.line.item'), cell: (r) => ('line' in r ? <>{r.line.name} ({r.line.sku})</> : textCell(r)) },
       condition && { header: t('sales.invoice.col.condition'), cell: num((l) => l.unitCondition === null ? '' : t(`sales.invoice.condition.${l.unitCondition}`)) },
       { header: t('sales.invoice.hsn'), cell: num((l) => l.hsn ?? '') },
       { header: t('sales.line.qty'), numeric: true, cell: num((l) => asWritten(l.qty)) },
-      { header: t('sales.line.rate'), numeric: true, cell: num((l) => asPrice(l.rate)) },
+      { header: t('sales.line.rate'), numeric: true, cell: num((l) => formatRate(l.rate)) },
       { header: t('sales.line.discount'), numeric: true, cell: num((l) => asWritten(l.discountPercent)) },
       { header: t('sales.invoice.taxable'), numeric: true, cell: num((l) => money(l.taxable)) },
       { header: t('sales.invoice.cgst'), numeric: true, cell: num((l) => money(l.cgst)) },
       { header: t('sales.invoice.sgst'), numeric: true, cell: num((l) => money(l.sgst)) },
-      { header: t('sales.invoice.igst'), numeric: true, cell: num((l) => money(l.igst)) },
+      { header: t('sales.invoice.igst'), numeric: true, quietZero: true, cell: num((l) => money(l.igst)) },
       { header: t('sales.invoice.lineTotal'), numeric: true, cell: num((l) => money(l.lineTotal)) },
     ]} />
   );
