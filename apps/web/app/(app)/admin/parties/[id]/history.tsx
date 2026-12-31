@@ -24,6 +24,7 @@ import { numberText as purchaseNumberText, showCost, statusName } from '../../..
 import type { BookingRow } from '../../../sales/bookings/shared.ts';
 import type { CreditRow } from '../../../sales/credit-notes/shared.tsx';
 import type { DeliveryRow, ReturnRow } from '../../../sales/deliveries/shared.tsx';
+import { listTotal } from '../../../sales/invoices/list-total.tsx';
 import type { InvoiceRow } from '../../../sales/invoices/shared.ts';
 import { numberText, type OrderRow, type QuoteRow } from '../../../sales/shared.tsx';
 
@@ -81,7 +82,7 @@ const deliveryColumns: Column<DeliveryRow>[] = [
 ];
 const invoiceColumns: Column<InvoiceRow>[] = [
   numberLink('/sales/invoices'), date(),
-  { id: 'total', header: t('sales.invoice.col.total'), numeric: true, cell: (r) => formatMoney(r.total) },
+  { id: 'total', header: t('sales.invoice.col.total'), numeric: true, cell: listTotal },
   { id: 'status', header: t('sales.status'), cell: (r) => t(`sales.invoice.status.${r.status}`) },
   { id: 'payment', header: t('books.pay.paid.label'), cell: (r) => (r.paymentStatus === null ? '' : <PaymentBadge status={r.paymentStatus} />) },
 ];

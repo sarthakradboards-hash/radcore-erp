@@ -47,6 +47,8 @@ const listRow = header.extend({ paymentStatus: paymentStatus().nullable() });
 // The buyer's and ship-to addresses are personal data, as on the party (RAD-40): shown to whoever sees a party's contact
 // details (parties:contact) or holds pii:read, and a look at them is logged against the invoice.
 const invoice = piiRecord('invoices', header.extend({
+  /** Why a draft's tax can't be worked out yet, as on a quote; null otherwise (RAD-277). */
+  note: z.string().nullable(),
   /** As a list row's (RAD-223): null for a draft or cancelled invoice. */
   paymentStatus: paymentStatus().nullable(),
   texts: z.array(textIn),
