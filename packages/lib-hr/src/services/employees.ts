@@ -7,7 +7,7 @@ import { normaliseEmail, normalisePhone } from '@radcore/lib-common';
 import { AppError, decodeCursor, encodeCursor, sortedCursor, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
-import type { addEmployee, listEmployees, updateEmployee } from '../contract.ts';
+import type { addEmployee, listEmployees, suggestEmployeeCode, updateEmployee } from '../contract.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -67,6 +67,33 @@ export async function addPerson(ctx: Ctx, input: In<typeof addEmployee>): Promis
   }).returning({ id: employees.id }));
   if (row === undefined) throw new Error('the insert returned no row');
   return { id: row.id };
+}
+
+// Words or numbers ending in "-", then letters, then the number: "EMP-009", "007", "RB-S12". Anything else has no next.
+const NUMBERED = /^((?:[A-Za-z0-9]+-)*[A-Za-z]*)([0-9]+)$/;
+
+/** One past the highest code of the most used prefix, its leading zeros kept ("EMP-009" gives "EMP-010"). */
+export function nextCode(codes: readonly string[]): string | null {
+  const shapes = new Map<string, { used: number; top: bigint; prefix: string; width: number }>();
+  for (const code of codes) {
+    const [, prefix, digits] = NUMBERED.exec(code) ?? [];
+    if (prefix === undefined || digits === undefined) continue;
+    const s = shapes.get(prefix.toLowerCase()) ?? { used: 0, top: -1n, prefix, width: 0 };
+    s.used += 1;
+    if (BigInt(digits) > s.top) Object.assign(s, { top: BigInt(digits), prefix, width: digits.length });
+    shapes.set(prefix.toLowerCase(), s);
+  }
+  const [usual] = [...shapes.values()].sort((a, b) => b.used - a.used || (b.top > a.top ? 1 : -1));
+  if (usual === undefined) return null;
+  const next = usual.prefix + String(usual.top + 1n).padStart(usual.width, '0');
+  return next.length > 20 ? null : next; // the contract's longest code
+}
+
+/** GET /hr/employee-code (employees:write). Those who left count too, so their codes are not offered again. */
+export async function suggestCode(ctx: Ctx): Promise<Out<typeof suggestEmployeeCode>> {
+  // shortcut: reads every code; work it out in SQL if employees ever run to many thousands.
+  const rows = await hrTx(ctx).select({ code: employees.code }).from(employees);
+  return { code: nextCode(rows.map((r) => r.code)) };
 }
 
 /** PATCH /hr/employees/:id (employees:write). */
