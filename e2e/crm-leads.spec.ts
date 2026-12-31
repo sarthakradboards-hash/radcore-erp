@@ -6,6 +6,7 @@ import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { inMore } from './more.ts';
 import { stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
@@ -165,7 +166,7 @@ test('a phone two customers share asks which; a card moves by keyboard; lost tak
   await btn(page, 'Mark as won').press('Enter');
   await expect(bar(page).last()).toHaveText('Converted (now)');
   await expect(page.getByRole('heading', { level: 1, name })).toBeFocused();
-  await btn(page, 'Mark as lost').click();
+  await inMore(page, 'Mark as lost');
   await lost.getByLabel('Why it was lost').selectOption({ label: REASON });
   await lost.getByRole('button', { name: 'Move it' }).click();
   await expect(bar(page)).toHaveText(['Lost (now)']);
@@ -189,7 +190,7 @@ test('a declined quote lets the lead be quoted again; a GSTIN the found customer
   await quoteLead(page);
   await btn(page, 'Mark as sent').click();
   await page.getByRole('dialog').getByRole('button', { name: 'Mark as sent' }).click();
-  await btn(page, 'Close it').click();
+  await inMore(page, 'Close it');
   await page.getByRole('dialog').getByRole('button', { name: 'Close it' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
 

@@ -4,7 +4,7 @@
 import { purchaseBillLines, purchaseBills, purchaseOrderLines, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
 import { categoryPairs, defaultTdsSection, getCompanyProfile, onOpeningBill } from '@radcore/lib-accounts';
 import { dec, percentString, roundMoney, type Decimal, type In, type Money, type Out } from '@radcore/lib-common';
-import { gstRateFor, isReverseCharge, lineTax, placeOfSupply, rcmRulesOn, totalsOf, type LineTax, type RcmParty } from '@radcore/lib-gst';
+import { gstRateFor, isReverseCharge, lineTax, namingItem, placeOfSupply, rcmRulesOn, totalsOf, type LineTax, type RcmParty } from '@radcore/lib-gst';
 import { AppError, defineSeries, defineSetting, listScope, readyFile, rowOf, today, type Ctx } from '@radcore/lib-platform';
 import { checkQuantity, itemLabels, jobWorkLinesFor } from '@radcore/lib-stock';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -177,7 +177,8 @@ type Taxed = LineTax & { gstRate: string; gstRateSource: string; reverseCharge: 
  * or its charge's HSN or SAC; the supplier sells, we buy, so the place of supply is ours (§7, as a PO's). A charge under
  * reverse charge on that date (ADR-010 §4) carries no tax of the supplier's: its tax is ours, by the same heads, and an
  * overseas supplier's (state 96) is always IGST. Any other line of a supplier that isn't regular is at 0 (§7a). */
-export async function amountsOf(ctx: Ctx, supplier: RcmParty & { stateCode: string; composition: boolean }, on: string, lines: readonly (typeof purchaseBillLines.$inferSelect)[]) {
+export async function amountsOf(ctx: Ctx, supplier: RcmParty & { stateCode: string; composition: boolean }, on: string,
+  lines: readonly Pick<typeof purchaseBillLines.$inferSelect, 'kind' | 'itemId' | 'qty' | 'rate' | 'hsn' | 'amount'>[]) {
   const { company } = await getCompanyProfile(ctx);
   if (company === null) throw new AppError('company_profile_incomplete', 'Set the company’s GSTIN, address and state to work out the GST');
   const place = placeOfSupply(supplier.stateCode, company.stateCode, null);
@@ -189,7 +190,8 @@ export async function amountsOf(ctx: Ctx, supplier: RcmParty & { stateCode: stri
     const hsn = l.kind === 'goods' ? labels.get(l.itemId ?? '')?.hsn ?? '' : l.hsn ?? '';
     // Reverse charge first: our tax is owed at the real rate, whatever the supplier can charge.
     const ours = l.kind === 'charge' && isReverseCharge(hsn, supplier, on, rules);
-    const rate = await (ours ? gstRateFor(ctx, hsn, on) : supplierRateFor(ctx, supplier, hsn, on)).catch(at(['lines', n]));
+    const rate = await (ours ? gstRateFor(ctx, hsn, on) : supplierRateFor(ctx, supplier, hsn, on))
+      .catch(namingItem(labels.get(l.itemId ?? '')?.name)).catch(at(['lines', n]));
     const t = l.kind === 'charge' ? lineTax({ qty: '1', rate: l.amount ?? '0', discountPercent: '0', gstPercent: rate.rate }, place.intraState)
       : lineTax({ qty: l.qty ?? '0', rate: l.rate ?? '0', discountPercent: '0', gstPercent: rate.rate }, place.intraState);
     if (ours) {
@@ -205,7 +207,7 @@ export async function amountsOf(ctx: Ctx, supplier: RcmParty & { stateCode: stri
 
 /** The bill's stated total against the worked-out one, within a rupee: total_mismatch, or rcm_bill_has_tax when the
  * supplier charged the tax we owe under reverse charge (ADR-010 §4), which its bill then states and ours doesn't. */
-export function checkStated(a: Awaited<ReturnType<typeof amountsOf>>, stated: string): void {
+export function checkStated(a: { totals: { total: Money }; lines: readonly { reverseCharge: { cgst: string; sgst: string; igst: string } | null }[] }, stated: string): void {
   const off = (more: Money | '0') => dec(a.totals.total).plus(dec(more)).minus(dec(stated)).abs().gte(1);
   if (!off('0')) return;
   const ours = roundMoney(a.lines.reduce((s, l) => (l.reverseCharge === null ? s : s.plus(heads(l.reverseCharge))), dec('0')));

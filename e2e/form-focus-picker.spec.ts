@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
-import { expect, test } from './fixtures.ts';
+import { expect, expectAccessible, showTheme, test } from './fixtures.ts';
 import { stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
@@ -164,6 +164,21 @@ test('Escape in a dialog closes the picker’s list first, and the next one the 
   await page.keyboard.press('Escape');
   await expect(box).toHaveAttribute('aria-expanded', 'false');
   await expect(box).toHaveValue(ITEM);
+  // Closed, Enter picks nothing: the rows are hidden, not gone. Part of the name, so a pick would show.
+  const part = ITEM.slice(0, -1);
+  await box.fill(part);
+  await expect(dialog.getByRole('option', { name: ITEM }).first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await box.press('Enter');
+  await expect(box).toHaveValue(part);
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  // With only "Nothing matches" showing, Escape takes that away and leaves the dialog.
+  await box.fill('zzzz');
+  await expect(dialog.getByText('Nothing matches “zzzz”')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog.getByText('Nothing matches “zzzz”')).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await box.fill('');
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });
@@ -199,4 +214,49 @@ test('a scan sent while the lookup is slow still adds the scanned item, and only
   await page.keyboard.press('Enter');
   await expect(page.getByRole('group', { name: ITEM }).getByLabel('Rate before GST')).toBeVisible();
   await expect(page.getByRole('group', { name: `Focus panel ${u}` })).toHaveCount(0);
+});
+
+// e2e on #975 with #981: the reopened list lay over the refusal's message.
+for (const width of [1280, 320]) {
+  test(`typed and not picked, a refusal’s message stays readable above the list, at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 640 });
+    await page.goto('/sales/quotes/new');
+    const box = page.getByRole('combobox', { name: 'Customer' });
+    await box.fill('Focus');
+    await expect(page.getByRole('option', { name: CUSTOMER })).toBeVisible();
+    // Enter before there is a match to pick would pick it, so Save by its button.
+    await page.getByRole('button', { name: 'Save the quote', exact: true }).click();
+    await expectFocused(page, 'Customer');
+    await expect(box).toHaveAttribute('aria-expanded', 'true');
+    const list = page.getByRole('listbox', { name: 'Suggestions' });
+    const clear = () => box.evaluate((el) => {
+      const message = document.getElementById(el.getAttribute('aria-describedby')!.split(' ').pop()!)!.getBoundingClientRect();
+      const over = el.closest('.kit-picker')!.querySelector('.kit-picker-pop')!.getBoundingClientRect();
+      return over.top >= message.bottom - 1 || over.bottom <= message.top + 1;
+    });
+    await expect.poll(clear).toBe(true);
+    // Closed with the cursor still in the box (as after a refusal by Enter from it), the arrow brings it back.
+    await box.press('Escape');
+    await expect(list).toHaveCount(0);
+    await box.press('ArrowDown');
+    await expect(list).toBeVisible();
+    await expect.poll(clear).toBe(true);
+  });
+}
+
+test('a search with no match says so without an empty listbox, in light and dark', async ({ page }) => {
+  await page.goto('/kit');
+  await page.waitForFunction(() => Object.keys(document.querySelector('form') ?? {}).some((k) => k.startsWith('__reactFiber')));
+  const box = page.getByRole('combobox', { name: 'Party' });
+  await box.fill('zzzz');
+  await expect(page.getByText('Nothing matches “zzzz”')).toBeVisible();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  for (const theme of ['light', 'dark'] as const) {
+    await showTheme(page, theme);
+    await box.focus();
+    await box.fill(`zzzz ${theme}`);
+    await expect(page.getByText(`Nothing matches “zzzz ${theme}”`)).toBeVisible();
+    await expectAccessible(page);
+  }
 });

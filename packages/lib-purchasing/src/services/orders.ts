@@ -6,7 +6,7 @@
 import { after, purchaseOrderLines, purchaseOrderTexts, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
 import { listFilterOf, getCompanyProfile, getPartyById, holdPeriod, lockPeriod, partyNames } from '@radcore/lib-accounts';
 import { dec, type In, type Money, type Out } from '@radcore/lib-common';
-import { lineTax, placeOfSupply, totalsOf, type LineTax, type Totals } from '@radcore/lib-gst';
+import { lineTax, namingItem, placeOfSupply, totalsOf, type LineTax, type Totals } from '@radcore/lib-gst';
 import {
   AppError, awaitingApproval, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, rejectionOf, requestApproval, rowOf, today,
   withdrawPending, wrongStatus, type ApprovalSpec, type Ctx,
@@ -75,7 +75,7 @@ async function amountsOf(ctx: Ctx, supplier: { stateCode: string; gstin: string 
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
   const priced: Priced[] = [];
   for (const [n, l] of lines.entries()) {
-    const rate = await supplierRateFor(ctx, supplier, labels.get(l.itemId)?.hsn ?? '', on).catch(at(['lines', n, 'itemId']));
+    const rate = await supplierRateFor(ctx, supplier, labels.get(l.itemId)?.hsn ?? '', on).catch(namingItem(labels.get(l.itemId)?.name)).catch(at(['lines', n, 'itemId']));
     priced.push({ ...lineTax({ ...l, discountPercent: '0', gstPercent: rate.rate }, place.intraState), gstRate: rate.rate, gstRateSource: rate.source });
   }
   return { placeOfSupply: place.state, lines: priced, totals: totalsOf(priced) };

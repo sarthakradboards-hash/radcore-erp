@@ -4,7 +4,7 @@
 // the day before the cut-over. The column names are this file's own layout (Gate 0).
 import { randomUUID } from 'node:crypto';
 import { accountsTx, tdsDeductions, tdsSections } from '@radcore/db/accounts';
-import { addDays, dec, financialYear, roundMoney, sum } from '@radcore/lib-common';
+import { addDays, dec, financialYear, formatDate, roundMoney, sum } from '@radcore/lib-common';
 import { amountCell, AppError, dateCell, holdSeries, importCommitted, importOf, type Ctx, type ImportRow, type RowError } from '@radcore/lib-platform';
 import { inArray } from 'drizzle-orm';
 import { z } from 'zod';
@@ -57,7 +57,7 @@ async function check(ctx: Ctx, rows: readonly ImportRow<Tds>[]): Promise<RowErro
     const mismatch = section === undefined || matches.length !== 1 ? null : payeeRefusal(party?.pan ?? null, section.payee);
     if (section === undefined) out.push({ row, column: 'Section', message: 'There’s no TDS section with this code' });
     else if (mismatch !== null) out.push({ row, column: 'Section', message: mismatch });
-    if (v['Date'] < year.start || v['Date'] > day) out.push({ row, column: 'Date', message: `Write a date from ${year.start} to ${day}` });
+    if (v['Date'] < year.start || v['Date'] > day) out.push({ row, column: 'Date', message: `Write a date from ${formatDate(year.start)} to ${formatDate(day)}` });
     if (dec(v['Amount']).gt(v['Base'])) out.push({ row, column: 'Amount', message: 'More than its base' });
     // Blank would post it as owed, and tax Vyapar already paid could be paid again.
     if (dec(v['Amount']).gt(0) && v['Deposited'] === null) out.push({ row, column: 'Deposited', message: 'Write Yes or No: has this been paid to the government?' });

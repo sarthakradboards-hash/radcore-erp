@@ -6,7 +6,8 @@
 import { dec, formatDate, formatMoment, formatMoney, formatNumber, indiaDate, sum } from '@radcore/lib-common';
 import { getJournal, listJournal, reverseJournal } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
