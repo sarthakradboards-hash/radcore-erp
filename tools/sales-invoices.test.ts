@@ -523,9 +523,13 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
       const bank = (await su.query<{ id: string }>("select id from radcore.accounts where system_key = 'bank'")).rows[0]?.id ?? '';
       const receipt = await recordPayment(ctx, { kind: 'receipt', partyId: at.partyId, businessDate: DATE, amount: m('500'), accountId: bank });
       await allocatePayment(ctx, { id: receipt.id, businessDate: DATE, lines: [{ documentTable: 'invoices', documentId: invoice.id, amount: m('500') }] });
-      return [invoice.total, (await paidOf(ctx, 'invoices', [invoice.id])).get(invoice.id)?.paid];
-    });
-    expect(out).toEqual(['1050.00', '500.00']);
+      // RAD-277: the invoice names its receipt, to who may read payments.
+      const named = (await getInvoiceById(ctx, { id: invoice.id })).receipts.map((r) => r.id === receipt.id);
+      return [invoice.total, (await paidOf(ctx, 'invoices', [invoice.id])).get(invoice.id)?.paid, named];
+    }, { ...staff, permissions: [...KEYS, 'payments:read'] });
+    expect(out).toEqual(['1050.00', '500.00', [true]]);
+    const unseen = await inBooks(async (ctx) => (await getInvoiceById(ctx, { id: (await post(ctx, at, '1')).id })).receipts);
+    expect(unseen).toEqual([]);
   });
 
   // RAD-223: the row's payment status and the filter are one definition; a page of one walks the filtered list.
