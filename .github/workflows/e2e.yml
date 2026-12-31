@@ -19,6 +19,13 @@ permissions:
 
 jobs:
   e2e:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: chromium, specs: "v-lines --workers=1", engine: "chromium" }
+          - { name: firefox, specs: "v-lines --workers=1 -g l[29]", engine: "firefox" }
+          - { name: webkit, specs: "v-lines --workers=1 -g l[29]", engine: "webkit" }
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
@@ -65,8 +72,9 @@ jobs:
         env:
           MIGRATION_DATABASE_URL: postgres://radcore_owner@postgres:5432/radcore_e2e
       - name: The apps run as the runtime login
-        run: npm run e2e
+        run: npm run e2e -- ${{ matrix.specs }} --project=${{ matrix.engine }} --retries=0
         env:
+          E2E_WEB_PORT: '3100'
           E2E_DATABASE_URL: postgres://radcore_app@postgres:5432/radcore_e2e
           # Only the journeys' seeding writes as the superuser: their people and roles (RAD-58, e2e/people.ts).
           E2E_SEED_DATABASE_URL: postgres://radcore@postgres:5432/radcore_e2e
@@ -79,9 +87,9 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
+        if: always()
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.name }}
           path: |
             e2e/test-results/
             e2e/playwright-report/
