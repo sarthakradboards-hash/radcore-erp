@@ -45,7 +45,10 @@ function setBehind(href: string): void {
   behind = href;
   for (const listener of listeners) listener();
 }
+// Only a record's own address is offered: a delete goes back to its list, and "Saved" would be wrong there.
+const RECORD = /^[^?]*\/[0-9a-f]{8}-[0-9a-f-]{27}(\?|$)/;
 export function leftBehind(href: string): void {
+  if (!RECORD.test(href)) return;
   setBehind(href);
   setTimeout(() => { if (behind === href) setBehind(''); }, LINK_FOR_MS);
 }

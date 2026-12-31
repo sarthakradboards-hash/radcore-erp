@@ -80,7 +80,8 @@ a.kit-button-primary { border-color: var(--accent); }
 @media (max-width: 48rem) { .kit-save-bar { padding-inline: var(--space-4); } }
 :root:has(.kit-save-bar) { scroll-padding-block-end: calc(7rem + env(safe-area-inset-bottom)); }
 :root:has(.kit-save-bar) #main { padding-block-end: calc(5rem + env(safe-area-inset-bottom)); }
-:root:has(.kit-save-bar) .kit-toast { inset-block-end: calc(5.5rem + env(safe-area-inset-bottom)); }
+/* A form's foot holds Save in that corner too, and the toast may carry a link. */
+:root:has(.kit-save-bar, .kit-form-foot) .kit-toast { inset-block-end: calc(5.5rem + env(safe-area-inset-bottom)); }
 
 /* A press on a button that is still waiting goes to the bar, which leaves focus where it is. */
 .kit-save-bar :disabled { pointer-events: none; }
