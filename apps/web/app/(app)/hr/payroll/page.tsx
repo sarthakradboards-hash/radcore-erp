@@ -12,7 +12,7 @@ import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { ReasonDialog } from '../../../../components/ui/dialog/reason-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import '../../../../components/ui/form/form.css';
-import { useMonthHint } from '../../../../components/ui/form/month-hint.ts';
+import { useMonthHint, useReady } from '../../../../components/ui/form/month-hint.ts';
 import { announce, later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
@@ -43,6 +43,7 @@ export default function PayrollPage() {
   const reopen = useApiMutation(reopenMonth, { invalidates: [listPayrollMonths, getPayrollMonth] });
   const [month, setMonth] = useState('');
   const hint = useMonthHint(t('hr.att.monthHint'));
+  const ready = useReady();
   // Where the box is plain text, a wrong month is said here rather than sent (RAD-277).
   const wrong = month !== '' && !prepareMonth.input.shape.month.safeParse(month).success;
   const [problem, setProblem] = useState('');
@@ -92,7 +93,7 @@ export default function PayrollPage() {
       <h1>{t('hr.pr.title')}</h1>
       <p>{t('hr.pr.intro')} <Link href="/hr/pay-approvals">{t('hr.pr.toApprove')}</Link></p>
       <form className="kit-form" onSubmit={(e) => { e.preventDefault(); void run(month, undefined); }}>
-        <label>{t('hr.pr.month')} <input type="month" value={month} placeholder={t('hr.att.monthHint')} aria-invalid={wrong}
+        <label>{t('hr.pr.month')} <input type="month" disabled={!ready} value={month} placeholder={t('hr.att.monthHint')} aria-invalid={wrong}
           aria-describedby={[wrong ? 'pr-month-error' : '', hint === undefined ? '' : 'pr-month-hint'].join(' ').trim() || undefined} onChange={(e) => setMonth(e.target.value)} /></label>
         {hint === undefined ? null : <span id="pr-month-hint">{hint}</span>}{' '}
         <button type="submit" className="kit-button" disabled={month === '' || wrong || prepare.isPending}>{t('hr.pr.prepare')}</button>
