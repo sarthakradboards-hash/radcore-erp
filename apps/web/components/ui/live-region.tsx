@@ -1,8 +1,6 @@
 'use client';
 
-import Link from 'next/link';
 import { useSyncExternalStore } from 'react';
-import { t } from '../../lib/i18n/index.ts';
 import './live-region.css';
 
 // One polite live region per page (A6: "Saved", "Approved" were silent for screen readers in v1).
@@ -38,31 +36,13 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
-// Where a save the person has already left ended up, offered for long enough to be pressed.
-let behind = '';
-const LINK_FOR_MS = 15_000;
-function setBehind(href: string): void {
-  behind = href;
-  for (const listener of listeners) listener();
-}
-// Only a record's own address is offered: a delete goes back to its list, and "Saved" would be wrong there.
-const RECORD = /^[^?]*\/[0-9a-f]{8}-[0-9a-f-]{27}(\?|$)/;
-export function leftBehind(href: string): void {
-  if (!RECORD.test(href)) return;
-  setBehind(href);
-  setTimeout(() => { if (behind === href) setBehind(''); }, LINK_FOR_MS);
-}
-
 /** Mounted once, in the root layout. It is also the "Saved" message in the corner (RAD-207): what is said is shown, for as long as it is held. */
 export function LiveRegion() {
   const message = useSyncExternalStore(subscribe, () => current, () => EMPTY);
-  const link = useSyncExternalStore(subscribe, () => behind, () => '');
   // A new key replaces the node, so the same text said twice ("Saved", "Saved") is announced twice.
   return (
-    <div role="status" className="kit-toast" data-empty={message.text === '' && link === ''}>
+    <div role="status" className="kit-toast" data-empty={message.text === ''}>
       <span key={message.id}>{message.text}</span>
-      {/* A click the leave guard cancelled ("stay") keeps the link. */}
-      {link === '' ? null : <Link href={link} onClick={(e) => { if (!e.defaultPrevented) setBehind(''); }}>{t('kit.form.openSaved')}</Link>}
     </div>
   );
 }

@@ -3,7 +3,7 @@
 // elsewhere, and must not drag them after it. They are told it was saved, with a link, instead.
 import { useRouter as useNextRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef } from 'react';
-import { leftBehind } from './live-region.tsx';
+import { leftBehind } from './saved-link.tsx';
 
 let moves = 0;
 /** The shell counts each change of page, before the new page's effects run. */

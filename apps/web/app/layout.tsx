@@ -2,6 +2,7 @@ import { headers } from 'next/headers';
 import type { ReactNode } from 'react';
 import { SignedOutDialog } from '../components/auth/signed-out-dialog.tsx';
 import { LiveRegion } from '../components/ui/live-region.tsx';
+import { SavedLink } from '../components/ui/saved-link.tsx';
 import { ApiProvider } from '../lib/api/provider.tsx';
 import { ClientErrorListener } from '../lib/errors/client-error-listener.tsx';
 import { t } from '../lib/i18n/index.ts';
@@ -26,12 +27,13 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body>
         <ClientErrorListener />
         <OfflineBanner />
-        {/* Ahead of the page: its message with a link sits in the flow, above it. */}
-        <LiveRegion />
+        {/* Ahead of the page: its line sits in the flow, above it. */}
+        <SavedLink />
         <ApiProvider>
           {children}
           <SignedOutDialog />
         </ApiProvider>
+        <LiveRegion />
         {/* Shown by CSS alone, and only below the supported-browser floor (decisions.md, 7 Nov). */}
         <div className="browser-floor">
           {/* Not an h1: Next reads the first one out on a page change, hidden or not (RAD-269). */}
