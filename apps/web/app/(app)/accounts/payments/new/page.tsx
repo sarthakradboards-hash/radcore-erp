@@ -27,7 +27,7 @@ export default function NewPaymentPage() {
   const [applied, setApplied] = useState<number | null>(null);
   // Starting another remounts the form, so nothing of the last one stays in it.
   const [round, setRound] = useState(0);
-  if (!mayWrite) return <PageState title={t('books.pay.title')} action={<HomeLink />}><p>{t('books.pay.err.noWrite')}</p></PageState>;
+  if (!mayWrite) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('state.noSave')}</p></PageState>;
   return (
     <>
       <h1 id="record-payment">{t('books.pay.title')}</h1>

@@ -17,7 +17,7 @@ export default function NewArrivalPage() {
   const mayWrite = useMe().permissions.includes('inward:write');
   const create = useApiMutation(createGoodsReceipt, { invalidates: [listGoodsReceipts] });
   const back = <p><Link href="/purchases/receipts">{t('inward.back')}</Link></p>;
-  if (!mayWrite) return <PageState title={t('state.noAccess')} action={back}><p>{t('inward.err.forbidden')}</p></PageState>;
+  if (!mayWrite) return <PageState title={t('state.noAccess')} action={back}><p>{t('state.noSave')}</p></PageState>;
   return (
     <>
       <h1 id="new-arrival">{t('inward.form.new.title')}</h1>

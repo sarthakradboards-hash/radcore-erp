@@ -168,7 +168,7 @@ function Intake() {
   const [done, setDone] = useState<{ id: string; number: string } | null>(null);
   // Starting another remounts the form, so nothing of the last one stays in it.
   const [round, setRound] = useState(0);
-  if (!may) return <PageState title={t('jobs.intake.title')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
+  if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('state.noSave')}</p></PageState>;
   if (done !== null) {
     return (
       <>

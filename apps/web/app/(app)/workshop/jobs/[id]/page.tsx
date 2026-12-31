@@ -24,6 +24,7 @@ import { HandBack, isHeld, type Mark } from './hand-back.tsx';
 import { useTrackingLink } from './tracking-link.tsx';
 import { ChecklistTab, DiagnosisTab, PartsTab } from './work-tabs.tsx';
 import '../../../admin/admin.css';
+import { ApiError } from '../../../../../lib/api-client.ts';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 type Job = z.output<typeof getJob.output>;
@@ -96,7 +97,8 @@ export default function JobCardPage() {
   const [mark, setMark] = useState<Mark>(null);
   const q = useApiQuery(getJob, { id }, { enabled: may, refetchInterval: 60_000 });
   const work = useApiQuery(getJobWork, { id }, { enabled: may && q.data?.status === 'ready' });
-  useCrumb(q.data?.number ?? null);
+  // A job that can't be opened is only "Job" in the trail: nothing of it, its number included, is shown.
+  useCrumb(q.data?.number ?? (q.error === null ? null : t('jobs.card.crumb')));
   const hidden = q.data !== undefined && ((mark?.kind === 'billed' && q.data.status === 'ready') || (q.data.status === 'ready' && isHeld(mark, work.data)));
   const steps = useJobSteps({ id, status: q.data?.status ?? '', hidden, toHeading });
   const track = useTrackingLink(id);
@@ -106,6 +108,15 @@ export default function JobCardPage() {
   if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   // A failed background refresh keeps the job drawn, so what was typed in a tab and the steps already taken stay.
   if (q.data === undefined && q.error !== null) {
+    // Not there, or not theirs: trying again can never help, so the way out is the main button.
+    if (q.error instanceof ApiError && q.error.status === 404) {
+      const mine = permissions.includes('jobs:work');
+      return (
+        <PageState title={t('state.failed')} action={<Link className="kit-button kit-button-primary" href={mine ? '/service/my-jobs' : '/workshop/jobs'}>{t(mine ? 'tech.nav.jobs' : 'jobs.nav.queue')}</Link>}>
+          <p role="alert">{t('jobs.card.notFound')}</p>
+        </PageState>
+      );
+    }
     return <Missing back={<Link href="/workshop/jobs">{t('jobs.nav.queue')}</Link>} text={t('jobs.card.notFound')} error={q.error} retry={q.refetch} />;
   }
   if (q.data === undefined) return <p role="status">{t('loading')}</p>;

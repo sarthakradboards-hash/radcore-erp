@@ -20,7 +20,7 @@ export default function NewDeliveryReturnPage() {
   const deliveryId = useSearchParams().get('deliveryId') ?? '';
   const delivery = useApiQuery(getDelivery, { id: deliveryId }, { enabled: deliveryId !== '' });
   const initial = delivery.data === undefined ? NEW_RETURN : { ...NEW_RETURN, deliveryId, lines: returnLines(delivery.data) };
-  if (!mayWrite) return <PageState title={t('state.noAccess')} action={<p><Link href="/sales/delivery-returns">{t('sales.back')}</Link></p>}><p>{t('sales.return.err.forbidden')}</p></PageState>;
+  if (!mayWrite) return <PageState title={t('state.noAccess')} action={<p><Link href="/sales/delivery-returns">{t('sales.back')}</Link></p>}><p>{t('state.noSave')}</p></PageState>;
   // Only when nothing was read: a failed background refresh must not wipe a half-filled return.
   if (delivery.data === undefined && delivery.error !== null) return <Missing back={<p><Link href="/sales/delivery-returns">{t('sales.back')}</Link></p>} text={t('sales.return.delivery.failed')} error={delivery.error} retry={delivery.refetch} />;
   return (

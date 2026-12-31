@@ -27,7 +27,7 @@ export default function NewCreditNotePage() {
   const initial = opening.data !== undefined ? { ...NEW_CREDIT, invoiceId: openingId, lines: openingLines(opening.data) }
     : invoice.data === undefined ? NEW_CREDIT : { ...NEW_CREDIT, invoiceId, lines: creditLines(invoice.data) };
   // A reader would get the form and a 403 on saving, so they get the refusal instead (e2e-playwright on #298).
-  if (!mayWrite) return <PageState title={t('state.noAccess')} action={<p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>}><p>{t('sales.credit.err.forbidden')}</p></PageState>;
+  if (!mayWrite) return <PageState title={t('state.noAccess')} action={<p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>}><p>{t('state.noSave')}</p></PageState>;
   // Only when nothing was read: a failed background refresh must not wipe a half-filled note.
   if (from.data === undefined && from.error !== null) return <Missing back={<p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>} text={t('sales.credit.invoice.failed')} error={from.error} retry={from.refetch} />;
   return (

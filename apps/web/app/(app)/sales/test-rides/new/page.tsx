@@ -15,7 +15,7 @@ export default function NewTestRidePage() {
   const router = useRouter();
   const mayWrite = useMe().permissions.includes('bookings:write');
   const schedule = useApiMutation(scheduleTestRide, { invalidates: [listTestRides] });
-  if (!mayWrite) return <PageState title={t('state.noAccess')} action={<p><Link href="/sales/test-rides">{t('sales.back')}</Link></p>}><p>{t('sales.ride.err.forbidden')}</p></PageState>;
+  if (!mayWrite) return <PageState title={t('state.noAccess')} action={<p><Link href="/sales/test-rides">{t('sales.back')}</Link></p>}><p>{t('state.noSave')}</p></PageState>;
   return (
     <>
       <h1 id="new-ride">{t('sales.ride.new.title')}</h1>

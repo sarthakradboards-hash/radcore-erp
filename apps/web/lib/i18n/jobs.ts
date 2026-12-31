@@ -209,6 +209,7 @@ export const jobs = {
   'jobs.register.pick.closed': 'Closed',
   'jobs.register.pick.days': 'Days open',
   'jobs.card.title': 'Job {number}',
+  'jobs.card.crumb': 'Job',
   'jobs.card.notFound': 'There is no such job, or it is not assigned to you.',
   'jobs.card.tab.overview': 'Overview',
   'jobs.card.tabs': 'Job sections',

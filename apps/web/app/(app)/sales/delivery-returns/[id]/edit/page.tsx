@@ -21,7 +21,7 @@ export default function EditDeliveryReturnPage() {
   const update = useApiMutation(updateDeliveryReturn, { invalidates: [getDeliveryReturn, listDeliveryReturns] });
   const ret = q.data;
   const back = <p><Link href={`/sales/delivery-returns/${id}`}>{t('sales.back')}</Link></p>;
-  if (!mayWrite) return <PageState title={t('state.noAccess')} action={back}><p>{t('sales.return.err.forbidden')}</p></PageState>;
+  if (!mayWrite) return <PageState title={t('state.noAccess')} action={back}><p>{t('state.noSave')}</p></PageState>;
   // A failed re-read keeps the form and what was typed in it: only a first read that fails replaces it.
   if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (ret === undefined) return <p>{t('loading')}</p>;

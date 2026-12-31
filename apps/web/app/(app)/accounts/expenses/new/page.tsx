@@ -17,7 +17,7 @@ export default function NewExpensePage() {
   const router = useRouter();
   const create = useApiMutation(createExpense, { invalidates: [listExpenses] });
   const [initial] = useState(blankExpense);
-  if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('books.expense.form.cannot')}</p></PageState>;
+  if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('state.noSave')}</p></PageState>;
   return (
     <>
       <h1 id="new-expense">{t('books.expense.form.new')}</h1>

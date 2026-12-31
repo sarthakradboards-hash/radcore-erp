@@ -22,7 +22,7 @@ export default function EditExpensePage() {
   const replace = useApiMutation(replaceExpense, { invalidates: [getExpense, listExpenses, expenseCashApproval.listPending] });
   const e = q.data;
   const back = <p><Link href={`/accounts/expenses/${id}`}>{t('books.expense.form.back')}</Link></p>;
-  if (!may) return <PageState title={t('state.noAccess')} action={back}><p>{t('books.expense.form.cannot')}</p></PageState>;
+  if (!may) return <PageState title={t('state.noAccess')} action={back}><p>{t('state.noSave')}</p></PageState>;
   // A failed re-read keeps the form and what was typed in it: only a first read that fails replaces it.
   if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('books.expense.missing')} error={q.error} retry={q.refetch} />;
   if (e === undefined) return <p>{t('loading')}</p>;

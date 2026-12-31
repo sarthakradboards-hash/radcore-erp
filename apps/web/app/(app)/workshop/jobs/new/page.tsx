@@ -95,7 +95,7 @@ export default function NewJobPage() {
   const router = useRouter();
   const may = useMe().permissions.includes('jobs:intake');
   const save = useApiMutation(takeInJob);
-  if (!may) return <PageState title={t('jobs.new')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
+  if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('state.noSave')}</p></PageState>;
   return (
     <>
       <h1 id="new-job">{t('jobs.new')}</h1>
