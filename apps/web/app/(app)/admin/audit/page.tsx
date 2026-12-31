@@ -7,7 +7,7 @@ import { listAuditedTables, listAuditTrail, listSecurityEvents, findUsers } from
 import { addDays, dateString, formatMoment, indiaDate, isMasked } from '@radcore/lib-common';
 import Link from 'next/link';
 import { Tabs } from 'radix-ui';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
@@ -66,6 +66,11 @@ function What({ r }: { r: AuditRow }) {
 
 /** One value in words, a mask shown as the kit's "Hidden" (words.ts). */
 function Value({ table = '', column, v, refs = {} }: { table?: string; column: string; v: unknown; refs?: AuditRow['refs'] }) {
+  // Several ids with commas (a setting that names places): each by its own name.
+  const several = typeof v === 'string' && v.includes(',') ? v.split(',') : [];
+  if (several.length > 1 && several.every((x) => ID.test(x))) {
+    return <>{several.map((x, i) => <Fragment key={x}>{i === 0 ? '' : ', '}<Value table={table} column={column} v={x} refs={refs} /></Fragment>)}</>;
+  }
   const id = typeof v === 'string' ? ID.exec(v)?.[2] : undefined;
   // A person's role is a key; the server names it.
   const role = column === 'role' && typeof v === 'string' ? refs[v]?.label : undefined;
