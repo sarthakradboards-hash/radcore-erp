@@ -39,20 +39,23 @@ function fit(el: HTMLElement) {
   for (const [box, top] of scrolled) if (box.scrollTop !== top) box.scrollTop = top;
 }
 
+/** Cards are drawn with the table's parts as blocks, and some browsers, Safari above all, then stop telling a screen
+ * reader it is a table: say each part's role out loud. */
+export function keepRoles(within: HTMLElement) {
+  for (const [parts, role] of [['table', 'table'], ['thead, tbody, tfoot', 'rowgroup'], ['tr', 'row'], ['thead th', 'columnheader'],
+    ['tbody th', 'rowheader'], ['td', 'cell']] as const) {
+    for (const part of within.querySelectorAll(parts)) part.setAttribute('role', role);
+  }
+}
+
 const align = (c: { numeric?: boolean }) => (c.numeric === true ? 'kit-numeric' : undefined);
 
-export function Table<T>({ caption, columns, rows, rowKey, foot, stack }: {
-  caption: ReactNode; columns: readonly (TableColumn<T> | false)[]; rows: readonly T[]; rowKey: (row: T) => string;
-  /** A `<tfoot>`, for totals. */
-  foot?: ReactNode;
-  /** Where there is no room each row is a card of named values instead of a table to swipe; the headers must be words. */
-  stack?: boolean;
-}) {
-  const captionId = useId();
-  const cols = columns.filter((c) => c !== false);
+/** The box round a table that stacks: it measures, and puts the card classes on. Table uses it, and so does a page
+ * whose own table needs what Table has no part for, such as an opening-balance row. */
+export function StackBox({ stack, children }: { stack?: boolean | undefined; children: ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   // After every draw, as a cell's words may have arrived; and when the width it is given changes.
-  useLayoutEffect(() => { if (stack === true) fit(box.current!); });
+  useLayoutEffect(() => { if (stack === true) { keepRoles(box.current!); fit(box.current!); } });
   useLayoutEffect(() => {
     if (stack !== true) return undefined;
     const el = box.current!;
@@ -66,8 +69,20 @@ export function Table<T>({ caption, columns, rows, rowKey, foot, stack }: {
     watch.observe(el);
     return () => { cancelAnimationFrame(frame); watch.disconnect(); };
   }, [stack]);
+  return <div ref={box} className={stack === true ? 'kit-table kit-table-stack' : 'kit-table'}>{children}</div>;
+}
+
+export function Table<T>({ caption, columns, rows, rowKey, foot, stack }: {
+  caption: ReactNode; columns: readonly (TableColumn<T> | false)[]; rows: readonly T[]; rowKey: (row: T) => string;
+  /** A `<tfoot>`, for totals. */
+  foot?: ReactNode;
+  /** Where there is no room each row is a card of named values instead of a table to swipe; the headers must be words. */
+  stack?: boolean;
+}) {
+  const captionId = useId();
+  const cols = columns.filter((c) => c !== false);
   return (
-    <div ref={box} className={stack === true ? 'kit-table kit-table-stack' : 'kit-table'}>
+    <StackBox stack={stack}>
       <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
         <table>
           <caption id={captionId}>{caption}</caption>
@@ -89,6 +104,6 @@ export function Table<T>({ caption, columns, rows, rowKey, foot, stack }: {
           {foot}
         </table>
       </div>
-    </div>
+    </StackBox>
   );
 }

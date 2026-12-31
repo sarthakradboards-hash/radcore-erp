@@ -6,6 +6,7 @@ import { getPriceList } from '@radcore/lib-sales/contract';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../decimal.ts';
+import { isPlaceRecord, PlaceNames } from './places.tsx';
 import type { Setting } from './types.ts';
 
 /** A reference setting's record: a price list by its name (never its id); another kind says what it holds. */
@@ -23,7 +24,9 @@ export function SettingValue({ input, value }: { input: Setting['input']; value:
     case 'percent': return typeof value === 'string' ? `${asWritten(value)}%` : String(value);
     case 'yes_no': return t(value === true ? 'admin.settings.yes' : 'admin.settings.no');
     case 'choice': return input.choices.find((c) => c.value === value)?.label ?? String(value);
-    case 'reference': return typeof value === 'string' ? <Reference record={input.record} id={value} /> : String(value);
+    case 'reference': if (typeof value !== 'string') return String(value);
+      if (value === '') return t('admin.settings.none');
+      return isPlaceRecord(input.record) ? <PlaceNames value={value} /> : <Reference record={input.record} id={value} />;
     default: return String(value);
   }
 }

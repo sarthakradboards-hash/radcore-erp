@@ -91,7 +91,7 @@ function Kind({ kind, open, setOpen, setOutcome, heading }: {
       {left === 0 ? null : (<>
       <h2>{t(`approvals.section.${kind.key}` as 'approvals.section.cashLimit', { count: String(left) })}</h2>
       {/* A plain table: each request is decided by itself, so there is nothing to tick. The queue is one page. */}
-      <Table caption={name(kind)} rows={list.items} rowKey={(r) => r.id} columns={[
+      <Table stack caption={name(kind)} rows={list.items} rowKey={(r) => r.id} columns={[
         { header: t('approvals.col.what'), cell: (r) => <About kind={kind.key} row={r} /> },
         { header: t('approvals.col.amount'), numeric: true, cell: (r) => (r.about?.amount == null ? '' : formatMoney(r.about.amount)) },
         { header: t('approvals.col.actions'), cell: (r) => (review === undefined ? (
