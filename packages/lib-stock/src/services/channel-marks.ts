@@ -10,8 +10,8 @@ import type { getChannelStockStatus } from '../contract/channel.ts';
 const IDS = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(,[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})*$/;
 export const SHOPIFY_PLACES = defineSetting('stock.shopify_places', z.string().refine((v) => v === '' || IDS.test(v), 'Place ids, separated by commas'), '', {
   label: 'Places counted as online stock',
-  description: 'The places whose stock the online store sells, as place ids separated by commas. With none, no stock is pushed to the store.',
-  input: { kind: 'text' },
+  description: 'The places whose stock the online store sells. With none, no stock is pushed to the store.',
+  input: { kind: 'reference', record: 'places' },
 });
 export const SHOPIFY_LOCATION = defineSetting('stock.shopify_location_id', z.string().regex(/^\d{0,20}$/, 'Digits only'), '', {
   label: 'The store’s stock location',
