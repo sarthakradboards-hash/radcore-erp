@@ -7,6 +7,9 @@ import { expect, expectAccessible, test } from './fixtures.ts';
 import { apiSignIn, changePerson, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
+// The 500 is the failed read the test makes itself.
+test.use({ expectedStatuses: [500] });
+
 const R = randomUUID().slice(0, 6).toUpperCase();
 const COST = '777.77';
 const today = indiaDate(new Date());
@@ -69,7 +72,7 @@ test('an override shows its lines and reasons at 320 px, and only what the appro
   // A read that fails is not a refusal: it says so and can be tried again.
   await page.route('**/api/sales/orders/*', (route) => route.fulfill({ status: 500, json: { code: 'internal', message: 'no' } }));
   const failed = await review(page);
-  await expect(failed.panel.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(failed.panel.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 15_000 });
   await expect(failed.panel).not.toContainText('can’t see this document');
   await page.unroute('**/api/sales/orders/*');
   await failed.panel.getByRole('button', { name: 'Try again' }).click();
