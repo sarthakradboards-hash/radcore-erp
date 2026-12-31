@@ -1,6 +1,9 @@
 // A number two customers share (RAD-278, D-072): the walk-in form lists both and takes neither until asked.
 import { randomInt, randomUUID } from 'node:crypto';
 import { expect, test } from './fixtures.ts';
+import { stateFor } from './people.ts';
+
+test.use({ storageState: stateFor('admin') });
 
 test('the walk-in form asks which of two customers with one number is buying (D-072)', async ({ page, baseURL }) => {
   const u = randomUUID().slice(0, 6).toUpperCase();
