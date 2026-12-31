@@ -71,18 +71,8 @@
 /* A list of checkboxes (a delivery line's serial numbers, RAD-125). */
 .admin-checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 
-/* The counter quick bill (RAD-227): the product tiles and the ticket beside them, the ticket below the tiles on a phone. */
-.quick-counter { display: grid; gap: var(--space-4); grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; }
-@media (max-width: 48rem) { .quick-counter { grid-template-columns: minmax(0, 1fr); } }
 /* A picture still being checked. A product with none has no box at all (RAD-277). */
 .admin-card-blank { display: grid; place-items: center; aspect-ratio: 3 / 2; background-color: var(--surface); border-radius: var(--radius-sm); }
-.quick-counter > section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-content: start; min-inline-size: 0; }
-.quick-counter h2 { margin: 0; }
-.quick-tiles { display: grid; gap: var(--space-2); grid-template-columns: repeat(auto-fill, minmax(min(9rem, 100%), 1fr)); margin: 0; padding: 0; list-style: none; }
-.quick-tile { display: grid; gap: var(--space-1); align-content: start; inline-size: 100%; min-block-size: 2.75rem; padding: var(--space-2); text-align: start; font: inherit; color: inherit; background: none; border: 1px solid var(--border-subtle); border-radius: var(--radius-sm); cursor: pointer; }
-.quick-tile img { inline-size: 100%; block-size: auto; aspect-ratio: 3 / 2; object-fit: cover; border-radius: var(--radius-sm); }
-/* A full-width tile on a phone stays short enough to show whole above a held Save button. */
-.quick-tile img, .quick-tile .admin-card-blank { max-block-size: 8rem; }
 /* A record's facts in cards side by side (RAD-277). A card's own button stays where it is, not stuck to the screen's foot. */
 .admin-fact-cards { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); align-items: start; }
 .admin-fact-cards h2 { margin: 0; }
