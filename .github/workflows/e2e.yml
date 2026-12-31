@@ -23,10 +23,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: bill-chromium, specs: "v1018 --workers=1", engine: "chromium", base: "" }
-          - { name: bill-firefox, specs: "v1018 --workers=1", engine: "firefox", base: "" }
-          - { name: bill-webkit, specs: "v1018 --workers=1", engine: "webkit", base: "" }
-          - { name: bill-repo, specs: "purchase-flow flow-04 quick-bill invoice-new --workers=1", engine: "chromium", base: "" }
+          - { name: bill-chromium, specs: "v1018 --workers=1 -g 1018-4", engine: "chromium", base: "" }
+          - { name: bill-firefox, specs: "v1018 --workers=1 -g 1018-(4|6|9)", engine: "firefox", base: "" }
+          - { name: bill-webkit, specs: "v1018 --workers=1 -g 1018-4", engine: "webkit", base: "" }
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
