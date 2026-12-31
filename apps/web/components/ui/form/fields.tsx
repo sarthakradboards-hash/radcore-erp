@@ -56,12 +56,15 @@ export function TextAreaField({ name, label, hint, ...native }: Common & Native<
 /** One choice from a list too long for radio buttons (a category, a unit), as the browser's own select: keyboard,
  * screen reader and phone pickers all work as people expect. Picking one only fills the form (RC-148). A list to
  * search across the server uses the Picker instead. */
-export function SelectField({ name, label, hint, options, placeholder }: Common & {
+export function SelectField({ name, label, hint, options, placeholder, required: always }: Common & {
+  /** Marked required where the schema can't say so: a box shown only when it is needed. */
+  required?: boolean;
   options: readonly { value: string; label: string }[];
   /** Shown first while nothing is chosen, as an option with the empty value. */
   placeholder?: string;
 }) {
-  const { id, error, required, control } = useField(name);
+  const { id, error, required: bySchema, control } = useField(name);
+  const required = always === true || bySchema;
   return (
     <Frame id={id} label={label} hint={hint} error={error} required={required}>
       <select id={id} aria-required={required || undefined} {...control} aria-invalid={error !== undefined} aria-describedby={described(id, hint, error)}>

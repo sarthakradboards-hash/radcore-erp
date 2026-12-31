@@ -29,7 +29,7 @@ export default function QcPage() {
     <>
       {back}
       <h1 id="qc-title">{t('inward.qc.title')}</h1>
-      <QcForm labelledBy="qc-title" initial={qcStart(receipt.lines, receipt.rejectsLocationId)}
+      <QcForm labelledBy="qc-title" initial={qcStart(receipt.lines, receipt.rejectsLocationId)} rejectsName={receipt.rejectsLocationName}
         onSubmit={async (v) => {
           const { number } = await post.submit({ id, ...v });
           later(t('inward.qc.posted', { number }));
