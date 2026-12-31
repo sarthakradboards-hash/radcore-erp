@@ -18,6 +18,7 @@ import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
 import { HR_MESSAGES } from '../shared.ts';
 import { StatutoryDues } from './statutory-dues.tsx';
+import { monthText } from '../../../../lib/month.ts';
 
 type Month = z.output<typeof listPayrollMonths.output>['items'][number];
 const schema = z.object({ accountId: payMonth.input.shape.accountId.min(1, t('hr.pp.err.account')) });
@@ -29,12 +30,12 @@ export default function PayrollPaymentsPage() {
   const pay = useApiMutation(payMonth, { invalidates: [listPayrollMonths] });
   const [paying, setPaying] = useState<Month | null>(null);
   const columns: Column<Month>[] = [
-    { id: 'month', header: t('hr.pr.col.month'), cell: (m) => m.month },
+    { id: 'month', header: t('hr.pr.col.month'), cell: (m) => monthText(m.month) },
     { id: 'status', header: t('hr.pr.col.status'), cell: (m) => t(`hr.pr.status.${m.status}` as MessageKey) },
     { id: 'left', header: t('hr.pp.col.left'), cell: (m) => m.unpaidCount },
     { id: 'total', header: t('hr.pp.col.leftTotal'), cell: (m) => (m.unpaidTotal === null ? '—' : formatMoney(m.unpaidTotal)) },
     { id: 'act', header: '', cell: (m) => (m.status === 'approved' && m.unpaidCount > 0 ? (
-      <button type="button" className="kit-button" aria-label={t('hr.pp.payBtn', { month: m.month })} onClick={() => setPaying(m)}>{t('hr.pp.pay')}</button>) : null) },
+      <button type="button" className="kit-button" aria-label={t('hr.pp.payBtn', { month: monthText(m.month) })} onClick={() => setPaying(m)}>{t('hr.pp.pay')}</button>) : null) },
   ];
   if (!may) return <PageState title={t('hr.pp.title')} action={<HomeLink />}><p>{t('hr.sp.cannot')}</p></PageState>;
   return (
@@ -46,7 +47,7 @@ export default function PayrollPaymentsPage() {
         : money.data !== undefined && money.data.items.length === 0 ? <p>{t('hr.pp.noAccounts')} <Link href="/accounts/chart">{t('hr.pp.noAccountsLink')}</Link></p> : null}
       <StatutoryDues />
       <FormDialog key={paying?.id ?? ''} open={paying !== null} onOpenChange={(o) => { if (!o) setPaying(null); }}
-        title={t('hr.pp.payFor', { month: paying?.month ?? '' })} description={t('hr.pp.confirm', { n: String(paying?.unpaidCount ?? 0), total: paying?.unpaidTotal == null ? '—' : formatMoney(paying.unpaidTotal) })}
+        title={t('hr.pp.payFor', { month: monthText(paying?.month ?? '') })} description={t('hr.pp.confirm', { n: String(paying?.unpaidCount ?? 0), total: paying?.unpaidTotal == null ? '—' : formatMoney(paying.unpaidTotal) })}
         schema={schema} defaultValues={{ accountId: '' }} messages={HR_MESSAGES} cancel={t('admin.cancel')} action={t('hr.pp.pay')}
         onSubmit={async (v) => {
           await pay.submit({ id: paying?.id ?? '', accountId: v.accountId });

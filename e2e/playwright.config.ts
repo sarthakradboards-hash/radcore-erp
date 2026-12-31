@@ -52,6 +52,7 @@ const WEBKIT = [
   'leave-guard',
   'new-row-focus',
   'list-tools',
+  'table-dates',
   'table-fit',
 ];
 const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${specs.join('|')})\\.spec\\.ts$`);
