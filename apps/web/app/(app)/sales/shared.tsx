@@ -2,14 +2,15 @@
 // What the sales screens share (RAD-125): the row types read off lib-sales' contracts, the refusals in the screen's
 // words, and a document's lines as a table. The server holds every rule (credit, price, status, dates); the screens only
 // draw what it sends and word what it refuses.
-import { formatMoney, isMasked, type Masked } from '@radcore/lib-common';
+import { formatMoney, isMasked, type Masked, formatRate } from '@radcore/lib-common';
 import type { getQuote, listOrders, listQuotes } from '@radcore/lib-sales/contract';
 import { Fragment, type ReactNode } from 'react';
 import type { z } from 'zod';
+import { textCell } from './text-rows.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import { Pii } from '../../../components/ui/masked.tsx';
 import { Table } from '../../../components/ui/table/table.tsx';
-import { asPrice, asWritten } from '../admin/decimal.ts';
+import { asWritten } from '../admin/decimal.ts';
 import '../../../components/ui/record/record.css';
 import { orderProgress } from './status.ts';
 
@@ -54,16 +55,15 @@ export function LinesTable({ number, lines, texts = [], status }: { number: stri
   const num = (f: (l: TableLine) => ReactNode) => (r: Row): ReactNode => (r.line === undefined ? '' : f(r.line));
   return (
     <Table caption={number === null ? t('sales.lines') : t('sales.lines.of', { number })} rows={rows} rowKey={(r) => r.id} stack columns={[
-      { header: t('sales.line.item'), cell: (r) => (r.text === undefined ? `${item(r)?.name ?? ''} (${item(r)?.sku ?? ''})`
-        : r.text.kind === 'section' ? <strong>{r.text.text}</strong> : <span className="record-note">{r.text.text}</span>) },
+      { header: t('sales.line.item'), cell: (r) => (r.text === undefined ? `${item(r)?.name ?? ''} (${item(r)?.sku ?? ''})` : textCell(r.text)) },
       { header: t('sales.line.qty'), numeric: true, cell: num((l) => asWritten(l.qty)) },
-      progress && { header: t('sales.line.delivered'), numeric: true, cell: num((l) => (l.delivered === undefined ? '' : asWritten(l.delivered))) },
-      progress && { header: t('sales.line.invoiced'), numeric: true, cell: num((l) => (l.invoiced === undefined ? '' : asWritten(l.invoiced))) },
-      progress && { header: t('sales.line.toDeliver'), numeric: true, cell: num((l) => leftOf(l, 'toDeliver')) },
-      progress && { header: t('sales.line.toInvoice'), numeric: true, cell: num((l) => leftOf(l, 'toInvoice')) },
-      { header: t('sales.line.rate'), numeric: true, cell: num((l) => asPrice(l.rate)) },
+      progress && { header: t('sales.line.delivered'), numeric: true, quietZero: true, cell: num((l) => (l.delivered === undefined ? '' : asWritten(l.delivered))) },
+      progress && { header: t('sales.line.invoiced'), numeric: true, quietZero: true, cell: num((l) => (l.invoiced === undefined ? '' : asWritten(l.invoiced))) },
+      progress && { header: t('sales.line.toDeliver'), numeric: true, quietZero: true, cell: num((l) => leftOf(l, 'toDeliver')) },
+      progress && { header: t('sales.line.toInvoice'), numeric: true, quietZero: true, cell: num((l) => leftOf(l, 'toInvoice')) },
+      { header: t('sales.line.rate'), numeric: true, cell: num((l) => formatRate(l.rate)) },
       { header: t('sales.line.discount'), numeric: true, cell: num((l) => asWritten(l.discountPercent)) },
-      ...(['taxable', 'cgst', 'sgst', 'igst', 'lineTotal'] as const).map((k) => ({ header: t(`sales.amounts.${k}`), numeric: true, cell: num((l) => money(l.amounts[k])) })),
+      ...(['taxable', 'cgst', 'sgst', 'igst', 'lineTotal'] as const).map((k) => ({ header: t(`sales.amounts.${k}`), numeric: true, quietZero: k === 'igst', cell: num((l) => money(l.amounts[k])) })),
     ]} />
   );
 }
@@ -83,8 +83,11 @@ export function AmountsSummary({ number, amounts }: { number: string | null; amo
   return (
     <>
       {amounts.note === null ? null : <p className="admin-notice">{amounts.note}</p>}
-      <dl className="admin-facts" aria-label={t('sales.amounts.of', { number: numberText(number) })}>
-        {rows.filter(([, v]) => v !== null).map(([label, value]) => <Fragment key={label}><dt>{label}</dt><dd>{value}</dd></Fragment>)}
+      <dl className="admin-facts record-totals" aria-label={t('sales.amounts.of', { number: numberText(number) })}>
+        {rows.filter(([, v]) => v !== null).map(([label, value]) => {
+          const grand = label === t('sales.amounts.total') ? 'record-grand' : undefined;
+          return <Fragment key={label}><dt className={grand}>{label}</dt><dd className={grand}>{value}</dd></Fragment>;
+        })}
       </dl>
     </>
   );

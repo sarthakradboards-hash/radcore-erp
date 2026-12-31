@@ -9,6 +9,7 @@ import { ApiError, callContract } from '../../../../../lib/api-client.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { noteSignedOut } from '../../../../../lib/session/signed-out.ts';
 import { problemLines } from './portal-file-values.ts';
+import { monthText } from '../../../../../lib/month.ts';
 
 /** How long the file's address lives: the download has read it by then. */
 const REVOKE_AFTER_MS = 60_000;
@@ -45,7 +46,7 @@ export function PortalFile({ month }: { month: string }) {
       <p>{t('gst.file.intro')}</p>
       {/* aria-disabled, not disabled, which would drop the button's focus while the file is built. */}
       <button type="button" className="kit-button" aria-disabled={busy || undefined} aria-busy={busy}
-        onClick={() => { if (!busy) void download(); }}>{t('gst.file.download', { month })}</button>
+        onClick={() => { if (!busy) void download(); }}>{t('gst.file.download', { month: monthText(month) })}</button>
       {problems.length === 0 ? null : (
         <div role="alert" className="kit-form-alert">
           <p>{t('gst.file.refused')}</p>

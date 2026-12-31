@@ -2,7 +2,7 @@
 // What the purchasing screens share (RAD-143): the refusals in the screen's words, where a PO is on its way, and its
 // lines as a table. The server holds every rule (limits, approval, tax, what's been received); the screens draw what it
 // sends and word what it refuses. No amount is worked out here (ADR-001, RC-176).
-import { formatMoney, isMasked, type Masked } from '@radcore/lib-common';
+import { formatMoney, isMasked, type Masked, formatRate } from '@radcore/lib-common';
 import type { getPurchaseOrder } from '@radcore/lib-purchasing/contract';
 import type { z } from 'zod';
 import type { ReactNode } from 'react';
@@ -10,7 +10,7 @@ import { useMe } from '../../../components/shell/session-provider.tsx';
 import { Pii } from '../../../components/ui/masked.tsx';
 import { Table } from '../../../components/ui/table/table.tsx';
 import { t } from '../../../lib/i18n/index.ts';
-import { asPrice, asWritten } from '../admin/decimal.ts';
+import { asWritten } from '../admin/decimal.ts';
 import { onLine, textCell, withTexts } from '../sales/text-rows.tsx';
 
 type Order = z.output<typeof getPurchaseOrder.output>;
@@ -77,11 +77,11 @@ export function OrderLines({ number, lines, texts }: { number: string | null; li
       { header: t('purchases.line.item'), cell: (e) => (e.line === undefined ? textCell(e.text) : <>{e.line.name} ({e.line.sku})</>) },
       { header: t('purchases.line.qty'), numeric: true, cell: onLine<L>((l) => <>{asWritten(l.qty)} {l.unit}</>) },
       { header: t('purchases.line.received'), numeric: true, cell: onLine<L>((l) => asWritten(l.received)) },
-      { header: t('purchases.line.rate'), numeric: true, cell: onLine<L>((l) => showCost(l.rate, asPrice)) },
+      { header: t('purchases.line.rate'), numeric: true, cell: onLine<L>((l) => showCost(l.rate, formatRate)) },
       { header: t('sales.amounts.taxable'), numeric: true, cell: onLine<L>((l) => money(l.amounts.taxable)) },
       { header: t('sales.amounts.cgst'), numeric: true, cell: onLine<L>((l) => money(l.amounts.cgst)) },
       { header: t('sales.amounts.sgst'), numeric: true, cell: onLine<L>((l) => money(l.amounts.sgst)) },
-      { header: t('sales.amounts.igst'), numeric: true, cell: onLine<L>((l) => money(l.amounts.igst)) },
+      { header: t('sales.amounts.igst'), numeric: true, quietZero: true, cell: onLine<L>((l) => money(l.amounts.igst)) },
       { header: t('sales.amounts.lineTotal'), numeric: true, cell: onLine<L>((l) => money(l.amounts.lineTotal)) },
     ]} />
   );

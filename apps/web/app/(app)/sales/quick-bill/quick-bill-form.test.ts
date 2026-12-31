@@ -27,6 +27,17 @@ it('sends each line with its batches, and refuses a line with none on its quanti
   expect(paths(quickBillSchema.safeParse({ ...base, lines: [line({ pick: {} })] }))).toEqual(['lines.0.qty']);
 });
 
+it('takes a quantity, rate and discount typed with spaces round them', () => {
+  const sent = quickBillSchema.parse({ ...base, lines: [line({ qty: ' 2 ', rate: ' 500.00 ', discountPercent: ' 0 ' })] }).bill.lines[0];
+  expect(sent).toMatchObject({ qty: '2', rate: '500.00', discountPercent: '0' });
+});
+
+it('never sends the list rate the screen remembers on a line, saved or held', () => {
+  for (const mode of ['save', 'hold']) {
+    expect(JSON.stringify(quickBillSchema.parse({ ...base, mode, lines: [line({ filled: '500.00' })] }).bill)).not.toContain('filled');
+  }
+});
+
 it('sends cash, UPI and a bank transfer as bank payments with their account and reference, and a card by its approval code alone', () => {
   const out = quickBillSchema.parse({ ...base, payments: [
     pay({ amount: '300' }), pay({ method: 'upi', amount: '500', accountId: id(4), reference: 'UTR123' }), pay({ method: 'card', amount: '200', approvalCode: 'A1B2C3' }), pay({ method: 'bank', amount: '50', accountId: id(4) }),

@@ -4,22 +4,25 @@
 // a stale list can only be refused, never trusted. A serialised line holds units of one condition only (the architect on
 // RAD-112), so once a unit is picked the units of another condition can't be: the screen says why, and offers a second line
 // for them. The server's own refusal (`mixed_condition`) is worded too, for a line written some other way.
-import { UNIT_CONDITIONS, type Issue } from '@radcore/lib-common';
+import { dec, quantityString, UNIT_CONDITIONS, type Issue } from '@radcore/lib-common';
 import { getOnHand } from '@radcore/lib-stock/contract';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useController, useFormContext, useWatch } from 'react-hook-form';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { useBoxError } from '../../../../components/ui/form/form.tsx';
-import { countByBatch, pickAfter, unlistedKeys } from './delivery-values.ts';
+import { countByBatch, fillPick, pickAfter, takeFrom, unlistedKeys } from './delivery-values.ts';
+import { StockElsewhere } from './stock-elsewhere.tsx';
 
 type Condition = (typeof UNIT_CONDITIONS)[number];
 
+const isQty = (s: string) => quantityString().safeParse(s).success;
+
 /** What the picker reads and writes of its form: the place, and each line's quantity, batch boxes and serials. A delivery's form and
  * the counter's quick bill both hold these by these names. */
-type PickForm = { locationId: string; lines: { qty: string; pick: Record<string, string>; serials: string[] }[] };
+type PickForm = { locationId: string; lines: { itemId?: string; qty: string; pick: Record<string, string>; serials: string[] }[] };
 
 /** A posting's refusal names a line's `units` (the stock engine's word); the forms, and this picker, hold them as `serials`. */
 export const unitsAsSerials = (issues: readonly Issue[]): Issue[] =>
@@ -88,9 +91,14 @@ function Units({ index, units, complete }: {
 }
 
 /** One line's stock: the position, a quantity box for each batch with stock here, and the units of a serialised item. */
-/** `forDocument` names the document line the units are promised to (an order line), so they show as held for it; a counter bill has none. */
-export function StockPick({ index, itemId, forDocument, onSplit }: { index: number; itemId: string; forDocument?: string; onSplit: () => void }) {
-  const { control } = useFormContext<PickForm>();
+/** `forDocument` names the document line the units are promised to (an order line), so they show as held for it; a counter bill has none.
+ * `fill` writes the batch quantities in from the line's quantity (never for serialised items, whose units the person picks). */
+export function StockPick({ index, itemId, forDocument, fill = false, onSplit }: {
+  index: number; itemId: string; forDocument?: string; fill?: boolean; onSplit: () => void;
+}) {
+  const { control, getValues, setValue } = useFormContext<PickForm>();
+  const lines = useWatch({ control, name: 'lines' });
+  const want = lines[index]?.qty ?? '';
   const locationId = useWatch({ control, name: 'locationId' });
   const picks = useWatch({ control, name: `lines.${index}.pick` });
   const [q, setQ] = useState('');
@@ -98,6 +106,34 @@ export function StockPick({ index, itemId, forDocument, onSplit }: { index: numb
   const stock = useApiQuery(getOnHand, {
     itemId, locationId, ...(forDocument === undefined ? {} : { forDocument }), ...(q.trim() === '' ? {} : { q: q.trim() }), limit: 200,
   }, { enabled: ready });
+  // What this line may draw on: what is here, less what the lines above take of the same item.
+  const free = (stock.data?.batches ?? []).map((b) => {
+    const key = batchKey(b.batchId);
+    const above = lines.slice(0, index).filter((l) => (l.itemId ?? '') === itemId).map((l) => l.pick[key]?.trim() ?? '');
+    return { key, qty: above.reduce((q, n) => (isQty(n) ? q.minus(n) : q), dec(b.qty)).toString() };
+  });
+  const fills = fill && stock.data !== undefined && stock.data.units === null;
+  const basis = fills ? JSON.stringify([itemId, locationId, want, free]) : '';
+  const filled = useRef<{ at: string; boxes: Record<string, string> }>({ at: '', boxes: {} });
+  useEffect(() => {
+    if (basis === '') return;
+    const at = `${itemId} ${locationId}`;
+    let current = getValues(`lines.${index}.pick`);
+    let ours = filled.current.boxes;
+    if (filled.current.at === '') {
+      // A draft's saved numbers that are what filling would write are still ours, so a new quantity redoes them.
+      const would = takeFrom(free, want);
+      if (Object.keys({ ...would, ...current }).every((k) => (current[k] ?? '') === (would[k] ?? ''))) ours = would;
+    } else if (filled.current.at !== at) {
+      // Another item or place: what was written was for that one.
+      current = Object.fromEntries(Object.keys(current).map((k) => [k, '']));
+      ours = {};
+    }
+    const { pick, filled: boxes } = fillPick(free, want, current, ours);
+    filled.current = { at, boxes };
+    setValue(`lines.${index}.pick`, pick);
+    // `basis` is everything the fill is worked out from, so typing in a batch box doesn't run it.
+  }, [basis]);
   if (locationId === '') return <p>{t('sales.delivery.form.onHand.place')}</p>;
   if (stock.error !== null) {
     // The read failed: the batches can still be written by hand, one box for goods of no known batch and one for each already held.
@@ -120,11 +156,17 @@ export function StockPick({ index, itemId, forDocument, onSplit }: { index: numb
   const listed = batches.map((b) => batchKey(b.batchId));
   const unlisted = unlistedKeys(picks, listed);
   // With no batch listed (a service line is not stocked; or nothing on hand) goods of no known batch can still be named, else the line can't be saved.
-  const needsUnknown = batches.length === 0 && !listed.includes('unknown') && !unlisted.includes('unknown');
+  // Not where a stocked item simply has none and the server won't let it go below zero.
+  const needsUnknown = batches.length === 0 && (!stock.data.stocked || stock.data.mayGoNegative) && !unlisted.includes('unknown');
+  const none = stock.data.stocked && dec(position).lte(0);
+  const available = free.reduce((q, b) => (dec(b.qty).gt(0) ? q.plus(b.qty) : q), dec('0'));
+  const short = fills && stock.data.stocked && !none && isQty(want.trim()) && available.lt(want.trim()) ? dec(want.trim()).minus(available) : null;
   return (
     <>
-      <p>{t('sales.delivery.form.onHand', { n: asWritten(position) })}</p>
-      <fieldset>
+      {none ? <StockElsewhere itemId={itemId} locationId={locationId} place={stock.data.locationName} />
+        : <p>{t('sales.delivery.form.onHand', { n: asWritten(position) })}</p>}
+      {short === null ? null : <p role="status" className="auth-notice">{t('sales.delivery.form.short', { n: asWritten(short.toString()) })}</p>}
+      {batches.length === 0 && !needsUnknown && unlisted.length === 0 ? null : <fieldset>
         <legend>{t('sales.delivery.form.batches')}</legend>
         <p className="kit-field-hint">{t('sales.delivery.form.batches.hint')}</p>
         {batches.map((b) => {
@@ -142,7 +184,7 @@ export function StockPick({ index, itemId, forDocument, onSplit }: { index: numb
           <TextField key={key} name={`lines.${index}.pick.${key}`} inputMode="decimal" autoComplete="off"
             label={t('sales.delivery.form.batch', { batch: t('sales.delivery.form.batch.gone'), n: '0' })} />
         ))}
-      </fieldset>
+      </fieldset>}
       {units === null ? null : (
         <fieldset>
           <legend>{t('sales.delivery.form.serials')}</legend>
