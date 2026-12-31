@@ -136,3 +136,14 @@ export async function quantitiesAt(ctx: Ctx, positions: readonly { itemId: strin
   for (const [key, own] of Map.groupBy(rows, (r) => `${r.itemId} ${r.locationId}`)) if (out.has(key)) out.set(key, netQty(own));
   return out;
 }
+
+/** The positions still holding stock of an item, or at a place, with how much: what switching either off asks about
+ * first (RAD-278, D-100, D-069). Quantities only. A warning, never the guard: nothing is locked. */
+export async function heldStock(ctx: Ctx, of: { itemId: string } | { locationId: string }): Promise<{ itemId: string; qty: Quantity }[]> {
+  const rows = await stockTx(ctx).select({ itemId: stockMovements.itemId, locationId: stockMovements.locationId,
+    direction: stockMovements.direction, qty: total(stockMovements.qty) }).from(stockMovements)
+    .where('itemId' in of ? eq(stockMovements.itemId, of.itemId) : eq(stockMovements.locationId, of.locationId))
+    .groupBy(stockMovements.itemId, stockMovements.locationId, stockMovements.direction);
+  return [...Map.groupBy(rows, (r) => `${r.itemId} ${r.locationId}`).values()]
+    .map((own) => ({ itemId: own[0]!.itemId, qty: netQty(own) })).filter((p) => dec(p.qty).gt(0));
+}

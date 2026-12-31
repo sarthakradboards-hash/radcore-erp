@@ -3,7 +3,7 @@
 import {
   after, batches, itemCategories, itemPictures, items, searchWords, stockMovementBatches, stockMovements, stockTx, units, unitsOfMeasure,
 } from '@radcore/db/stock';
-import type { In, Out, Rate } from '@radcore/lib-common';
+import { dec, type In, type Out, type Rate } from '@radcore/lib-common';
 import { AppError, type Ctx, cursorOf, found, insertOne, pageRows, readyFile, viewLinks } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray, isNotNull, or } from 'drizzle-orm';
 import { z } from 'zod';
@@ -12,6 +12,7 @@ import type {
   renameItemCategory, updateItem,
 } from '../contract.ts';
 import { quantityFits } from '../rules/quantity.ts';
+import { heldStock } from './on-hand.ts';
 
 type Tx = ReturnType<typeof stockTx>;
 
@@ -244,10 +245,10 @@ export async function addItem(ctx: Ctx, input: In<typeof createItem>): Promise<O
 }
 
 /** PATCH /items/:id. The item's row is locked, so two changes take turns and the chassis rule sees the latest. */
-export async function changeItem(ctx: Ctx, { id, ...change }: In<typeof updateItem>): Promise<Out<typeof updateItem>> {
+export async function changeItem(ctx: Ctx, { id, confirmStock, ...change }: In<typeof updateItem>): Promise<Out<typeof updateItem>> {
   mayWriteCost(ctx, change);
   const tx = stockTx(ctx);
-  const now = await found(tx.select({ serialised: items.serialised, hasChassis: items.hasChassis, unit: items.unit }).from(items)
+  const now = await found(tx.select({ serialised: items.serialised, hasChassis: items.hasChassis, unit: items.unit, active: items.active }).from(items)
     .where(eq(items.id, id)).limit(1).for('update'), 'There is no such item');
   const next = { serialised: change.serialised ?? now.serialised, hasChassis: change.hasChassis ?? now.hasChassis };
   if (next.hasChassis && !next.serialised) {
@@ -267,6 +268,13 @@ export async function changeItem(ctx: Ctx, { id, ...change }: In<typeof updateIt
     if (moved !== undefined) {
       throw new AppError('item_has_stock', 'This item has stock, so its unit and serial numbers stay as they are',
         field(unitChanges ? 'unit' : 'serialised', 'has_stock', 'It has stock movements already'));
+    }
+  }
+  if (change.active === false && now.active && confirmStock !== true) {
+    const held = await heldStock(ctx, { itemId: id });
+    if (held.length > 0) {
+      const qty = held.reduce((s, p) => s.plus(dec(p.qty)), dec('0'));
+      throw new AppError('stock_held', `This item still has ${qty.toString()} ${now.unit} in stock. Press Switch off again to switch it off anyway.`);
     }
   }
   await checkRefs(tx, change);
