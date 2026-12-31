@@ -197,17 +197,17 @@ const ISSUE_WORDS: Readonly<Record<string, string>> = {
   below_cost: 'This line is priced below the item’s cost',
   cost_unknown: 'This item has no cost to check its price against',
   no_list_rate: 'This item has no price on the party’s price list to check its discount against',
-  over_discount: 'This line’s discount is more than your limit',
+  over_discount: 'This line’s price is further below its list price than your discount limit allows',
 };
 
 /** A stage's check passes with no issues, or with an override approved for exactly these figures and issues (and no more
  * owed, refuseGrown); else it's refused, `needs_override`, naming each issue: `This <what> needs … before it’s <done>`. */
 export function overridden(d: { overrideVersion: string | null; overrideAfter: string | null }, figures: ApprovalVersion,
-  r: SaleCheckResult, what: string, done: string): void {
+  r: SaleCheckResult, what: string, done: string, say?: (issue: CheckIssue) => string | undefined): void {
   if (r.issues.length === 0) return;
   if (d.overrideVersion === null || d.overrideVersion !== versionHash({ figures, issues: r.issues } satisfies OverrideVersion)) {
     throw new AppError('needs_override', `This ${what} needs someone else to approve an override before it’s ${done}`,
-      r.issues.map((i) => ({ path: 'line' in i ? ['lines', i.line] : ['partyId'], code: i.code, message: ISSUE_WORDS[i.code] ?? i.code })));
+      r.issues.map((i) => ({ path: 'line' in i ? ['lines', i.line] : ['partyId'], code: i.code, message: say?.(i) ?? ISSUE_WORDS[i.code] ?? i.code })));
   }
   refuseGrown(d.overrideAfter, r, what);
 }
