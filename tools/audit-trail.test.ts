@@ -102,7 +102,7 @@ describe.skipIf(!url)('listAuditTrail and listAuditedTables', () => {
       listAuditTrailPage(ctx, { filter: { occurred: range, recordId: key }, limit: 1 }))).items;
     expect(places.map((p) => row?.refs[p.id])).toEqual(places.map((p) => ({ table: 'locations', label: p.name })));
     await as('system:test', [["insert into radcore.files (kind, store_key, filename, content_type, size, status) values ('item_picture', $1, 'a.png', 'image/png', 1, 'ready')",
-      [`statement/${randomUUID()}`]]]);
+      [`item_picture/${randomUUID()}`]]]);
     const [file] = (await list({ tableName: 'files' }, 1)).items;
     expect(Object.keys(file?.changed ?? {})).toContain('kind');
     expect(Object.keys(file?.changed ?? {})).not.toContain('store_key');

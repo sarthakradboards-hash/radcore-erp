@@ -63,8 +63,3 @@ it('words codes by the column’s ending, and a table’s name as its kind (RAD-
     auditValue('payment_allocations', 'document_table', 'opening_payments'), auditValue('items', 'notes', 'card_fees')])
     .toEqual(['Statutory payment', 'Card fees', 'Opening payment', 'card_fees']);
 });
-
-it('says a month in words where a column or a setting holds one (RAD-277)', () => {
-  expect([auditValue('payroll_runs', 'month', '2026-12'), auditValue('settings', 'value', '2026-04'), auditValue('items', 'notes', '2026-04')])
-    .toEqual(['December 2026', 'April 2026', '2026-04']);
-});

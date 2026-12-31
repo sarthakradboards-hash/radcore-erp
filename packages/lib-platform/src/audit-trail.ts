@@ -171,7 +171,7 @@ export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output
     const changed = changedOf(r.op, r.changed, seesCost ? [] : COST_COLUMNS[r.tableName] ?? []);
     const ids = [r.recordId, r.ownerId, ...Object.values(changed).flatMap((pair) => Object.values(pair))]
       // A setting that names several places holds their ids with commas.
-      .flatMap((v) => (typeof v === 'string' ? v.split(',') : [v])).map(idIn).filter((id) => id !== null);
+      .flatMap((v): unknown[] => (typeof v === 'string' ? v.split(',') : [v])).map(idIn).filter((id) => id !== null);
     return { ...r, changed, ids };
   });
   const labels = await labelsOf(ctx, [...new Set(shown.flatMap((r) => r.ids))]);
