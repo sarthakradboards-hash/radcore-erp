@@ -109,7 +109,8 @@ export const postGoodsReceipt = sessionContract('POST', '/purchasing/receipts/:i
   input: z.object({ id: idString(), lines: lines(qcLineIn), rejectsLocationId: idString().optional() }),
   output: z.object({ number: z.string() }), errors: [...POST_ERRORS],
   // A chassis number is unique across every unit; two receipts racing for one meet the index, not the service's own check.
-  dbErrors: { '23505:ux_units_chassis': { code: 'chassis_taken', message: 'That chassis number belongs to another unit' } },
+  dbErrors: { '23505:ux_units_chassis': { code: 'chassis_taken', message: 'That chassis number belongs to another unit' },
+    '23514:ck_goods_receipts_rejects_place': { code: 'rejects_place_required', message: 'Say where the rejected goods go' } },
 });
 /** Cancels a posted receipt by its mirror, at the same values, dated the cancellation's day: only while nothing on it
  * has been billed, returned or moved on (`receipt_in_use`). Its PO lines' received quantities fall back with it. */

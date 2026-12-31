@@ -6,7 +6,7 @@ SET search_path = pg_catalog, radcore, pg_temp AS $$
 BEGIN
   IF EXISTS (SELECT 1 FROM radcore.goods_receipt_lines l WHERE l.receipt_id = NEW.id AND l.rejected > 0) THEN
     RAISE EXCEPTION 'goods receipt % rejects goods with no rejects place', NEW.id
-      USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_goods_receipts_rejects_place';
+      USING ERRCODE = '23514', CONSTRAINT = 'ck_goods_receipts_rejects_place';
   END IF;
   RETURN NEW;
 END $$;
