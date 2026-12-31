@@ -22,7 +22,7 @@ import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { AmountsSummary, LinesTable, SALES_MESSAGES, useNoteStop } from '../../shared.tsx';
 import { EMAIL_MESSAGES } from '../email-messages.ts';
-import { quoteSteps } from '../../status.ts';
+import { isPast, quoteSteps } from '../../status.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
@@ -64,7 +64,10 @@ export default function QuotePage() {
     setDialog(null);
     if (made.current !== '') router.push(`/sales/orders/${made.current}`);
   };
-  const orderId = async () => (made.current ||= (await accept.submit({ id, businessDate: indiaDate(new Date()) })).orderId);
+  const orderId = async () => quote.orderId ?? (made.current ||= (await accept.submit({ id, businessDate: indiaDate(new Date()) })).orderId);
+  // An accepted quote whose order is still a draft says so, and is confirmed from here (RAD-278).
+  const waiting = quote.status === 'accepted' && order?.status === 'draft';
+  const expired = quote.status === 'sent' && isPast(quote.validUntil);
   // An accepted quote shows Sales Order only once its order is confirmed.
   const at = quote.status !== 'accepted' ? quote.status : order === undefined || order.status === 'draft' ? 'sent' : 'confirmed';
 
@@ -84,7 +87,7 @@ export default function QuotePage() {
             {mayWrite && (quote.status === 'sent' || quote.status === 'accepted') ? (
               <button type="button" className="kit-button" onClick={open('email')}>{t('sales.quote.email')}</button>
             ) : null}
-            {mayWrite && quote.status === 'sent'
+            {mayWrite && (quote.status === 'sent' || waiting)
               ? <button type="button" className="kit-button kit-button-primary" onClick={open('confirm')}>{t('sales.order.confirm')}</button> : null}
           </>
         )}
@@ -92,11 +95,12 @@ export default function QuotePage() {
           mayWrite && quote.status === 'draft' ? { label: t('sales.delete'), onSelect: open('delete') } : null,
           mayWrite && quote.status === 'sent' ? { label: t('sales.quote.close'), onSelect: open('close') } : null,
         ].filter((x) => x !== null)}
-        badge={t(`sales.quote.status.${quote.status}` as MessageKey)}
+        badge={waiting ? t('sales.quote.status.waiting') : t(`sales.quote.status.${quote.status}` as MessageKey)}
         status={<StatusBar label={t('sales.status.step')} steps={quoteSteps(quote.status)} current={at} />}
         linked={links.length === 0 ? undefined : <RelatedRecords label={t('sales.related')} links={links} />}
         title={quote.number === null ? t('sales.quote.title.draft') : t('sales.quote.title', { number: quote.number })}
-        fields={(
+        fields={(<>
+          {expired ? <p className="admin-notice">{t('sales.quote.expired.warn')}</p> : null}
           <dl className="admin-facts" aria-label={t('sales.facts')}>
             <dt>{t('sales.party')}</dt><dd>{quote.partyName}</dd>
             <dt>{t('sales.date')}</dt><dd>{formatDate(quote.businessDate)}</dd>
@@ -106,7 +110,7 @@ export default function QuotePage() {
               { when: formatMoment(quote.emailedAt), who: quote.emailedBy?.displayName ?? t('sales.quote.emailedSomeone') })}</dd></>}
             <dt>{t('sales.notes')}</dt><dd>{quote.notes ?? t('sales.noNotes')}</dd>
           </dl>
-        )}
+        </>)}
         tabsLabel={t('sales.lines')}
         tabs={[{ key: 'lines', label: t('sales.lines'), content: <><LinesTable number={quote.number} lines={quote.lines} texts={quote.texts} /><AmountsSummary number={quote.number} amounts={quote.amounts} /></> }]} />
 
@@ -120,7 +124,7 @@ export default function QuotePage() {
         body={t('sales.quote.delete.body')} action={t('sales.delete')} keep done={t('sales.quote.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/quotes'); }} />
 
-      <OverrideConfirm open={dialog === 'confirm'} onOpenChange={shut} title={t('sales.order.confirm.title')} body={t('sales.order.confirm.body')}
+      <OverrideConfirm open={dialog === 'confirm'} onOpenChange={shut} title={t('sales.order.confirm.title')} body={expired ? `${t('sales.quote.expired.warn')} ${t('sales.order.confirm.body')}` : t('sales.order.confirm.body')}
         action={t('sales.order.confirm')} overrideBody={t('sales.order.override.body')} overrideAction={t('sales.order.override')}
         onConfirm={async () => t('sales.order.confirmed', { number: (await confirm.submit({ id: await orderId() })).number })}
         onAskOverride={async () => { await override.submit({ id: await orderId() }); return t('sales.order.overridden'); }} />
