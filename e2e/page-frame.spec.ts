@@ -4,13 +4,13 @@ import { stateFor } from './people.ts';
 
 test.use({ storageState: stateFor('admin'), viewport: { width: 1366, height: 768 } });
 
-test('the long menus keep to two rows at 1280', async ({ page }) => {
-  await page.setViewportSize({ width: 1280, height: 720 });
-  for (const path of ['/accounts/to-pay', '/hr/payroll', '/sales/quotes', '/stock/transfers']) {
+test('the long menus keep to two rows at 1280 and 1300', async ({ page }) => {
+  for (const width of [1280, 1300]) for (const path of ['/accounts/to-pay', '/hr/payroll', '/sales/quotes', '/stock/transfers']) {
+    await page.setViewportSize({ width, height: 720 });
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     // Two rows of 44 px targets; a third makes it 132 and more.
-    expect((await page.locator('.shell-header').boundingBox())!.height, path).toBeLessThan(110);
+    expect((await page.locator('.shell-header').boundingBox())!.height, `${path} at ${width}`).toBeLessThan(110);
   }
 });
 

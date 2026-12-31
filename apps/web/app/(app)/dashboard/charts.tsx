@@ -192,7 +192,8 @@ export function Donut({ caption, nameHead, valueHead, shareHead, slices, centre,
           <circle key={s.name} className={`dash-slice dash-stroke-${s.tone}`} cx="100" cy="100" r={R}
             strokeDasharray={`${lens[i]} ${C}`} strokeDashoffset={-starts[i]!} transform="rotate(-90 100 100)" />
         ))}
-        <text className="dash-centre" x="100" y="106" textAnchor="middle">{centre}</text>
+        {/* A long total is squeezed to the hole of the ring (114 wide). */}
+        <text className="dash-centre" x="100" y="106" textAnchor="middle" {...(centre.length > 11 ? { textLength: 104, lengthAdjust: 'spacingAndGlyphs' } : {})}>{centre}</text>
       </svg>
       <ul className="dash-legend dash-legend-list" aria-hidden="true">
         {slices.map((s, i) => (

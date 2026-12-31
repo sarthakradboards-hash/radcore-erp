@@ -95,7 +95,7 @@ h1 { font-size: var(--text-xl); line-height: 1.25; }
 .shell-user p { margin: 0; }
 /* A narrower desktop gives the menus the space between the bar's blocks, so the long ones keep to two rows (RAD-277).
    No control is made smaller. */
-@media (min-width: 48.0625rem) and (max-width: 80rem) {
+@media (min-width: 48.0625rem) and (max-width: 85rem) {
   .shell-header { gap: var(--space-2); padding-inline: var(--space-3); }
   .shell-nav { gap: var(--space-1); }
   .shell-app { margin-inline-end: 0; }
