@@ -98,8 +98,8 @@ export function BillFoot({ submit }: { submit: string }) {
   // The bar hides the form's own Cancel, so a new bill brings its own.
   const fresh = usePathname()?.endsWith('/new') === true;
   return (
-    <Foot figures={typeof total === 'string' ? { total } : null} sub={data === undefined ? t(preview?.working === true ? 'purchases.bill.worked.working' : 'purchases.bill.foot.needs')
-      : data.mismatch !== null ? t('purchases.bill.foot.differs') : data.beforeTds ? t('purchases.bill.foot.beforeTds') : '\u00a0'}>
+    <Foot figures={typeof total === 'string' ? { total } : null} sub={data === undefined ? t(preview?.failed != null ? 'purchases.bill.worked.failed' : preview?.working === true ? 'purchases.bill.worked.working' : 'purchases.bill.foot.needs')
+      : data.amounts.note !== null ? data.amounts.note : data.mismatch !== null ? t('purchases.bill.foot.differs') : data.beforeTds ? t('purchases.bill.foot.beforeTds') : '\u00a0'}>
       {fresh ? <Link className="bill-cancel" href="/purchases/bills">{t('kit.cancel')}</Link> : null}
       <SubmitButton>{submit}</SubmitButton>
     </Foot>
