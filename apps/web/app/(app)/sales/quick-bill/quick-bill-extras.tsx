@@ -110,15 +110,13 @@ export function HoldChoice({ figures, refused }: { figures: Figures | null; refu
   const { control, setValue } = useFormContext<QuickBillInput>();
   const customer = useWatch({ control, name: 'customer' });
   const mayCredit = useMe().permissions.includes('sales:counter_credit');
-  // A balance refused and since paid is no longer a reason to hold.
-  const standing = refused === 'walk_in' && known !== null && !dec(known.left).gt(0) ? null : refused;
-  const { shown, holdByDefault } = holdChoiceState({ issues, refused: standing, counter: customer === 'counter', mayCredit, leftOver: known !== null && dec(known.left).gt(0) });
+  const { shown, holdByDefault } = holdChoiceState({ issues, refused, counter: customer === 'counter', mayCredit, leftOver: known !== null && dec(known.left).gt(0) });
   useEffect(() => {
     if (!shown) { if (read) setValue('mode', 'save'); }
     else if (holdByDefault) setValue('mode', 'hold');
   }, [shown, holdByDefault, read, setValue]);
   if (!shown) return null;
-  const balanceOnly = issues === 0 && standing === null;
+  const balanceOnly = issues === 0 && refused === null;
   return (
     <RadioField name="mode" label={t('sales.quick.mode')} hint={t(balanceOnly ? 'sales.quick.mode.hint.balance' : 'sales.quick.mode.hint')} options={[
       { value: 'save', label: t('sales.quick.mode.save') }, { value: 'hold', label: t('sales.quick.mode.hold') },

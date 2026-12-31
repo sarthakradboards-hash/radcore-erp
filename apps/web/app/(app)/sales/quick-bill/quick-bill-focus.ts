@@ -21,7 +21,7 @@ export function keepClearOfBar(bill: HTMLElement | null) {
   let away = false;
   const scrolled = () => { away = true; };
   const back = () => { away = false; clear(); };
-  const watch = new ResizeObserver(() => { if (!away) clear(); });
+  const watch = new ResizeObserver(() => { void away; clear(); });
   watch.observe(bill);
   const bar = bill.querySelector('.kit-save-bar');
   if (bar !== null) watch.observe(bar);
