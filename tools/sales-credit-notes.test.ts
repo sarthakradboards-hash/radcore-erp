@@ -16,6 +16,7 @@ import {
   addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, cancelCreditNoteNow, listCreditNotesPage, listInvoicesPage, cancelInvoiceNow, confirmOrderNow, CREDIT_NOTE_SERIES,
   creditNoteApprovalSpec, dropCreditNote, getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, postDeliveryNow, postInvoiceNow, salesDashboard,
 } from '@radcore/lib-sales';
+import { getSalesDashboard } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
@@ -179,6 +180,22 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       entry: ['Sales 80000.00 0.00', 'Output CGST 2000.00 0.00', 'Output SGST 2000.00 0.00', 'Debtors 0.00 84000.00',
         'Stock in Hand 61250.00 0.00', 'Cost of Goods Sold 0.00 61250.00'],
       after: { qty: '4', value: '247250.00' }, paid: { allocated: '0.00', credited: '84000.00', paid: '84000.00' } });
+  });
+
+  it('takes a later month’s note off that month, a status’s part there below zero, as the contract allows (D-042)', async () => {
+    const approver = await approverWith(['credit_notes:approve']);
+    const at = await setup({ stock: '1', stockRate: '61250', rate: '80000', sold: '1' });
+    const later = '2026-12-01';
+    const out = await inBooks(async (ctx) => {
+      // As the route answers it: checked against the contract's output, and read as a change.
+      const part = async () => Number(getSalesDashboard.output.parse(await salesDashboard(ctx, { dates: { from: later, to: later } })).byStatus.partially_paid);
+      const before = await part();
+      const inv = await invoice(ctx, at);
+      const { id } = await valueOff(ctx, at, inv, '1000', later);
+      await approve(ctx, id, approver);
+      return (await part()) - before;
+    });
+    expect(out).toBe(-1050);
   });
 
   // RC-110, F9's variant and ADR-007 §6's cap: a price discount is a credit note, value only, with no movement; then no

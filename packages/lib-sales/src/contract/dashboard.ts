@@ -2,7 +2,8 @@
 import { dateRange, moneyString, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
-const byStatus = z.object({ not_paid: moneyString(), partially_paid: moneyString(), paid: moneyString(), reversed: moneyString() });
+const part = () => moneyString({ signed: true }); // below zero when a month's credit notes outweigh its invoices
+const byStatus = z.object({ not_paid: part(), partially_paid: part(), paid: part(), reversed: part() });
 const figures = { count: z.number().int().nonnegative(), total: moneyString(), byStatus, credited: moneyString() };
 
 /**
