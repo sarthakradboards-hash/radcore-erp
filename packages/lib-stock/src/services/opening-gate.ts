@@ -2,7 +2,7 @@
 // document of a kind at a time, waiting or posted. Its own file so the stock and balances steps share it without
 // importing each other.
 import { openingBalances, stockTx } from '@radcore/db/stock';
-import { addDays } from '@radcore/lib-common';
+import { addDays, formatDate } from '@radcore/lib-common';
 import { CUT_OVER_DATE, lockPeriod, refuseIfOpeningClosed } from '@radcore/lib-accounts';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { and, eq, inArray } from 'drizzle-orm';
@@ -32,6 +32,6 @@ export async function openingGate(ctx: Ctx, kind: OpeningKind): Promise<void> {
   if (found?.status === 'posted') throw new AppError('opening_posted', `The ${what} ${is} already approved and posted`);
   // Judged last: an ordinary lock can be moved back, so it isn't the close, and a step already done says so first.
   if (through !== null && through >= date) {
-    throw new AppError('period_locked', `The books are locked through ${through}, so nothing can be dated the day before the cut-over`);
+    throw new AppError('period_locked', `The books are locked through ${formatDate(through)}, so nothing can be dated the day before the cut-over`);
   }
 }

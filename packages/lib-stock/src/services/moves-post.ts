@@ -4,7 +4,7 @@
 // location, so a difference between batches alone posts none (F21).
 import { stockMovements, stockTx } from '@radcore/db/stock';
 import { postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
-import { dec, quantityString, roundMoney, type Money, type Rate, type UnitCondition } from '@radcore/lib-common';
+import { dec, formatDate, quantityString, roundMoney, type Money, type Rate, type UnitCondition } from '@radcore/lib-common';
 import { AppError, principalId, type Ctx } from '@radcore/lib-platform';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { postStock, purchasePriceOf, reverseStock, type PostedMovement, type StockIn, type StockOut } from '../engine/stock.ts';
@@ -106,7 +106,7 @@ export async function moveEntry(ctx: Ctx, kind: 'stock_transfer' | 'job_work', t
 export function notBefore(businessDate: string, sourceDate: string, what: string): void {
   if (businessDate < sourceDate) {
     throw new AppError('date_before_source', 'A cancellation is dated on or after what it cancels',
-      [{ path: ['businessDate'], code: 'date_before_source', message: `The ${what} is dated ${sourceDate}` }]);
+      [{ path: ['businessDate'], code: 'date_before_source', message: `The ${what} is dated ${formatDate(sourceDate)}` }]);
   }
 }
 

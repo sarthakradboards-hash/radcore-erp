@@ -21,7 +21,7 @@ import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
-import { AmountsSummary } from '../../../sales/shared.tsx';
+import { AmountsSummary, useNoteStop } from '../../../sales/shared.tsx';
 import { numberText, OrderLines, orderSteps, PURCHASE_MESSAGES, showCost, Stale, toHeading } from '../../shared.tsx';
 
 type Dialogs = 'place' | 'delete' | 'close' | 'cancel' | null;
@@ -48,11 +48,12 @@ export default function PurchaseOrderPage() {
   const receipts = useApiList(listGoodsReceipts, { filter: { orderId: id } });
   const bills = useApiList(listPurchaseBills, { filter: { orderId: id } });
 
+  const noRate = useNoteStop(read?.amounts.note ?? null);
   if (read === undefined && q.error !== null) return <Missing back={<p><Link href="/purchases/orders">{t('purchases.back')}</Link></p>} text={t('purchases.missing')} error={q.error} retry={q.refetch} />;
   if (read === undefined) return <p>{t('loading')}</p>;
   const held = took?.from === read.status && q.error !== null;
   const po = held ? { ...read, status: took.status, number: took.number ?? read.number, awaitingApproval: took.awaiting } : read;
-  const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
+  const open = (which: Exclude<Dialogs, null>) => () => { if (which !== 'place' || !noRate.stop()) setDialog(which); };
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const editable = po.status === 'draft' || po.status === 'placed';
   const count = (n: number, more: boolean) => `${n}${more ? '+' : ''}`;
@@ -65,6 +66,7 @@ export default function PurchaseOrderPage() {
   const after = <T,>(r: T, status: (typeof PURCHASE_ORDER_STATUSES)[number], number: string | null = null, awaiting = false): T => { setTook({ from: read.status, status, number, awaiting }); toHeading(); return r; };
   return (
     <>
+      {noRate.alert}
       <FormView
         actions={(
           <>

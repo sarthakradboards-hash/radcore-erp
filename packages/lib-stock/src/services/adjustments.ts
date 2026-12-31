@@ -4,7 +4,7 @@
 // `received` with the adjustment's number as its batch. An adjustment is its maker's (created_by).
 import { stockAdjustmentLines, stockAdjustments, stockTx, units } from '@radcore/db/stock';
 import { holdPeriod, JOURNAL_SERIES, lockPeriod } from '@radcore/lib-accounts';
-import { dec, type In, type Out, quantityString, type UnitCondition } from '@radcore/lib-common';
+import { dec, type In, type Out, formatDate, quantityString, type UnitCondition } from '@radcore/lib-common';
 import {
   AppError, type ApprovalSpec, awaitingApproval, type Ctx, defineSeries, holdSeries, insertOne, listScope, nextNumber, requestApproval,
   rowOf, withdrawPending, wrongStatus, aboutEach, readableIds } from '@radcore/lib-platform';
@@ -187,7 +187,7 @@ export async function cancelAdjustmentNow(ctx: Ctx, { id, businessDate, reason }
   await holdPeriod(ctx, businessDate);
   const a = await adjustmentOf(ctx, id, 'stock:approve', true);
   if (a.status !== 'posted') throw wrongStatus('adjustment', a.status, 'cancelled');
-  if (businessDate < a.businessDate) throw refuse('date_before_source', `The adjustment is dated ${a.businessDate}`, ['businessDate']);
+  if (businessDate < a.businessDate) throw refuse('date_before_source', `The adjustment is dated ${formatDate(a.businessDate)}`, ['businessDate']);
   const undone = await undoMoves(ctx, { table: 'stock_adjustments', id, businessDate, reason, postedEntryId: a.postedEntryId },
     ['units_mismatch', 'unit_held', 'not_reversible'], 'Goods this adjustment posted have moved on since, so it can’t be undone: adjust them instead');
   await stockTx(ctx).update(stockAdjustments).set(undone).where(eq(stockAdjustments.id, id));

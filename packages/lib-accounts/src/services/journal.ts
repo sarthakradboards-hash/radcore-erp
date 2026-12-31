@@ -5,7 +5,7 @@
 // checks (balance at commit RA002, the period lock RA003, control accounts by their posting rules), so a service
 // that skipped the engine couldn't post a wrong entry either.
 import { accounts, accountsTx, company, financialYears, gstFiledLock, journalEntries, journalLines, periodLock } from '@radcore/db/accounts';
-import { financialYear, type EntryKind, type Money } from '@radcore/lib-common';
+import { financialYear, formatDate, type EntryKind, type Money } from '@radcore/lib-common';
 import { AppError, defineSeries, nextNumber, type Ctx } from '@radcore/lib-platform';
 import { randomUUID } from 'node:crypto';
 import { and, asc, eq, inArray, or } from 'drizzle-orm';
@@ -86,7 +86,7 @@ async function refuseFiled(ctx: Ctx, kind: string, businessDate: string, origina
  */
 export async function holdPeriod(ctx: Ctx, businessDate: string): Promise<void> {
   const through = await lockPeriod(ctx);
-  if (through !== null && businessDate <= through) refuse('period_locked', `The books are locked through ${through}`);
+  if (through !== null && businessDate <= through) refuse('period_locked', `The books are locked through ${formatDate(through)}`);
   await yearOpen(ctx, businessDate);
 }
 
