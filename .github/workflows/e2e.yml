@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: o1038-chromium, args: "o1038 o975 form-focus-picker --workers=1 --project=chromium", only: "" }
+          - { name: o1038-chromium, args: "o1038 o975 form-focus-picker new-document --workers=1 --project=chromium", only: "" }
     timeout-minutes: 90
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
