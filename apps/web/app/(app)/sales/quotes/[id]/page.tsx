@@ -7,7 +7,8 @@ import {
   acceptQuote, closeQuote, confirmOrder, deleteQuote, emailQuote, getOrder, getQuote, listOrders, listQuotes, printQuote, requestOrderOverride, sendQuote,
 } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useRef, useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';

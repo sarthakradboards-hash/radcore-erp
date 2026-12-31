@@ -6,7 +6,8 @@
 import { dateString, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { cancelGoodsReceipt, deleteGoodsReceipt, getGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';

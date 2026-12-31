@@ -5,7 +5,7 @@
 // (RAD-217). A blank leaves what is saved; a ticked Remove clears it.
 import { GST_STATES, isMasked, panString } from '@radcore/lib-common';
 import { addEmployee, getEmployee, listEmployees, suggestEmployeeCode, updateEmployee } from '@radcore/lib-hr/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../components/ui/page-router.ts';
 import { useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';

@@ -4,7 +4,7 @@
 // deletes it and sets what it may do. The server decides what may be given (only what you hold) and refuses the rest.
 import { createRole, getPermissionMatrix, listRoles } from '@radcore/lib-platform/contract';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';

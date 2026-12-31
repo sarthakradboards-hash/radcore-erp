@@ -72,6 +72,9 @@ async function pressTwice(page: Page, button: string, api: string, next: RegExp,
 
 async function fillTransfer(page: Page) {
   await page.goto('/stock/transfers/new');
+  await fillBoxes(page);
+}
+async function fillBoxes(page: Page) {
   await pick(page, /^From$/, PLACES.stockroom.name);
   await pick(page, /^To$/, PLACES.showroom.name);
   await page.getByLabel('Reason').fill('Pressed twice');
@@ -160,4 +163,71 @@ test('Show pressed twice with other dates is never called saved', async ({ page 
     await expect(page.getByRole('alert').filter({ hasText: 'already saved' })).toHaveCount(0);
     await expect(page).toHaveURL(new RegExp(`to=${to}`));
   }
+});
+
+test('a save that answers after Back leaves a new form alone, and says where it went', async ({ page }) => {
+  // By the app's own links, so Back stays inside it and the slow save is still running.
+  await page.goto('/stock/transfers');
+  const start = page.getByRole('link', { name: 'New transfer' }).first();
+  await start.click();
+  await fillBoxes(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  let sent = 0;
+  await page.route('**/api/stock/transfers', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    sent += 1;
+    await held;
+    return route.continue();
+  });
+  await page.getByRole('button', { name: 'Transfer it' }).click();
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/stock\/transfers$/);
+  await start.click();
+  await page.getByLabel('Reason').fill('The next one');
+  answer();
+  const link = page.getByRole('link', { name: 'Saved — open it' });
+  await expect(link).toHaveAttribute('href', TRANSFER);
+  await expect(page).toHaveURL(/\/stock\/transfers\/new$/);
+  await expect(page.getByLabel('Reason')).toHaveValue('The next one');
+  expect(sent).toBe(1);
+  // In the page's flow, over nothing; no timer takes it away; "stay" at the leave question keeps it.
+  await expect(page.locator('.kit-saved-link')).toHaveCSS('position', 'static');
+  await page.waitForTimeout(16_000);
+  page.once('dialog', (d) => void d.dismiss());
+  await link.click();
+  await expect(link).toBeVisible();
+  await expect(page).toHaveURL(/\/stock\/transfers\/new$/);
+  // Seen, then left for another page: gone.
+  page.once('dialog', (d) => void d.accept());
+  await page.getByRole('link', { name: 'Cancel' }).click();
+  await expect(page).toHaveURL(/\/stock\/transfers$/);
+  await expect(link).toHaveCount(0);
+});
+
+test('the saved link arriving does not move the box being typed in further down', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 420 });
+  await page.goto('/stock/transfers');
+  const start = page.getByRole('link', { name: 'New transfer' }).first();
+  await start.click();
+  await fillBoxes(page);
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => { answer = resolve; });
+  await page.route('**/api/stock/transfers', async (route) => {
+    if (route.request().method() === 'POST') await held;
+    return route.continue();
+  });
+  await page.getByRole('button', { name: 'Transfer it' }).click();
+  await page.evaluate(() => history.back());
+  await expect(page).toHaveURL(/\/stock\/transfers$/);
+  await start.click();
+  const box = page.getByLabel('Reason');
+  await box.fill('Typing further down');
+  await box.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 100));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  const before = (await box.boundingBox())!.y;
+  answer();
+  await expect(page.locator('.kit-saved-link')).toHaveCount(1);
+  await page.waitForTimeout(500);
+  expect(Math.abs((await box.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
 });

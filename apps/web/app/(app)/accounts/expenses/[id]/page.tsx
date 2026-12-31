@@ -6,7 +6,8 @@ import { dateString, formatDate, formatMoment, formatMoney, indiaDate, reason as
 import { cancelExpense, dropExpense, expenseCashApproval, getExpense, listExpenses, postExpense } from '@radcore/lib-accounts/contract';
 import { expenseBillFiles } from '@radcore/lib-platform/contract';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useRef, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';

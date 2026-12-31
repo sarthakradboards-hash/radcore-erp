@@ -3,7 +3,8 @@
 import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getQuote, listQuotes, updateQuote } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '../../../../../../components/ui/page-router.ts';
 import { NotEditable } from '../../../not-editable.tsx';
 import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
