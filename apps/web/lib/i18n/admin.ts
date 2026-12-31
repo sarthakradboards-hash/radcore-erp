@@ -21,7 +21,7 @@ export const admin = {
 
   'admin.err.own_account': 'You can’t change your own account here.',
   'admin.err.last_admin': 'RadCore needs at least one active admin.',
-  'admin.err.role_not_grantable': 'Only an admin can give the admin role, or change an admin.',
+  'admin.err.role_not_grantable': 'You can’t give or change this role: it can do things yours can’t. Ask the owner or an admin.',
   'admin.err.permission_not_held': 'You can only give permissions you hold yourself.',
   'admin.err.email_taken': 'Someone already has this email address.',
   'admin.err.role_not_editable': 'This role’s permissions can’t be changed here.',

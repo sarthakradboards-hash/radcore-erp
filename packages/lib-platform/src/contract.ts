@@ -65,7 +65,7 @@ export const listUsers = sessionContract('GET', '/admin/users', 'users:read', {
 export const findUsers = readByPost(listUsers, '/admin/users/find', { search: searchText().optional() });
 
 /** Sends an invite link (the worker emails it); the person sets their own password (M1-14). The answer holds no
- * token or link. role_not_grantable: only admin grants admin (M1-18). */
+ * token or link. role_not_grantable: only the owner or an admin grants admin (M1-18, D-096). */
 export const inviteUser = sessionContract('POST', '/admin/users', 'users:write', {
   input: z.object({ email: emailString(), displayName: z.string().trim().min(1, 'Enter a name').max(120), role: roleKey() }),
   output: z.object({ id: idString() }), errors: ['email_taken', 'role_not_grantable'],
@@ -83,16 +83,16 @@ export const setUserRole = sessionContract('PUT', '/admin/users/:id/role', 'user
   errors: ['own_account', 'role_not_grantable', 'last_admin'],
 });
 
-/** Disabled: every session ends and open invite and reset links stop working. role_not_grantable: only an admin
- * deactivates an admin. */
+/** Disabled: every session ends and open invite and reset links stop working. role_not_grantable: only the owner
+ * or an admin deactivates an admin. */
 export const deactivateUser = sessionContract('POST', '/admin/users/:id/deactivate', 'users:write', {
   input: z.object({ id: idString(), reason: reason() }),
   output: z.object({ sessionsEnded: z.number().int().nonnegative() }),
   errors: ['own_account', 'last_admin', 'already_disabled', 'role_not_grantable'],
 });
 
-/** Back to active, or to invited if no password was ever set. role_not_grantable: only an admin reactivates an
- * admin (RC-033). */
+/** Back to active, or to invited if no password was ever set. role_not_grantable: only the owner or
+ * an admin reactivates an admin (RC-033). */
 export const reactivateUser = sessionContract('POST', '/admin/users/:id/reactivate', 'users:write', {
   input: z.object({ id: idString(), reason: reason() }), output: z.object({ status: userStatus }),
   errors: ['not_disabled', 'role_not_grantable'],

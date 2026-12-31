@@ -1429,6 +1429,13 @@
       "when": 1798671659212,
       "tag": "0205_rejects_optional",
       "breakpoints": true
+    },
+    {
+      "idx": 204,
+      "version": "7",
+      "when": 1798732462996,
+      "tag": "0206_owner_description",
+      "breakpoints": true
     }
   ]
 }
