@@ -2,6 +2,9 @@
 // says who already has it (D-071), without refusing: phones may be shared.
 import { randomInt, randomUUID } from 'node:crypto';
 import { expect, test } from './fixtures.ts';
+import { stateFor } from './people.ts';
+
+test.use({ storageState: stateFor('admin') });
 
 test('a customer is found by their full number, and New party warns that it is taken', async ({ page, baseURL }) => {
   const u = randomUUID().slice(0, 6).toUpperCase();
