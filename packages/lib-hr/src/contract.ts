@@ -39,6 +39,13 @@ export const addEmployee = defineContract({
   output: z.object({ id: idString() }), errors: ['code_taken'],
 });
 
+/** The code to offer for a new employee: one past the highest of the shape most codes use, or null. A suggestion only:
+ * addEmployee still refuses a code that is taken. */
+export const suggestEmployeeCode = defineContract({
+  method: 'GET', path: '/hr/employee-code', auth: 'session', perm: 'employees:write', tx: read,
+  input: z.object({}), output: z.object({ code: z.string().nullable() }),
+});
+
 /** An employee's details changed, or switched off or on. A field left out is kept; `null` clears an optional one. A
  * screen that shows a masked value leaves it out, so it never saves the mask (ADR-001 §7a). */
 export const updateEmployee = defineContract({
