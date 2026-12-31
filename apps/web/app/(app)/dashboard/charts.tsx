@@ -185,7 +185,7 @@ export function Donut({ caption, nameHead, valueHead, shareHead, slices, centre,
   const starts = lens.map((_, i) => lens.slice(0, i).reduce((a, b) => a + b, 0));
   const share = (d: Decimal) => (whole.isZero() ? '0' : d.div(whole).times(100).toFixed(1));
   return (
-    <div className="dash-donut">
+    <div className={slices.length > 8 ? 'dash-donut dash-donut-many' : 'dash-donut'}>
       <svg viewBox="0 0 200 200" width="180" height="180" aria-hidden="true" focusable="false">
         <circle className="dash-ring" cx="100" cy="100" r={R} />
         {slices.map((s, i) => (

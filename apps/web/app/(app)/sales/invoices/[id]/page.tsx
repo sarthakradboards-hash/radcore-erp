@@ -189,6 +189,7 @@ export default function InvoicePage() {
             ...[...new Map(invoice.deliveries.map((d) => [d.orderId, d.orderNumber]))].map(([orderId, number]) =>
               ({ label: t('sales.invoice.related.order', { number }), href: `/sales/orders/${orderId}` })),
             ...invoice.deliveries.map((d) => ({ label: t('sales.invoice.related.delivery', { number: d.number }), href: `/sales/deliveries/${d.id}` })),
+            ...invoice.receipts.map((r) => ({ label: t('sales.invoice.related.receipt', { number: r.number }), href: `/accounts/payments/${r.id}` })),
           ]} />
           <CountCards label={t('sales.counts')} cards={[
             { label: t('sales.count.lines'), value: String(invoice.lines.length) },

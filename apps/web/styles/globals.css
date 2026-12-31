@@ -84,6 +84,14 @@ h1 { font-size: var(--text-xl); line-height: 1.25; }
 /* Marked heavier without growing wider: bold pushed the open item onto a row of its own (RAD-277). */
 .shell-app-menus [aria-current] { -webkit-text-stroke: 0.04em currentColor; }
 .shell-menu-button { display: none; }
+/* A narrower desktop gives the menus the space between the bar's blocks, so the long ones keep to two rows (RAD-277).
+   No control is made smaller. */
+@media (min-width: 48.0625rem) and (max-width: 80rem) {
+  .shell-header { gap: var(--space-2); padding-inline: var(--space-3); }
+  .shell-nav { gap: var(--space-1); }
+  .shell-app { margin-inline-end: 0; }
+  .shell-user { gap: var(--space-2); }
+}
 .shell-wordmark { inline-size: 8rem; block-size: auto; }
 /* Where you are (RAD-208): above the screen. */
 .shell-crumbs { color: var(--text-muted); font-size: var(--text-sm); padding-block: var(--space-1); }
