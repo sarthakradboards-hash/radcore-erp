@@ -191,4 +191,10 @@ test('a save that answers after Back leaves a new form alone, and says where it 
   await expect(page).toHaveURL(/\/stock\/transfers\/new$/);
   await expect(page.getByLabel('Reason')).toHaveValue('The next one');
   expect(sent).toBe(1);
+  // In the page's flow, over nothing; and "stay" at the leave question keeps it.
+  await expect(page.locator('.kit-toast')).toHaveCSS('position', 'static');
+  page.once('dialog', (d) => void d.dismiss());
+  await link.click();
+  await expect(link).toBeVisible();
+  await expect(page).toHaveURL(/\/stock\/transfers\/new$/);
 });
