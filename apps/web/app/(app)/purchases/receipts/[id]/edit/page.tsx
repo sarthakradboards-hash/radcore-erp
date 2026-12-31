@@ -33,7 +33,7 @@ export default function EditArrivalPage() {
       {back}
       <h1 id="edit-arrival">{t('inward.form.edit.title')}</h1>
       <ArrivalForm labelledBy="edit-arrival" submit={t('inward.form.save')} fixedOrder
-        initial={{ orderId: receipt.orderId, businessDate: receipt.businessDate, locationId: receipt.locationId, rejectsLocationId: receipt.rejectsLocationId,
+        initial={{ orderId: receipt.orderId, businessDate: receipt.businessDate, locationId: receipt.locationId,
           supplierRef: receipt.supplierRef ?? '', notes: receipt.notes ?? '',
           lines: receipt.lines.map((l) => ({ orderLineId: l.orderLineId, label: `${l.name} (${l.sku})`, info: orderLineInfo(order.data, l.orderLineId), received: asWritten(l.received) })) }}
         onSubmit={async (v) => {
