@@ -192,6 +192,7 @@ test('half a month on Attendance is said on the box, and the table stays', async
   await page.goto('/hr/attendance');
   await expect(page.getByRole('table', { name: 'Attendance' })).toBeVisible();
   const box = page.getByLabel('Month');
+  await expect(box).toBeEnabled(); // focus() doesn't wait for it
   await box.focus();
   await page.keyboard.press('Backspace'); // the month goes, the year stays
   await expect(box).toHaveAccessibleDescription(/Type both the month and the year\./);
@@ -211,4 +212,15 @@ for (const [path, button] of [['/hr/attendance', null], ['/hr/payroll', 'Prepare
     await expect(page.getByText('Loading…')).toHaveCount(0);
   });
 }
+
+test('half a month on Payroll is said on the box, and Prepare stays off', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium');
+  await page.goto('/hr/payroll');
+  const box = page.getByLabel('Month', { exact: true });
+  await expect(box).toBeEnabled(); // focus() doesn't wait for it
+  await box.focus();
+  await page.keyboard.type('1'); // the month only, no year
+  await expect(box).toHaveAccessibleDescription(/Type both the month and the year\./);
+  await expect(page.getByRole('button', { name: 'Prepare the month' })).toBeDisabled();
+});
 

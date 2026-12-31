@@ -205,8 +205,8 @@ test('a save that answers after Back leaves a new form alone, and says where it 
   await expect(link).toHaveCount(0);
 });
 
-test('the saved link arriving does not move the box being typed in further down', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 420 });
+/** A new transfer whose save is held back, left by Back, and the next one opened; call the result to let it answer. */
+async function leaveSlowTransfer(page: Page) {
   await page.goto('/stock/transfers');
   const start = page.getByRole('link', { name: 'New transfer' }).first();
   await start.click();
@@ -221,6 +221,12 @@ test('the saved link arriving does not move the box being typed in further down'
   await page.evaluate(() => history.back());
   await expect(page).toHaveURL(/\/stock\/transfers$/);
   await start.click();
+  return answer;
+}
+
+test('the saved link arriving does not move the box being typed in further down', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 420 });
+  const answer = await leaveSlowTransfer(page);
   const box = page.getByLabel('Reason');
   await box.fill('Typing further down');
   await box.evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 100));
@@ -230,4 +236,20 @@ test('the saved link arriving does not move the box being typed in further down'
   await expect(page.locator('.kit-saved-link')).toHaveCount(1);
   await page.waitForTimeout(500);
   expect(Math.abs((await box.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
+});
+
+test('a list open at the top of the page stays at its box when the saved link arrives', async ({ page }) => {
+  const answer = await leaveSlowTransfer(page);
+  const box = page.getByRole('combobox', { name: /^From$/ });
+  await box.click();
+  await box.fill(PLACES.stockroom.name);
+  const list = page.locator('[cmdk-list]:visible');
+  await expect(list).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  answer();
+  await expect(page.locator('.kit-saved-link')).toHaveCount(1);
+  await expect.poll(async () => {
+    const [b, l] = [(await box.boundingBox())!, (await list.boundingBox())!];
+    return Math.abs(l.y - (b.y + b.height + 4));
+  }).toBeLessThanOrEqual(2);
 });

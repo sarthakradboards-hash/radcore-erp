@@ -254,6 +254,7 @@ export const gst = {
   'gst.fil.err.noDate': 'Enter the day it was filed',
   'gst.fil.err.month_not_ended': 'That month hasn’t ended yet. Mark it filed once it has.',
   'gst.fil.err.filing_gap': 'Mark the months in order: an earlier month of this return isn’t marked filed.',
+  'gst.fil.err.filing_before_start': 'This month is before the first month filed from RadCore, set in Admin settings. Mark only months from then on.',
   'gst.fil.err.filing_start_not_set': 'First set “First month filed from RadCore” in Admin settings, or ask an admin to.',
   'gst.fil.err.already_filed': 'This return is already marked filed for that month.',
   'gst.fil.err.date_in_future': 'The filing date is after today.',

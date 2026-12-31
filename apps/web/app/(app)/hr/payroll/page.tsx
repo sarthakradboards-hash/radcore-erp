@@ -46,6 +46,9 @@ export default function PayrollPage() {
   const ready = useReady();
   // Where the box is plain text, a wrong month is said here rather than sent (RAD-277).
   const wrong = month !== '' && !prepareMonth.input.shape.month.safeParse(month).success;
+  // A month box holding half a month reads as empty and may send no change: ask the box itself.
+  const [half, setHalf] = useState(false);
+  const missing = half ? 'kit.form.partialMonth' : wrong ? 'kit.form.wrongMonth' : null;
   const [problem, setProblem] = useState('');
   const [editing, setEditing] = useState<Slip | null>(null);
   const [bank, setBank] = useState<string | null>(null);
@@ -93,12 +96,14 @@ export default function PayrollPage() {
       <h1>{t('hr.pr.title')}</h1>
       <p>{t('hr.pr.intro')} <Link href="/hr/pay-approvals">{t('hr.pr.toApprove')}</Link></p>
       <form className="kit-form" onSubmit={(e) => { e.preventDefault(); void run(month, undefined); }}>
-        <label>{t('hr.pr.month')} <input type="month" disabled={!ready} value={month} placeholder={t('hr.att.monthHint')} aria-invalid={wrong}
-          aria-describedby={[wrong ? 'pr-month-error' : '', hint === undefined ? '' : 'pr-month-hint'].join(' ').trim() || undefined} onChange={(e) => setMonth(e.target.value)} /></label>
+        <label>{t('hr.pr.month')} <input type="month" disabled={!ready} value={month} placeholder={t('hr.att.monthHint')} aria-invalid={missing !== null}
+          onKeyUp={(e) => setHalf(e.currentTarget.validity.badInput)} onBlur={(e) => setHalf(e.currentTarget.validity.badInput)}
+          aria-describedby={[missing === null ? '' : 'pr-month-error', hint === undefined ? '' : 'pr-month-hint'].join(' ').trim() || undefined} 
+          onChange={(e) => { setMonth(e.target.value); setHalf(e.target.validity.badInput); }} /></label>
         {hint === undefined ? null : <span id="pr-month-hint">{hint}</span>}{' '}
         <button type="submit" className="kit-button" disabled={month === '' || wrong || prepare.isPending}>{t('hr.pr.prepare')}</button>
       </form>
-      {wrong ? <p id="pr-month-error" role="status" className="kit-field-error">{t('kit.form.wrongMonth')}</p> : null}
+      {missing === null ? null : <p id="pr-month-error" role="status" className="kit-field-error">{t(missing)}</p>}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       {months.error instanceof ApiError && months.error.status === 403
         ? <p role="status">{t('hr.pr.noAccess')}</p>
