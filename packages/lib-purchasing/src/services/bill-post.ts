@@ -93,7 +93,7 @@ async function judge(ctx: Ctx, b: Row, lines: readonly Line[], receipts: readonl
     const value = accrued(r.acceptedValue ?? '0', accepted, accBefore, accBefore.plus(acc))
       .plus(accrued(r.rejectedValue ?? '0', rejectedAll, rejBefore, rejBefore.plus(rej)));
     used.set(r.id, before.plus(qty));
-    accruals.push({ line, n, itemId: r.itemId, rejectsLocationId: r.rejectsLocationId, accepted: acc, rejected: rej, value, jobWork: false });
+    accruals.push({ line, n, itemId: r.itemId, rejectsLocationId: r.rejectsLocationId ?? '', accepted: acc, rejected: rej, value, jobWork: false });
   }
   accruals.push(...await jobWorkAccruals(ctx, b, lines, made));
   const supplier = await buyingFrom(ctx, b.partyId);

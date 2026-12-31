@@ -18,7 +18,7 @@ export const goodsReceipts = radcoreTable('goods_receipts', {
   partyId: uuid().notNull().references(() => parties.id, { onDelete: 'restrict' }),
   businessDate: date({ mode: 'string' }).notNull(),
   locationId: uuid().notNull().references(() => locations.id, { onDelete: 'restrict' }),
-  rejectsLocationId: uuid().notNull().references(() => locations.id, { onDelete: 'restrict' }),
+  rejectsLocationId: uuid().references(() => locations.id, { onDelete: 'restrict' }),
   // The supplier's delivery challan or invoice number.
   supplierRef: boundedText({ max: 60 }),
   notes: boundedText({ max: 500 }),
