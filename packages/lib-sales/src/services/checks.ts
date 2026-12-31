@@ -135,6 +135,7 @@ export function overrideApproval(o: Readonly<{
   read: (ctx: Ctx, documentId: string, opts: { forUpdate: boolean }) => Promise<{ figures: ApprovalVersion; sale: SaleCheck; total: DecimalInput } | null>;
   /** A number that exists while each document waits, for its row (a delivery's order). */
   refs?: (ctx: Ctx, documentIds: readonly string[]) => Promise<ReadonlyMap<string, string | null>>;
+  shown?: ApprovalSpec<OverrideVersion>['shown'];
   approved?: ApprovalSpec<OverrideVersion>['approved'];
   rejected?: ApprovalSpec<OverrideVersion>['rejected'];
 }>): ApprovalSpec<OverrideVersion> & { judged(ctx: Ctx, id: string): Promise<Judged | null> } {
@@ -143,6 +144,7 @@ export function overrideApproval(o: Readonly<{
   const spec: ApprovalSpec<OverrideVersion> & { judged(ctx: Ctx, id: string): Promise<Judged | null> } = {
     kind: o.kind,
     table: o.table,
+    ...(o.shown === undefined ? {} : { shown: o.shown }),
     ...(o.parts === undefined ? {} : { parts: o.parts }),
     async version(ctx, id, opts) {
       const doc = await o.read(ctx, id, opts);

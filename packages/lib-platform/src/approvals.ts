@@ -52,6 +52,9 @@ export type ApprovalSpec<V extends ApprovalVersion = ApprovalVersion> = {
   about?(ctx: Ctx, rows: readonly { recordId: string; version: V }[]): Promise<ReadonlyMap<string, ApprovalAbout>>;
   /** Refuses a viewer or decider who can't see what's approved (RAD-232: a PO's amounts need `cost:read`); runs before the view and the decision. */
   guard?(ctx: Ctx): void;
+  /** What this viewer is sent of a version, where part of it needs a permission of its own. The stored version and its
+   * hash stay the whole one, the same for every viewer (ADR-007 §9). */
+  shown?(ctx: Ctx, version: V): ApprovalVersion;
   /** The record takes effect, in the approval's transaction. */
   approved(ctx: Ctx, recordId: string): Promise<void>;
   /** The record goes back to its maker, in the rejection's transaction. Left out, a rejection changes nothing on the record. */
@@ -175,7 +178,7 @@ export async function showApproval<V extends ApprovalVersion>(ctx: Ctx, spec: Ap
   // The table's CHECK holds status to these four.
   return { ...request, status: request.status as Status, requestedBy: principal(request.requestedBy),
     decidedBy: request.decidedBy === null ? null : principal(request.decidedBy), requestedAt: request.requestedAt.toISOString(),
-    decidedAt: request.decidedAt?.toISOString() ?? null, version, currentHash: current, changed: current !== request.versionHash };
+    decidedAt: request.decidedAt?.toISOString() ?? null, version: spec.shown?.(ctx, version) ?? version, currentHash: current, changed: current !== request.versionHash };
 }
 
 export type Decision =
