@@ -201,3 +201,70 @@ test('saving after a colleague’s change sends only what this person typed', as
   await saveAfter(true);
   await colleague.dispose();
 });
+
+// The next code is offered in Add employee. A box the person changed is left alone, a failed read offers nothing, and a
+// code taken meanwhile gets the next one beside the box.
+test('Add employee offers the next code, and never over what the person did', async ({ page, baseURL, pageProblems }) => {
+  const u = randomBytes(3).toString('hex').toUpperCase();
+  let release = () => {};
+  let answer: 'late' | 'now' | 'fail' = 'late';
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route('**/api/hr/employee-code*', async (route) => {
+    if (answer === 'fail') return route.abort();
+    if (answer === 'late') await held;
+    return route.fulfill({ json: { code: 'EMP-010' } });
+  });
+  await page.goto('/hr/employees');
+  const dialog = page.getByRole('dialog');
+  const box = dialog.getByLabel('Employee code');
+  const open = () => page.getByRole('button', { name: 'Add employee' }).first().click();
+
+  // Typed, then cleared, before the answer: it stays empty.
+  await open();
+  await box.fill('MINE-1');
+  await box.fill('');
+  const answered = page.waitForResponse('**/api/hr/employee-code*');
+  release();
+  await answered;
+  await page.waitForTimeout(500); // long enough for the answer to have been drawn
+  await expect(box).toHaveValue('');
+
+  answer = 'now';
+  await page.reload();
+  await open();
+  await expect(box).toHaveValue('EMP-010');
+  // Only offered, so closing asks nothing.
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await open();
+  await expect(box).toHaveValue('EMP-010');
+  await expect(box).toBeFocused();
+  // The offer is selected a frame after it lands.
+  await expect.poll(() => box.evaluate((el: HTMLInputElement) => (el.selectionEnd ?? 0) - (el.selectionStart ?? 0))).toBe('EMP-010'.length);
+  await page.keyboard.type('X');
+  await expect(box).toHaveValue('X');
+
+  // Taken: the next one is offered beside the box, and what was typed stays.
+  const made = await page.request.post('/api/hr/employees', { data: { code: `TK-${u}`, name: `Taken ${u}` },
+    headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL!).origin } });
+  expect(made.status(), await made.text()).toBe(200);
+  await box.fill(`TK-${u}`);
+  await dialog.getByLabel('Name').fill(`Second ${u}`);
+  await dialog.getByRole('button', { name: 'Add employee' }).click();
+  await expect(box).toHaveAccessibleDescription(/Choose another code/);
+  await expect(box).toHaveValue(`TK-${u}`);
+  await dialog.getByRole('button', { name: 'Use EMP-010' }).click();
+  await expect(box).toHaveValue('EMP-010');
+  await expect(box).toBeFocused();
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/hr\/employees$/)]);
+
+  // A failed read offers nothing, not even the last answer.
+  page.once('dialog', (d) => void d.accept());
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  answer = 'fail';
+  await open();
+  await page.waitForTimeout(4000); // the read and its retries
+  await expect(box).toHaveValue('');
+  pageProblems.splice(0);
+});
