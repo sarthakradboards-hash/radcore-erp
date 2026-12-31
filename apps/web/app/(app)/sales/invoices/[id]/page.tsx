@@ -23,7 +23,7 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
-import { SALES_MESSAGES } from '../../shared.tsx';
+import { AmountsNote, SALES_MESSAGES } from '../../shared.tsx';
 import { invoiceSteps } from '../../status.ts';
 import { INVOICE_CANCEL_MESSAGES, INVOICE_MESSAGES, type Invoice } from '../shared.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
@@ -200,7 +200,7 @@ export default function InvoicePage() {
         title={invoice.number === null ? t('sales.invoice.title.draft') : t('sales.invoice.title', { number: invoice.number })}
         fields={<Facts i={invoice} />} tabsLabel={t('sales.lines')}
         tabs={[
-          { key: 'lines', label: t('sales.lines'), content: <><Lines i={invoice} />{worked ? null : <p className="admin-notice">{invoice.note ?? t('sales.invoice.draftAmounts')}</p>}{figures ? <Totals i={invoice} /> : null}</> },
+          { key: 'lines', label: t('sales.lines'), content: <><Lines i={invoice} />{worked ? null : invoice.note === null ? <p className="admin-notice">{t('sales.invoice.draftAmounts')}</p> : <AmountsNote text={invoice.note} />}{figures ? <Totals i={invoice} /> : null}</> },
           { key: 'other', label: t('sales.invoice.otherInfo'), content: <Other i={invoice} /> },
         ]} />
 
