@@ -41,6 +41,7 @@ const FIREFOX = [
   'list-tools',
   'phone-tables',
   'page-frame',
+  'new-document',
   'table-fit',
 ];
 const WEBKIT = [
@@ -57,6 +58,7 @@ const WEBKIT = [
   'list-tools',
   'phone-tables',
   'table-dates',
+  'new-document',
   'table-fit',
 ];
 const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${specs.join('|')})\\.spec\\.ts$`);

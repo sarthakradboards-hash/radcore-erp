@@ -5,7 +5,7 @@
 // an override someone else approved (sales:override), for exactly these figures and issues, as an order's.
 import { deliveries, deliveryLines, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { dec, type Money } from '@radcore/lib-common';
-import { gstRateFor } from '@radcore/lib-gst';
+import { gstRateFor, namingItem } from '@radcore/lib-gst';
 import type { Ctx } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
 import { asc, eq, inArray } from 'drizzle-orm';
@@ -31,7 +31,7 @@ export async function pricedLines(ctx: Ctx, on: string, lines: readonly Line[]):
   const hsn = await itemLabels(ctx, lines.map((l) => l.itemId));
   const priced: { taxable: Money; gst: Money }[] = [];
   for (const l of lines) {
-    const gstPercent = (await gstRateFor(ctx, hsn.get(l.itemId)?.hsn ?? '', on)).rate;
+    const gstPercent = (await gstRateFor(ctx, hsn.get(l.itemId)?.hsn ?? '', on).catch(namingItem(hsn.get(l.itemId)?.name))).rate;
     const r = rates.get(l.orderLineId);
     priced.push(lineValues({ qty: l.qty, rate: r?.rate ?? '0', discountPercent: r?.discountPercent ?? '0', gstPercent }));
   }

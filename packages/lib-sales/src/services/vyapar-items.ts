@@ -9,7 +9,7 @@
 // The GST rate is checked as at the day before the cut-over, the opening balances' date, or today before it's set.
 import { priceLists, salesTx } from '@radcore/db/sales';
 import { CUT_OVER_DATE, refuseIfOpeningClosed } from '@radcore/lib-accounts';
-import { addDays, dec, indiaDate, skuString, unitPriceString } from '@radcore/lib-common';
+import { addDays, dec, formatDate, indiaDate, skuString, unitPriceString } from '@radcore/lib-common';
 import { gstRateFor } from '@radcore/lib-gst';
 import { amountCell, AppError, importOf, type Ctx, type ImportRow, type RowError } from '@radcore/lib-platform';
 import { checkSheetItems, writeSheetItems, type SheetItem } from '@radcore/lib-stock';
@@ -71,7 +71,7 @@ async function check(ctx: Ctx, rows: readonly ImportRow<ItemRow>[]): Promise<Row
     if (v['Chassis'] && !v['Serialised']) problems.push({ row, column: 'Chassis', message: 'Only a serialised item can have a chassis number' });
     const rate = rates.get(v['HSN']) ?? null;
     if (rate === null) {
-      problems.push({ row, column: 'HSN', message: `No GST rate covers HSN ${v['HSN']} on ${today}: add it on the GST rates screen first` });
+      problems.push({ row, column: 'HSN', message: `No GST rate covers HSN ${v['HSN']} on ${formatDate(today)}: add it on the GST rates screen first` });
     } else if (!dec(rate).eq(dec(v['GST Rate']))) {
       problems.push({ row, column: 'GST Rate', message: `RadCore’s GST rate for HSN ${v['HSN']} is ${dec(rate).toString()}%, not ${v['GST Rate']}%` });
     }

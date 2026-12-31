@@ -7,7 +7,7 @@
 import { deliveryLines, invoiceLines, invoices, salesTx } from '@radcore/db/sales';
 import { companyForInvoice, getCompanyProfile, getPartyById, holdParty, holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, type Decimal, type In, type Money, moneyString, type Out, roundMoney } from '@radcore/lib-common';
-import { gstRateFor } from '@radcore/lib-gst';
+import { gstRateFor, namingItem } from '@radcore/lib-gst';
 import {
   AppError, type Ctx, defineSeries, defineSetting, nextNumber, requestApproval, today, withdrawPending, wrongStatus,
 } from '@radcore/lib-platform';
@@ -70,7 +70,7 @@ async function priced(ctx: Ctx, inv: Invoice, lines: readonly CheckedLine[], int
   const out: Priced[] = [];
   for (const l of lines) {
     const hsn = labels.get(l.itemId)?.hsn ?? '';
-    const rate = await gstRateFor(ctx, hsn, inv.businessDate);
+    const rate = await gstRateFor(ctx, hsn, inv.businessDate).catch(namingItem(labels.get(l.itemId)?.name));
     const share = (total: string | null, gone: string) => shareOf(total ?? '0', l.sent.qty, { qty: l.gone.qty, share: gone }, l.qty);
     out.push({ ...l, ...lineTax({ ...l, gstPercent: rate.rate }, intraState), hsn, gstRate: rate.rate, gstRateSource: rate.source,
       supplyKind: rate.supplyKind, cost: share(l.sent.value, l.gone.value), deliveryTaxable: share(l.sent.taxable, l.gone.taxable), deliveryGst: share(l.sent.gst, l.gone.gst) });
