@@ -5,10 +5,12 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
 import { apiSession, apiSignIn, changePerson, lastMonth, seedBooksOpen, seedEmployee, seedFinalReset, seedOffPayroll, seedPaidEmployee, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
+import { monthText } from '../apps/web/lib/month.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
 
 const MONTH = lastMonth();
+const SAID = monthText(MONTH); // as the screens say it
 const LAST_DAY = new Date(Date.UTC(Number(MONTH.slice(0, 4)), Number(MONTH.slice(5, 7)), 0)).toISOString().slice(0, 10);
 const R = randomBytes(3).toString('hex').toUpperCase();
 let maker: Person;
@@ -93,9 +95,9 @@ test('the final settlement is prepared by one person and approved by another', a
   await expect(see).toBeVisible();
   expect((await see.boundingBox())!.height).toBeGreaterThanOrEqual(24);
   await see.click();
-  const mine = page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(`${MONTH}: Final settlement: E2E Exit Leaver ${R}.*Being prepared`) });
+  const mine = page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(`${SAID}: Final settlement: E2E Exit Leaver ${R}.*Being prepared`) });
   await expect(mine).toBeVisible();
-  await mine.getByRole('button', { name: new RegExp(`Open .*${MONTH}`) }).click();
+  await mine.getByRole('button', { name: new RegExp(`Open .*${SAID}`) }).click();
   // 30,000 for the whole month less PF 1,800 (the leaver is over ESIC's limit): 28,200.
   await expect(page.getByRole('row', { name: new RegExp(`E2E Exit Leaver ${R}.*30,000\\.00.*28,200\\.00`) })).toBeVisible();
   await noSideways(page);
@@ -117,7 +119,7 @@ test('the final settlement is prepared by one person and approved by another', a
   expect(ok.status(), await ok.text()).toBe(200);
   await second.dispose();
   await page.reload();
-  await expect(page.getByRole('row', { name: new RegExp(`${MONTH}: Final settlement: E2E Exit Leaver ${R}.*Approved`) })).toBeVisible();
+  await expect(page.getByRole('row', { name: new RegExp(`${SAID}: Final settlement: E2E Exit Leaver ${R}.*Approved`) })).toBeVisible();
 });
 
 test('the leaver’s history stays readable', async ({ page, baseURL }) => {

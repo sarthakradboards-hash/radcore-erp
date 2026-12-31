@@ -173,7 +173,9 @@ export const checkBooksContract = sessionContract('GET', '/books/check', 'journa
  * return forms. Quantities only, no cost. A convenience, never the guard: posting checks every batch and unit again
  * (RA007, RA008).
  * - `position`: the quantity on hand.
- * - `batches`: each batch with stock here, with "batch unknown" its own row (`batchId` null) while it holds any.
+ * - `locationName`, `stocked`, `mayGoNegative`: for the form to say there is none here, and whether a batch unknown can
+ *   still be named (a service item, or `stock.negative_stock` on).
+ * - `batches`: each batch with stock here, the one that came in first listed first, with "batch unknown" its own row (`batchId` null) while it holds any.
  * - `units`, for a serialised item: the units available to pick here, paged by serial, `q` a prefix of a serial or a
  *   chassis number. A unit promised to another order line is left out; one promised to `forDocument`'s line is in,
  *   marked `heldForThis`. Null for an item with no serials.
@@ -189,6 +191,7 @@ export const getOnHand = sessionContract('GET', '/stock/on-hand', 'stock:read', 
   }),
   output: z.object({
     position: quantityString({ signed: true }),
+    locationName: z.string(), stocked: z.boolean(), mayGoNegative: z.boolean(),
     batches: z.array(z.object({ batchId: idString().nullable(), batchNo: z.string().nullable(), supplierName: z.string().nullable(),
       qty: quantityString({ signed: true }) })),
     // Each unit's condition, so a demo, used or (where stock.sell_damaged_units allows) damaged one is seen as such.

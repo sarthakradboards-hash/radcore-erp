@@ -106,9 +106,11 @@ describe('listRateBeforeTax', () => {
     const list = listRateBeforeTax('1180', true, '18');
     expect([overDiscount(list, '900', '10'), overDiscount(list, '899.99', '10')]).toEqual([false, true]);
   });
-  it('compares exactly: a rate a hair below the list is over, though a list rounded to 6 places would let it pass', () => {
+  it('compares exactly: a paisa under the list is over and less is not, where a list rounded to 6 places would differ', () => {
     const exact = listRateBeforeTax('1000', true, '18');
     expect(exact.startsWith('847.4576271186440677966')).toBe(true);
-    expect([overDiscount(exact, '847.457627', '0'), overDiscount('847.457627', '847.457627', '0')]).toEqual([true, false]);
+    // 847.4476271 is 0.01000002 under the exact list, and 0.0099999 under the rounded one.
+    expect([overDiscount(exact, '847.4476271', '0'), overDiscount('847.457627', '847.4476271', '0'), overDiscount(exact, '847.45', '0')])
+      .toEqual([true, false, false]);
   });
 });

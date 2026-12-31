@@ -29,9 +29,9 @@ export default function QcPage() {
     <>
       {back}
       <h1 id="qc-title">{t('inward.qc.title')}</h1>
-      <QcForm labelledBy="qc-title" initial={qcStart(receipt.lines)}
+      <QcForm labelledBy="qc-title" initial={qcStart(receipt.lines, receipt.rejectsLocationId)}
         onSubmit={async (v) => {
-          const { number } = await post.submit({ id, lines: v.lines });
+          const { number } = await post.submit({ id, ...v });
           later(t('inward.qc.posted', { number }));
           router.push(`/purchases/receipts/${id}?validated=${encodeURIComponent(number ?? '')}`);
         }} />

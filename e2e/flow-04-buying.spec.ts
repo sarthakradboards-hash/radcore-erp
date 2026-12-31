@@ -157,7 +157,7 @@ test.describe('stores, receiving', () => {
     await btn(page, 'Bring in its lines').click();
     await expect(page.getByText(`Against purchase order ${run.poNumber} from ${SUPPLIER.name}.`)).toBeVisible();
     await page.getByLabel('Accepted goods go to').selectOption({ label: PLACES.store.name });
-    await page.getByLabel('Rejected goods go to').selectOption({ label: PLACES.rejects.name });
+    await expect(page.getByLabel('Rejected goods go to'), 'asked only at QC').toHaveCount(0);
     await page.getByLabel(/^Supplier’s challan/).fill(`DC-${u}`);
     for (const [n, item] of ITEMS.entries()) await expect(lineSet(page, n + 1).getByLabel('Received')).toHaveValue(String(item.qty));
     await expectAccessible(page);
@@ -167,7 +167,7 @@ test.describe('stores, receiving', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Goods receipt waiting for QC' })).toBeVisible();
     await expect(fact(page, 'Supplier')).toHaveText(SUPPLIER.name);
     await expect(fact(page, 'Accepted goods go to')).toHaveText(PLACES.store.name);
-    await expect(fact(page, 'Rejected goods go to')).toHaveText(PLACES.rejects.name);
+    await expect(fact(page, 'Rejected goods go to')).toHaveText('None');
     await expectAccessible(page);
   });
 
@@ -182,6 +182,11 @@ test.describe('stores, receiving', () => {
     await l1.getByLabel('Accepted', { exact: true }).fill('8');
     await l1.getByLabel('Rejected', { exact: true }).fill('2');
     await l1.getByLabel('Why anything was rejected').fill('Cracked cases');
+    // Something is rejected, so the place is asked, and refused in words at its box until it is said.
+    await btn(page, 'Validate').click();
+    const rejects = page.getByLabel('Rejected goods go to');
+    await expect(rejects).toHaveAccessibleDescription(/Say where the rejected goods go\./);
+    await rejects.selectOption({ label: PLACES.rejects.name });
     await expectAccessible(page);
     await btn(page, 'Validate').click();
     await expect(page).toHaveURL(new RegExp(`${run.receiptUrl}(\\?validated=.*)?$`));

@@ -13,6 +13,7 @@ import { wholeList } from '../../admin/workshop/shared.ts';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useEffect, useRef, useState } from 'react';
 import { failure } from '../shared.ts';
+import { monthText } from '../../../../lib/month.ts';
 
 type Row = z.output<typeof payslipEmails.output>['items'][number];
 // Each refusal in words that say what to do (the shared HR messages don't know these).
@@ -28,7 +29,7 @@ function Counts({ id, month }: { id: string; month: string }) {
   const q = useApiQuery(payslipEmailCounts, { id });
   return (
     <section aria-labelledby="mail-title">
-      <h2 id="mail-title">{t('hr.mail.title', { month })}</h2>
+      <h2 id="mail-title">{t('hr.mail.title', { month: monthText(month) })}</h2>
       {q.error === null ? null : <p role="alert" className="kit-form-alert">{failure(q.error)}</p>}
       {q.data === undefined ? null : <p role="status">{t('hr.mail.counts', { sent: String(q.data.sent), waiting: String(q.data.waiting), none: String(q.data.noAddress), failed: String(q.data.notSent) })}</p>}
     </section>
@@ -62,12 +63,12 @@ function Names({ id, month }: { id: string; month: string }) {
   const noAccount = q.data?.items.some((r) => r.state === 'no_mail_account') === true;
   return (
     <section aria-labelledby="mail-title">
-      <h2 id="mail-title" tabIndex={-1} ref={heading}>{t('hr.mail.title', { month })}</h2>
+      <h2 id="mail-title" tabIndex={-1} ref={heading}>{t('hr.mail.title', { month: monthText(month) })}</h2>
       {q.error === null ? null : <p role="alert" className="kit-form-alert">{failure(q.error)}</p>}
       {without.length === 0 ? null : <p role="status">{t('hr.mail.noAddress', { who: without.map((r) => `${r.name} (${r.code})`).join(', ') })}</p>}
       {noAccount ? <p role="status">{t('hr.mail.noAccount')}</p> : null}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
-      <DataTable caption={t('hr.mail.title', { month })} columns={columns} rowKey={(r) => r.id} empty={t('hr.mail.none')} list={wholeList(q, (x) => x.items)} />
+      <DataTable caption={t('hr.mail.title', { month: monthText(month) })} columns={columns} rowKey={(r) => r.id} empty={t('hr.mail.none')} list={wholeList(q, (x) => x.items)} />
       {reviewing === null ? null : <Confirm key={reviewing.employeeId} row={reviewing} onDone={(confirmed) => {
         setReviewing(null);
         // Closed: back to the button that opened it. Confirmed: that row moves on and the button goes, so to the status heading.
