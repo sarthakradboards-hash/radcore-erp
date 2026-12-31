@@ -30,7 +30,7 @@ npm run e2e
   to the same database as its superuser, from `E2E_SEED_DATABASE_URL`, default
   `postgres://radcore@127.0.0.1:5432/radcore_e2e`. Nothing else uses that login.
 - On a big machine, run the suite with `--workers=2`, close to CI's pace. Playwright's default (half the cores, 8 on a
-  16-core box) signs people in faster than the API's 100-a-minute limit, and the auth journeys then fail with 429.
+  16-core box) signs people in faster than the API's 100-a-minute limit, and the sign-ins then wait out the limit (`waitOutRateLimit`), a minute at a time.
 - `npx playwright test -c e2e --ui` opens the interactive runner. `npx playwright show-trace <trace.zip>` opens a
   trace from `e2e/test-results/` or from a CI run's `e2e-results` artifact. A failed test's trace holds what the
   browser sent, including this run's password and the session cookies. Both are made for the run only, against a

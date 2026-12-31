@@ -3,7 +3,7 @@
 // recovery code once instead.
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { codeFor, rememberSecret, seedPerson } from './people.ts';
-import { submitPassword } from './sign-in-steps.ts';
+import { signInRoom, submitPassword } from './sign-in-steps.ts';
 
 test.use({ expectedStatuses: [401, 422] }); // refused codes, and the signed-out /me read
 // Each sign-in needs a code from a step not used yet (the api takes each 30-second step once), so this waits for up to
@@ -23,9 +23,11 @@ for (const role of ['owner', 'admin']) {
     await expect(page.getByLabel('Code from your authenticator app')).not.toBeFocused();
 
     await page.getByLabel('Code from your authenticator app').fill('000000');
+    await signInRoom(page);
     await page.getByRole('button', { name: 'Turn on and continue' }).click();
     await expect(page.getByRole('alert').filter({ hasText: /didn’t work/ })).toBeVisible();
     await page.getByLabel('Code from your authenticator app').fill(await codeFor(person.email));
+    await signInRoom(page);
     await page.getByRole('button', { name: 'Turn on and continue' }).click();
 
     const codes = page.locator('.recovery-codes li');
@@ -55,9 +57,11 @@ for (const role of ['owner', 'admin']) {
       await expect(code).toBeVisible();
       await expect(p2.getByRole('img', { name: /QR code/ })).toHaveCount(0); // enrolled: no new QR code
       await code.fill('000000');
+      await signInRoom(p2);
       await p2.getByRole('button', { name: 'Continue', exact: true }).click();
       await expect(p2.getByRole('alert').filter({ hasText: /didn’t work/ })).toBeVisible();
       await code.fill(await codeFor(person.email));
+      await signInRoom(p2);
       await p2.getByRole('button', { name: 'Continue', exact: true }).click();
       await expect(p2.getByText(`Signed in as ${person.name}`)).toBeVisible({ timeout: 15_000 });
     } finally { await other.close(); }
@@ -71,6 +75,7 @@ for (const role of ['owner', 'admin']) {
         await submitPassword(p3, person.email);
         await p3.getByRole('button', { name: 'Use a recovery code instead' }).click();
         await p3.getByLabel('Recovery code').fill(recovery[0]!);
+        await signInRoom(p3);
         await p3.getByRole('button', { name: 'Continue', exact: true }).click();
         if (attempt === 'first') await expect(p3.getByText(`Signed in as ${person.name}`)).toBeVisible({ timeout: 15_000 });
         else await expect(p3.getByRole('alert').filter({ hasText: /didn’t work/ })).toBeVisible();

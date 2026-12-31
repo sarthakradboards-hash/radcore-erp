@@ -7,7 +7,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { request, type APIRequestContext, type BrowserContext, type Page } from '@playwright/test';
+import { request, test, type APIRequestContext, type APIResponse, type BrowserContext, type Page } from '@playwright/test';
 import { Secret, TOTP, URI } from 'otpauth';
 import pg from 'pg';
 import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
@@ -165,6 +165,26 @@ export async function codeFor(email: string): Promise<string> {
 }
 
 /**
+ * Sends again while the api answers 429 rate_limited: it counts 100 sign-in requests a minute per address
+ * (ADDRESS_LIMITS), and every worker is one address. The wait is added to the test's time. An account lockout
+ * (account_locked, also 429) is returned as it is.
+ */
+export async function waitOutRateLimit(send: () => Promise<APIResponse>): Promise<APIResponse> {
+  let res = await send();
+  for (let again = 0; again < 3 && res.status() === 429; again += 1) {
+    const { code, retryAfterSeconds = 60 } = (await res.json()) as { code?: string; retryAfterSeconds?: number };
+    if (code !== 'rate_limited') break;
+    try {
+      const info = test.info();
+      if (info.timeout > 0) info.setTimeout(info.timeout + retryAfterSeconds * 1000);
+    } catch { /* In global setup no test is running, so there is no test's time to add to. */ }
+    await new Promise((r) => setTimeout(r, retryAfterSeconds * 1000));
+    res = await send();
+  }
+  return res;
+}
+
+/**
  * Signs `email` in through the api, the way the sign-in screen does, enrolling or answering the authenticator as the
  * role requires. Returns a request context holding the session cookie (and the browser state to save from it).
  */
@@ -172,7 +192,7 @@ export async function apiSignIn(baseURL: string, email: string): Promise<APIRequ
   // Empty on purpose: inside a test a new context takes the test's signed-in state, and a sign-in that carries a session ends it.
   const api = await request.newContext({ baseURL, extraHTTPHeaders: { origin: new URL(baseURL).origin }, storageState: { cookies: [], origins: [] } });
   const post = async (path: string, data: unknown, headers: Record<string, string> = {}) => {
-    const res = await api.post(`/api${path}`, { data, headers });
+    const res = await waitOutRateLimit(() => api.post(`/api${path}`, { data, headers }));
     if (!res.ok()) throw new Error(`POST ${path} for ${email}: ${res.status()} ${await res.text()}`);
     return res.json() as Promise<Record<string, unknown>>;
   };
