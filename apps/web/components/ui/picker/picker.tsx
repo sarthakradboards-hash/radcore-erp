@@ -8,9 +8,10 @@
 //   <Picker label="Party" query={query} onQueryChange={setQuery} options={found.items} loading={found.isFetching}
 //     error={found.error} value={party} onChange={setParty} optionKey={(p) => p.id} optionLabel={(p) => p.name} />
 import { Command } from 'cmdk';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import '../form/form.css'; // .kit-field
 import './picker.css';
+import { placeList } from './place.ts';
 import { t } from '../../../lib/i18n/index.ts';
 
 type Props<T> = {
@@ -86,6 +87,30 @@ export function Picker<T>({ label, hint, placeholder, value, onChange, query, on
     return () => watch.disconnect();
   }, []);
 
+  // The list's place follows the box as the page, a dialog or the list itself changes.
+  useLayoutEffect(() => {
+    const box = input.current;
+    const options = list.current;
+    if (!shown || box === null || options === null) return;
+    options.showPopover?.();
+    const place = () => placeList(box, options);
+    place();
+    const watch = new MutationObserver(place);
+    watch.observe(options, { subtree: true, childList: true });
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    window.visualViewport?.addEventListener('resize', place);
+    window.visualViewport?.addEventListener('scroll', place);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+      window.visualViewport?.removeEventListener('resize', place);
+      window.visualViewport?.removeEventListener('scroll', place);
+      options.hidePopover?.();
+    };
+  }, [shown]);
+
   const choose = (option: T) => {
     onChange(option);
     setOpen(false);
@@ -114,7 +139,12 @@ export function Picker<T>({ label, hint, placeholder, value, onChange, query, on
           aria-describedby={[hint !== undefined && hintId, invalid !== undefined && invalidId].filter(Boolean).join(' ') || undefined}
           // While it is open the box holds what was typed, even nothing, so clearing it never puts the picked name back.
           value={open || value === null ? query : optionLabel(value)}
-          onFocus={(e) => { setLeft(null); e.currentTarget.select(); }}
+          onFocus={(e) => {
+            setLeft(null);
+            e.currentTarget.select();
+            // A refusal sends the cursor back to typed text that was never picked: its list comes with it (RAD-277).
+            if (invalid !== undefined && value === null && query.trim() !== '') setOpen(true);
+          }}
           // WebKit drops that selection on the click's mouseup, and typing then added to the old text (RAD-269).
           onMouseDown={(e) => {
             if (document.activeElement === e.currentTarget) return;
@@ -123,7 +153,7 @@ export function Picker<T>({ label, hint, placeholder, value, onChange, query, on
           }} onBlur={() => { setOpen(false); setLeft(rows); setMoved({ matches: '', key: '' }); }}
           onValueChange={(text) => { setOpen(true); onQueryChange(text); }} />
         {/* Pressing an option would blur the input and close the list before the click lands. */}
-        <Command.List ref={list} hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
+        <Command.List ref={list} popover="manual" hidden={!shown} onMouseDown={(e) => e.preventDefault()}>
           {rows.loading && rows.options.length === 0 ? <Command.Loading>{t('kit.picker.searching')}</Command.Loading> : null}
           {!rows.loading && error === null && rows.options.length === 0 ? <div cmdk-empty="">{t('kit.picker.none', { query: query.trim() })}</div> : null}
           {rows.options.map((option) => (
