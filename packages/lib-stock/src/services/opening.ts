@@ -18,7 +18,7 @@ import { z } from 'zod';
 import type { getOpeningBalance, listOpeningBalanceLines, listOpeningBalances } from '../contract/opening.ts';
 import { vyaparOpeningBalancesContract, vyaparOpeningStockContract } from '../contract/opening.ts';
 import { holdStock, postStock } from '../engine/stock.ts';
-import { bareSerialKey, chassisKey, otherSpellings, serialKey, spelledOtherwise } from '../engine/units.ts';
+import { chassisKey, otherSpellings, serialKey, spelledOtherwise } from '../engine/units.ts';
 import { quantityFits } from '../rules/quantity.ts';
 import { balanceLines, balanceTotals, BalancesRow, checkBalances, LINE_KEY, postBalances, writeBalances } from './opening-balances.ts';
 import { openingDate, openingGate } from './opening-gate.ts';
@@ -85,7 +85,7 @@ async function unitProblems(ctx: Ctx, lines: readonly (Line & { qty: string })[]
       out.push({ row, column: 'Serials', message: `Name a serial for each of the ${qty} units, separated by ;` });
     }
     for (const s of serials) {
-      const [k, bare, as] = [`${item.id} ${serialKey(s)}`, `${item.id} ${bareSerialKey(s)}`, spelled(item.id, s)];
+      const [k, bare, as] = [`${item.id} ${serialKey(s)}`, `${item.id} ${chassisKey(s)}`, spelled(item.id, s)];
       if (taken.serials.has(k) || seen.serials.has(bare)) {
         out.push({ row, column: 'Serials', message: taken.serials.has(k) ? `A unit of this item already has serial ${s}` : `Serial ${s} is on this item twice` });
       } else if (as !== undefined) out.push({ row, column: 'Serials', message: spelledOtherwise(as) });

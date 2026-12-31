@@ -5,11 +5,11 @@
 // promise, a condition, a chassis number, a customer's vehicle in or out of service) are `postUnitEvents`. The
 // database refuses an event its unit's state doesn't allow (RA008), and checks at commit that each movement has as
 // many units as its quantity, batch by batch (RA007); this engine answers the plain mistakes first, by name.
-import { items, stockTx, unitEvents, units } from '@radcore/db/stock';
+import { escapeLike, items, stockTx, unitEvents, units } from '@radcore/db/stock';
 import { holdPeriod } from '@radcore/lib-accounts';
 import { dec, type UnitCondition, type UnitEventKind } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, inArray, isNotNull, ne, or, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, ne, like, or } from 'drizzle-orm';
 import { z } from 'zod';
 
 /** One unit on a stock line: its serial, and on goods in, which of the line's batches it came in (when the line has
@@ -72,9 +72,6 @@ export async function unitOwners(ctx: Ctx, itemId: string, serials: readonly str
   return new Map(rows.map((r) => [r.key, r.ownership]));
 }
 
-/** A serial without its hyphens: two that differ only there are taken for the same number where a unit comes in (D-065). */
-export const bareSerialKey = chassisKey;
-
 /** For goods coming in: the serial a unit of the item already has that is `serialNo` but for its hyphens, whatever
  * became of that unit; nothing for one the books hold exactly as typed, whose own refusals apply. `serial_key` keeps
  * the hyphens (the architect on RAD-278).
@@ -83,11 +80,11 @@ export async function otherSpellings(ctx: Ctx, named: readonly { itemId: string;
   Promise<(itemId: string, serialNo: string) => string | undefined> {
   if (named.length === 0) return () => undefined;
   const rows = await stockTx(ctx).select({ itemId: units.itemId, serialNo: units.serialNo, key: units.serialKey }).from(units)
-    .where(and(inArray(units.itemId, [...new Set(named.map((u) => u.itemId))]),
-      inArray(sql`replace(${units.serialKey}, '-', '')`, named.map((u) => bareSerialKey(u.serialNo)))));
+    // LIKE narrows to the same characters in order; the map below is what judges.
+    .where(or(...named.map((u) => and(eq(units.itemId, u.itemId), like(units.serialKey, `%${Array.from(chassisKey(u.serialNo), escapeLike).join('%')}%`)))));
   const exact = new Set(rows.map((r) => `${r.itemId} ${r.key}`));
-  const bare = new Map(rows.map((r) => [`${r.itemId} ${bareSerialKey(r.serialNo)}`, r.serialNo]));
-  return (itemId, serialNo) => (exact.has(`${itemId} ${serialKey(serialNo)}`) ? undefined : bare.get(`${itemId} ${bareSerialKey(serialNo)}`));
+  const bare = new Map(rows.map((r) => [`${r.itemId} ${chassisKey(r.serialNo)}`, r.serialNo]));
+  return (itemId, serialNo) => (exact.has(`${itemId} ${serialKey(serialNo)}`) ? undefined : bare.get(`${itemId} ${chassisKey(serialNo)}`));
 }
 
 /** What a person is told of one (D-065). */

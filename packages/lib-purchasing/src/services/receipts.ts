@@ -13,7 +13,7 @@ import {
   type Ctx,
 } from '@radcore/lib-platform';
 import {
-  bareSerialKey, batchKey, checkPlace, checkQuantity, holdStock, itemFlags, itemLabels, movementBatches, otherSpellings, placeNames, postStock, reverseStock,
+  chassisKey, batchKey, checkPlace, checkQuantity, holdStock, itemFlags, itemLabels, movementBatches, otherSpellings, placeNames, postStock, reverseStock,
   serialKey, spelledOtherwise, type StockIn, unitOwners,
 } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
@@ -176,7 +176,7 @@ async function checkQc(ctx: Ctx, lines: readonly Line[], qc: readonly QcLine[]):
         throw refuse('serials_mismatch', 'Name a serial for each unit, in its batch', ['lines', n, 'serials']);
       }
       for (const [s, serial] of q.serials.entries()) {
-        const key = `${line.itemId} ${bareSerialKey(serial.serialNo)}`;
+        const key = `${line.itemId} ${chassisKey(serial.serialNo)}`;
         if (seen.has(key)) throw refuse('serial_twice', `${serial.serialNo} is named twice`, ['lines', n, 'serials', s, 'serialNo']);
         seen.add(key);
         if (serial.chassisNo === null && item.hasChassis) {
