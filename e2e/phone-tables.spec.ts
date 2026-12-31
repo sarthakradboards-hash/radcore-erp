@@ -43,7 +43,10 @@ function faults(): string[] {
           const range = document.createRange();
           range.setStart(node, word.index);
           range.setEnd(node, word.index + word[0].length);
-          if (!word[0].includes('@') && new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1) found.push(`broken: ${word[0]}`);
+          const parts = [...range.getClientRects()];
+          // Nor has a word longer than its whole card, such as a name typed without spaces.
+          const tooLong = parts.reduce((sum, r) => sum + r.width, 0) > row.getBoundingClientRect().width;
+          if (!word[0].includes('@') && !tooLong && new Set(parts.map((r) => Math.round(r.top))).size > 1) found.push(`broken: ${word[0]}`);
         }
       }
     }
