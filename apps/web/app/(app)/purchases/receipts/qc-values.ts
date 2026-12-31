@@ -42,12 +42,22 @@ const line = z.object({
   };
 });
 
-export const qcSchema = z.object({ lines: z.array(line).min(1).max(200) });
+/** Whether any box says something was rejected: only then is the rejects place asked for, and sent. */
+export const anyRejected = (lines: readonly { batches: readonly { rejected: string }[] }[]): boolean =>
+  lines.some((l) => l.batches.some((b) => quantityString().safeParse(b.rejected).success && dec(b.rejected).gt(0)));
+
+export const qcSchema = z.object({ lines: z.array(line).min(1).max(200), rejectsLocationId: z.string().default('') }).transform((v, ctx) => {
+  if (!anyRejected(v.lines)) return { lines: v.lines };
+  if (v.rejectsLocationId === '') ctx.addIssue({ code: 'custom', path: ['rejectsLocationId'], message: t('inward.qc.err.rejects') });
+  return { lines: v.lines, rejectsLocationId: v.rejectsLocationId };
+});
 export type QcInput = z.input<typeof qcSchema>;
 export type QcValues = z.output<typeof qcSchema>;
 
 /** What QC starts from: each line's whole received quantity accepted in one batch with no number of its own, nothing rejected. */
-export const qcStart = (lines: readonly { id: string; itemId: string; name: string; sku: string; received: string }[]): QcInput => ({
+export const qcStart = (lines: readonly { id: string; itemId: string; name: string; sku: string; received: string }[],
+  rejectsLocationId: string | null = null): QcInput => ({
+  rejectsLocationId: rejectsLocationId ?? '',
   lines: lines.map((l) => ({
     lineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, received: l.received, rejectReason: '', serials: [],
     batches: [{ batchNo: '', accepted: asWritten(l.received), rejected: '' }],

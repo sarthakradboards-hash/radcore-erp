@@ -11,8 +11,8 @@ import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
-import { qcSchema, type QcInput, type QcValues } from './qc-values.ts';
-import { RECEIPT_MESSAGES } from './shared.tsx';
+import { anyRejected, qcSchema, type QcInput, type QcValues } from './qc-values.ts';
+import { RECEIPT_MESSAGES, usePlaceChoices } from './shared.tsx';
 
 function Batches({ index }: { index: number }) {
   const { control } = useFormContext<QcInput>();
@@ -68,6 +68,15 @@ function Units({ index, itemId }: { index: number; itemId: string }) {
   );
 }
 
+/** Asked once something is rejected, and not before (the draft's own, if it has one, is already chosen). */
+function RejectsPlace({ options }: { options: { value: string; label: string }[] }) {
+  const { control } = useFormContext<QcInput>();
+  const lines = useWatch({ control, name: 'lines' });
+  if (!anyRejected(lines)) return null;
+  return <SelectField name="rejectsLocationId" label={t('inward.form.rejects')} hint={t('inward.form.rejects.hint')}
+    placeholder={t('inward.form.place.none')} options={options} />;
+}
+
 function Lines() {
   const { control } = useFormContext<QcInput>();
   const lines = useWatch({ control, name: 'lines' });
@@ -88,10 +97,14 @@ function Lines() {
 
 /** The form. `initial` has each line's received quantity accepted whole; the inspector changes what was not. */
 export function QcForm({ labelledBy, initial, onSubmit }: { labelledBy: string; initial: QcInput; onSubmit: (values: QcValues) => Promise<unknown> }) {
+  const rejects = usePlaceChoices(initial.rejectsLocationId ?? '', 'rejected');
+  // A select's chosen value is lost if its options arrive after it, so the form waits for the places.
+  if (!rejects.ready) return <p>{t('loading')}</p>;
   return (
     <Form aria-labelledby={labelledBy} schema={qcSchema} saved={false} messages={RECEIPT_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
       <p>{t('inward.qc.intro')}</p>
       <Lines />
+      <RejectsPlace options={rejects.options} />
       <SubmitButton>{t('inward.qc.save')}</SubmitButton>
     </Form>
   );

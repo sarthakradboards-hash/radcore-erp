@@ -17,8 +17,9 @@ const arrivalIn = z.object({
   orderId: idString(), businessDate: dateString(),
   /** Where the accepted goods go: a place of a sellable kind. */
   locationId: idString(),
-  /** Where the rejects go: a place of kind `rejected` (`not_a_rejects_place` otherwise). */
-  rejectsLocationId: idString(),
+  /** Where the rejects go: a place of kind `rejected` (`not_a_rejects_place` otherwise). Usually said at QC, once something
+   * is rejected: left out, a draft keeps the one it has. */
+  rejectsLocationId: idString().optional(),
   /** The supplier's delivery challan or invoice number, as written on their paper, for finding it later. */
   supplierRef: z.string().trim().min(1).max(60).nullable(),
   notes: z.string().trim().max(500).nullable(), lines: lines(arrivalLineIn),
@@ -44,7 +45,7 @@ const qcLineIn = z.object({
 const header = z.object({
   id: idString(), number: z.string().nullable(), orderId: idString(), orderNumber: z.string().nullable(), supplierId: idString(),
   supplierName: z.string(), businessDate: dateString(), status, locationId: idString(), locationName: z.string(),
-  rejectsLocationId: idString(), rejectsLocationName: z.string(), supplierRef: z.string().nullable(),
+  rejectsLocationId: idString().nullable(), rejectsLocationName: z.string().nullable(), supplierRef: z.string().nullable(),
   /** Accepted plus rejected, at the PO lines' rates: what Goods Received Not Billed accrued. Null while a draft. */
   value: cost(moneyString().nullable()),
 });
@@ -71,7 +72,7 @@ const ARRIVAL_ERRORS = ['date_in_future', 'year_not_open', 'period_locked', 'mon
 // What QC and posting add: the split, the batches and serials (checked by name before the database's RA007 and RA008),
 // the stock engine's and the ledger's refusals, and the number.
 const POST_ERRORS = [...ARRIVAL_ERRORS, 'qc_mismatch', 'reject_reason_required', 'serials_mismatch', 'serial_twice', 'not_serialised',
-  'serial_sold', 'serial_in_stock', 'chassis_required', 'chassis_not_allowed', 'chassis_taken', 'account_inactive', 'series_full'] as const;
+  'serial_sold', 'serial_in_stock', 'rejects_place_required', 'chassis_required', 'chassis_not_allowed', 'chassis_taken', 'account_inactive', 'series_full'] as const;
 
 /** Goods receipts, newest first, a page at a time; the principal's own where that's their scope. */
 export const listGoodsReceipts = sessionContract('GET', '/purchasing/receipts', 'purchasing:read', {
@@ -104,10 +105,12 @@ export const deleteGoodsReceipt = sessionContract('DELETE', '/purchasing/receipt
  * can come in again. Every line of the draft is inspected in the one save (`qc_mismatch` for a line left out).
  */
 export const postGoodsReceipt = sessionContract('POST', '/purchasing/receipts/:id/post', 'inward:qc', {
-  input: z.object({ id: idString(), lines: lines(qcLineIn) }),
+  // The rejects place is needed only when something is rejected and the draft has none.
+  input: z.object({ id: idString(), lines: lines(qcLineIn), rejectsLocationId: idString().optional() }),
   output: z.object({ number: z.string() }), errors: [...POST_ERRORS],
   // A chassis number is unique across every unit; two receipts racing for one meet the index, not the service's own check.
-  dbErrors: { '23505:ux_units_chassis': { code: 'chassis_taken', message: 'That chassis number belongs to another unit' } },
+  dbErrors: { '23505:ux_units_chassis': { code: 'chassis_taken', message: 'That chassis number belongs to another unit' },
+    '23514:ck_goods_receipts_rejects_place': { code: 'rejects_place_required', message: 'Say where the rejected goods go' } },
 });
 /** Cancels a posted receipt by its mirror, at the same values, dated the cancellation's day: only while nothing on it
  * has been billed, returned or moved on (`receipt_in_use`). Its PO lines' received quantities fall back with it. */
