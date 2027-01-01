@@ -137,6 +137,19 @@ describe.skipIf(!url || !superUrl)('technicians and the job alarm', { timeout: 6
     expect((await one('select count(*)::int as n from radcore.job_events where job_id = $1 and outside_rules', [job.id]))).toMatchObject({ n: 1 });
   });
 
+  it('asks a reason only when a job moves from one technician to another, judged on the job as locked', async () => {
+    const { typeId, intake } = await setup();
+    const job = await intake();
+    const [a, b] = [await user(), await user()];
+    for (const u of [a, b]) await as(head, (ctx) => setTechnician(ctx, { userId: u, active: true, productTypeIds: [typeId] }));
+    // Two people assigning at once: whoever comes second is moving it, and must say why.
+    const both = await Promise.all([a, b].map((userId) => code(as(head, (ctx) => reassign(ctx, { id: job.id, userId })))));
+    expect([...both].sort()).toEqual(['ok', 'reason_needed']);
+    const other = both[0] === 'ok' ? b : a;
+    await as(head, (ctx) => reassign(ctx, { id: job.id, userId: other, reason: 'Covering' }));
+    expect((await as(head, (ctx) => jobById(ctx, { id: job.id }))).events.map((e) => e.reason)).toEqual([null, null, 'Covering']);
+  });
+
   it('shows a technician only their own jobs', async () => {
     const { typeId, intake } = await setup();
     const [a, b] = [await user(), await user()];

@@ -8,6 +8,7 @@ import { getJobQueue, OPEN_JOB_STATUSES } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { Board, BoardColumn, ViewSwitch } from '../../../../../components/ui/record/board.tsx';
+import { PageHead } from '../../../../../components/ui/page/page-head.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { AssignTechnician } from '../../assign-technician.tsx';
@@ -23,15 +24,15 @@ export default function JobBoardPage() {
   const failed = q.data === undefined && q.error !== null;
   return (
     <>
-      <h1>{t('jobs.board.title')}</h1>
-      <ViewSwitch on="board" list="/workshop/jobs" board="/workshop/jobs/board" />
-      <p>{t('jobs.board.intro')}</p>
-      {permissions.includes('jobs:intake') ? <p><Link className="kit-button kit-button-primary" href="/workshop/jobs/new">{t('jobs.new')}</Link></p> : null}
+      <PageHead title={t('jobs.board.title')} intro={t('jobs.board.intro')} actions={<>
+        <ViewSwitch on="board" list="/workshop/jobs" board="/workshop/jobs/board" />
+        {permissions.includes('jobs:intake') ? <Link className="kit-button kit-button-primary" href="/workshop/jobs/new">{t('jobs.new')}</Link> : null}
+      </>} />
       <Board>
         {OPEN_JOB_STATUSES.map((s) => {
           const jobs = (q.data?.jobs ?? []).filter((j) => j.status === s);
           return (
-            <BoardColumn key={s} stage={s} title={t(`jobs.status.${s}` as MessageKey)} failed={failed ? q.error : null} pending={q.data === undefined && !failed}
+            <BoardColumn key={s} stage={s} tally title={t(`jobs.status.${s}` as MessageKey)} failed={failed ? q.error : null} pending={q.data === undefined && !failed}
               count={jobs.length} empty={t('jobs.board.empty')}>
               {jobs.map((j) => (
                 <li key={j.id} className="board-card">
