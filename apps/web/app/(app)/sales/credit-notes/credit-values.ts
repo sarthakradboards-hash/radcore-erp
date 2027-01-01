@@ -26,7 +26,9 @@ const line = z.object({
 const fields = z.object({
   // Empty only while there are no lines, which the `lines` check says: one message, on the invoice chooser.
   invoiceId: z.union([z.literal(''), shape.invoiceId.unwrap()]),
-  kind: z.enum(['value', 'goods']),
+  // Nothing chosen at first, so a physical return isn't credited by value unnoticed (D-039).
+  // The message is here too: a radio group left with nothing chosen holds null, which the refine below never sees.
+  kind: z.enum(['', 'value', 'goods'], t('sales.credit.err.kind')),
   businessDate: shape.businessDate,
   reason: shape.reason,
   locationId: z.string(),
@@ -42,8 +44,11 @@ function refundOf({ refund }: z.output<typeof fields>, ctx: z.RefinementCtx) {
   return named[0] && named[1] ? { amount: moneyString().parse(refund.amount), accountId: refund.accountId } : null;
 }
 
+// Judged on the box itself, so it is starred as required and said with the other boxes on the first save.
+const chosen = fields.extend({ kind: fields.shape.kind.refine((k) => k !== '', t('sales.credit.err.kind')) });
+
 // "Nothing to credit" is said on the first line's box: no box is named `lines`, and the form focuses the one with the error.
-export const creditSchema = fields.transform((v, ctx) => {
+export const creditSchema = chosen.transform((v, ctx) => {
   if (v.invoiceId === '') ctx.addIssue({ code: 'custom', message: t('sales.credit.form.lines.none'), path: ['lines'] });
   const refund = refundOf(v, ctx);
   if (v.kind === 'value') {
@@ -128,6 +133,6 @@ export const openingLines = (d: OpeningDocument): CreditLineInput[] => openingLe
   invoiced: '', taxable: '', qty: '', pick: {}, serials: [],
 }));
 
-/** What a new credit note starts from: a value credit, today, nothing chosen. */
-export const NEW_CREDIT: CreditInput = { invoiceId: '', kind: 'value', businessDate: indiaDate(new Date()), reason: '', locationId: '',
+/** What a new credit note starts from: today, nothing chosen. */
+export const NEW_CREDIT: CreditInput = { invoiceId: '', kind: '', businessDate: indiaDate(new Date()), reason: '', locationId: '',
   refund: { amount: '', accountId: '' }, lines: [] };
