@@ -240,6 +240,17 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     expect((await su.query<{ status: string }>('select status from radcore.approvals where id = $1', [request.id])).rows[0]?.status).toBe('superseded');
   });
 
+  it('refuses a save made from a read that another save has since passed (RAD-278, D-086)', async () => {
+    const at = await setup();
+    const input = { partyId: at.partyId, businessDate: DATE, notes: null, lines: [line(at.itemId)] };
+    const { id } = await run((ctx) => addOrder(ctx, input));
+    const { version } = await run((ctx) => getOrderById(ctx, { id }));
+    await run((ctx) => changeOrder(ctx, { id, version, ...input, notes: 'first' }));
+    const second = await run((ctx) => changeOrder(ctx, { id, version, ...input, notes: 'second' })).then(() => null, (e: unknown) => e as AppError);
+    expect(second?.code).toBe('version_changed');
+    expect((await run((ctx) => getOrderById(ctx, { id }))).notes).toBe('first');
+  });
+
   // RC-131: below the item's cost (its purchase price, with nothing on hand) stops a line, whatever the party's credit.
   it('stops a confirmation with a line priced below the item’s cost', async () => {
     // Listed at the line's own rate, so cost is the only thing it fails.

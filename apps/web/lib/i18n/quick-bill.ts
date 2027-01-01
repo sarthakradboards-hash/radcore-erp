@@ -40,7 +40,7 @@ export const quickBill = {
   'sales.quick.line.serialised': '{name} is already on the ticket: tick its units there.',
   'sales.quick.party': 'Named customer',
   'sales.quick.party.unreadable': 'That customer couldn’t be opened, so this bill starts blank. Find them by name or mobile number below.',
-  'sales.quick.party.hint': 'Search by name or GSTIN, or create the customer from the box.',
+  'sales.quick.party.hint': 'Search by name, GSTIN or full phone number, or create the customer from the box.',
   'sales.quick.balance.owes': 'This customer owes {outstanding}.',
   'sales.quick.balance.overdue': '{overdue} of it is overdue.',
   'sales.quick.balance.credit': 'This customer is {amount} in credit.',
