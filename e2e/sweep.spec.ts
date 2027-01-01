@@ -92,6 +92,14 @@ async function fillGaps(browser: Browser, baseURL: string) {
         lines: [{ receiptLineId: l.receiptLineId, qty: '1', batches: [{ batchId: l.batches[0]!.batchId, qty: '1' }], serials: [] }] });
       if (live) await call(r, 'post', `/purchasing/returns/${again.id}/post`, { id: again.id });
     });
+    // Merged 2 January: an agent (#1224), a manual journal (#1243) and a supplier payment past the day's limit (#1205), both waiting.
+    await make('agent', () => call(r, 'put', `/agents/${ids.supplier}`, { partyId: ids.supplier, basis: 'percent', figure: '2.5', active: true, version: null }));
+    await make('journal waiting', async () => {
+      const [debit, credit] = await sql("select id from radcore.accounts where control_kind = 'none' and active and type = 'expense' order by name limit 2");
+      const made = await call<{ status: string }>(r, 'post', '/journal', { businessDate: today, reason: 'E2E: moved to the right head', lines: [{ accountId: debit!['id'], debit: '250.00' }, { accountId: credit!['id'], credit: '250.00' }] });
+      expect(made.status).toBe('pending_approval');
+    });
+    await make('supplier payment waiting', () => call(r, 'post', '/payments', { kind: 'payment', partyId: ids.supplier, businessDate: today, amount: '10500.00', accountId: money.find((m) => !m.cash)!.id, reference: 'E2E NEFT 1' }));
     // What only a Vyapar file makes is put in place as an import leaves it.
     await make('day compared', async () => {
       await sql("insert into radcore.reconciliation_days (business_date, status, run_id, compared_at) values ('2026-05-31', 'compared', gen_random_uuid(), now()) on conflict do nothing");
