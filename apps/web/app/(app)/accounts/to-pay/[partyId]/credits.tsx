@@ -105,7 +105,7 @@ export function Credits({ supplier }: { supplier: Supplier }) {
                   <th scope="col">{t('books.collect.bills.col.date')}</th>
                   <th scope="col" className="kit-numeric">{t('books.collect.bills.col.amount')}</th>
                   <th scope="col" className="kit-numeric">{t('books.toPay.credit.col.left')}</th>
-                  <th scope="col">{t('books.toPay.credit.col.action')}</th>
+                  <th scope="col" className="kit-numeric">{t('books.toPay.credit.col.action')}</th>
                   <th scope="col">{t('books.toPay.col.details')}</th>
                 </tr>
               </thead>
@@ -116,7 +116,7 @@ export function Credits({ supplier }: { supplier: Supplier }) {
                     <td data-wide className="kit-date">{formatDate(c.date)}</td>
                     <td data-wide className="kit-numeric">{showCost(c.amount)}</td>
                     <td className="kit-numeric to-pay-figure">{showCost(c.left)}</td>
-                    <td>
+                    <td className="kit-numeric">
                       {!may || typeof c.left !== 'string' || supplier.bills.length === 0 ? null : (
                         <button type="button" className="kit-button" aria-label={t('books.toPay.apply.for', { credit: c.number ?? c.entryNumber })}
                           onClick={() => setApplying(c)}>{t('books.toPay.apply')}</button>
@@ -145,7 +145,7 @@ export function Credits({ supplier }: { supplier: Supplier }) {
                   <th scope="col">{t('books.toPay.credit.col.bill')}</th>
                   <th scope="col">{t('books.collect.bills.col.date')}</th>
                   <th scope="col" className="kit-numeric">{t('books.collect.bills.col.amount')}</th>
-                  <th scope="col">{t('books.toPay.credit.col.action')}</th>
+                  <th scope="col" className="kit-numeric">{t('books.toPay.credit.col.action')}</th>
                   <th scope="col">{t('books.toPay.col.details')}</th>
                 </tr>
               </thead>
@@ -156,7 +156,7 @@ export function Credits({ supplier }: { supplier: Supplier }) {
                     <td data-wide>{doc(a.documentTable, a.documentId, a.documentNumber, a.documentEntryNumber)}</td>
                     <td data-wide className="kit-date">{formatDate(a.date)}</td>
                     <td data-wide className="kit-numeric">{showCost(a.amount)}</td>
-                    <td>
+                    <td className="kit-numeric">
                       {!may || typeof a.amount !== 'string' ? null : (
                         <button type="button" className="kit-button" onClick={() => setUndoing(a.id)}
                           aria-label={t('books.toPay.undo.for', { amount: formatMoney(a.amount), bill: a.documentNumber ?? a.documentEntryNumber })}>
