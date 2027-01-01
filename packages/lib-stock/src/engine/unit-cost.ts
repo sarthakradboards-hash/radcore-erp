@@ -4,7 +4,7 @@
 import { stockTx, unitEvents, units } from '@radcore/db/stock';
 import { dec, roundMoney, type Money } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import { serialKey } from './units.ts';
 
 type Named = { readonly itemId: string; readonly serialNo: string };
@@ -54,4 +54,20 @@ export async function revaluedUnits(ctx: Ctx, sourceTable: string, sourceId: str
     ownership: units.ownership, locationId: units.locationId }).from(unitEvents).innerJoin(units, eq(units.id, unitEvents.unitId))
     .where(and(eq(unitEvents.sourceTable, sourceTable), eq(unitEvents.sourceId, sourceId), eq(unitEvents.kind, 'revalued')));
   return rows.map((r) => ({ itemId: r.itemId, serialNo: r.serialNo, value: r.value ?? '0', locationId: r.ownership === 'ours' ? r.locationId : null }));
+}
+
+/** What a sale naming these units is judged against (§4, D-105): the dearest of their costs, so no unit on the line goes
+ * below its own unwarned; null when none has a cost, and the item's average stands. */
+export async function dearestCost(ctx: Ctx, itemId: string, serials: readonly string[]): Promise<string | null> {
+  const costs = [...(await unitCosts(ctx, serials.map((serialNo) => ({ itemId, serialNo })))).values()];
+  return costs.reduce<string | null>((top, c) => (top === null || dec(c).gt(dec(top)) ? c : top), null);
+}
+
+/** The serials held for each order line (a booking's, RC-122): the units its confirmation names. */
+export async function promisedSerials(ctx: Ctx, orderLineIds: readonly string[]): Promise<Map<string, string[]>> {
+  const rows = orderLineIds.length === 0 ? [] : await stockTx(ctx).select({ line: units.promisedTo, serialNo: units.serialNo }).from(units)
+    .where(inArray(units.promisedTo, [...orderLineIds]));
+  const held = new Map<string, string[]>();
+  for (const r of rows) held.set(r.line ?? '', [...held.get(r.line ?? '') ?? [], r.serialNo]);
+  return held;
 }
