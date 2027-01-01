@@ -15,7 +15,7 @@ const sideways = (page: Page) => page.evaluate(() => document.documentElement.sc
 let s: Awaited<ReturnType<typeof seedSales>>, lead = '';
 test.beforeAll(async ({ browser, baseURL }) => {
   test.setTimeout(300_000);
-  const first14 = `27ABCDE${randomInt(1000, 9999)}F1Z`; s = await seedSales(browser, baseURL!, first14 + gstinCheckChar(first14));
+  const first14 = `27AAACE${randomInt(1000, 9999)}F1Z`; s = await seedSales(browser, baseURL!, first14 + gstinCheckChar(first14));
   const c = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
   try {
     for (const [n, stage] of LEAD_STAGES.entries()) for (const name of [`Asha ${s.u} ${n}`, `Bela ${s.u} ${n} Kalyanasundaram Enterprises and Sporting Goods Private Limited`]) {
