@@ -123,7 +123,7 @@ export const createJobWorkReceipt = sessionContract('POST', '/stock/job-work/rec
     })),
   }),
   output: z.object({ id: idString(), number: z.string() }),
-  errors: ['unknown_challan', 'wrong_status', 'not_on_challan', 'over_challan', 'made_without_use', 'used_without_made', 'use_job_work', 'needs_qc', 'serial_written_differently',
+  errors: ['unknown_challan', 'wrong_status', 'not_on_challan', 'over_challan', 'made_without_use', 'used_without_made', 'use_job_work', 'needs_qc', 'serial_written_differently', 'serial_in_stock', 'serial_sold',
     'date_before_source', ...LINE_ERRORS, ...POSTED_ERRORS],
 });
 /** Undoes a receipt while what it brought in is still where it went (`goods_moved_on` otherwise): its mirror, dated

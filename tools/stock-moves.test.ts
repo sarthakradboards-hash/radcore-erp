@@ -197,6 +197,11 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     const found = (...serialNos: string[]) => code(run((ctx) => addAdjustment(ctx, { locationId: hy.places[0] as string, businessDate: DATE, reason: 'Test',
       lines: [{ itemId: hy.itemId, direction: 'in', qty: q(String(serialNos.length)), condition: 'new', batches: [], serials: serialNos.map((serialNo) => ({ serialNo, chassisNo: null })) }] })));
     expect([await found(held.replace('-', '')), await found('N-1', 'N1')]).toEqual(['serial_written_differently', 'serial_twice']);
+    // Typed exactly: in stock it is to be moved, and sold it comes back on a return; neither is left to the database's 500.
+    const inStock = await found(held);
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, outs: [{ itemId: hy.itemId,
+      locationId: hy.places[0] as string, qty: q('1'), sourceLineId: randomUUID(), batches: [{ batchId: hy.batchId, qty: q('1') }], units: [{ serialNo: held }] }] }));
+    expect([inStock, await found(held)]).toEqual(['serial_elsewhere', 'serial_sold']);
   });
 
   // backend's owner read on #367: approvedFor answers only records with an approved request, not one pending, refused

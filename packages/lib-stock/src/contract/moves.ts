@@ -170,7 +170,7 @@ const adjustmentIn = z.object({
 });
 // A found unit's chassis number: needed where the item keeps one, refused where it doesn't (F22). A serialised line names
 // a serial for each unit, and a found one its condition, as a draft too (auditor-2 on #339).
-const ADJUSTMENT_ERRORS = [...LINE_ERRORS, 'unknown_batch', 'serial_twice', 'serial_written_differently', 'not_serialised', 'serial_elsewhere', 'chassis_required',
+const ADJUSTMENT_ERRORS = [...LINE_ERRORS, 'unknown_batch', 'serial_twice', 'serial_written_differently', 'serial_sold', 'not_serialised', 'serial_elsewhere', 'chassis_required',
   'chassis_not_allowed', 'serials_mismatch', 'condition_required'] as const;
 
 /** Stock adjustments, newest first, a page at a time. */
@@ -201,7 +201,7 @@ export const requestStockAdjustmentApproval = sessionContract('POST', '/stock/ad
 /** The adjustment approval routes (RAD-38): approving posts it (F14). */
 // A found unit's chassis number is judged again as it posts: the item's flag may have changed since the draft.
 export const stockAdjustmentApproval = approvalContracts('stock-adjustment', 'stock:approve',
-  ['wrong_status', 'serial_elsewhere', 'serial_written_differently', 'chassis_required', 'chassis_not_allowed', 'unknown_batch', 'serials_mismatch', 'condition_required',
+  ['wrong_status', 'serial_elsewhere', 'serial_written_differently', 'serial_sold', 'chassis_required', 'chassis_not_allowed', 'unknown_batch', 'serials_mismatch', 'condition_required',
     'use_job', ...POSTING_ERRORS]);
 /** Cancels a posted adjustment: its mirror, dated the cancellation's day. */
 export const cancelStockAdjustment = sessionContract('POST', '/stock/adjustments/:id/cancel', 'stock:approve', {

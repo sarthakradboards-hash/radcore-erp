@@ -167,6 +167,8 @@ describe.skipIf(!url || !superUrl)('job work', () => {
     const [twin, plain] = [(frames[0] ?? '').replace('-', ''), `G-${tag()}`];
     expect([await made(twin, plain), await made(plain, plain.replace('-', '')), await made(plain, `H-${tag()}`)])
       .toEqual(['serial_written_differently', 'serial_twice', 'ok']);
+    // Typed exactly as one already held, it is refused by name, not left to the database's 500.
+    expect(await made(frames[0] ?? '', `H-${tag()}`)).toBe('serial_in_stock');
   });
 
   it('refuses more than a challan line has left, a line not on it, and inputs used or goods made alone', async () => {
