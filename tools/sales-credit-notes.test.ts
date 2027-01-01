@@ -14,8 +14,9 @@ import { AppError, decideApproval, principalId, Settings, type Ctx, type Princip
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, cancelCreditNoteNow, listCreditNotesPage, listInvoicesPage, cancelInvoiceNow, confirmOrderNow, CREDIT_NOTE_SERIES,
-  creditNoteApprovalSpec, dropCreditNote, getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, postDeliveryNow, postInvoiceNow,
+  creditNoteApprovalSpec, dropCreditNote, getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, postDeliveryNow, postInvoiceNow, salesDashboard,
 } from '@radcore/lib-sales';
+import { getSalesDashboard } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
@@ -25,6 +26,7 @@ import { mayUse } from '../packages/lib-platform/src/scope.ts';
 import { takeBooksTurn, turnsHeldBy } from './books-turn.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { renameItem } from './rename-item.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -181,12 +183,34 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       after: { qty: '4', value: '247250.00' }, paid: { allocated: '0.00', credited: '84000.00', paid: '84000.00' } });
   });
 
+  it('takes a later month’s note off that month, a status’s part there below zero, as the contract allows (D-042)', async () => {
+    const approver = await approverWith(['credit_notes:approve']);
+    const at = await setup({ stock: '1', stockRate: '61250', rate: '80000', sold: '1' });
+    const later = '2026-12-01';
+    const out = await inBooks(async (ctx) => {
+      // As the route answers it: checked against the contract's output, and read as a change.
+      const part = async () => Number(getSalesDashboard.output.parse(await salesDashboard(ctx, { dates: { from: later, to: later } })).byStatus.partially_paid);
+      const before = await part();
+      const inv = await invoice(ctx, at);
+      const { id } = await valueOff(ctx, at, inv, '1000', later);
+      await approve(ctx, id, approver);
+      return (await part()) - before;
+    });
+    expect(out).toBe(-1050);
+  });
+
   // RC-110, F9's variant and ADR-007 §6's cap: a price discount is a credit note, value only, with no movement; then no
   // more than is left of the line.
   it('credits a discount with no movement, and never more than is left of the invoice line', async () => {
     const approver = await approverWith(['credit_notes:approve']);
     const at = await setup({ stock: '1', stockRate: '61250', rate: '80000', sold: '1' });
     const out = await inBooks(async (ctx) => {
+      // Other tests' invoices share the day, so the dashboard is read as a change (D-042).
+      const dashboard = async () => {
+        const d = await salesDashboard(ctx, { dates: { from: DATE, to: DATE } });
+        return [d.total, d.credited, d.byStatus.reversed].map(Number);
+      };
+      const before = await dashboard();
       const inv = await invoice(ctx, at);
       const { id } = await valueOff(ctx, at, inv, '1000');
       await approve(ctx, id, approver);
@@ -204,10 +228,12 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       const stray = await failure(goodsBack(ctx, at, { ...inv, lineId: randomUUID() }, '1'));
       const ofParty = async (partyId: string) => (await listCreditNotesPage(ctx, { limit: 10, filter: { partyId } })).items.length;
       expect([await ofParty(at.partyId), await ofParty(randomUUID())]).toEqual([3, 0]);
-      return { entry, over, rest: (await getCreditNoteById(ctx, { id: rest.id })).total, more, two, stray, stock: await onHand(ctx, at),
+      // Both posted notes come off, not the drafts, and off their status's part too.
+      const sold = (await dashboard()).map((v, n) => (v - before[n]!).toFixed(2));
+      return { sold, entry, over, rest: (await getCreditNoteById(ctx, { id: rest.id })).total, more, two, stray, stock: await onHand(ctx, at),
         stale: [staleShown.total, staleShown.lines[0]?.lineTotal, staleShown.amountsNote] };
     });
-    expect(out).toEqual({ entry: ['Sales 1000.00 0.00', 'Output CGST 25.00 0.00', 'Output SGST 25.00 0.00', 'Debtors 0.00 1050.00'],
+    expect(out).toEqual({ sold: ['84000.00', '84000.00', '0.00'], entry: ['Sales 1000.00 0.00', 'Output CGST 25.00 0.00', 'Output SGST 25.00 0.00', 'Debtors 0.00 1050.00'],
       over: 'exceeds_invoice', rest: '82950.00', more: 'exceeds_invoice', two: 'exceeds_invoice', stray: 'not_on_source', stock: { qty: '0', value: '0.00' },
       stale: ['0.00', null, 'A credit note can’t exceed what’s left of its invoice'] });
   });
@@ -506,6 +532,8 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       const inv = await invoice(ctx, at);
       const goods = async () => (await getInvoiceById(ctx, { id: inv.id })).lines[0]?.goods;
       const before = await goods();
+      // D-066: the note's line takes the name its invoice posted under, not the item's of today.
+      await renameItem(ctx, at.itemId);
       const { id } = await goodsBack(ctx, at, inv, '1', { serials: [serial] });
       // e2e-playwright on #299: a draft's and a pending note's amounts are worked out on read, not 0.00 until it posts.
       const state = async () => {

@@ -44,13 +44,12 @@ const line = z.object({
 
 /** Whether any box says something was rejected: only then is the rejects place asked for, and sent. */
 export const anyRejected = (lines: readonly { batches: readonly { rejected: string }[] }[]): boolean =>
-  lines.some((l) => l.batches.some((b) => quantityString().safeParse(b.rejected).success && dec(b.rejected).gt(0)));
+  lines.some((l) => l.batches.some((b) => quantityString().safeParse(b.rejected.trim()).success && dec(b.rejected.trim()).gt(0)));
 
-export const qcSchema = z.object({ lines: z.array(line).min(1).max(200), rejectsLocationId: z.string().default('') }).transform((v, ctx) => {
-  if (!anyRejected(v.lines)) return { lines: v.lines };
-  if (v.rejectsLocationId === '') ctx.addIssue({ code: 'custom', path: ['rejectsLocationId'], message: t('inward.qc.err.rejects') });
-  return { lines: v.lines, rejectsLocationId: v.rejectsLocationId };
-});
+export const qcSchema = z.object({ lines: z.array(line).min(1).max(200), rejectsLocationId: z.string().default('') })
+  // `when`: said at the first Validate, together with whatever else is missing.
+  .refine((v) => v.rejectsLocationId !== '' || !anyRejected(v.lines), { path: ['rejectsLocationId'], message: t('inward.qc.err.rejects'), when: () => true })
+  .transform((v) => (anyRejected(v.lines) ? { lines: v.lines, rejectsLocationId: v.rejectsLocationId } : { lines: v.lines }));
 export type QcInput = z.input<typeof qcSchema>;
 export type QcValues = z.output<typeof qcSchema>;
 

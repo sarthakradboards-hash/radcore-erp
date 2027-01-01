@@ -1,6 +1,6 @@
 // Where a document is on its way (RAD-125): the usual path of statuses, and for one that left it (a quote declined or
 // expired, an order cancelled) the same path ending at where it stopped. The server says the status; this only draws it.
-import { dec } from '@radcore/lib-common';
+import { dec, indiaDate } from '@radcore/lib-common';
 import { t } from '../../../lib/i18n/index.ts';
 
 type Step = { key: string; label: string };
@@ -44,3 +44,6 @@ export const creditSteps = (status: string) => postedSteps(status, (s) => t(`sal
 export const invoiceSteps = (status: string) => postedSteps(status, (s) => t(`sales.invoice.status.${s as 'draft'}`));
 export const deliverySteps = (status: string) => postedSteps(status, (s) => t(`sales.delivery.status.${s as 'draft'}`));
 export const returnSteps = (status: string) => postedSteps(status, (s) => t(`sales.return.status.${s as 'draft'}`));
+
+/** A quote's valid-until that is behind us: warned about, never blocked (RAD-278). */
+export const isPast = (validUntil: string | null): boolean => validUntil !== null && validUntil < indiaDate(new Date());

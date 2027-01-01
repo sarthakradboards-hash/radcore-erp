@@ -93,6 +93,21 @@ describe.skipIf(!url)('listAuditTrail and listAuditedTables', () => {
     expect(shared.map((r) => r.refs[key])).toEqual(shared.map((r) => ({ table: r.tableName, label: 'Audit head' })));
   });
 
+  it('names each of the places a setting holds, and leaves a file\u2019s store address out (RAD-277)', async () => {
+    const [places] = await as('system:test', [["insert into radcore.locations (code, name, kind) values ($1, $1, 'store'), ($2, $2, 'store') returning id, name",
+      [`AP-${randomBytes(4).toString('hex')}`, `AP-${randomBytes(4).toString('hex')}`]]]) as [{ id: string; name: string }[]];
+    const key = settingKey();
+    await as('system:test', [['insert into radcore.settings (key, value) values ($1, to_jsonb($2::text))', [key, places.map((p) => p.id).join(',')]]]);
+    const [row] = (await runInTransaction(db, read, { ...admin, permissions: ['audit:read', 'locations:read'] }, randomUUID(), (ctx) =>
+      listAuditTrailPage(ctx, { filter: { occurred: range, recordId: key }, limit: 1 }))).items;
+    expect(places.map((p) => row?.refs[p.id])).toEqual(places.map((p) => ({ table: 'locations', label: p.name })));
+    const [[added]] = await as('system:test', [["insert into radcore.files (kind, store_key, filename, content_type, size, status) values ('item_picture', $1, 'a.png', 'image/png', 1, 'ready') returning id",
+      [`item_picture/${randomUUID()}`]]]) as [[{ id: string }]];
+    const [file] = (await list({ tableName: 'files', recordId: added?.id ?? '' }, 1)).items;
+    expect(Object.keys(file?.changed ?? {})).toContain('kind');
+    expect(Object.keys(file?.changed ?? {})).not.toContain('store_key');
+  });
+
   it('reads a record\'s history newest first, each value on its side, and who did it by name (RC-030)', async () => {
     const [[user]] = await as('system:test', [["insert into radcore.users (email, display_name, role) values ($1, 'Asha Rao', 'sales') returning id",
       [`asha.${randomBytes(4).toString('hex')}@example.com`]]]) as [[{ id: string }]];

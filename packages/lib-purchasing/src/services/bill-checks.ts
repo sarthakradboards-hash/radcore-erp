@@ -4,7 +4,7 @@
 import { purchaseBillLines, purchaseBills, purchaseOrderLines, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
 import { categoryPairs, defaultTdsSection, getCompanyProfile, onOpeningBill } from '@radcore/lib-accounts';
 import { dec, percentString, roundMoney, type Decimal, type In, type Money, type Out } from '@radcore/lib-common';
-import { gstRateFor, isReverseCharge, lineTax, placeOfSupply, rcmRulesOn, totalsOf, type LineTax, type RcmParty } from '@radcore/lib-gst';
+import { gstRateFor, isReverseCharge, lineTax, namingItem, placeOfSupply, rcmRulesOn, totalsOf, type LineTax, type RcmParty } from '@radcore/lib-gst';
 import { AppError, defineSeries, defineSetting, listScope, readyFile, rowOf, today, type Ctx } from '@radcore/lib-platform';
 import { checkQuantity, itemLabels, jobWorkLinesFor } from '@radcore/lib-stock';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -190,7 +190,8 @@ export async function amountsOf(ctx: Ctx, supplier: RcmParty & { stateCode: stri
     const hsn = l.kind === 'goods' ? labels.get(l.itemId ?? '')?.hsn ?? '' : l.hsn ?? '';
     // Reverse charge first: our tax is owed at the real rate, whatever the supplier can charge.
     const ours = l.kind === 'charge' && isReverseCharge(hsn, supplier, on, rules);
-    const rate = await (ours ? gstRateFor(ctx, hsn, on) : supplierRateFor(ctx, supplier, hsn, on)).catch(at(['lines', n]));
+    const rate = await (ours ? gstRateFor(ctx, hsn, on) : supplierRateFor(ctx, supplier, hsn, on))
+      .catch(namingItem(labels.get(l.itemId ?? '')?.name)).catch(at(['lines', n]));
     const t = l.kind === 'charge' ? lineTax({ qty: '1', rate: l.amount ?? '0', discountPercent: '0', gstPercent: rate.rate }, place.intraState)
       : lineTax({ qty: l.qty ?? '0', rate: l.rate ?? '0', discountPercent: '0', gstPercent: rate.rate }, place.intraState);
     if (ours) {

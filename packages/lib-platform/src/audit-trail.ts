@@ -92,6 +92,9 @@ const mayName = (ctx: Ctx, table: string) => {
   return permission !== undefined && ctx.can(permission, { owner: '' });
 };
 
+// A file's address inside the store says nothing to a reader, so it isn't answered (RAD-277).
+const INTERNAL = new Set(['store_key']);
+
 // A record's id as a value holds it: bare, or a person's as "user:<id>".
 const idIn = (v: unknown) => (typeof v === 'string' && idString().safeParse(v.replace(/^user:/, '')).success ? v.replace(/^user:/, '') : null);
 
@@ -166,7 +169,9 @@ export async function listAuditTrailPage(ctx: Ctx, input: Input): Promise<Output
   // Read from what is answered, so a masked or redacted value is never looked up.
   const shown = page.map((r) => {
     const changed = changedOf(r.op, r.changed, seesCost ? [] : COST_COLUMNS[r.tableName] ?? []);
-    const ids = [r.recordId, r.ownerId, ...Object.values(changed).flatMap((pair) => Object.values(pair))].map(idIn).filter((id) => id !== null);
+    const ids = [r.recordId, r.ownerId, ...Object.values(changed).flatMap((pair) => Object.values(pair))]
+      // A setting that names several places holds their ids with commas.
+      .flatMap((v): unknown[] => (typeof v === 'string' ? v.split(',') : [v])).map(idIn).filter((id) => id !== null);
     return { ...r, changed, ids };
   });
   const labels = await labelsOf(ctx, [...new Set(shown.flatMap((r) => r.ids))]);
@@ -204,7 +209,7 @@ const principalKey = (p: string) => (p.includes(':') ? p : `user:${p}`);
 // values (a cost, for a viewer without cost:read) come back as the mask; a null stays null, as it gives nothing away.
 const stored = z.record(z.string(), z.json());
 function changedOf(op: string, changed: unknown, hidden: readonly string[]): Row['changed'] {
-  return Object.fromEntries(Object.entries(stored.parse(changed)).map(([column, v]): [string, Row['changed'][string]] => {
+  return Object.fromEntries(Object.entries(stored.parse(changed)).filter(([column]) => !INTERNAL.has(column)).map(([column, v]): [string, Row['changed'][string]] => {
     const shown = (x: z.output<ReturnType<typeof z.json>>) => (hidden.includes(column) && x !== null ? maskOf(x, 'cost') : x);
     if (op === 'insert') return [column, { new: shown(v) }];
     if (op === 'delete') return [column, { old: shown(v) }];

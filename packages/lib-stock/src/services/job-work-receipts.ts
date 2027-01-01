@@ -7,7 +7,7 @@ import {
   jobWorkChallanLines, jobWorkChallans, jobWorkChallanStates, jobWorkReceiptLines, jobWorkReceipts, stockTx,
 } from '@radcore/db/stock';
 import { holdPeriod, JOURNAL_SERIES, partyNames, postEntry, type JournalLine } from '@radcore/lib-accounts';
-import { dec, type In, type Money, type Out, type Quantity, quantityString, roundMoney, roundQty, roundRate } from '@radcore/lib-common';
+import { dec, type In, type Money, type Out, type Quantity, formatDate, quantityString, roundMoney, roundQty, roundRate } from '@radcore/lib-common';
 import { AppError, type Ctx, defineSeries, holdSeries, insertOne, listScope, nextNumber, rowOf, wrongStatus } from '@radcore/lib-platform';
 import { and, asc, eq } from 'drizzle-orm';
 import type { cancelJobWorkReceipt, createJobWorkReceipt, getJobWorkReceipt, listJobWorkReceipts } from '../contract.ts';
@@ -95,7 +95,7 @@ export async function addReceipt(ctx: Ctx, input: In<typeof createJobWorkReceipt
   if (c.status !== 'posted') throw wrongStatus('challan', c.status, 'received against');
   if (input.businessDate < c.businessDate) {
     throw new AppError('date_before_source', 'A receipt is dated on or after its challan',
-      [{ path: ['businessDate'], code: 'date_before_source', message: `The challan is dated ${c.businessDate}` }]);
+      [{ path: ['businessDate'], code: 'date_before_source', message: `The challan is dated ${formatDate(c.businessDate)}` }]);
   }
   const into = await placeOf(ctx, input.locationId, 'locationId');
   if (into.kind === 'job_work') {

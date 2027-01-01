@@ -29,7 +29,9 @@ export const HSN_DIGITS = defineSetting('gst.hsn_digits', z.enum(['4', '6', '8']
 
 /** The last day an invoice's GSTIN may be amended (ADR-010 §5, CA-11): this month and day after its financial year ends,
  * 30 November by section 37(3) until the CA says otherwise. */
-export const AMENDMENT_LAST_DAY = defineSetting('gst.amendment_last_day', z.string().regex(/^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$/), '11-30', {
+export const AMENDMENT_LAST_DAY = defineSetting('gst.amendment_last_day', 
+  // A day every year has, so the last day it names is a real date.
+  z.string().regex(/^(02-(0[1-9]|1\d|2[0-8])|(0[13-9]|1[0-2])-(0[1-9]|[12]\d|30)|(0[13578]|1[02])-31)$/), '11-30', {
   label: 'Last day to amend an invoice',
   description: 'An invoice’s buyer GSTIN can be corrected (GSTR-1 Table 9A) until this month and day after its financial year ends (MM-DD). The CA confirms it.',
   input: { kind: 'text' },

@@ -131,6 +131,9 @@ test.describe('when the server refuses', () => {
     const dialog = page.getByRole('dialog', { name: 'New party' });
     await expect(dialog).toContainText('That party could not be added just now.');
     await page.keyboard.press('Escape');
+    // A pop-up that gives the cursor back doesn't open the list by itself (RAD-277).
+    await expect(box).toBeFocused();
+    await expect(box).toHaveAttribute('aria-expanded', 'false');
 
     // The same text again wouldn't open the list.
     await box.fill(`Ravi again ${R}`);

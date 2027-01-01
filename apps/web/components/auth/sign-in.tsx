@@ -13,15 +13,18 @@ import { ApiError, callContract } from '../../lib/api-client.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { Form, SubmitButton } from '../ui/form/form.tsx';
 import { TextField } from '../ui/form/fields.tsx';
+import { AuthPage } from './auth-page.tsx';
 import { FocusFirst } from './focus-first.tsx';
 import { EnrolmentQr } from './enrolment-qr.tsx';
 import { safeNext } from './safe-next.ts';
 
-/** The sign-in page's flow: at the end, a full page load to where the person was going, if that's on this site. */
+/** The sign-in page's flow: at the end, a full page load to where the person was going, if that's on this site. Its
+ * heading says what the recovery-codes step asks for. */
 export function SignInPage() {
+  const [title, setTitle] = useState(t('signIn.title'));
   const leave = () => window.location.assign(
     safeNext(new URLSearchParams(window.location.search).get('next'), window.location.origin));
-  return <SignIn onDone={leave} labelledBy="auth-title" showReset />;
+  return <AuthPage title={title}><SignIn onDone={leave} labelledBy="auth-title" showReset onCodes={() => setTitle(t('signIn.codesTitle'))} /></AuthPage>;
 }
 
 type Step = 'password' | 'second_factor' | 'enrol' | 'codes';
@@ -34,10 +37,12 @@ type SignInProps = {
   labelledBy?: string;
   /** The "forgot your password" link: on the page only, since in the signed-out dialog it would leave the page. */
   showReset?: boolean;
+  /** The recovery codes are on screen. */
+  onCodes?: () => void;
 };
 
 /** Signs in, step by step, then calls `onDone` with the session cookie set. */
-export function SignIn({ onDone, labelledBy, showReset = false }: SignInProps) {
+export function SignIn({ onDone, labelledBy, showReset = false, onCodes }: SignInProps) {
   const aria = labelledBy === undefined ? {} : { 'aria-labelledby': labelledBy };
   const [step, setStep] = useState<Step>('password');
   const [notice, setNotice] = useState<string | null>(null);
@@ -110,14 +115,15 @@ export function SignIn({ onDone, labelledBy, showReset = false }: SignInProps) {
   }
 
   if (step === 'enrol') {
-    return <Enrol aria={aria} onCodes={(c) => { setCodes(c); setStep('codes'); }} onExpired={restartIfExpired} />;
+    return <Enrol aria={aria} onCodes={(c) => { setCodes(c); setStep('codes'); onCodes?.(); }} onExpired={restartIfExpired} />;
   }
 
   return (
     <div className="recovery-codes">
       <p>{t('signIn.codesIntro')}</p>
       <ol>{codes.map((c) => <li key={c}><code>{c}</code></li>)}</ol>
-      <button type="button" className="kit-button kit-button-primary" onClick={onDone}>{t('signIn.codesSaved')}</button>
+      {/* The forms' own footer: the button takes the card's width, as on the steps before. */}
+      <div className="kit-form-foot"><button type="button" className="kit-button kit-button-primary" onClick={onDone}>{t('signIn.codesSaved')}</button></div>
     </div>
   );
 }

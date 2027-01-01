@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, showTheme, test } from './fixtures.ts';
+import { inMore } from './more.ts';
 import { noSendOnAnothersInvoice } from './invoice-send-steps.ts';
 import { apiSignIn, changePerson, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
@@ -17,6 +18,7 @@ const DEALER = `Flow dealer ${u}`;
 const ITEM = `Flow scooter ${u}`;
 const CHASSIS = [1, 2, 3].map((n) => `MA1${u}${n}`);
 const PLACE = `Flow showroom ${u}`;
+const REJECTS = `Flow rejects ${u}`;
 const SECTION = `Showroom <b>stock</b> ${u}`;
 const NOTE = `Delivery in two weeks & colour as chosen ${u}`;
 let dealerId = '';
@@ -39,6 +41,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
     const { id: itemId } = await api<{ id: string }>(r, 'post', '/items', { sku: `FS-${u}`, name: ITEM, categoryId, hsn: '9503', unit: 'NOS',
       barcode: null, serialised: true, hasChassis: true, purchasePrice: '30000' });
     const { id: placeId } = await api<{ id: string }>(r, 'post', '/stock/locations', { code: `FLOW-${u}`, name: PLACE, kind: 'store' });
+    await api(r, 'post', '/stock/locations', { code: `FLOWR-${u}`, name: REJECTS, kind: 'rejected' });
     await receiveStock([{ itemId, qty: '3', rate: '30000', units: CHASSIS.map((chassisNo) => ({ serialNo: `S${chassisNo}`, chassisNo })) }], placeId, today);
     const dealer = await api<{ id: string }>(r, 'post', '/parties', { name: DEALER, kinds: ['customer', 'dealer'], gstin: null, pan: null, composition: false,
       stateCode: '27', phone: null, email: null, addressLine1: `${u} Estate`, addressLine2: null, city: 'Pune', pincode: '411001',
@@ -349,6 +352,8 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(page.getByText(`Against delivery ${deliveryNumber}, ${DEALER}`)).toBeVisible();
   await narrow(page);
   // All of it is invoiced, so the server refuses, and the words say what to do instead.
+  // A damaged one can go into a rejects place (D-036).
+  await expect(page.getByLabel('Return to').locator('option', { hasText: REJECTS })).toHaveCount(1);
   await page.getByLabel('Return to').selectOption({ label: PLACE });
   await back.getByRole('checkbox', { name: new RegExp(CHASSIS[0]!) }).check();
   await back.getByRole('textbox', { name: /^Into / }).first().fill('1');
@@ -356,7 +361,15 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(page.getByRole('alert').filter({ hasText: 'come back through a credit note' })).toBeVisible();
   expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/sales\/delivery-returns$/)]);
   await page.goto(posted);
-  await page.getByRole('link', { name: 'Credit note', exact: true }).press('Enter');
+  // The row above the record: the badge and the links keep their own height beside the count tiles.
+  await expect(page.locator('.record-linked .kit-badge')).toBeVisible();
+  for (const width of [1366, 768, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    expect(await page.locator('.record-linked').evaluate((row) => [...row.querySelectorAll('.kit-badge, a, button')]
+      .filter((el) => el.getBoundingClientRect().height > (el.matches('.kit-badge') ? 32 : 52)).map((el) => el.textContent)), `at ${width} px`).toEqual([]);
+  }
+  await page.setViewportSize(wide);
+  await inMore(page, 'Credit note');
   await expect(page.getByText(/^Against invoice /)).toBeVisible();
   await expect(page.getByRole('group', { name: /^Line 1\b/ })).toContainText(ITEM);
   await narrow(page);
@@ -373,6 +386,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   // A refused save puts the cursor on the serial picker the server's issue names, one entry of its list included (RAD-242).
   await page.goto('/sales/credit-notes/new');
   await page.getByRole('radio', { name: 'Goods back' }).check();
+  await expect(page.getByLabel('Goods come back to').locator('option', { hasText: REJECTS })).toHaveCount(1);
   const billed = posted.split('/').pop()!;
   invoiced = billed;
   const { number } = (await (await page.request.get(`/api/sales/invoices/${billed}?input=${encodeURIComponent(JSON.stringify({ id: billed }))}`)).json()) as { number: string };

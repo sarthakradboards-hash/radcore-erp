@@ -1,7 +1,7 @@
 // lib-sales's quotes, orders, deliveries and delivery returns (M3-08, RAD-112), and invoices (M3-09, RAD-113).
 // SQL zone (ADR-002 §3): `sql` only as a CHECK's argument or a generated column.
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, index, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, smallint, text, timestamp, type AnyPgColumn, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { journalEntries, parties } from '../accounts/tables.ts';
 import { leads } from '../crm/tables.ts';
 import { boundedText, createdMoment, frozenLine, frozenTotals, id, json, money, percent, postingColumns, qty, radcoreTable,
@@ -194,7 +194,10 @@ export const deliveryLines = radcoreTable('delivery_lines', {
   value: money(),
   taxable: money(),
   gst: money(),
+  // The item's name as the line posted (D-066), stamped by stamp_item_name with the posted figures.
+  itemName: text(),
 }, (t) => [
+  check('ck_delivery_lines_item_name', sql`(${t.itemName} is null) = (${t.value} is null)`),
   uniqueIndex('ux_delivery_lines_line').on(t.deliveryId, t.lineNo),
   index('ix_delivery_lines_order_line').on(t.orderLineId),
   index('ix_delivery_lines_item').on(t.itemId),
@@ -356,7 +359,10 @@ export const invoiceLines = radcoreTable('invoice_lines', {
   unitCondition: text(),
   // Its GST rate row's supply kind, frozen with the rate at posting (ADR-010 §2, RAD-154); null exactly while it has none.
   supplyKind: text(),
+  // The item's name as the line posted (D-066), stamped by stamp_item_name with the posted figures.
+  itemName: text(),
 }, (t) => [
+  check('ck_invoice_lines_item_name', sql`(${t.itemName} is null) = (${t.gstRate} is null)`),
   check('ck_invoice_lines_supply_kind', sql`(${t.supplyKind} is null) = (${t.gstRate} is null) and (${t.supplyKind} is null
     or (${t.supplyKind} in ('taxable', 'nil', 'exempt', 'non_gst') and (${t.supplyKind} = 'taxable') = (${t.gstRate} > 0)))`),
   check('ck_invoice_lines_unit_condition', sql`${t.unitCondition} is null or ${t.unitCondition} in ('demo', 'used', 'damaged')`),

@@ -323,6 +323,12 @@ export default tseslint.config(
   ...Object.entries(L8_LIFTED).map(([file, lifted]) => ({ files: [file], rules: on('radcore/outbound-only',
     { ...OPTIONS['radcore/outbound-only'], imports: l8Imports(L8_MODULES.filter((m) => !lifted.includes(m))) }) })),
 
+  // A screen moves on through our own router, which won't drag back a person who left while a save was slow (RAD-277).
+  { files: [`apps/web/**/*.${EXT}`], ignores: ['apps/web/components/ui/page-router.ts',
+    // These two only change a filter in the address: nothing was saved.
+    'apps/web/app/(app)/accounts/gst/return-month.tsx', 'apps/web/app/(app)/accounts/reports/report-frame.tsx'], rules: { 'no-restricted-imports': ['error', { paths: [
+    { name: 'next/navigation', importNames: ['useRouter'], message: 'Use useRouter from components/ui/page-router.ts (RAD-277).' }] }] } },
+
   // Everywhere: L4, L6, L9a, L9b.
   { files: ALL, ignores: ZONES['radcore/no-driver'], rules: on('radcore/no-driver') },
   { files: ALL, rules: on('radcore/no-raw-html') },
