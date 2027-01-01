@@ -151,13 +151,19 @@ export const awaitingApproval = <V extends ApprovalVersion>(ctx: Ctx, spec: Appr
   recordsWhere(ctx, spec.kind, isNull(approvals.decidedAt), recordIds);
 
 /** Whether the record's waiting request can still be approved: once the record is edited it can't (version_changed), and
- * its maker asks again. True too for a reader who can't see the record's version, who can't ask either. */
+ * its maker asks again. True too for a reader who can't see the record's version, who can't ask either. False where the
+ * version can't be worked out now (no GST rate, say): it can't be approved, and the record's read still opens. */
 export async function awaitingAsIs<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string): Promise<boolean> {
   const [pending] = await platformTx(ctx).select({ hash: approvals.versionDigest }).from(approvals)
     .where(and(eq(approvals.kind, spec.kind), eq(approvals.recordId, recordId), isNull(approvals.decidedAt)));
   if (pending === undefined) return false;
-  const version = await spec.version(ctx, recordId, { forUpdate: false });
-  return version === null || versionHash(version) === pending.hash;
+  try {
+    const version = await spec.version(ctx, recordId, { forUpdate: false });
+    return version === null || versionHash(version) === pending.hash;
+  } catch (e) {
+    if (e instanceof AppError) return false;
+    throw e;
+  }
 }
 
 /** Why a record's latest request of this kind was turned down, and when: null where there is none, or the latest is waiting,

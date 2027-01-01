@@ -1,69 +1,66 @@
 'use client';
 // The period lock and the financial years (RAD-168 on RAD-157's routes; ADR-009 §6). Under books:lock: the lock moves
-// forward here at once, and a move back or a reopen is asked for here and decided on the unlock approvals page by someone
-// else holding books:unlock (D-06). A year closes in order, with every year-end checklist item ticked. The server checks
+// forward or back here once confirmed (D-104), and a reopen is asked for here and decided on the unlock approvals page by
+// someone else holding books:unlock (D-06). A year closes in order, with every year-end checklist item ticked. The server checks
 // the order, the dates and the books; the screen only offers the likely action and words its refusals.
 import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { financialYear, formatDate, formatMoment, indiaDate } from '@radcore/lib-common';
 import { askUnlockContract, closeYearContract, getPeriodContract, lockPeriodContract, periodUnlockApproval } from '@radcore/lib-accounts/contract';
-import { useId, useRef, useState } from 'react';
+import { useId, useState } from 'react';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
+import { ConfirmDialog } from '../../admin/shared.tsx';
 import { CheckboxesField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { announce, later } from '../../../../components/ui/live-region.tsx';
+import { later } from '../../../../components/ui/live-region.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { PERIOD_MESSAGES, yearAction, type Year } from './years.ts';
 
-const forwardSchema = lockPeriodContract.input;
+const forwardSchema = lockPeriodContract.input.omit({ was: true });
 const askSchema = askUnlockContract.input.omit({ kind: true });
 const closeSchema = closeYearContract.input.omit({ start: true });
 const blank = { through: '', reason: '' };
 // Each change can make the others stale: the lock date, the years' closes, and the queue of requests.
 const refresh = [getPeriodContract, periodUnlockApproval.listPending];
 
-/** Moves the lock forward at once, or asks for a move back. */
-function LockForms() {
-  const forward = useApiMutation(lockPeriodContract, { invalidates: refresh });
-  const ask = useApiMutation(askUnlockContract, { invalidates: refresh });
+/** Moves the lock, forward or back, each once confirmed (D-104). */
+function LockForms({ lockedThrough }: { lockedThrough: string | null }) {
+  const move = useApiMutation(lockPeriodContract, { invalidates: refresh });
   const forwardId = useId();
   const backId = useId();
-  // A request asked shows as waiting, and the form starts again empty, so a second press can't ask twice by accident
-  // (e2e-playwright on #428).
-  const [asked, setAsked] = useState<{ date: string; round: number } | null>(null);
-  // The form remounts empty, so focus goes to its heading, and the ask is said aloud each time, even a second one for the
-  // same date (auditor-3 on #437).
-  const backHeading = useRef<HTMLHeadingElement>(null);
+  // What is waiting to be confirmed; `round` remounts the forms empty once a move is made.
+  const [asking, setAsking] = useState<{ through: string; was: string | null; reason: string } | null>(null);
+  const [round, setRound] = useState(0);
+  const back = asking !== null && asking.was !== null && asking.through < asking.was;
+  const date = asking === null ? '' : formatDate(asking.through);
+  const form = (id: string, through: string, hint: string, submit: string) => (
+    <Form key={round} schema={forwardSchema} defaultValues={blank} saved={false} messages={PERIOD_MESSAGES} aria-labelledby={id}
+      onSubmit={async (v) => { setAsking({ ...v, was: lockedThrough }); }}>
+      <TextField name="through" label={through} hint={hint} type="date" />
+      <TextAreaField name="reason" label={t('books.reason')} hint={t('books.period.reason.hint')} />
+      <div className="kit-actions"><SubmitButton>{submit}</SubmitButton></div>
+    </Form>
+  );
   return (
     <>
       <section aria-labelledby={forwardId}>
         <h2 id={forwardId}>{t('books.period.forward.title')}</h2>
-        <Form schema={forwardSchema} defaultValues={blank} saved={false} messages={PERIOD_MESSAGES} aria-labelledby={forwardId}
-          onSubmit={async (v) => {
-            const done = await forward.submit(v);
-            announce(t('books.period.forward.done', { date: formatDate(done.lockedThrough) }));
-          }}>
-          <TextField name="through" label={t('books.period.forward.through')} hint={t('books.period.forward.hint')} type="date" />
-          <TextAreaField name="reason" label={t('books.reason')} hint={t('books.period.reason.hint')} />
-          <div className="kit-actions"><SubmitButton>{t('books.period.forward.submit')}</SubmitButton></div>
-        </Form>
+        {form(forwardId, t('books.period.forward.through'), t('books.period.forward.hint'), t('books.period.forward.submit'))}
       </section>
       <section aria-labelledby={backId}>
-        <h2 id={backId} ref={backHeading} tabIndex={-1}>{t('books.period.back.title')}</h2>
-        {asked === null ? null : <p>{t('books.period.back.asked', { date: formatDate(asked.date) })}</p>}
-        <Form key={asked?.round ?? 0} schema={askSchema} defaultValues={blank} saved={false} messages={PERIOD_MESSAGES} aria-labelledby={backId}
-          onSubmit={async (v) => {
-            await ask.submit({ kind: 'move_back', ...v });
-            setAsked((was) => ({ date: v.through, round: (was?.round ?? 0) + 1 }));
-            setTimeout(() => { backHeading.current?.focus(); announce(t('books.period.back.asked', { date: formatDate(v.through) })); }, 0);
-          }}>
-          <TextField name="through" label={t('books.period.back.through')} hint={t('books.period.back.hint')} type="date" />
-          <TextAreaField name="reason" label={t('books.reason')} hint={t('books.period.reason.hint')} />
-          <div className="kit-actions"><SubmitButton>{t('books.period.back.submit')}</SubmitButton></div>
-        </Form>
+        <h2 id={backId}>{t('books.period.back.title')}</h2>
+        {form(backId, t('books.period.back.through'), t('books.period.back.hint'), t('books.period.back.submit'))}
       </section>
+      <ConfirmDialog open={asking !== null} onOpenChange={(open) => { if (!open) setAsking(null); }} keep messages={PERIOD_MESSAGES}
+        title={t(back ? 'books.period.back.confirm' : 'books.period.forward.confirm', { date })}
+        body={t(back ? 'books.period.back.confirm.body' : 'books.period.forward.confirm.body')}
+        action={t(back ? 'books.period.back.submit' : 'books.period.forward.submit')}
+        done={t('books.period.forward.done', { date })} onConfirm={async () => {
+          await move.submit(asking!);
+          setRound((n) => n + 1);
+        }} />
     </>
   );
 }
@@ -145,7 +142,7 @@ export default function PeriodPage() {
           <dt>{t('books.period.lockedThrough')}</dt>
           <dd>{p.lockedThrough === null ? t('books.period.notLocked') : formatDate(p.lockedThrough)}</dd>
         </dl>
-        <LockForms />
+        <LockForms lockedThrough={p.lockedThrough} />
         <h2>{t('books.period.years')}</h2>
         <Years years={p.years} checklist={p.checklist} />
       </>

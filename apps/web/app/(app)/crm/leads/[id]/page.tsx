@@ -114,6 +114,7 @@ export default function LeadPage() {
             )}
             <dt>{t('crm.value')}</dt><dd>{lead.value === null ? t('crm.none') : formatMoney(lead.value)}</dd>
             <dt>{t('crm.score')}</dt><dd>{lead.score === null ? t('crm.none') : String(lead.score)}</dd>
+            <dt>{t('crm.modelWanted')}</dt><dd>{lead.modelWanted ?? t('crm.none')}</dd>
             <dt>{t('crm.notes')}</dt><dd className="crm-message">{lead.notes ?? t('crm.none')}</dd>
           </dl>
         )}
