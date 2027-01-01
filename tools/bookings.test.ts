@@ -476,7 +476,7 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
 
   // RAD-278 (D-014): a delivered booking's advance is applied as its invoice posts; 70,000 + 5% = 73,500 a scooter.
   /** Books and delivers one scooter per order, then drafts one invoice billing them all. */
-  async function billBooked(advances: string[], o: { apart?: boolean } = {}) {
+  async function billBooked(advances: string[], o: { apart?: boolean; moreOn?: string } = {}) {
     const serials = advances.map(() => `S-${tag()}`);
     const at = await setup({ serials, orders: advances.length });
     const bookings: string[] = [];
@@ -484,6 +484,10 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     for (const [n, amount] of advances.entries()) {
       const line = at.lines[n] ?? { orderId: '', orderLineId: '' };
       bookings.push((await book(line.orderLineId, serials[n] ?? '', amount)).id);
+      if (o.moreOn !== undefined) {
+        const id = bookings[n] ?? '';
+        await run(async (ctx) => addAdvance(ctx, { id, amount: m('1000'), accountId: await systemId('bank'), businessDate: o.moreOn ?? DATE }));
+      }
       const deliveryId = await deliver(at, line, at.placeId, serials[n] ?? '');
       const { lines } = await run((ctx) => getDeliveryById(ctx, { id: deliveryId }));
       billed.push({ deliveryLineId: lines[0]?.id ?? '', qty: q('1') });
@@ -515,6 +519,15 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     await run((ctx) => postInvoiceNow(ctx, { id: second }));
     expect([await paid(first), await paid(second), await left(bookings[1] ?? '')]).toEqual(['35000.00', '15000.00', '0.00']);
   });
+  it('dates an application by its receipt when the money came after the invoice’s date (RAD-278)', async () => {
+    const { id, bookings } = await billBooked(['20000'], { moreOn: '2026-11-16' });
+    await run((ctx) => postInvoiceNow(ctx, { id }));
+    const dates = await su.query<{ on: string }>(`select a.business_date::text as on from radcore.payment_allocations a
+      join radcore.payments p on p.id = a.payment_id where p.held_for_id = $1 order by 1`, [bookings[0]]);
+    expect(dates.rows.map((r) => r.on)).toEqual([DATE, '2026-11-16']);
+    expect(await paid(id)).toBe('21000.00');
+  });
+
   it('refuses to cancel while the advance is applied; reversed, the next invoice takes it again (RAD-278)', async () => {
     const boss = person([FULL, PART, 'invoices:cancel']);
     const { id, bookings, draftAgain } = await billBooked(['20000']);
