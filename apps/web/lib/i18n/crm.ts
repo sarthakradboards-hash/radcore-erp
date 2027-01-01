@@ -169,6 +169,7 @@ export const crm = {
   'crm.move.note': 'Note',
   'crm.move.save': 'Move it',
   'crm.move.done': 'Moved to {stage}',
+  'crm.move.doneDue': 'Moved to {stage}. Its follow-up is due today.',
   'crm.move.needsReason': 'Choose why it was lost',
 
   'crm.planDialog.title': 'Follow-up plan',
