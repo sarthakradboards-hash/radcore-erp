@@ -1,5 +1,5 @@
 // D-106 (RAD-278): a manual journal waits for a second person. The Owner's own posts at once; Accounts never approve
-// their own. Dated in 2031-32, a year no other test file posts in.
+// their own. Dated in 2046-47, a year no other test file opens.
 import { randomUUID } from 'node:crypto';
 import { journalEntryById, manualJournalSpec, openFinancialYear, postManual } from '@radcore/lib-accounts';
 import type { Money } from '@radcore/lib-common';
@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const write = { readOnly: false, isolation: 'read committed' } as const;
-const DAY = '2031-05-10';
+const DAY = '2046-05-10';
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
   expect.fail('TEST_DATABASE_URL is not set: in CI the journal approval tests must run, not skip');
