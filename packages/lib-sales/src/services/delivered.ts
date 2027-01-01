@@ -212,9 +212,9 @@ export async function invoicedOf(ctx: Ctx, orderLineIds: readonly string[]): Pro
   return new Map(orderLineIds.map((id) => [id, asQty(dec(rows.find((r) => r.line === id)?.qty ?? '0'))]));
 }
 
-/** The posted invoice billing a delivery line. Its one caller, the serial swap (D-068), stores the id and answers with none of it. */
+/** The posted invoice billing a delivery line, the first by date then id where two bill it. Its one caller, the serial swap (D-068), stores the id and answers with none of it. */
 export async function billOf(ctx: Ctx, deliveryLineId: string): Promise<string | undefined> {
   return (await salesTx(ctx).select({ id: invoices.id }).from(invoiceLines)
     .innerJoin(invoices, and(eq(invoices.id, invoiceLines.invoiceId), eq(invoices.status, 'posted')))
-    .where(eq(invoiceLines.deliveryLineId, deliveryLineId)).limit(1))[0]?.id;
+    .where(eq(invoiceLines.deliveryLineId, deliveryLineId)).orderBy(asc(invoices.businessDate), asc(invoices.id)).limit(1))[0]?.id;
 }
