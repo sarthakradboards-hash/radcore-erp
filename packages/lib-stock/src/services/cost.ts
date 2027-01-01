@@ -25,7 +25,7 @@ export async function averageCost(ctx: Ctx, itemId: string, locationId: string |
 }
 
 /** What's on hand of an item at a place. */
-export async function onHandQty(ctx: Ctx, itemId: string, locationId: string) {
+export async function positionAt(ctx: Ctx, itemId: string, locationId: string) {
   return position(await stockTx(ctx).select({ direction: stockMovements.direction, qty: sum(stockMovements.qty), value: sum(stockMovements.value) })
-    .from(stockMovements).where(and(eq(stockMovements.itemId, itemId), eq(stockMovements.locationId, locationId))).groupBy(stockMovements.direction)).qty;
+    .from(stockMovements).where(and(eq(stockMovements.itemId, itemId), eq(stockMovements.locationId, locationId))).groupBy(stockMovements.direction));
 }
