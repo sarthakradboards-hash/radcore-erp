@@ -239,7 +239,7 @@ test.describe('stores', () => {
     const row = page.getByRole('row').filter({ hasText: run.orderNumber });
     for (const word of ['Part delivered', 'Not billed', 'Ready']) await expect(row).toContainText(word);
     await expect(page.getByText('It doesn’t reserve any')).toBeVisible();
-    await page.getByLabel('Delivery', { exact: true }).selectOption({ label: 'Delivered' });
+    await page.getByLabel('Delivery', { exact: true }).selectOption({ label: 'Delivered or dispatched' });
     await expect(page).toHaveURL(/delivered=all/);
     await expect(row).toHaveCount(0);
     await page.getByLabel('Delivery', { exact: true }).selectOption({ label: 'All' });
@@ -492,7 +492,7 @@ test.describe('sales, looking back', () => {
       await expect(row(other)).toHaveCount(0);
     };
     await page.goto('/sales/orders');
-    for (const [box, choice] of [['Delivery', 'Delivered'], ['Billing', 'Billed']] as const) {
+    for (const [box, choice] of [['Delivery', 'Delivered or dispatched'], ['Billing', 'Billed']] as const) {
       await theDealers();
       await expect(row(other)).toHaveCount(1);
       await page.getByLabel(box, { exact: true }).selectOption({ label: choice });
