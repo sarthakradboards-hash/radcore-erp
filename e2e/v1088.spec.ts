@@ -88,7 +88,7 @@ test('1088-5 who may not: every other built-in role, and nobody signed in; an ow
   // What a role contains is still under the old rule: the owner adds no key they lack to one, and changes neither their own role nor admin's.
   const low = `t_held_${letters}`; await seedRole(low, `E2E held ${u}`, ['session:read']); const mx = async () => (await (await o.get(`/api/admin/permissions?input=${enc({})}`)).json()) as { version: string; roles: { key: string; grants: string[] }[] };
   const m = await mx(), of = (k: string) => m.roles.find((x) => x.key === k)!.grants, lacked = of('counter').find((k) => !of('owner').includes(k))!; say('a key the owner lacks', lacked); expect(lacked).toBeTruthy();
-  const grant = async (key: string, grants: string[]) => ask(o, 'put', `/admin/roles/${key}/permissions`, { key, grants, version: (await mx()).version, reason: 'E2E: more keys' });
+  const grant = async (key: string, grants: string[]) => ask(o, 'put', `/admin/roles/${key}/permissions`, { key, grants: grants.toSorted(), version: (await mx()).version, reason: 'E2E: more keys' });
   expect([await grant(low, ['session:read', lacked]), await grant('owner', [...of('owner'), lacked]), await grant('admin', of('admin').filter((k) => k !== 'users:write'))]).toEqual(['permission_not_held', 'role_not_editable', 'role_not_editable']);
   await o.dispose(); await w.dispose(); await again.dispose();
 });
@@ -96,6 +96,7 @@ test('1088-5 who may not: every other built-in role, and nobody signed in; an ow
 test.describe('refused on the page', () => {
   test.use({ expectedStatuses: [403, 409, 422] });
   test('1088-4 the refusals say why; there is always one active admin, for the owner too', async ({ page, baseURL }) => {
+    page.on('dialog', (d) => { say('asked before leaving', d.message()); void d.accept(); });
     const few = `t_say_${letters}`; await seedRole(few, `E2E say ${u}`, ['session:read', 'users:read', 'users:write', 'roles:read']);
     const f = await person(few, 'refused'), own = await person('owner', 'say-owner'), owner = await person('owner', 'last-owner'), last = await person('admin', 'last-admin'), next = await person('counter', 'next-admin');
     const r = await apiSignIn(baseURL!, f.email), o = await apiSignIn(baseURL!, owner.email); expect(await invite(o, 'admin')).toBe('ok');
