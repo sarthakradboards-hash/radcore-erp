@@ -22,7 +22,7 @@ const columns: Column<Row>[] = [
   { id: 'number', header: t('books.pay.list.col.number'), cell: (p) => <Link className={p.number === null ? 'kit-wraps' : undefined} href={`/accounts/payments/${p.id}`}>{p.number ?? t(p.awaitingApproval ? 'books.pay.list.waiting' : 'books.pay.list.refused')}</Link> },
   { id: 'kind', header: t('books.pay.list.col.kind'), cell: (p) => t(`books.pay.kind.short.${p.kind}`) },
   { id: 'party', header: t('books.pay.list.col.party'), cell: (p) => p.partyName },
-  { id: 'amount', header: t('books.pay.list.col.amount'), numeric: true, total: (p) => p.amount, cell: (p) => formatMoney(p.amount) },
+  { id: 'amount', header: t('books.pay.list.col.amount'), numeric: true, cell: (p) => formatMoney(p.amount) },
   { id: 'account', header: t('books.pay.list.col.account'), cell: (p) => p.accountName },
   { id: 'reference', header: t('books.pay.list.col.reference'), cell: (p) => p.reference ?? '' },
   { id: 'status', header: t('books.pay.list.col.status'), cell: (p) => t(`books.pay.status.${p.status}`) },
@@ -32,6 +32,9 @@ export default function PaymentsPage() {
   const kind = useShowFromUrl(KINDS, 'kind');
   const status = useShowFromUrl(STATUSES);
   const { filter, dates, onFilter } = useListFilter();
+  // A total only of one kind's posted rows: money in added to money out, or a draft or cancelled one, is no figure (RAD-278 D-040).
+  const totalled: Column<Row>[] = kind === 'all' ? columns
+    : columns.map((c): Column<Row> => (c.id === 'amount' ? { ...c, total: (p: Row) => (p.status === 'posted' ? p.amount : null) } : c));
   const list = useApiList(listPaymentsContract, { filter: { ...(kind === 'all' ? {} : { kind }), ...(status === 'all' ? {} : { status }), ...filter } });
   return (
     <DocList title={t('books.pay.list.title')} intro={t('books.pay.list.intro')} label={t('books.pay.list.col.status')}
@@ -40,6 +43,6 @@ export default function PaymentsPage() {
         { value: 'all', label: t('books.pay.list.all') }, ...KINDS.map((k) => ({ value: k, label: t(`books.pay.kind.short.${k}`) })),
       ]} />}
       add={{ may: 'payments:write', href: '/accounts/payments/new', label: t('books.pay.list.new') }}
-      onFilter={onFilter} dates={dates} list={list} columns={columns} empty={t('books.pay.list.empty')} />
+      onFilter={onFilter} dates={dates} list={list} columns={totalled} empty={t('books.pay.list.empty')} />
   );
 }
