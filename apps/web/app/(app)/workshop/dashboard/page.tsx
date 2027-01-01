@@ -42,12 +42,12 @@ function JobList({ title, jobs, empty }: { title: string; jobs: readonly Job[]; 
             <caption className="visually-hidden">{title}</caption>
             <thead><tr>
               <th scope="col">{t('jobs.queue.col.number')}</th><th scope="col">{t('jobs.queue.col.customer')}</th>
-              <th scope="col">{t('jobs.queue.col.model')}</th><th scope="col">{t('jobs.register.col.days')}</th>
+              <th scope="col">{t('jobs.queue.col.model')}</th><th scope="col" className="kit-numeric">{t('jobs.register.col.days')}</th>
             </tr></thead>
             <tbody>{jobs.map((j) => (
               <tr key={j.id}>
                 <th scope="row" data-label={t('jobs.queue.col.number')}><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
-                <td data-label={t('jobs.queue.col.customer')}>{j.customer ?? '—'}</td><td data-label={t('jobs.queue.col.model')}>{j.model}</td><td data-label={t('jobs.register.col.days')}>{j.daysOpen}</td>
+                <td data-label={t('jobs.queue.col.customer')}>{j.customer ?? '—'}</td><td data-label={t('jobs.queue.col.model')}>{j.model}</td><td className="kit-numeric" data-label={t('jobs.register.col.days')}>{j.daysOpen}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -94,12 +94,12 @@ function OwingList({ jobs }: { jobs: readonly Owing[] }) {
             <caption className="visually-hidden">{t('jobs.dash.unpaidList')}</caption>
             <thead><tr>
               <th scope="col">{t('jobs.queue.col.number')}</th><th scope="col">{t('jobs.queue.col.customer')}</th>
-              <th scope="col">{t('jobs.dash.billed')}</th><th scope="col">{t('jobs.dash.owedCol')}</th>
+              <th scope="col" className="kit-numeric">{t('jobs.dash.billed')}</th><th scope="col" className="kit-numeric">{t('jobs.dash.owedCol')}</th>
             </tr></thead>
             <tbody>{jobs.map((j) => (
               <tr key={j.id}>
                 <th scope="row" data-label={t('jobs.queue.col.number')}><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
-                <td data-label={t('jobs.queue.col.customer')}>{j.customer ?? '—'}</td><td data-label={t('jobs.dash.billed')}>{formatMoney(j.billed)}</td><td data-label={t('jobs.dash.owedCol')}>{formatMoney(j.owed)}</td>
+                <td data-label={t('jobs.queue.col.customer')}>{j.customer ?? '—'}</td><td className="kit-numeric" data-label={t('jobs.dash.billed')}>{formatMoney(j.billed)}</td><td className="kit-numeric" data-label={t('jobs.dash.owedCol')}>{formatMoney(j.owed)}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -115,8 +115,8 @@ function RevenueTable({ title, lines, none = t('jobs.rev.none') }: { title: stri
     <StackBox stack><div className="kit-table-scroll" role="region" aria-label={title} tabIndex={0}>
       <table>
         <caption className="visually-hidden">{title}</caption>
-        <thead><tr><th scope="col">{title}</th><th scope="col">{t('jobs.rev.jobs')}</th><th scope="col">{t('jobs.rev.revenue')}</th></tr></thead>
-        <tbody>{lines.map((l) => <tr key={l.name}><th scope="row">{l.name === '' ? none : l.name}</th><td data-label={t('jobs.rev.jobs')}>{l.jobs}</td><td data-label={t('jobs.rev.revenue')}>{formatMoney(l.revenue)}</td></tr>)}</tbody>
+        <thead><tr><th scope="col">{title}</th><th scope="col" className="kit-numeric">{t('jobs.rev.jobs')}</th><th scope="col" className="kit-numeric">{t('jobs.rev.revenue')}</th></tr></thead>
+        <tbody>{lines.map((l) => <tr key={l.name}><th scope="row">{l.name === '' ? none : l.name}</th><td className="kit-numeric" data-label={t('jobs.rev.jobs')}>{l.jobs}</td><td className="kit-numeric" data-label={t('jobs.rev.revenue')}>{formatMoney(l.revenue)}</td></tr>)}</tbody>
       </table>
     </div></StackBox>
   );
@@ -191,13 +191,13 @@ export default function ServiceDashboardPage() {
                   <table>
                     <caption className="visually-hidden">{t('jobs.dash.technicians')}</caption>
                     <thead><tr>
-                      <th scope="col">{t('jobs.register.col.technician')}</th><th scope="col">{t('jobs.dash.handedBack')}</th>
-                      <th scope="col">{t('jobs.dash.turnaround')}</th><th scope="col">{t('jobs.dash.late')}</th>
-                      <th scope="col">{t('jobs.dash.onTime')}</th>
+                      <th scope="col">{t('jobs.register.col.technician')}</th><th scope="col" className="kit-numeric">{t('jobs.dash.handedBack')}</th>
+                      <th scope="col" className="kit-numeric">{t('jobs.dash.turnaround')}</th><th scope="col" className="kit-numeric">{t('jobs.dash.late')}</th>
+                      <th scope="col" className="kit-numeric">{t('jobs.dash.onTime')}</th>
                     </tr></thead>
                     <tbody>{d.technicians.map((x) => (
-                      <tr key={x.technician.id}><th scope="row">{x.technician.displayName ?? '—'}</th><td data-label={t('jobs.dash.handedBack')}>{x.handedBack}</td><td data-label={t('jobs.dash.turnaround')}>{x.averageDays}</td><td data-label={t('jobs.dash.late')}>{x.late}</td>
-                        <td data-label={t('jobs.dash.onTime')}>{x.onTimePercent === null ? '—' : `${x.onTimePercent}%`}</td></tr>
+                      <tr key={x.technician.id}><th scope="row">{x.technician.displayName ?? '—'}</th><td className="kit-numeric" data-label={t('jobs.dash.handedBack')}>{x.handedBack}</td><td className="kit-numeric" data-label={t('jobs.dash.turnaround')}>{x.averageDays}</td><td className="kit-numeric" data-label={t('jobs.dash.late')}>{x.late}</td>
+                        <td className="kit-numeric" data-label={t('jobs.dash.onTime')}>{x.onTimePercent === null ? '—' : `${x.onTimePercent}%`}</td></tr>
                     ))}</tbody>
                   </table>
                 </div></StackBox>
