@@ -34,6 +34,8 @@ export async function salesDraftCounts(ctx: Ctx): Promise<Out<typeof countSalesD
   const [i, d, [waiting]] = await Promise.all([
     countBy(ctx, ['draft'], { table: invoices, status: invoices.status, owner: invoices.owner }, undefined),
     countBy(ctx, ['draft'], { table: deliveries, status: deliveries.status, owner: deliveries.owner }, undefined),
+    // shortcut: reads every posted delivery, return and invoice line, on Home's load too; count it for the Sales dashboard
+    // alone, or keep what's left on the delivery, when that read shows in timings.
     salesTx(ctx).select({ n: count() }).from(deliveries)
       .where(and(eq(deliveries.status, 'posted'), stillToInvoice(ctx), listScope(ctx, 'sales:read', deliveries.owner)))]);
   return { invoices: i.byStatus.draft, deliveries: d.byStatus.draft, toInvoice: waiting?.n ?? 0 };

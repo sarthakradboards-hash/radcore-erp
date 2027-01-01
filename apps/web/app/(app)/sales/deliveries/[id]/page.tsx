@@ -91,7 +91,8 @@ export default function DeliveryPage() {
       <div className="kit-actions">
         {billable && order.data !== undefined ? (
           <CreateInvoice partyId={delivery.partyId} texts={order.data.texts} deliveryIds={[id]}
-            note={delivery.invoiceSameDay && delivery.businessDate === indiaDate(new Date()) ? t('sales.delivery.invoiceToday') : undefined} />
+            note={!delivery.invoiceSameDay ? undefined : delivery.businessDate === indiaDate(new Date()) ? t('sales.delivery.invoiceToday')
+              : t('sales.delivery.invoiceDated', { date: formatDate(delivery.businessDate) })} />
         ) : null}
         {delivery.status !== 'draft' ? <PrintButtons contract={printChallan} id={id} /> : null}
         {mayWrite && delivery.status === 'draft' ? (

@@ -43,7 +43,7 @@ export default function DeliveriesPage() {
     { enabled: !waitingShown });
   const waiting = useApiList(listToInvoice, { filter }, { enabled: waitingShown });
   const head = {
-    title: t('sales.deliveries.title'), intro: t('sales.deliveries.intro'), label: t('sales.status'), show,
+    title: t('sales.deliveries.title'), intro: t(waitingShown ? 'sales.deliveries.toInvoiceIntro' : 'sales.deliveries.intro'), label: t('sales.status'), show,
     onShow: (s: Show) => chooseInUrl({ status: s }), all: t('sales.all'), statuses: STATUSES,
     name: (s: (typeof STATUSES)[number]) => t(`sales.delivery.status.${s}`),
     more: mayInvoice ? [{ value: 'to_invoice' as const, label: t('sales.delivery.toInvoice') }] : [],
