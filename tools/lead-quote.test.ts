@@ -4,7 +4,7 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCompanyProfile } from '@radcore/lib-accounts';
 import { gstinCheckChar, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { captureEnquiry, followUpDone, leadConverted } from '@radcore/lib-crm';
+import { captureEnquiry, followUpDone, leadById, leadConverted } from '@radcore/lib-crm';
 import { putGstRate } from '@radcore/lib-gst';
 import { loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -129,11 +129,14 @@ describe.skipIf(!url || !superUrl)('quoting a lead', { timeout: 60_000 }, () => 
     await run((ctx) => followUpDone(ctx, { id: l.id, nextOn: '2099-01-01' }));
     await quote(l.id);
     await run((ctx) => leadConverted(ctx, l.id, 'Booked'));
+    // Enquiring again once booked brings no reminder.
+    await run((ctx) => captureEnquiry(ctx, { phone: l.phone, source: 'manual' }));
     expect((await http('GET', `/leads/${l.id}`)).body).toMatchObject({ stage: 'converted', followUpOn: null });
   });
 
-  it('lists the order the quote becomes under the lead', async () => {
+  it('lists the order the quote becomes under the lead, and stops its reminders', async () => {
     const l = await lead();
+    await run((ctx) => followUpDone(ctx, { id: l.id, nextOn: '2099-01-01' }));
     const { quoteId } = (await quote(l.id)).body as unknown as { quoteId: string };
     // Sending needs the company's profile, one row every test file shares, so this rolls back.
     const rolledBack = new Error('rolled back');
@@ -147,6 +150,7 @@ describe.skipIf(!url || !superUrl)('quoting a lead', { timeout: 60_000 }, () => 
       await sendQuoteNow(ctx, { id: quoteId });
       const { orderId } = await acceptQuoteNow(ctx, { id: quoteId, businessDate: DATE });
       expect((await page()).items.map((o) => o.id)).toEqual([orderId]);
+      expect((await leadById(ctx, { id: l.id })).followUpOn).toBeNull();
       throw rolledBack;
     }, person([...KEYS, 'company:manage', 'gst:write']))).rejects.toBe(rolledBack);
   });

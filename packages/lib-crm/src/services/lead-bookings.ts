@@ -40,6 +40,13 @@ export async function leadOpens(ctx: Ctx, leadId: string): Promise<void> {
   if (lead === undefined || !(ctx.can('leads:read', { owner: lead.owner ?? '' }) || (lead.owner === null && ctx.can('leads:unassigned')))) throw noLead();
 }
 
+/** A lead's quotation accepted: it is an order now, so a lead still converted is chased no more (ADR-007 §12). No
+ * read check, unlike leadConverted: whoever may accept the quotation may not open its lead. */
+export async function endFollowUps(ctx: Ctx, leadId: string): Promise<void> {
+  await crmTx(ctx).update(leads).set({ followUpOn: null, planId: null, planStep: null })
+    .where(and(eq(leads.id, leadId), eq(leads.stage, 'converted')));
+}
+
 /** A lead's last live booking cancelled, or its live quotation declined or expired: back to interested, its follow-up due
  * `on` (that day). A system move: the cancellation or closing was keyed already (the architect). The caller judges that
  * nothing live is left. With `onlyConverted`, a lead since moved elsewhere by hand is left where it is. */
