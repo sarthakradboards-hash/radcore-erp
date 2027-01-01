@@ -207,18 +207,19 @@ describe.skipIf(!url)('maker-checker', () => {
   it('lets the Owner decide what they asked for, and what they changed (D-041)', async () => {
     const owner = await asOwner();
     const own = await askedBy(owner);
-    expect(await tried(owner, own)).toEqual([200, 'approved']);
+    expect(await tried(owner, own)).toEqual([200, '']);
     expect((await approval(own.id))?.decided_by).toBe(`user:${owner}`);
     const theirs = await requested();
     await as(person(owner, [READ]), async (tx) => { await tx.update(lines).set({ qty: '3' }).where(eq(lines.id, theirs.lineId)); });
-    expect(await tried(owner, { ...theirs, ...await sendAgain(theirs.orderId) })).toEqual([200, 'approved']);
+    expect(await tried(owner, { ...theirs, ...await sendAgain(theirs.orderId) })).toEqual([200, '']);
   });
 
   it('still needs a second person from an admin, a copy of the Owner role, an Owner made since, or one without the permission (D-041)', async () => {
     const admin = await newUser();
     await become(admin, 'admin');
     expect(await tried(admin, await askedBy(admin))).toEqual([422, 'own_request']);
-    const copy = `owner-copy-${tag}`;
+    // A role key has letters and underscores only.
+    const copy = `owner_copy_${tag.replace(/\d/g, (d) => 'ghijklmnop'.charAt(Number(d)))}`;
     await pool.query(`with p as (select set_config('app.principal', 'system:test', true))
       insert into radcore.roles (key, name, description) select $1, $1, 'For approvals.test.ts' from p`, [copy]);
     const copied = await newUser();

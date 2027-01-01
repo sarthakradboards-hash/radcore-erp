@@ -217,6 +217,7 @@ function disagreements(found: Readonly<Record<string, readonly string[]>>, table
 
 /** Named database refusals no contract maps, each with why it can't reach a user as a 500 (ADR-005 §9). */
 const DB_BACKSTOPS: Record<string, string> = {
+  'check_violation:ck_approvals_decided': 'decideApproval answers own_request first; a backstop for a direct write (D-041)',
   'RA006:allocation_payment_not_posted': 'allocatePayment says not_posted first, under the payment’s lock',
   'RA006:allocatable_document_shape': 'raised only by a migration registering a table',
   'RA006:invoice_lines_total': 'postInvoiceNow writes the header from the same figures as its lines (invoice-rules’ totalsOf); a backstop for any other path',
