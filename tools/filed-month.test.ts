@@ -85,7 +85,8 @@ describe.skipIf(!adminUrl)('the filed-month lock', { timeout: 60_000 }, () => {
     await su().query(`with p as (select set_config('app.principal', 'system:test', true))
       insert into radcore.settings (key, value) select 'gst.filing_start', '"2025-04"' from p`);
     expect(await code(mark('gstr3b', '2025-05'))).toBe('filing_gap');
-    expect(await code(mark('gstr3b', '2025-03'))).toBe('filing_gap');
+    expect(await code(mark('gstr3b', '2025-03'))).toBe('filing_before_start');
+    await expect(mark('gstr3b', '2025-03')).rejects.toThrow('Filing in RadCore starts with April 2025');
     expect(await code(mark('gstr3b', '2025-04', '2025-04-30'))).toBe('filed_before_month_end');
     expect(await code(mark('gstr3b', '2025-04', '2099-01-01'))).toBe('date_in_future');
     // A month not ended yet, without reading the run date (RC-156): its last day is after any run's today.

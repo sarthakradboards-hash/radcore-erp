@@ -1,7 +1,7 @@
 // What the sales printouts share (RAD-120): the issuer's block, an address on one line, the signature, and figures
 // as a person reads them.
 import { getPartyById } from '@radcore/lib-accounts';
-import { dec, formatMoney } from '@radcore/lib-common';
+import { dec, formatMoney, stateName } from '@radcore/lib-common';
 import type { Ctx, PrintBlock } from '@radcore/lib-platform';
 import { plain } from '../services/invoice-post.ts';
 
@@ -18,12 +18,18 @@ export const rupees = (x: string | null): string => (x === null ? '—' : format
 /** A rate as a percentage: 5.00 is 5%. */
 export const percent = (x: string | null): string => (x === null ? '—' : `${dec(x).toString()}%`);
 
+/** A state by name with its code, as Rule 46 asks of the place of supply (D-025); an unlisted code stays itself. */
+export const stateLabel = (code: string): string => {
+  const name = stateName(code);
+  return name === undefined ? code : `${name} (${code})`;
+};
+
 /** Who issues the document: the company's legal name, address and GSTIN. */
 export const issuerBlocks = (c: Address & { legalName: string; gstin: string; stateCode: string } | null): PrintBlock[] =>
   c === null ? [] : [
     { kind: 'text', text: c.legalName, bold: true },
     { kind: 'text', text: oneLine(c) },
-    { kind: 'pairs', rows: [['GSTIN', c.gstin], ['State code', c.stateCode]] },
+    { kind: 'pairs', rows: [['GSTIN', c.gstin], ['State', stateLabel(c.stateCode)]] },
   ];
 
 /**
@@ -49,7 +55,7 @@ export const partyBlocks = (heading: string, p: Partial<Address> & { name: strin
     { kind: 'text', text: heading, bold: true },
     { kind: 'text', text: p.name },
     ...(address === '' ? [] : [{ kind: 'text', text: address } as const]),
-    { kind: 'pairs', rows: [['GSTIN', p.gstin ?? 'Unregistered'], ['State code', p.stateCode]] },
+    { kind: 'pairs', rows: [['GSTIN', p.gstin ?? 'Unregistered'], ['State', stateLabel(p.stateCode)]] },
   ];
 };
 
