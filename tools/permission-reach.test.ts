@@ -294,7 +294,7 @@ describe('the manifest’s reach', () => {
     const at = (key: string) => [...(posting[routes.findIndex((r) => `${r.contract.method} ${r.contract.path}` === key)] ?? [])].toSorted();
     expect([at('POST /journal'), at('POST /payments/:id/cancel'), at('POST /approvals/cash-limit/:id/decision'), at('POST /parties'),
       at('POST /allocations/:id/reverse')])
-      .toEqual([['postManualJournal'], ['holdPeriod', 'reverseEntry'], ['holdPeriod', 'postEntry'], [], ['holdPeriod']]);
+      .toEqual([['holdPeriod', 'postManualJournal'], ['holdPeriod', 'reverseEntry'], ['holdPeriod', 'postEntry'], [], ['holdPeriod']]);
   }, 120_000);
 
   it('counts a module library a file reaches, and never lib-common', async () => {

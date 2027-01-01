@@ -129,7 +129,7 @@ describe.skipIf(!adminUrl)('the parallel month’s sign-off', { timeout: 120_000
     const account = async (key: string) => (await made(own.su).query<{ id: string }>('select id from radcore.accounts where system_key = $1', [key])).rows[0]?.id ?? '';
     const [dr, cr] = [await account('round_off'), await account('bank')];
     await h().run((ctx) => postManual(ctx, { businessDate: booked, reason: 'Made-up charge',
-      lines: [{ accountId: dr, debit: '1.00' as Money }, { accountId: cr, credit: '1.00' as Money }] }));
+      lines: [{ accountId: dr, debit: '1.00' as Money }, { accountId: cr, credit: '1.00' as Money }] }), owner());
     const owed = await sign(monday).then(() => '', (e: unknown) => (e instanceof AppError ? `${e.code}: ${e.message}` : String(e)));
     expect(owed).toBe(`days_not_reconciled: Compare and mark these days first: ${formatDate(monday)}, ${formatDate(booked)}`);
     await mark(monday);
