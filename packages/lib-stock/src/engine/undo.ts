@@ -55,12 +55,13 @@ export async function conditionBefore(ctx: Ctx, e: { id: string; itemId: string;
   return (row?.condition ?? 'new') as UnitCondition;
 }
 
-// A gone unit's batch and condition, which it comes back in.
-export async function goneUnit(ctx: Ctx, itemId: string, serialNo: string): Promise<{ batchId: string | null; condition: UnitCondition }> {
-  const [u] = await stockTx(ctx).select({ batchId: units.batchId, condition: units.condition }).from(units)
+// What a gone unit comes back with, as `received` asks for it: its batch, condition and chassis number (an item with one
+// isn't received without it).
+export async function goneUnit(ctx: Ctx, itemId: string, serialNo: string): Promise<{ batchId: string | null; condition: UnitCondition; chassisNo: string | null }> {
+  const [u] = await stockTx(ctx).select({ batchId: units.batchId, condition: units.condition, chassisNo: units.chassisNo }).from(units)
     .where(and(eq(units.itemId, itemId), eq(units.serialKey, serialKey(serialNo)))).limit(1);
   if (u === undefined) throw new AppError('not_reversible', `Unit ${serialNo} isn’t known`);
-  return { batchId: u.batchId, condition: u.condition as UnitCondition };
+  return { batchId: u.batchId, condition: u.condition as UnitCondition, chassisNo: u.chassisNo };
 }
 
 // The sale a unit was last delivered on: where goods that came back go out again.
