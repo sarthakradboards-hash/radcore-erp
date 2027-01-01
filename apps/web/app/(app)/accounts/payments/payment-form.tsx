@@ -10,6 +10,7 @@ import { useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { customerMasters, supplierMasters } from '../../masters-create.tsx';
@@ -80,13 +81,31 @@ function TdsFields() {
   );
 }
 
-export function PaymentForm({ labelledBy, initial, onSubmit }: { labelledBy: string; initial: PaymentInput; onSubmit: (values: PaymentValues) => Promise<unknown> }) {
+/** Told once that the reference is on another of the account's receipts or payments, saving again with it says it is
+ * different money (RAD-278, D-084). */
+export function useSameReference() {
+  const warned = useRef<string | null>(null);
+  return async <T,>(v: { accountId: string; reference?: string | undefined }, submit: (ok: { sameRefOk?: true }) => Promise<T>): Promise<T> => {
+    const key = `${v.accountId} ${v.reference ?? ''}`;
+    try {
+      return await submit(warned.current === key ? { sameRefOk: true } : {});
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'same_reference') warned.current = key;
+      throw e;
+    }
+  };
+}
+
+export function PaymentForm({ labelledBy, initial, onSubmit }: {
+  labelledBy: string; initial: PaymentInput; onSubmit: (values: PaymentValues & { sameRefOk?: true }) => Promise<unknown>;
+}) {
+  const send = useSameReference();
   const accounts = useMoneyAccounts();
   const fault = useMoneyAccountsFault();
   if (fault !== null) return <FailedNote {...fault} />;
   if (accounts === 'hidden') return <p role="alert" className="kit-form-alert">{t('books.pay.account.hidden')}</p>;
   return (
-    <Form aria-labelledby={labelledBy} schema={paymentSchema} saved={false} messages={PAYMENT_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
+    <Form aria-labelledby={labelledBy} schema={paymentSchema} saved={false} messages={PAYMENT_MESSAGES} defaultValues={initial} onSubmit={(v) => send(v, (ok) => onSubmit({ ...v, ...ok }))}>
       <RadioField name="kind" label={t('books.pay.kind')} options={PAYMENT_KINDS.map((k) => ({ value: k, label: t(`books.pay.kind.${k}`) }))} />
       <PartyBox />
       <TextField name="businessDate" label={t('books.pay.date')} type="date" />

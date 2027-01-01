@@ -21,7 +21,7 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { readAnew, readListAnew, useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { SUPPLIER_MESSAGES } from '../../accounts/payments/allocate-form.tsx';
-import { PAYMENT_MESSAGES } from '../../accounts/payments/payment-form.tsx';
+import { PAYMENT_MESSAGES, useSameReference } from '../../accounts/payments/payment-form.tsx';
 import type { Bill } from '../../purchases/bills/bill-shared.tsx';
 import { useMoneyAccounts } from '../money-accounts.ts';
 import { paymentSplit, splitSchema, type OpenDoc } from './split.ts';
@@ -126,6 +126,7 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
   }, [stale]);
   const { permissions } = useMe();
   const invalidates = [listPaymentsContract, getPartyStatement, getPurchaseBill, listPurchaseBills, getInvoice, listInvoices, getToPay, listToPay];
+  const sameReference = useSameReference();
   const record = useApiMutation(recordPaymentContract, { invalidates });
   const allocate = useApiMutation(allocatePaymentContract, { invalidates });
   const loose = useLoose(target);
@@ -211,7 +212,8 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
               throw new ApiError(409, { code: 'balance_changed', message, requestId: '', issues: [] });
             }
             const target = { ...open, due };
-            const saved = await record.submit({ kind: target.side, partyId: target.partyId, ...values, ...(reference === '' ? {} : { reference }) });
+            const typed = { ...values, ...(reference === '' ? {} : { reference }) };
+            const saved = await sameReference(typed, (ok) => record.submit({ kind: target.side, partyId: target.partyId, ...typed, ...ok }));
             setOpen(null);
             setHeld(target.id);
             toHeading();
