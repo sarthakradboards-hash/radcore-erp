@@ -38,10 +38,10 @@ function PurchaseRegister() {
   // A note of ours with no number is already named by its kind.
   const under = (text: string) => <span className="purchase-register-under">{text}</span>;
   const cells = (x: Register['rows'][number]) => [
-    <>{number(x)}{x.number === null && !x.reversed ? null : under(kindOf(x))}</>,
+    <span>{number(x)}{x.number === null && !x.reversed ? null : under(kindOf(x))}</span>,
     formatDate(x.date),
-    <><span className="purchase-register-name" title={x.supplierName}>{x.supplierName}</span>{x.supplierGstin === null ? null : under(x.supplierGstin)}</>,
-    <>{x.supplierNumber ?? ''}{x.supplierDate === null ? null : under(formatDate(x.supplierDate))}</>,
+    <span><span className="purchase-register-name" title={x.supplierName}>{x.supplierName}</span>{x.supplierGstin === null ? null : under(x.supplierGstin)}</span>,
+    <span>{x.supplierNumber ?? ''}{x.supplierDate === null ? null : under(formatDate(x.supplierDate))}</span>,
     ...amountCells(x)];
   return (
     <>
