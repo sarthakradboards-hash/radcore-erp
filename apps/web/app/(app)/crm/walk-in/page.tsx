@@ -5,7 +5,7 @@
 // instead of making a second (RC-142). "Buying now" opens Quick bill with the phone and the customer filled in.
 import { findParties } from '@radcore/lib-accounts/contract';
 import { captureLead, getLeadLists, listLeads, moveLead, updateLead } from '@radcore/lib-crm/contract';
-import { dateString } from '@radcore/lib-common';
+import { dateString, isMasked } from '@radcore/lib-common';
 import { useRouter } from '../../../../components/ui/page-router.ts';
 import { useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -39,16 +39,20 @@ function Visit() {
   const may = permissions.includes('parties:contact');
   const unbillable = QUICK_BILL_NEEDS.some((k) => !permissions.includes(k));
   const enough = phone.replaceAll(/\D/g, '').length >= 10;
-  const found = useApiList(findParties, { filter: { phone } }, { enabled: may && enough });
+  const found = useApiList(findParties, { filter: { phone, sellsTo: true, active: true } }, { enabled: may && enough });
   const reasons = useApiQuery(getLeadLists, {}, { enabled: outcome === 'lost' }).data?.lostReasons.filter((r) => r.active) ?? [];
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; setFocus('phone'); } }, [setFocus]);
-  const party = found.items[0];
+  // Phones may be shared (D-072): with several customers none is taken until the person says who it is.
+  const several = found.items.length > 1;
+  const chosen = useWatch({ control, name: 'partyId' });
+  const party = several ? found.items.find((p) => p.id === chosen) : found.items[0];
   // A customer we know: their name is theirs, not typed, and the visit can still be recorded or turned into a bill.
   const partyId = party?.id ?? '';
+  const filled = useRef(false);
   useEffect(() => {
-    if (party !== undefined) { setValue('name', party.name); setValue('partyId', party.id); }
-    else if (getValues('partyId') !== '') { setValue('name', ''); setValue('partyId', ''); }
+    if (party !== undefined) { setValue('name', party.name); setValue('partyId', party.id); filled.current = true; }
+    else if (filled.current || getValues('partyId') !== '') { setValue('name', ''); setValue('partyId', ''); filled.current = false; }
   }, [party, setValue, getValues]);
   return (
     <>
@@ -57,8 +61,14 @@ function Visit() {
       {may && enough && found.isPending && found.error === null ? <p aria-busy="true">{t('crm.walkin.checking')}</p> : null}
       {/* A failed look is said so: it must never read as "no such customer". */}
       {found.error !== null && party === undefined ? <p role="alert" className="kit-form-alert">{t('crm.walkin.lookup.err')}</p> : null}
+      {several ? (
+        <RadioField name="partyId" label={t('crm.walkin.several')} options={[
+          ...found.items.map((p) => ({ value: p.id, label: [p.name, isMasked(p.city) ? null : p.city, p.gstin].filter(Boolean).join(', ') })),
+          { value: '', label: t('crm.walkin.several.none') },
+        ]} />
+      ) : null}
       {party !== undefined ? <p className="admin-notice" role="status">{t('crm.walkin.known', { name: party.name })}</p> : null}
-      {may && enough && !found.isPending && found.error === null && party === undefined ? <p className="kit-field-hint">{t('crm.walkin.new')}</p> : null}
+      {may && enough && !found.isPending && found.error === null && found.items.length === 0 ? <p className="kit-field-hint">{t('crm.walkin.new')}</p> : null}
       {partyId === '' ? <TextField name="name" label={t('crm.capture.name')} autoComplete="off" /> : (
         // A customer's name is theirs: shown as the kit shows a value that isn't an input, and sent as the form's own value.
         <div className="kit-field" role="group" aria-labelledby="walk-in-name">
