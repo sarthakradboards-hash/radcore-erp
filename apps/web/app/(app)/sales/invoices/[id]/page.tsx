@@ -178,6 +178,7 @@ export default function InvoicePage() {
         more={[
           mayWrite && invoice.status === 'draft' ? { label: t('sales.delete'), onSelect: open('delete') } : null,
           permissions.includes('credit_notes:write') && invoice.status === 'posted' ? { label: t('sales.invoice.creditNote'), href: `/sales/credit-notes/new?invoiceId=${id}` } : null,
+          permissions.includes('credit_notes:write') && invoice.paymentStatus === 'paid' ? { label: t('sales.invoice.return'), href: `/sales/credit-notes/new?invoiceId=${id}&return=1` } : null,
           mayCancel && invoice.status === 'posted' ? { label: t('sales.invoice.cancel'), onSelect: open('cancel') } : null,
         ].filter((x) => x !== null)}
         badge={t(`sales.invoice.status.${invoice.status}`)}

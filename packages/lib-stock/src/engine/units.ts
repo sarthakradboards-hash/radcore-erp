@@ -5,11 +5,11 @@
 // promise, a condition, a chassis number, a customer's vehicle in or out of service) are `postUnitEvents`. The
 // database refuses an event its unit's state doesn't allow (RA008), and checks at commit that each movement has as
 // many units as its quantity, batch by batch (RA007); this engine answers the plain mistakes first, by name.
-import { items, stockTx, unitEvents, units } from '@radcore/db/stock';
+import { escapeLike, items, stockTx, unitEvents, units } from '@radcore/db/stock';
 import { holdPeriod } from '@radcore/lib-accounts';
 import { dec, type UnitCondition, type UnitEventKind } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, gt, inArray, isNotNull, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, ne, like, or } from 'drizzle-orm';
 import { z } from 'zod';
 
 /** One unit on a stock line: its serial, and on goods in, which of the line's batches it came in (when the line has
@@ -70,6 +70,21 @@ export async function unitOwners(ctx: Ctx, itemId: string, serials: readonly str
   const rows = await stockTx(ctx).select({ key: units.serialKey, ownership: units.ownership }).from(units)
     .where(and(eq(units.itemId, itemId), inArray(units.serialKey, serials.map(serialKey))));
   return new Map(rows.map((r) => [r.key, r.ownership]));
+}
+
+/** The units whose serial, read without its hyphens, starts with what was typed (or holds it, with `anywhere`), for a
+ * search (D-027); `serial_key` itself keeps them (ADR-006 §5). Nothing for a text of hyphens alone.
+ * shortcut: LIKE narrows and this code judges, with no index, and reads the first 20,000 only; add a generated column when units
+ * pass that. */
+export async function unitsWrittenLike(ctx: Ctx, text: string, anywhere = false): Promise<string[]> {
+  const bare = chassisKey(text);
+  if (bare === '') return [];
+  const pattern = `${anywhere ? '%' : ''}${Array.from(bare, escapeLike).join('%')}%`;
+  // Typed without a hyphen, only keys with one are needed: the plain search finds the rest. Capped, as one query takes 65,535
+  // values at most.
+  const rows = await stockTx(ctx).select({ id: units.id, key: units.serialKey }).from(units)
+    .where(and(like(units.serialKey, pattern), text.includes('-') ? undefined : like(units.serialKey, '%-%'))).orderBy(asc(units.serialKey)).limit(20_000);
+  return rows.filter((r) => { const at = r.key.replaceAll('-', '').indexOf(bare); return anywhere ? at >= 0 : at === 0; }).map((r) => r.id);
 }
 
 /** The chassis numbers of these units, keyed `itemId:serialKey`; a unit with none is left out (a printout's, D-015). */

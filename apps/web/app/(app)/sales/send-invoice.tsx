@@ -124,7 +124,7 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
   return (
     <>
       <InvoiceWhatsapp key={cancelled} invoice={invoice} total={total} phone="" url={link.url} />
-      <div className="kit-actions">
+      <div className="kit-actions kit-actions-stack">
         <button type="button" className="kit-button" onClick={sendEmail}>{t('sales.send.email')}</button>
         <button ref={copyButton} type="button" className="kit-button" onClick={copy}>{t('sales.send.copy')}</button>
       </div>
@@ -136,7 +136,7 @@ function SendBody({ invoice, total, link }: { invoice: Invoice; total: string; l
       {links.error === null ? null : <p>{t('sales.send.links.err')}</p>}
       {links.data === undefined ? (links.error === null ? <p>{t('loading')}</p> : null)
         : links.data.items.length === 0 ? <p>{t('sales.send.links.none')}</p> : (
-          <Table caption={t('sales.send.links')} rows={links.data.items} rowKey={(l) => l.id} columns={[
+          <Table stack caption={t('sales.send.links')} rows={links.data.items} rowKey={(l) => l.id} columns={[
             { header: t('sales.send.col.made'), cell: (l) => formatMoment(l.createdAt) },
             { header: t('sales.send.col.by'), cell: (l) => l.createdByName ?? t('sales.send.someone') },
             { header: t('sales.send.col.state'), cell: (l) => l.revokedAt !== null ? t('sales.send.state.cancelled')

@@ -2,7 +2,6 @@
 // New invoice with items (RAD-249, ADR-007 §11): the quick bill's save with a fuller form, for a named customer, on one page. The
 // server makes the order, delivery, invoice and receipts together; then the invoice opens, with Print and Send.
 import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
-import { findParties } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
 import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useMemo, useRef, useState } from 'react';
@@ -13,27 +12,26 @@ import { PageHead } from '../../../../../components/ui/page/page-head.tsx';
 import { Form } from '../../../../../components/ui/form/form.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { later } from '../../../../../components/ui/live-region.tsx';
-import { useApiSearch } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { customerMasters } from '../../../masters-create.tsx';
+import { customerMasters, useCustomerSearch } from '../../../masters-create.tsx';
 import { usePlaces } from '../../deliveries/shared.tsx';
 import { PickedField } from '../../picked-field.tsx';
 import { boxesOf } from '../../ship-to.tsx';
 import { HoldChoice, Preview, usePartyName } from '../../quick-bill/quick-bill-extras.tsx';
-import { Balance, Counter, Payments, PlaceBox, SubmitLabel } from '../../quick-bill/quick-bill-form.tsx';
+import { Balance } from '../../quick-bill/balance.tsx';
+import { Counter, Payments, PlaceBox, SubmitLabel } from '../../quick-bill/quick-bill-form.tsx';
 import { NEW_DIRECT_INVOICE, newInvoiceSchema, type QuickBillInput } from '../../quick-bill/quick-bill-values.ts';
 import { QUICK_BILL_MESSAGES, QUICK_BILL_NEEDS } from '../../quick-bill/shared.ts';
 import { useBillSave } from '../../quick-bill/use-bill-save.ts';
 import { Sending } from './sending.tsx';
 
-const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
 
 function Customer() {
   const partyId = useWatch({ control: useFormContext<QuickBillInput>().control, name: 'partyId' });
   const chosen = usePartyName(partyId);
   return (
     <div>
-      <PickedField name="partyId" label={t('sales.party')} hint={t('sales.quick.party.hint')} initial={chosen} useSearch={useParties}
+      <PickedField name="partyId" label={t('sales.party')} hint={t('sales.quick.party.hint')} initial={chosen} useSearch={useCustomerSearch}
         optionLabel={(p) => p.name} masters={customerMasters} />
       {partyId === '' ? null : <Balance partyId={partyId} />}
     </div>
@@ -92,7 +90,7 @@ export default function NewDirectInvoicePage() {
             before={<><Customer /><TextField name="businessDate" label={t('sales.date')} type="date" /><PlaceBox options={places.options} /><Sending filledRef={filled} /></>}
             foot={<SubmitLabel figures={figures} save="sales.invoice.save" cancel={<Link className="bill-cancel" href="/sales/invoices">{t('sales.cancel')}</Link>} />}>
             <Preview onFigures={onFigures} schema={schema} />
-            <Payments left={figures?.left ?? null} hint="sales.invoice.direct.payments.hint" />
+            <Payments figures={figures} hint="sales.invoice.direct.payments.hint" />
             <p className="kit-field-hint">{t('sales.invoice.direct.credit')}</p>
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
             <HoldChoice figures={figures} refused={refused} />

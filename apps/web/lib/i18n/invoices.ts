@@ -162,6 +162,7 @@ export const invoices = {
   'sales.invoice.credited': 'Credited',
   'sales.invoice.credited.part': 'Part credited',
   'sales.invoice.related.creditNote': 'Credit note {number}',
+  'sales.invoice.return': 'Return goods',
   'sales.invoice.related.order': 'Order {number}',
   'sales.invoice.related.delivery': 'Delivery {number}',
   'sales.invoice.related.receipt': 'Receipt {number}',

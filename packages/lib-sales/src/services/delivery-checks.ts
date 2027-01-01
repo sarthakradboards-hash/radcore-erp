@@ -103,5 +103,5 @@ export async function checkDelivery(ctx: Ctx, d: Delivery & { id: string; overri
     await salesTx(ctx).update(deliveries).set({ overrideVersion: approval.version, overrideAfter: String(approval.after) }).where(eq(deliveries.id, d.id));
     return;
   }
-  sayOutgrown(approval, result, () => overridden(d, figuresOf(d, lines), result, 'delivery', 'posted'));
+  sayOutgrown(approval, result, () => overridden(ctx, d, figuresOf(d, lines), result, 'delivery', 'posted'));
 }
