@@ -273,7 +273,7 @@ describe.skipIf(!url || !superUrl)('debit notes', { timeout: 60_000 }, () => {
         accountId: bank });
       await allocatePayment(ctx, { id: paymentId, businessDate: DATE, lines: [{ documentTable: 'purchase_bills', documentId: billId,
         amount: moneyString().parse('150000') }] });
-    }, { ...at.staff, role: 'owner' }); // past the supplier limit (D-050)
+    }, { ...at.staff, role: 'owner' } as Principal); // past the supplier limit (D-050)
     const { id } = await giveBack(at, '1');
     const r = await run((ctx) => getReturnById(ctx, { id }), at.staff);
     expect([r.applications.map((a) => a.amount), await paid(at, billId)]).toEqual([['45300.00'], '195300.00']);
@@ -292,7 +292,7 @@ describe.skipIf(!url || !superUrl)('debit notes', { timeout: 60_000 }, () => {
         accountId: bank });
       await allocatePayment(ctx, { id: paymentId, businessDate: DATE, lines: [{ documentTable: 'purchase_bills', documentId: billId,
         amount: moneyString().parse('150000') }] });
-    }, { ...at.staff, role: 'owner' }); // past the supplier limit (D-050)
+    }, { ...at.staff, role: 'owner' } as Principal); // past the supplier limit (D-050)
     const { id } = await giveBack(at, '1');
     const r = await run((ctx) => getReturnById(ctx, { id }), at.staff);
     expect([r.applications.map((a) => a.amount), await paid(at, billId)]).toEqual([['45000.00'], '195000.00']);

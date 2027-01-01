@@ -441,7 +441,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
 
     // A cash payment past the day's limit (10,000.00 by default) waits for approval.
     await step('cash limit', async () => {
-      const held = await runAs({ ...who, role: 'owner' })(async (ctx) => recordPayment(ctx, { kind: 'payment', partyId: base.supplier, businessDate: DATE,
+      const held = await runAs({ ...who, role: 'owner' } as Principal)(async (ctx) => recordPayment(ctx, { kind: 'payment', partyId: base.supplier, businessDate: DATE,
         amount: m('10000.01'), accountId: await systemAccountId(ctx, 'cash') }));
       const request = (await su.query<{ id: string }>("select id from radcore.approvals where kind = 'cash-limit' and record_id = $1",
         [held.id])).rows[0]?.id;
