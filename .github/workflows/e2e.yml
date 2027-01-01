@@ -25,8 +25,8 @@ jobs:
       matrix:
         include:
           - { name: o1219-chromium, args: "o1219 -g waiting.draft --workers=1 --project=chromium", only: "" }
-          - { name: o1219-firefox, args: "o1219 -g waiting.draft --workers=1 --project=firefox", only: "" }
-          - { name: o1219-webkit, args: "o1219 -g waiting.draft --workers=1 --project=webkit", only: "" }
+          - { name: o1219-firefox, args: "o1219 -g on.their.lists --workers=1 --project=firefox", only: "" }
+          - { name: o1219-webkit, args: "o1219 -g on.their.lists --workers=1 --project=webkit", only: "" }
     timeout-minutes: 90
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).

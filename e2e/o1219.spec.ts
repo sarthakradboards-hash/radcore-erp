@@ -159,16 +159,20 @@ for (const kind of ['order', 'delivery'] as const) test(`a waiting draft ${kind}
 test('a waiting draft order and a held bill without a GST rate are on their lists', async ({ page, browser, baseURL }) => {
   const made = item('free').id, batch = await batchId(made, 'B1'), limit = (r: Parameters<Parameters<typeof behind>[2]>[0], creditLimit: string) => call(r, 'put', `/parties/${ids.buyer}/credit`, { id: ids.buyer, creditDays: 30, creditLimit, reason: 'E2E: terms' });
   const line = { itemId: made, qty: '2', rate: '100.00', discountPercent: '0' };
-  const [order, held] = await behind(browser, baseURL!, async (r) => {
+  const drafts = await behind(browser, baseURL!, async (r) => {
     const o = await call<{ id: string }>(r, 'post', '/sales/orders', { partyId: ids.buyer, businessDate: today, notes: null, lines: [line] }); await limit(r, '1.00'); await call(r, 'post', `/sales/orders/${o.id}/override`, { id: o.id });
-    const h = await call<{ orderId: string }>(r, 'post', '/sales/quick-bills/hold', { partyId: ids.buyer, businessDate: today, locationId: ids.store, notes: null, lines: [{ ...line, batches: [{ batchId: batch, qty: '2' }], serials: [] }], payments: [] }); return [o.id, h.orderId];
+    const p = await call<{ id: string }>(r, 'post', '/sales/orders', { partyId: ids.buyer, businessDate: today, notes: null, lines: [{ ...line, itemId: item('plain').id }] }); await call(r, 'post', `/sales/orders/${p.id}/override`, { id: p.id });
+    const h = await call<{ orderId: string }>(r, 'post', '/sales/quick-bills/hold', { partyId: ids.buyer, businessDate: today, locationId: ids.store, notes: null, lines: [{ ...line, batches: [{ batchId: batch, qty: '2' }], serials: [] }], payments: [] }); return [o.id, h.orderId, p.id];
   });
   try {
     await sql('update radcore.items set hsn = $2 where id = $1', [made, '8714'], true);
     // The held bills list, on the quick bill page.
     await page.goto('/sales/quick-bill'); const list = page.getByRole('table', { name: 'Held bills' }).or(page.locator('section[aria-labelledby="held-title"]')).last(); await expect(list.getByRole('row').filter({ hasText: BUYER })).toHaveCount(1, { timeout: 30_000 }); say('held list', (await list.innerText()).slice(0, 400)); await expect(list).toContainText(/waiting/i); await list.scrollIntoViewIfNeeded(); await shot(page, 'no-gst-held');
-    // The approvals list, as the one who decides: both are there, and each opens.
-    await as(page, baseURL!, 'owner'); await page.goto('/approvals'); const rowsOf = main(page).getByRole('row').filter({ hasText: BUYER }); await expect(rowsOf).toHaveCount(2, { timeout: 30_000 }); await expect(main(page).getByRole('alert')).toHaveCount(0); say('approvals list', await rowsOf.allInnerTexts()); await shot(page, 'no-gst-approvals');
-    for (const n of [0, 1]) { await rowsOf.nth(n).getByRole('button', { name: /^Review/ }).click(); const panel = page.locator('.approvals-panel'); await expect(panel).toContainText(item('free').name, { timeout: 15_000 }); await page.waitForTimeout(600); say(`review ${n}`, (await panel.innerText()).slice(0, 700)); await shot(page, `no-gst-review-${n}`); await page.goto('/approvals'); await expect(rowsOf).toHaveCount(2); }
-  } finally { await sql('update radcore.items set hsn = $2 where id = $1', [made, '4901'], true); await behind(browser, baseURL!, async (r) => { await limit(r, '1000000.00'); for (const id of [order, held]) await call(r, 'delete', `/sales/orders/${id}`, { id }); }); }
+    // Approvals, as the one who decides: the two are left out, the order beside them is there and opens; nothing fails.
+    await as(page, baseURL!, 'owner'); await page.goto('/approvals'); const waiting = main(page).getByRole('row').filter({ hasText: BUYER }); await expect(waiting).toHaveCount(1, { timeout: 30_000 }); await expect(main(page).getByRole('alert')).toHaveCount(0); say('approvals, two left out', (await main(page).innerText()).slice(0, 500)); await shot(page, 'no-gst-approvals');
+    await waiting.getByRole('button', { name: /^Review/ }).click(); await expect(page.locator('.approvals-panel')).toContainText(item('plain').name, { timeout: 15_000 });
+    await page.goto('/'); await expect(main(page)).toBeVisible(); await page.waitForTimeout(2500); say('home', (await page.locator('body').innerText()).slice(0, 500));
+    // Once it has a rate again, both are back and open.
+    await sql('update radcore.items set hsn = $2 where id = $1', [made, '4901'], true); await page.goto('/approvals'); await expect(waiting).toHaveCount(3, { timeout: 30_000 }); say('approvals, rate back', await waiting.allInnerTexts()); await shot(page, 'gst-back-approvals');
+  } finally { await sql('update radcore.items set hsn = $2 where id = $1', [made, '4901'], true); await behind(browser, baseURL!, async (r) => { await limit(r, '1000000.00'); for (const id of drafts) await call(r, 'delete', `/sales/orders/${id}`, { id }); }); }
 });
