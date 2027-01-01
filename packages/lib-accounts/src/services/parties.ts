@@ -231,12 +231,6 @@ export async function holdParty(ctx: Ctx, partyId: string): Promise<void> {
     'There is no such party');
 }
 
-/** Whether the party is a franchisee, as it stands today (D-054). */
-export async function isFranchisee(ctx: Ctx, id: string): Promise<boolean> {
-  const [row] = await accountsTx(ctx).select({ franchisee: parties.franchisee }).from(parties).where(eq(parties.id, id));
-  return row?.franchisee === true;
-}
-
 /** The names of these parties, by id, for another library's screen (a batch's supplier on lib-stock's on-hand read).
  * A name isn't personal data, and an id it doesn't know is left out. It checks no key: a caller answers for showing
  * them, by its own route's key (stock:read for the on-hand read), and passes only ids its answer already holds. */

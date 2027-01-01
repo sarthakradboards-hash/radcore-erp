@@ -327,6 +327,7 @@ export const stock = {
   'stock.units.warranty.until': 'Under warranty until {date}',
   'stock.units.warranty.over': 'Out of warranty (covered until {date})',
   'stock.units.warranty.not_sold': 'Not sold yet',
+  'stock.units.warranty.no_start': 'Starts on the date its rider bought it, not recorded yet',
   'stock.units.warranty.not_invoiced': 'Starts when it’s invoiced',
   'stock.units.warranty.no_months': 'No warranty for this model',
   'stock.units.jobs': 'Service jobs',

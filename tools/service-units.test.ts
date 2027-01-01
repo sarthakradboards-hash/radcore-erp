@@ -127,10 +127,14 @@ describe.skipIf(!url || !superUrl)('a unit’s page and its search', { timeout: 
       .then(() => 'ok', (e: { code: string }) => e.code);
     try {
       expect(await record('2026-04-03')).toBe('not_franchise_sale');
-      await sys('update radcore.parties set franchisee = true from p where id = $1', [sold.party]);
+      // Frozen on the invoice: the party's own type changing later moves nothing.
+      await replica(async () => { await sys('update radcore.invoices set to_franchise = true from p where party_id = $1', [sold.party]); });
+      expect(await read(sold.unitId, staff)).toMatchObject({ franchise: true, warranty: { status: 'none', why: 'no_start' }, sale: { soldOn: '2026-04-02' } });
       expect([await record('2026-04-01'), await record('2099-01-01'), await record('2026-04-02'), await record('2026-04-03', 'Rider Two')])
         .toEqual(['rider_date', 'rider_date', 'ok', 'ok']);
       expect(await read(sold.unitId, staff)).toMatchObject({ franchise: true, rider: { name: 'Rider Two', phone: '+919876500000', boughtOn: '2026-04-03' } });
+      expect(await sys('select sold_on::text, invoiced_on::text from radcore.v_unit_sales, p where unit_id = $1', [sold.unitId]))
+        .toMatchObject({ rows: [{ sold_on: '2026-04-03', invoiced_on: '2026-04-02' }] });
       expect(JSON.stringify((await read(sold.unitId)).rider)).not.toMatch(/Rider|98765/);
       expect(await read(sold.unitId, person(['stock:read']))).toMatchObject({ franchise: false, rider: null });
       // Returned: out on no sale line, so nobody's rider.

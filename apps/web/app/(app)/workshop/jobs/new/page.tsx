@@ -19,10 +19,11 @@ import { useApiMutation, useApiQuery, useApiSearch } from '../../../../../lib/ap
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { customerMasters, itemMasters } from '../../../masters-create.tsx';
 import { PickedField } from '../../../sales/picked-field.tsx';
+import { Rider } from '../../../stock/units/[id]/rider.tsx';
 import { PhotoPicker, SignaturePad } from '../../intake/uploads.tsx';
 import { MayNotSave } from '../../../may-save.tsx';
 
-const MESSAGES = Object.fromEntries(['warranty_override', 'not_a_model', 'type_from_model', 'company_profile_incomplete', 'not_ready', 'upload_refused', 'wrong_file_kind',
+const MESSAGES = Object.fromEntries(['warranty_override', 'rider_needed', 'not_a_model', 'type_from_model', 'company_profile_incomplete', 'not_ready', 'upload_refused', 'wrong_file_kind',
   'too_many_files'].map((code) => [code, t(`jobs.err.${code}` as MessageKey)]));
 const sign = z.string().min(1, t('jobs.intake.sign.needed'));
 const schema = z.object({
@@ -45,6 +46,8 @@ function Unit() {
   const models = useApiQuery(listJobModels, {});
   const typeKnown = itemId === '' || models.data === undefined || models.data.items.find((m) => m.itemId === itemId)?.productTypeId != null;
   const [worked, setWorked] = useState<string | null>(null);
+  const [riderFor, setRiderFor] = useState<string | null>(null);
+  const [recorded, setRecorded] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   // Only the latest lookup's answer is applied; a slow earlier one must not overwrite it.
   useEffect(() => {
@@ -55,12 +58,13 @@ function Unit() {
         if (!latest) return;
         setProblem(null);
         setWorked(d.warranty);
+        setRiderFor(d.riderNeeded ? d.unitId : null);
         setValue('warranty', d.warranty);
-        later(t(`jobs.warranty.${d.warranty}` as MessageKey));
+        later(d.riderNeeded ? t('jobs.intake.riderNeeded') : t(`jobs.warranty.${d.warranty}` as MessageKey));
       }, (e: unknown) => { if (latest) setProblem(e instanceof ApiError ? e.envelope.message : t('jobs.err.offline')); });
     }, 500);
     return () => { latest = false; clearTimeout(wait); };
-  }, [itemId, serialNo, setValue]);
+  }, [itemId, serialNo, setValue, recorded]);
   return (
     <>
       {typeKnown ? null : (
@@ -69,9 +73,15 @@ function Unit() {
       )}
       <TextField name="serialNo" label={t('jobs.intake.serial')} autoComplete="off" />
       {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
+      {riderFor === null ? null : (
+        <>
+          <p role="status">{t('jobs.intake.riderNeeded')}</p>
+          <Rider id={riderFor} franchise rider={null} onSaved={() => setRecorded((n) => n + 1)} />
+        </>
+      )}
       <TextField name="colour" label={t('jobs.intake.colour')} autoComplete="off" />
       <RadioField name="warranty" label={t('jobs.intake.warranty')} options={WARRANTIES.map((v) => ({ value: v, label: t(`jobs.warranty.${v}` as MessageKey) }))} />
-      {worked === null || worked === warranty ? null : (
+      {worked === null || (worked === warranty && riderFor === null) ? null : (
         <TextField name="warrantyReason" label={t('jobs.intake.warrantyReason')} hint={t('jobs.intake.warrantyReason.hint')} autoComplete="off" />
       )}
     </>

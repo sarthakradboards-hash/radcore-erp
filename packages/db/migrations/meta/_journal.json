@@ -1443,6 +1443,13 @@
       "when": 1798792544622,
       "tag": "0207_unit_riders",
       "breakpoints": true
+    },
+    {
+      "idx": 206,
+      "version": "7",
+      "when": 1798794164930,
+      "tag": "0208_franchise_warranty",
+      "breakpoints": true
     }
   ]
 }
