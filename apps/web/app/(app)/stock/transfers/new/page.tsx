@@ -2,11 +2,10 @@
 // A new stock transfer (RAD-144 on RAD-141's contracts): from one place to another, with a reason, its goods picked from what's
 // on hand at the place they leave, by batch and serial, with the delivery form's picker (ui-2's StockPick reads the place as
 // `locationId`, so the form keeps the source under that name and sends it as `fromId`). It posts at once and takes its
-// number; one into a franchisee's place, while that needs approval, is kept and sent for approval instead. The server
-// refuses the same place twice, rejects to a sellable place (QC's), and job work places (a challan's).
+// number. The server refuses franchisee places (stock for one is sold), the same place twice, rejects to a sellable place (QC's), and job work places (a challan's).
 // `?reinspect=<rejects place>&item=` is that QC step (RAD-278): from a rejects place only, saying the condition found.
 import { indiaDate } from '@radcore/lib-common';
-import { createStockTransfer, getItem, listItems, listLocations, listStockOnHand, listStockTransfers, requalifyStockTransfer, stockTransferApproval } from '@radcore/lib-stock/contract';
+import { createStockTransfer, getItem, listItems, listLocations, listStockOnHand, listStockTransfers, requalifyStockTransfer } from '@radcore/lib-stock/contract';
 import { useSearchParams } from 'next/navigation';
 import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useLayoutEffect, useRef } from 'react';
@@ -98,7 +97,7 @@ function Places({ rejects, why }: { rejects: readonly { value: string; label: st
 
 export default function NewStockTransferPage() {
   const router = useRouter();
-  const create = useApiMutation(createStockTransfer, { invalidates: [listStockTransfers, stockTransferApproval.listPending] });
+  const create = useApiMutation(createStockTransfer, { invalidates: [listStockTransfers] });
   const requalify = useApiMutation(requalifyStockTransfer, { invalidates: [listStockTransfers, listStockOnHand] });
   const params = useSearchParams();
   const from = params.get('reinspect');
@@ -118,7 +117,7 @@ export default function NewStockTransferPage() {
           const { locationId, ...v } = values;
           const r = 'condition' in v ? await requalify.submit({ fromId: locationId, ...v as z.output<typeof reinspectSchema> })
             : await create.submit({ fromId: locationId, ...v });
-          later(r.number === null ? t('stock.transfer.waiting') : t('stock.transfer.posted', { number: r.number }));
+          later(t('stock.transfer.posted', { number: r.number }));
           router.push(`/stock/transfers/${r.id}`);
         }}>
         <Places rejects={rejects} why={places.error !== null ? t('stock.reinspect.from.unread') : rejects?.length === 0 ? t('stock.reinspect.from.none') : undefined} />

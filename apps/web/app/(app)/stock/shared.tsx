@@ -16,7 +16,7 @@ import { PickedField } from '../sales/picked-field.tsx';
 const CODES = ['month_filed', 'unknown_location', 'location_inactive', 'unknown_item', 'quantity_too_precise', 'qty_not_positive', 'date_in_future',
   'counted_in_future', 'unknown_batch', 'serial_twice', 'not_serialised', 'serial_elsewhere', 'serial_unknown', 'chassis_required',
   'chassis_not_allowed', 'wrong_status', 'year_not_open', 'period_locked', 'account_inactive', 'not_enough_stock', 'batches_mismatch',
-  'units_mismatch', 'unit_held', 'not_a_rejects_place', 'place_not_sellable', 'requalify_to_own_place', 'no_estimate', 'date_before_source', 'goods_moved_on', 'own_request', 'approver_too_new',
+  'units_mismatch', 'unit_held', 'not_a_rejects_place', 'place_not_sellable', 'sell_to_franchise', 'no_estimate', 'date_before_source', 'goods_moved_on', 'own_request', 'approver_too_new',
   'version_changed', 'not_pending', 'transfer_same_location', 'needs_qc', 'use_job_work', 'series_full', 'unknown_party', 'no_job_work_place', 'challan_answered',
   'charges_billed', 'unknown_challan', 'not_on_challan', 'over_challan', 'made_without_use', 'used_without_made'] as const;
 /** The stock contracts' refusals in the screen's words, for Form's, ReasonDialog's and ConfirmDialog's `messages`. */
