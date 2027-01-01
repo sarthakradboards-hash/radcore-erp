@@ -144,6 +144,8 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect(roll).toContain('2 NOS × USD 100.00');
     // Placed, its currency and rate stay (fixed_once_placed).
     const storekeeper = await newUser([...KEYS, 'inward:write', 'inward:qc'], await role());
+    // Someone else checks the goods than the one who recorded them.
+    const checker = await newUser([...KEYS, 'inward:write', 'inward:qc'], await role());
     const places = await run(async (ctx) => ({ stores: (await addPlace(ctx, { code: `S${tag()}`, name: `Stores ${tag()}`, kind: 'stores' })).id,
       rejects: (await addPlace(ctx, { code: `R${tag()}`, name: `Rejected ${tag()}`, kind: 'rejected' })).id }));
     const orderLineId = (await run((ctx) => getOrderById(ctx, { id: placed.id }), buyer)).lines[0]?.id ?? '';
@@ -151,7 +153,7 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
       rejectsLocationId: places.rejects, supplierRef: null, notes: null, lines: [{ orderLineId, received: quantityString().parse('1') }] }), storekeeper);
     const lineId = (await run((ctx) => getReceiptById(ctx, { id: receiptId }), storekeeper)).lines[0]?.id ?? '';
     await run((ctx) => postReceipt(ctx, { id: receiptId, lines: [{ lineId, batches: [{ batchNo: null, accepted: quantityString().parse('1'),
-      rejected: quantityString().parse('0') }], rejectReason: null, serials: [] }] }), storekeeper);
+      rejected: quantityString().parse('0') }], rejectReason: null, serials: [] }] }), checker);
     const again = (fxRate: string) => run((ctx) => changeOrder(ctx, { id: placed.id, supplierId: abroad, businessDate: DATE, expectedBy: null,
       notes: null, currency: 'USD', fxRate, lines: [{ itemId: at.itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('100') }] }), buyer);
     expect(await code(again('80'))).toBe('fixed_once_placed');
