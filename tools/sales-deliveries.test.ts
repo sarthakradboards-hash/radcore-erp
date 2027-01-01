@@ -13,7 +13,7 @@ import { AppError, decideApproval, saveSetting, Settings, type Ctx, type Princip
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addDelivery, addDeliveryReturn, addInvoice, postInvoiceNow, listDeliveryReturnsPage, addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
-  dropDelivery,
+  cancelInvoiceNow, dropDelivery,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow, salesDraftCounts,
 } from '@radcore/lib-sales';
 import { checkBooks } from '@radcore/lib-service';
@@ -31,6 +31,8 @@ const DATE = '2026-11-15';
 const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'deliveries:cancel', 'parties:write', 'parties:manage', 'items:write', 'locations:write',
   'cost:read', 'gst:write', 'invoices:write'];
 const person = (ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope });
+/** Posts invoices dated before today, which a person who isn't the Owner can't (D-089). */
+const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: KEYS };
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 
@@ -177,6 +179,26 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect([await counted(), page.items.map((d) => d.id), page.next]).toEqual([1, [second.id], null]);
   });
 
+  it('keeps a part-invoiced delivery to invoice, and brings it back when its invoice is cancelled', async () => {
+    const mine = person(['sales:read']);
+    const at = await setup({ stock: '2', rate: '30', ordered: '2', maker: mine });
+    const sent = await deliver(at, '2');
+    const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
+    const bill = async () => {
+      const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
+      await run((ctx) => postInvoiceNow(ctx, { id }), SYSTEM);
+      return id;
+    };
+    const waits = async () => [(await run((ctx) => salesDraftCounts(ctx), mine)).toInvoice,
+      (await run((ctx) => listToInvoicePage(ctx, { limit: 5, filter: {} }), mine)).items.map((d) => d.id)];
+    await bill();
+    expect(await waits()).toEqual([1, [sent.id]]);
+    const last = await bill();
+    expect(await waits()).toEqual([0, []]);
+    await run((ctx) => cancelInvoiceNow(ctx, { id: last, businessDate: DATE, reason: 'Billed in error' }), SYSTEM);
+    expect(await waits()).toEqual([1, [sent.id]]);
+  });
+
   // RC-111 (ADR-007 §4): a delivery is dated neither after today nor before its order.
   it('dates a delivery no earlier than its order and no later than today', async () => {
     const at = await setup({ stock: '1', rate: '30', ordered: '1' });
@@ -279,7 +301,7 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
       const bill = async () => {
         const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
-        await run((ctx) => postInvoiceNow(ctx, { id }));
+        await run((ctx) => postInvoiceNow(ctx, { id }), SYSTEM);
         return ['invoices', id] as const;
       };
       const back = async () => ['delivery_returns', (await takeBack(at, sent.id, '1', [cheap])).id] as const;
