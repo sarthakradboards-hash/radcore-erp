@@ -19,7 +19,7 @@ import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { HeldLeads } from '../../crm/held-leads.tsx';
+import { useHeldLeads } from '../../crm/held-leads.tsx';
 import { ChoiceButtons, ConfirmDialog, MESSAGES } from '../shared.tsx';
 import type { AdminUser, Role, UserStatus } from '../types.ts';
 
@@ -83,6 +83,7 @@ export default function UsersPage() {
   ];
 
   const user = acting?.user;
+  const held = useHeldLeads(acting?.kind === 'deactivate' ? acting.user.id : null);
   const name = user?.displayName ?? '';
   return (
     <>
@@ -133,8 +134,11 @@ export default function UsersPage() {
       <ReasonDialog open={acting?.kind === 'deactivate'} onOpenChange={close} messages={MESSAGES}
         title={t('admin.users.deactivate.title', { name })} action={t('admin.users.deactivate')}
         done={t('admin.users.deactivate.done', { name })}
-        onConfirm={(reason) => deactivate.submit({ id: user?.id ?? '', reason })}>
-        <HeldLeads userId={user?.id ?? null} />
+        onConfirm={async (reason) => {
+          await held.handOn();
+          await deactivate.submit({ id: user?.id ?? '', reason });
+        }}>
+        {held.block}
       </ReasonDialog>
       <ReasonDialog open={acting?.kind === 'reactivate'} onOpenChange={close} messages={MESSAGES}
         title={t('admin.users.reactivate.title', { name })} action={t('admin.users.reactivate')} edit

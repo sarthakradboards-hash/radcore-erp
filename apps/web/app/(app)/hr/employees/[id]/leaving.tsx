@@ -12,7 +12,7 @@ import { SelectField, TextField } from '../../../../../components/ui/form/fields
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { HeldLeads } from '../../../crm/held-leads.tsx';
+import { useHeldLeads } from '../../../crm/held-leads.tsx';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { failure, HR_MESSAGES } from '../../shared.ts';
 
@@ -29,6 +29,7 @@ export function Leaving({ e }: { e: Employee }) {
   const [pending, setPending] = useState<z.output<typeof schema> | null>(null);
   const [asking, setAsking] = useState(false);
   const today = indiaDate(new Date());
+  const held = useHeldLeads(pending === null ? null : e.userId);
   if (e.exit === null) {
     if (!may.includes('employees:write')) return null;
     return (
@@ -48,9 +49,10 @@ export function Leaving({ e }: { e: Employee }) {
           action={t('hr.exit.confirm.action')} done={t('hr.exit.saved')}
           onConfirm={async () => {
             if (pending === null) return;
+            await held.handOn();
             await exit.submit({ id: e.id, kind: pending.kind as 'resignation', lastDay: pending.lastDay, ...(pending.reason === '' ? {} : { reason: pending.reason }) });
           }}>
-          <HeldLeads userId={e.userId} />
+          {held.block}
         </ConfirmDialog>
       </section>
     );
