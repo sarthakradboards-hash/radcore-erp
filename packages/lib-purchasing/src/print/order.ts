@@ -42,7 +42,7 @@ export const purchaseOrderPrint: PrintDef<Awaited<ReturnType<typeof orderOf>>> =
   read: orderOf,
   title: (m) => `Purchase order ${m.number ?? ''}`,
   looks: (m) => (m.supplier.shown ? [{ table: 'parties', id: m.supplier.id }] : []),
-  layout: (m) => {
+  layout: (m, paper) => {
     const c = m.company;
     const a = m.amounts;
     const taxes = ([['CGST', a.cgst], ['SGST', a.sgst], ['IGST', a.igst], ['Round off', a.roundOff]] as const)
@@ -61,10 +61,16 @@ export const purchaseOrderPrint: PrintDef<Awaited<ReturnType<typeof orderOf>>> =
       return [...head,
         { kind: 'text', text: 'To', bold: true }, { kind: 'text', text: m.supplier.name },
         ...[m.supplier.address, m.supplier.country ?? ''].filter((t) => t !== '').map((t) => ({ kind: 'text', text: t }) as const),
-        { kind: 'table', columns: [{ label: '#', share: 0.6, onThermal: false }, { label: 'Item', share: 4 }, { label: 'Qty', share: 1.2, align: 'right' },
-          { label: 'Rate', share: 1.8, align: 'right' }, { label: 'Amount', share: 2, align: 'right' }],
-        rows: rowsWithTexts(m.lines, m.texts, (l) => [String(l.lineNo), `${l.name} (${l.sku})`, `${dec(l.qty).toString()} ${l.unit}`.trim(),
-          inCurrency(currency, l.foreignRate ?? '0'), inCurrency(currency, amount(l))]) },
+        // On the roll a long figure can't sit in a narrow column (it isn't broken inside), so quantity and rate go under the item.
+        paper === 'thermal80'
+          ? { kind: 'table', columns: [{ label: 'Item', share: 1 }, { label: 'Amount', share: 1, align: 'right' }],
+            rows: rowsWithTexts(m.lines, m.texts, (l) => [
+              `${l.name} (${l.sku})\n${`${dec(l.qty).toString()} ${l.unit}`.trim()} × ${inCurrency(currency, l.foreignRate ?? '0')}`,
+              inCurrency(currency, amount(l))]) }
+          : { kind: 'table', columns: [{ label: '#', share: 0.6 }, { label: 'Item', share: 4 }, { label: 'Qty', share: 1.2, align: 'right' },
+            { label: 'Rate', share: 1.8, align: 'right' }, { label: 'Amount', share: 2, align: 'right' }],
+          rows: rowsWithTexts(m.lines, m.texts, (l) => [String(l.lineNo), `${l.name} (${l.sku})`, `${dec(l.qty).toString()} ${l.unit}`.trim(),
+            inCurrency(currency, l.foreignRate ?? '0'), inCurrency(currency, amount(l))]) },
         { kind: 'totals', rows: [{ label: 'Total', value: inCurrency(currency, total), strong: true }] },
         ...foot];
     }

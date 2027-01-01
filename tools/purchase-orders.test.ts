@@ -121,14 +121,14 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     const order = (supplierId: string, o: { currency?: string; fxRate?: string }) => run((ctx) => addOrder(ctx, { supplierId,
       businessDate: DATE, expectedBy: null, notes: null, ...o,
       lines: [{ itemId: at.itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('100') }] }), maker);
-    const maker = await placer('16700');
+    const maker = await placer('16699.99');
     expect(await code(order(abroad, {}))).toBe('currency_needed');
     expect(await code(order(at.supplierId, { currency: 'USD', fxRate: '83.5' }))).toBe('currency_not_taken');
     const { id } = await order(abroad, { currency: 'USD', fxRate: '83.5' });
     const o = await run((ctx) => getOrderById(ctx, { id }), maker);
     expect([o.currency, o.fxRate, o.lines[0]?.foreignRate, o.lines[0]?.rate, o.amounts.total]).toEqual(
       ['USD', '83.50000000', '100.000000', '8350.000000', '16700.00']);
-    // 200 US dollars is 16,700.00: at the limit, so it waits.
+    // 200 US dollars is 16,700.00: past the limit, so it waits.
     expect((await run((ctx) => placeOrder(ctx, { id }), maker)).status).toBe('pending_approval');
     // The supplier's copy is in dollars only: no rupee figure and no rate of exchange.
     const buyer = await placer('500000');
@@ -138,6 +138,8 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     const page = JSON.stringify(purchaseOrderPrint.layout(await run((ctx) => purchaseOrderPrint.read(ctx, placed.id), buyer), 'a4'));
     for (const there of ['USD 100.00', 'USD 200.00', 'China']) expect(page).toContain(there);
     for (const never of ['₹', '16,700', '8,350', '83.5', 'GST ']) expect(page).not.toContain(never);
+    const roll = JSON.stringify(purchaseOrderPrint.layout(await run((ctx) => purchaseOrderPrint.read(ctx, placed.id), buyer), 'thermal80'));
+    expect(roll).toContain('2 NOS × USD 100.00');
     // Placed, its currency and rate stay (fixed_once_placed).
     const storekeeper = await newUser([...KEYS, 'inward:write', 'inward:qc'], await role());
     const places = await run(async (ctx) => ({ stores: (await addPlace(ctx, { code: `S${tag()}`, name: `Stores ${tag()}`, kind: 'stores' })).id,
@@ -170,9 +172,11 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     const order = (rate: string, fxRate: string) => ({ supplierId: abroad, businessDate: DATE, expectedBy: null, notes: null,
       currency: 'USD', fxRate, lines: [{ itemId: at.itemId, qty: quantityString().parse('1'), rate: unitPriceString().parse(rate) }] });
     const { id } = await run((ctx) => addOrder(ctx, order('100', '83.5')), maker);
+    // The approver is in the role before the request: a newer one is refused for that instead.
+    const checker = await approver();
     const asked = await run((ctx) => placeOrder(ctx, { id }), maker);
     await run((ctx) => changeOrder(ctx, { id, ...order('1000', '8.35') }), maker);
-    expect(await code(approve(asked, await approver()))).toBe('version_changed');
+    expect(await code(approve(asked, checker))).toBe('version_changed');
   });
 
   // RAD-267: a supplier that can't charge GST has its order at the goods' own value, on the draft, against the placer's
