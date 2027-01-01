@@ -7,7 +7,7 @@ import { normaliseEmail, normalisePhone, type In, type Out } from '@radcore/lib-
 import { AppError, cursorOf, found, insertOne, pageRows, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, ilike, inArray, isNull, ne, not, or } from 'drizzle-orm';
 import { z } from 'zod';
-import { BUYS_FROM_KINDS, PARTY_KINDS, partyTaxIssues, SELLS_TO_KINDS, type createParty, type getParty, type findParties, type setPartyCredit, type updateParty } from '../contract.ts';
+import { BUYS_FROM_KINDS, CONTACT_KEYS, PARTY_KINDS, partyTaxIssues, SELLS_TO_KINDS, type createParty, type getParty, type findParties, type setPartyCredit, type updateParty } from '../contract.ts';
 import { companyForInvoice } from './company.ts';
 import { setPartyManager } from './party-managers.ts';
 
@@ -197,6 +197,14 @@ export async function changeParty(ctx: Ctx, { id, ...change }: In<typeof updateP
     systemKey: parties.systemKey }).from(parties).where(eq(parties.id, id)).limit(1).for(change.gstin === undefined ? 'no key update' : 'update'),
     'There is no such party');
   if (now.systemKey !== null) throw systemParty();
+  // A change of types never opens contacts to the person making it (D-110): the row is locked, so its types hold.
+  if (change.kinds !== undefined) {
+    const sees = (kinds: typeof change.kinds & {}) => ctx.shows('whole', kinds.map((k) => CONTACT_KEYS[k]));
+    if (!sees(answer(now).kinds) && sees(change.kinds)) {
+      const message = 'You can’t see this party’s contact details, so you can’t add this type. Ask someone who can see them. Don’t add the party a second time.';
+      throw new AppError('contacts_hidden', message, [{ path: ['kinds'], code: 'contacts_hidden', message }]);
+    }
+  }
   const issues = partyTaxIssues({ gstin: change.gstin === undefined ? now.gstin : change.gstin, pan: change.pan === undefined ? now.pan : change.pan,
     stateCode: change.stateCode ?? now.stateCode, composition: change.composition ?? now.composition, overseas: change.overseas ?? now.overseas,
     kinds: change.kinds ?? answer(now).kinds,

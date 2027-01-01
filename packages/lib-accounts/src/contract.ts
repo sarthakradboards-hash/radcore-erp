@@ -108,6 +108,8 @@ export function partyTaxIssues(p: { gstin: string | null; pan: string | null; st
   return issues;
 }
 
+/** Which key shows a party's contact details, by what it is. */
+export const CONTACT_KEYS = { customer: 'parties:contact', dealer: 'parties:contact', franchisee: 'parties:contact', supplier: 'suppliers:contact' } as const;
 /** A party as it's answered: phone, email and address are personal data, masked unless the person holds pii:read or
  * the key for what the party is, parties:contact for customers, dealers and franchisees and suppliers:contact for
  * suppliers, either for one who is both (D-110; #182's seenWith); each record shown unmasked is logged as a look.
@@ -121,8 +123,7 @@ const party = piiRecord('parties', z.object({
   shipAddressLine1: pii(z.string().nullable()), shipAddressLine2: pii(z.string().nullable()), shipCity: pii(z.string().nullable()),
   shipPincode: pii(z.string().nullable()), shipStateCode: z.string().nullable(),
   creditDays: z.number().int().nullable(), creditLimit: moneyString().nullable(), active: z.boolean(),
-}), { seenWith: { field: 'kinds', keys: { customer: 'parties:contact', dealer: 'parties:contact', franchisee: 'parties:contact',
-  supplier: 'suppliers:contact' } } });
+}), { seenWith: { field: 'kinds', keys: CONTACT_KEYS } });
 
 /** GET /parties (parties:read): by name, a page at a time, filtered by kind and active. No search and no phone: those only
  * travel in a body (findParties, RAD-236), and this filter is strict, so a GET carrying them is refused. */
@@ -160,7 +161,7 @@ export const createParty = sessionContract('POST', '/parties', 'parties:write', 
  * will be. A party is switched off (`active: false`), never deleted (ADR-005 §3). */
 export const updateParty = sessionContract('PATCH', '/parties/:id', 'parties:write', {
   input: z.object(partyFields).partial().extend({ id: idString(), overseas: z.boolean().optional(), active: z.boolean().optional() }),
-  output: z.object({}), errors: ['gstin_taken', 'system_party'],
+  output: z.object({}), errors: ['gstin_taken', 'system_party', 'contacts_hidden'],
 });
 
 /** PUT /parties/:id/credit (parties:manage): the party's credit days and limit, null for none, with the person's

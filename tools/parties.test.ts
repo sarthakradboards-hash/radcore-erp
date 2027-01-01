@@ -172,6 +172,18 @@ describe.skipIf(!url)('parties', { timeout: 30_000 }, () => {
   });
 
   // D-110: customers' and suppliers' contact details each have a key; a party who is both shows to either.
+  it('refuses a change of types that would newly show the person the contacts (D-110)', async () => {
+    const as = (keys: string[], id: string, change: object) => runInTransaction(db, write, { kind: 'user', userId: randomUUID(),
+      permissions: ['parties:read', 'parties:write', ...keys] }, randomUUID(), (ctx) => changeParty(ctx, { id, ...change } as never));
+    const { id } = await add({ kinds: ['customer'] });
+    const accounts = ['suppliers:contact'];
+    expect(await code(as(accounts, id, { kinds: ['customer', 'supplier'] }))).toBe('contacts_hidden');
+    expect(await code(as(accounts, id, { kinds: ['supplier'] }))).toBe('contacts_hidden');
+    expect(await code(as(accounts, id, { kinds: ['customer'], city: 'Pune' }))).toBe('ok');
+    // Sales sees this customer's contacts already, so they may add the type; Accounts then see them, as for any "both".
+    expect(await code(as(['parties:contact'], id, { kinds: ['customer', 'supplier'] }))).toBe('ok');
+    expect(await code(as(accounts, id, { kinds: ['supplier'] }))).toBe('ok');
+  });
   it('finds by phone only the parties of the kinds whose phones this person sees', async () => {
     const phone = `97${String(randomBytes(4).readUInt32BE() % 100_000_000).padStart(8, '0')}`;
     const customer = await add({ name: `Kind C ${letters(4)}`, phone, kinds: ['customer'] });
