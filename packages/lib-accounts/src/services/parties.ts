@@ -67,9 +67,13 @@ export async function listPartiesPage(ctx: Ctx, input: In<typeof findParties>): 
   const key = cursorOf(z.object({ tier: z.number().int().min(0).max(2).default(0), name: z.string().max(200), id: z.uuid() }), input.after);
   const { search, kind, active, sellsTo, buysFrom, phone } = input.filter;
   // A phone is pii(): someone who sees it masked can't find people by it (RAD-103).
-  if (phone !== undefined && !ctx.shows('whole', 'parties:contact')) {
+  const customers = ctx.shows('whole', 'parties:contact'), suppliers = ctx.shows('whole', 'suppliers:contact');
+  if (phone !== undefined && !customers && !suppliers) {
     throw new AppError('forbidden', 'You can’t find a party by phone number. Ask an admin if you need to.');
   }
+  // Only among the parties whose phones they see (D-110).
+  const seen = phone === undefined || (customers && suppliers) ? undefined
+    : or(...(customers ? SELLS_TO_KINDS : BUYS_FROM_KINDS).map((k) => eq(parties[k], true)));
   const byPhone = phone === undefined ? undefined : normalisePhone(phone) ?? null;
   // A phone that isn't one matches no party.
   if (byPhone === null) return { items: [], next: null };
@@ -79,7 +83,7 @@ export async function listPartiesPage(ctx: Ctx, input: In<typeof findParties>): 
     kind === undefined ? undefined : eq(parties[kind], true),
     // A system party (the Counter customer) isn't one to pick: quotes and orders refuse it, the quick bill names it
     // itself (auditor-2 on #311 and #304).
-    byPhone === undefined ? undefined : eq(parties.phone, byPhone),
+    byPhone === undefined ? undefined : eq(parties.phone, byPhone), seen,
     sellsTo === undefined ? undefined : and(or(...SELLS_TO_KINDS.map((k) => eq(parties[k], true))), isNull(parties.systemKey)),
     buysFrom === undefined ? undefined : and(or(...BUYS_FROM_KINDS.map((k) => eq(parties[k], true))), isNull(parties.systemKey)),
     active === undefined ? undefined : eq(parties.active, active),
