@@ -166,7 +166,7 @@ test('a phone two customers share asks which; a card moves by keyboard; lost tak
   await btn(page, 'Mark as converted').press('Enter');
   await expect(bar(page).last()).toHaveText('Converted (now)');
   await expect(page.getByRole('heading', { level: 1, name })).toBeFocused();
-  await inMore(page, 'Mark as lost');
+  await btn(page, 'Mark as lost').click();
   await lost.getByLabel('Why it was lost').selectOption({ label: REASON });
   await lost.getByRole('button', { name: 'Move it' }).click();
   await expect(bar(page)).toHaveText(['Lost (now)']);
