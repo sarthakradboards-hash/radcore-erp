@@ -131,7 +131,7 @@ function Lines() {
       {fields.map((f, i) => (
         <fieldset key={f.id}>
           <legend>{t('sales.line', { n: String(i + 1) })}: {f.label}</legend>
-          {kind === 'goods' ? <GoodsBack index={i} invoiceId={invoiceId} invoiceLineId={f.invoiceLineId} /> : (
+          {kind === '' ? null : kind === 'goods' ? <GoodsBack index={i} invoiceId={invoiceId} invoiceLineId={f.invoiceLineId} /> : (
             <TextField name={`lines.${i}.taxable`} label={t('sales.credit.form.line.taxable')} inputMode="decimal" autoComplete="off"
               hint={f.invoiced === '' ? undefined : t('sales.credit.form.line.invoiced', { amount: formatMoney(f.invoiced) })} />
           )}

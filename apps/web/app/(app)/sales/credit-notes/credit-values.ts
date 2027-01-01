@@ -26,7 +26,8 @@ const line = z.object({
 const fields = z.object({
   // Empty only while there are no lines, which the `lines` check says: one message, on the invoice chooser.
   invoiceId: z.union([z.literal(''), shape.invoiceId.unwrap()]),
-  kind: z.enum(['value', 'goods']),
+  // Nothing chosen at first, so a physical return isn't credited by value unnoticed (D-039).
+  kind: z.enum(['', 'value', 'goods']),
   businessDate: shape.businessDate,
   reason: shape.reason,
   locationId: z.string(),
@@ -46,6 +47,10 @@ function refundOf({ refund }: z.output<typeof fields>, ctx: z.RefinementCtx) {
 export const creditSchema = fields.transform((v, ctx) => {
   if (v.invoiceId === '') ctx.addIssue({ code: 'custom', message: t('sales.credit.form.lines.none'), path: ['lines'] });
   const refund = refundOf(v, ctx);
+  if (v.kind === '') {
+    ctx.addIssue({ code: 'custom', message: t('sales.credit.err.kind'), path: ['kind'] });
+    return z.NEVER;
+  }
   if (v.kind === 'value') {
     const lines = v.lines.filter((l) => l.taxable !== '').map((l) => ({ invoiceLineId: l.invoiceLineId, taxable: moneyString().parse(l.taxable) }));
     if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing'), path: ['lines', 0, 'taxable'] });
@@ -128,6 +133,6 @@ export const openingLines = (d: OpeningDocument): CreditLineInput[] => openingLe
   invoiced: '', taxable: '', qty: '', pick: {}, serials: [],
 }));
 
-/** What a new credit note starts from: a value credit, today, nothing chosen. */
-export const NEW_CREDIT: CreditInput = { invoiceId: '', kind: 'value', businessDate: indiaDate(new Date()), reason: '', locationId: '',
+/** What a new credit note starts from: today, nothing chosen. */
+export const NEW_CREDIT: CreditInput = { invoiceId: '', kind: '', businessDate: indiaDate(new Date()), reason: '', locationId: '',
   refund: { amount: '', accountId: '' }, lines: [] };
