@@ -266,7 +266,8 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
   // D-108: the posted bill as a register row, and its return's debit note as a minus row, under the range's totals.
   it('lists a bill and its return’s debit note in the purchase register', async () => {
     const at = await setup({ stock: {}, ordered: '2', received: { accepted: '1', rejected: '1' } });
-    const { id } = await draft(at, { lines: [goods(at, '2', '62000')], total: '130200' });
+    const number = `REG/${tag()}`;
+    const { id } = await draft(at, { lines: [goods(at, '2', '62000')], total: '130200', number });
     await post(at, id);
     const batchId = await receivedBatch(at);
     const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.rejected,
@@ -276,6 +277,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     const mine = r.rows.filter((x) => x.id === id || x.id === back).sort((a, b) => a.kind.localeCompare(b.kind));
     expect(mine.map((x) => [x.kind, x.supplierGstin, x.taxable, x.total])).toEqual([['bill', at.supplierGstin, '124000.00', '130200.00'],
       ['debit_note', at.supplierGstin, '-62000.00', '-65100.00']]);
+    expect([mine[0]?.supplierNumber, mine[0]?.supplierDate]).toEqual([number, DATE]);
     const paise = (v: unknown) => BigInt(String(v).replace('.', ''));
     expect(paise(r.totals.total)).toBe(r.rows.reduce((t, x) => t + paise(x.total), 0n));
   });

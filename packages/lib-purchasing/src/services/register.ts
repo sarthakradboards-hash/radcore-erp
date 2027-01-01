@@ -10,7 +10,8 @@ import type { z } from 'zod';
 import type { purchaseRegisterContract } from '../contract.ts';
 
 type Kind = 'bill' | 'debit_note' | 'credit_note';
-const text = <T extends string | null = string | null>(x: AnyColumn | SQL, as: string) => sql<T>`${x}`.as(as);
+// Cast, so each side of the union has one type: a debit note's nulls are text, a bill's supplier date is a date.
+const text = <T extends string | null = string | null>(x: AnyColumn | SQL, as: string) => sql<T>`${x}::text`.as(as);
 const none = (as: string) => sql<string | null>`null::text`.as(as);
 const amount = (x: AnyColumn, as: string) => sql<string>`${x}::numeric(18,2)::text`.as(as);
 const minus = (x: AnyColumn, as: string) => sql<string>`(0 - ${x})::numeric(18,2)::text`.as(as);

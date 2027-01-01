@@ -7,7 +7,7 @@ import { gstinCheckChar, moneyString, percentString, quantityString, unitPriceSt
 import { putGstRate } from '@radcore/lib-gst';
 import { type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { postSupplierCredit } from '@radcore/lib-purchasing';
+import { postSupplierCredit, purchaseRegister } from '@radcore/lib-purchasing';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -105,6 +105,16 @@ describe.skipIf(!url || !superUrl)('supplier credits', { timeout: 60_000 }, () =
     expect(g).toEqual([{ sign: -1, cgst: '50.00', credit_cgst: '50.00' }]);
     // A payable credit with its supplier, so accounts can apply it to a bill.
     expect((await su.query("select 1 from radcore.allocatable_documents where document_table = 'supplier_credits' and kind = 'credit'")).rowCount).toBe(1);
+  });
+
+  // D-108: a supplier's credit note is a minus row of the purchase register, under its own number and date.
+  it('is a minus row of the purchase register', async () => {
+    const at = await setup();
+    const number = `CN/${tag()}`;
+    const { id } = await book(at, number);
+    const { rows } = await run((ctx) => purchaseRegister(ctx, { from: DATE, to: DATE }), at.staff);
+    expect(rows.filter((x) => x.id === id).map((x) => [x.kind, x.supplierNumber, x.supplierDate, x.number, x.total]))
+      .toEqual([['credit_note', number, DATE, null, '-2100.00']]);
   });
 
   // RAD-275: what hasn't been applied to a bill shows on the supplier's To pay page, under its own number.
