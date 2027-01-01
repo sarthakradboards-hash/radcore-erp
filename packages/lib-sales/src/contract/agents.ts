@@ -9,6 +9,12 @@ export const listAgents = sessionContract('GET', '/agents', 'agents:read', {
   input: z.object({}), output: z.object({ items: z.array(agent) }),
 });
 
+/** The agents a sale may name: the switched-on ones, by name only, never a rate or a contact. Under sales:read, which
+ * everyone who makes a sale holds, whether or not they see the agents themselves. */
+export const listAgentNames = sessionContract('GET', '/agents/names', 'sales:read', {
+  input: z.object({}), output: z.object({ items: z.array(z.object({ id: idString(), name: z.string() })) }),
+});
+
 /** Makes a supplier an agent, or changes their rate: `not_a_supplier` for any other party. */
 export const saveAgent = sessionContract('PUT', '/agents/:partyId', 'agents:write', {
   input: z.object({ partyId: idString(), basis, figure: moneyString(), active: z.boolean() })

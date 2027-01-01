@@ -1,0 +1,97 @@
+// RAD-278 (D-055, slice 2) on a real PostgreSQL, as the runtime login: a supplier becomes an agent with a rate; the agent
+// is picked from names alone by whoever makes sales; an order keeps it through a change that leaves it out, and its invoice
+// takes it.
+import { randomBytes, randomUUID } from 'node:crypto';
+import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
+import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { putGstRate } from '@radcore/lib-gst';
+import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
+import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import {
+  addDelivery, addInvoice, addOrder, agentNames, changeInvoice, changeOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listAgentsByName,
+  postDeliveryNow, saveAgentRate,
+} from '@radcore/lib-sales';
+import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
+import pg from 'pg';
+import { afterAll, describe, expect, it } from 'vitest';
+import { priceListFrom } from './price-list-fixture.ts';
+import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+
+const url = process.env['TEST_DATABASE_URL'];
+const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
+const WRITE = { readOnly: false, isolation: 'read committed' } as const;
+const DATE = '2026-11-15';
+const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'parties:write', 'parties:manage', 'items:write', 'locations:write', 'gst:write'];
+const person = (more: string[]): Principal => ({ kind: 'user', userId: randomUUID(), permissions: [...KEYS, ...more], ownScope: [] });
+const tag = () => randomBytes(6).toString('hex').toUpperCase();
+const q = (s: string) => quantityString().parse(s);
+const line = (itemId: string) => ({ itemId, qty: q('1'), rate: unitPriceString().parse('50'), discountPercent: percentString({ max: '100' }).parse('0') });
+
+describe.skipIf(!url || !superUrl)('naming an agent on a sale', { timeout: 30_000 }, () => {
+  const pool = new pg.Pool({ connectionString: url, max: 2 });
+  const db = createDatabase(pool);
+  const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  afterAll(async () => {
+    await pool.end();
+    await su.end();
+  });
+  const owner = person(['agents:read', 'agents:write']);
+  const counter = person([]);
+  const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = owner) => runInTransaction(db, WRITE, as, randomUUID(), fn);
+  const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)));
+  const party = (kinds: ['customer'] | ['supplier']) => run((ctx) => addParty(ctx, { name: `Party ${tag()}`, kinds, gstin: null, pan: null,
+    composition: false, stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null }));
+
+  it('keeps a sale’s agent from its order to its invoice, picked from names alone', async () => {
+    const { id: customerId } = await party(['customer']);
+    const { id: agentId } = await party(['supplier']);
+    const rate = { partyId: agentId, basis: 'percent', figure: moneyString().parse('2.5'), active: true } as const;
+    expect(await code(run((ctx) => saveAgentRate(ctx, { ...rate, partyId: customerId })))).toBe('not_a_supplier');
+    await run((ctx) => setCreditTerms(ctx, { id: customerId, creditDays: 30, creditLimit: moneyString().parse('10000'), reason: 'Test' }));
+    await run((ctx) => saveAgentRate(ctx, rate));
+    await run((ctx) => saveAgentRate(ctx, { ...rate, figure: moneyString().parse('3') }));
+    expect((await run(listAgentsByName)).items.find((a) => a.partyId === agentId)).toMatchObject({ basis: 'percent', figure: '3.00', active: true });
+
+    const { itemId, placeId } = await run(async (ctx) => {
+      await openFinancialYear(ctx, DATE);
+      const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
+      const hsn = `8714${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
+      await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
+      const { id: itemId } = await addItem(ctx, { sku: `AG-${tag()}`, name: 'Battery pack', categoryId, hsn, unit: 'NOS', barcode: null,
+        serialised: false, hasChassis: false, purchasePrice: unitPriceString().parse('30') });
+      const { id: placeId } = await addPlace(ctx, { code: `L${tag()}`, name: `Store ${tag()}`, kind: 'store' });
+      await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+        ins: [{ itemId, locationId: placeId, qty: q('5'), rate: unitPriceString().parse('30'), batches: [{ batchNo: 'B1', qty: q('5') }] }] });
+      return { itemId, placeId };
+    });
+    await priceListFrom(su, DATE, { [itemId]: '50' }, { partyId: customerId });
+    const { rows: [batch] } = await su.query<{ id: string }>('select id from radcore.batches where item_id = $1', [itemId]);
+    const order = { partyId: customerId, businessDate: DATE, notes: null, lines: [line(itemId)] };
+    // Whoever makes a sale picks from names alone: no rate, no phone. 
+    const picked = (await run(agentNames, counter)).items.find((a) => a.id === agentId);
+    expect(Object.keys(picked!).toSorted()).toEqual(['id', 'name']);
+    const { id } = await run((ctx) => addOrder(ctx, { ...order, agentId }), counter);
+    // A change that leaves the agent out keeps it.
+    await run((ctx) => changeOrder(ctx, { id, ...order }), counter);
+    expect((await run((ctx) => getOrderById(ctx, { id }))).agent?.id).toBe(agentId);
+
+    await run((ctx) => confirmOrderNow(ctx, { id }));
+    const [orderLine] = (await run((ctx) => getOrderById(ctx, { id }))).lines;
+    const { id: deliveryId } = await run((ctx) => addDelivery(ctx, { orderId: id, locationId: placeId, businessDate: DATE, notes: null,
+      lines: [{ orderLineId: orderLine!.id, qty: q('1'), batches: [{ batchId: batch!.id, qty: q('1') }], serials: [] }] }));
+    await run((ctx) => postDeliveryNow(ctx, { id: deliveryId }));
+    const [sent] = (await run((ctx) => getDeliveryById(ctx, { id: deliveryId }))).lines;
+    const billed = await run((ctx) => addInvoice(ctx, { partyId: customerId, businessDate: DATE, notes: null,
+      lines: [{ deliveryLineId: sent!.id, qty: q('1') }] }), counter);
+    const invoice = await run((ctx) => getInvoiceById(ctx, { id: billed.id }));
+    expect(invoice.agent?.id).toBe(agentId);
+
+    // Switched off, it stays where it's named but can't be newly named.
+    await run((ctx) => saveAgentRate(ctx, { ...rate, active: false }));
+    expect((await run(agentNames, counter)).items.some((a) => a.id === agentId)).toBe(false);
+    await run((ctx) => changeInvoice(ctx, { id: billed.id, partyId: customerId, businessDate: DATE, notes: null,
+      lines: [{ deliveryLineId: invoice.lines[0]!.deliveryLineId, qty: q('1') }] }));
+    expect((await run((ctx) => getInvoiceById(ctx, { id: billed.id }))).agent?.id).toBe(agentId);
+    expect(await code(run((ctx) => addOrder(ctx, { ...order, agentId })))).toBe('not_an_agent');
+  });
+});
