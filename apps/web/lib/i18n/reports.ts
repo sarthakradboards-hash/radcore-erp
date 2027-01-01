@@ -85,7 +85,7 @@ export const reports = {
   'reports.nav.profit': 'Profit by bill and customer',
   'reports.nav.sales': 'Sales report',
   'reports.sales.title': 'Sales report',
-  'reports.sales.intro': 'Sales before GST, less credit notes, by the dates of the invoices and notes. By payment: money received from customers, less refunds.',
+  'reports.sales.intro': 'Sales before GST, less credit notes, by the dates of the invoices and notes; cancelled ones are left out. Payment account: money received from customers, less refunds.',
   'reports.sales.by': 'Group by',
   'reports.sales.product': 'Product',
   'reports.sales.salesperson': 'Salesperson',

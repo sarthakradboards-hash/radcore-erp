@@ -3,8 +3,9 @@
 // received by account. Cost and profit are cost(), masked without cost:read. Every figure is the server's.
 import { dateString, formatMoney, indiaDate } from '@radcore/lib-common';
 import { SALES_BY, salesByContract, salesByExport } from '@radcore/lib-sales/contract';
-import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { z } from 'zod';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ChoiceButtons } from '../../../admin/shared.tsx';
@@ -42,7 +43,11 @@ function Figures({ by, data }: { by: By; data: Report }) {
 function Sales() {
   const today = indiaDate(new Date());
   const dates = useAskedDates(asked, { from: `${today.slice(0, 7)}-01`, to: today });
-  const [by, setBy] = useState<By>('product');
+  // Kept in the address with the dates, so a reload and Back return to the same grouping.
+  const router = useRouter();
+  const params = useSearchParams();
+  const by = SALES_BY.find((b) => b === params.get('by')) ?? 'product';
+  const setBy = (b: By) => router.replace(`?${new URLSearchParams({ ...Object.fromEntries(params), by: b }).toString()}`);
   const filter = { by, ...dates };
   const q = useApiQuery(salesByContract, filter);
   return (

@@ -3,23 +3,24 @@
 import { channelOrders, creditNoteLines, creditNotes, deliveries, deliveryLines, invoiceLines, invoices, onDates, salesTx } from '@radcore/db/sales';
 import { accountNamesOf, moneyReceivedByAccount } from '@radcore/lib-accounts';
 import { dec, roundMoney, sum, type Decimal, type In, type Out } from '@radcore/lib-common';
-import { exportOf, principalsOf, type Ctx, type ModuleExport } from '@radcore/lib-platform';
+import { AppError, exportOf, principalsOf, type Ctx, type ModuleExport } from '@radcore/lib-platform';
 import { itemLabels, placeNames } from '@radcore/lib-stock';
-import { and, eq, sql, sum as sumOf } from 'drizzle-orm';
+import { and, eq, sum as sumOf } from 'drizzle-orm';
 import { salesByContract, salesByExport } from '../contract/sales-report.ts';
 
 type By = In<typeof salesByContract>['by'];
-type Group = { key: string; qty: string | null; amount: string | null; cost: string | null };
+type Group = { key: string | null; qty: string | null; amount: string | null; cost: string | null };
 const CHANNELS: Record<string, string> = { in_store: 'In store', shopify: 'Shopify' };
 
 const keyOf = (by: Exclude<By, 'payment'>, of: typeof invoiceLines | typeof creditNoteLines, head: typeof invoices | typeof creditNotes) => ({
-  product: sql<string>`${of.itemId}`, salesperson: sql<string>`${head.owner}`, store: sql<string>`${deliveries.locationId}`,
-  channel: sql<string>`coalesce(${channelOrders.channel}, 'in_store')`,
+  product: of.itemId, salesperson: head.owner, store: deliveries.locationId, channel: channelOrders.channel,
 })[by];
 
 /** The invoices' lines and the credit notes' lines of the dates, each summed by `by`; a line's store and channel are its
  * delivery's. */
 async function soldAndReturned(ctx: Ctx, by: Exclude<By, 'payment'>, dates: { from: string; to: string }) {
+  // The whole company's figures, never one person's (E7).
+  if (!ctx.can('reports:read', { owner: '' })) throw new AppError('forbidden', 'You can’t see the accounts reports');
   const tx = salesTx(ctx);
   const sold = keyOf(by, invoiceLines, invoices);
   const back = keyOf(by, creditNoteLines, creditNotes);
@@ -46,7 +47,10 @@ async function namesOf(ctx: Ctx, by: By, keys: string[]): Promise<(key: string) 
   }
   if (by === 'product') {
     const items = await itemLabels(ctx, keys);
-    return (k) => items.get(k)?.name;
+    return (k) => {
+      const item = items.get(k);
+      return item === undefined ? undefined : `${item.name} (${item.sku})`;
+    };
   }
   const names = by === 'store' ? await placeNames(ctx, keys) : await accountNamesOf(ctx, keys);
   return (k) => names.get(k);
@@ -57,8 +61,10 @@ export async function salesBy(ctx: Ctx, { by, from, to }: In<typeof salesByContr
   const groups = new Map<string, { qty: Decimal; amount: Decimal; cost: Decimal }>();
   const add = (rows: readonly Group[], sign: '1' | '-1') => {
     for (const r of rows) {
-      const g = groups.get(r.key) ?? { qty: dec('0'), amount: dec('0'), cost: dec('0') };
-      groups.set(r.key, { qty: g.qty.plus(dec(r.qty ?? '0').times(sign)), amount: g.amount.plus(dec(r.amount ?? '0').times(sign)),
+      // Only a channel is ever empty: an order typed in here has no channel order.
+      const key = r.key ?? 'in_store';
+      const g = groups.get(key) ?? { qty: dec('0'), amount: dec('0'), cost: dec('0') };
+      groups.set(key, { qty: g.qty.plus(dec(r.qty ?? '0').times(sign)), amount: g.amount.plus(dec(r.amount ?? '0').times(sign)),
         cost: g.cost.plus(dec(r.cost ?? '0').times(sign)) });
     }
   };

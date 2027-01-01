@@ -1035,7 +1035,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /reports/day-book': ['lib-accounts', 'lib-platform'],
   'GET /reports/cash-book': ['lib-accounts', 'lib-platform'],
   'GET /reports/profit-by-bill': ['lib-accounts', 'lib-platform'],
-  'GET /reports/sales-by': ['lib-accounts', 'lib-platform', 'lib-sales', 'lib-stock'],
+  'GET /reports/sales-by': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /reports/profit-by-customer': ['lib-accounts', 'lib-platform'],
   'GET /reports/stock-valuation': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'GET /reports/hsn-summary': ['lib-gst', 'lib-platform'],
@@ -1072,7 +1072,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /accounts/day-book/exports': ['lib-accounts', 'lib-platform'],
   'POST /accounts/ageing/exports': ['lib-accounts', 'lib-platform'],
   'POST /accounts/profit-by-bill/exports': ['lib-accounts', 'lib-platform'],
-  'POST /sales/sales-by/exports': ['lib-platform', 'lib-sales'],
+  'POST /sales/sales-by/exports': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'POST /accounts/profit-by-customer/exports': ['lib-accounts', 'lib-platform'],
   'POST /stock/stock-valuation/exports': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'POST /gst/hsn-summary/exports': ['lib-gst', 'lib-platform'],
@@ -1566,7 +1566,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'service.counter-form-files': ['lib-platform', 'lib-service'],
   // The export job runs every export, the masters workbook's sheets from lib-stock and lib-hr among them (RAD-92).
   // lib-stock's entry holds its stock engine too, which posts revaluations through lib-accounts (RAD-93).
-  'platform.export': ['lib-accounts', 'lib-gst', 'lib-hr', 'lib-platform', 'lib-service', 'lib-stock'],
+  'platform.export': ['lib-accounts', 'lib-gst', 'lib-hr', 'lib-platform', 'lib-sales', 'lib-service', 'lib-stock'],
   'crm.follow-ups-due': CRM,
   'ops.routine-tasks': OPS,
   'ops.release-leaver-tasks': OPS,
