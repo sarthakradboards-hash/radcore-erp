@@ -70,7 +70,7 @@ function OnHand() {
       <h1>{t('stock.onHand.title')}</h1>
       <p>{t('stock.onHand.intro')}</p>
       {/* One table's tools for both lists, so what was typed and the tick box's focus stay. */}
-      <DataTable main caption={t('stock.onHand.title')} columns={mayReinspect ? [...columns, reinspect] : columns} rowKey={(r) => `${r.itemId}:${r.locationId}`}
+      <DataTable main caption={t('stock.onHand.title')} columns={mayReinspect ? [...columns, reinspect] : columns} rowKey={(r) => `${r.itemId}:${r.locationId}`} rowFilter={!below}
         list={list} empty={t('stock.onHand.empty')} filtersOn={below || place !== ''}
         instead={below ? <BelowMinimum search={search} /> : undefined} tools={<>
           <SearchBox compact label={t('stock.onHand.search')} action={t('stock.show')} onSearch={setSearch} />
