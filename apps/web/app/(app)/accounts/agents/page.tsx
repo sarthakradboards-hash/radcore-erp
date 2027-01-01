@@ -16,6 +16,7 @@ import { useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/q
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { PickedField } from '../../sales/picked-field.tsx';
+import { Commissions } from './commissions.tsx';
 
 type Agent = z.output<typeof listAgents.output>['items'][number];
 
@@ -93,6 +94,7 @@ export default function AgentsPage() {
           ) : null}
           <Agents agents={list.data.items} mayWrite={mayWrite} />
           {adding ? <TermsDialog agent={null} onDone={() => setAdding(false)} /> : null}
+          <Commissions />
         </>
       )}
     </>

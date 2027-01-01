@@ -25,4 +25,13 @@ export const agents = {
   'books.agents.save': 'Save',
   'books.agents.keep': 'Cancel',
   'books.agents.saved': 'The agent is saved',
+  'books.agents.earned.title': 'Commission',
+  'books.agents.earned.month': 'Month',
+  'books.agents.earned.empty': 'No commission in this month.',
+  'books.agents.earned.total': '{name}: {total} in this month',
+  'books.agents.earned.col.invoice': 'Invoice',
+  'books.agents.earned.col.date': 'Date',
+  'books.agents.earned.col.note': 'Credit note',
+  'books.agents.earned.col.value': 'Scooters’ value before GST',
+  'books.agents.earned.col.amount': 'Commission',
 } as const;

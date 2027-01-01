@@ -18,6 +18,7 @@ import { checkPlace, holdStock, postStock, reverseStock, type PostedMovement } f
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 import type { cancelCreditNote, deleteCreditNote, getCreditNote, requestCreditNoteApproval } from '../contract.ts';
+import { takeBackOnNote, undoCommission } from './commission.ts';
 import { isLate, isMonthDay, refundRoom } from './credit-note-rules.ts';
 import { creditNoteShown, draftedLines, type NoteLineIn, noteOf, sourceOf, unpaidOf } from './credit-notes.ts';
 import { checkDate } from './document-rules.ts';
@@ -117,6 +118,7 @@ async function postNote(ctx: Ctx, id: string): Promise<void> {
     : { issuerStateCode: source.issuerStateCode, buyerGstin: plain((await getPartyById(ctx, { id: note.partyId })).gstin) };
   await tx.update(creditNotes).set({ ...frozen, status: 'posted', number, postedEntryId: entry.id, late, taxable: totals.taxable, cgst: totals.cgst,
     sgst: totals.sgst, igst: totals.igst, roundOff: totals.roundOff, total: totals.total }).where(eq(creditNotes.id, id));
+  await takeBackOnNote(ctx, note, figures.map((f) => ({ itemId: f.itemId, qty: f.line.qty ?? null, taxable: f.taxable })));
   // It settles its invoice as far as the invoice is unpaid (F9); what's left of it is the customer's, to refund (F26).
   const { applied } = refundRoom(totals.total, await unpaidOf(ctx, source), note.refundAmount);
   if (dec(applied).gt(0)) {
@@ -243,6 +245,7 @@ export async function cancelCreditNoteNow(ctx: Ctx, { id, businessDate, reason }
   if (own === undefined) throw new Error('a posted credit note has an entry to reverse');
   await salesTx(ctx).update(creditNotes).set({ status: 'cancelled', cancelledAt: new Date(), cancelledBy: principalId(ctx.principal),
     cancelReason: reason, cancelEntryId: own.id }).where(eq(creditNotes.id, id));
+  await undoCommission(ctx, { creditNoteId: id }, businessDate);
   return {};
 }
 

@@ -8,7 +8,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addInvoice, addOrder, agentNames, changeInvoice, changeOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listAgentsByName,
+  addDelivery, addInvoice, addOrder, agentNames, cancelInvoiceNow, changeInvoice, commissionsOfMonth, postInvoiceNow, changeOrder, confirmOrderNow, getDeliveryById, getInvoiceById, getOrderById, listAgentsByName,
   postDeliveryNow, saveAgentRate,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
@@ -93,5 +93,58 @@ describe.skipIf(!url || !superUrl)('naming an agent on a sale', { timeout: 30_00
       lines: [{ deliveryLineId: invoice.lines[0]!.deliveryLineId, qty: q('1') }] }));
     expect((await run((ctx) => getInvoiceById(ctx, { id: billed.id }))).agent?.id).toBe(agentId);
     expect(await code(run((ctx) => addOrder(ctx, { ...order, agentId })))).toBe('not_an_agent');
+    // Posted: a battery is no scooter, so the agent earns nothing on it.
+    await run((ctx) => postInvoiceNow(ctx, { id: billed.id }), counter);
+    expect((await run((ctx) => commissionsOfMonth(ctx, { month: DATE.slice(0, 7) }))).items.filter((a) => a.partyId === agentId)).toEqual([]);
+  });
+});
+
+describe.skipIf(!url || !superUrl)('commission on a scooter', { timeout: 30_000 }, () => {
+  const pool = new pg.Pool({ connectionString: url, max: 2 });
+  const db = createDatabase(pool);
+  const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  afterAll(async () => {
+    await pool.end();
+    await su.end();
+  });
+  const owner = person(['agents:read', 'agents:write', 'invoices:cancel']);
+  const run = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, owner, randomUUID(), fn);
+  const blank = { gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null,
+    city: null, pincode: null };
+
+  it('is worked out as the invoice posts, on the value before GST, and taken back when it is cancelled', async () => {
+    const serialNo = `SN${tag()}`;
+    const { customerId, agentId, itemId, placeId } = await run(async (ctx) => {
+      await openFinancialYear(ctx, DATE);
+      const { id: customerId } = await addParty(ctx, { ...blank, name: `Party ${tag()}`, kinds: ['customer'] });
+      const { id: agentId } = await addParty(ctx, { ...blank, name: `Agent ${tag()}`, kinds: ['supplier'] });
+      await setCreditTerms(ctx, { id: customerId, creditDays: 30, creditLimit: moneyString().parse('10000'), reason: 'Test' });
+      await saveAgentRate(ctx, { partyId: agentId, basis: 'percent', figure: moneyString().parse('10'), active: true });
+      const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
+      const hsn = `8711${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
+      await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
+      const { id: itemId } = await addItem(ctx, { sku: `SC-${tag()}`, name: 'Scooter', categoryId, hsn, unit: 'NOS', barcode: null,
+        serialised: true, hasChassis: true, purchasePrice: unitPriceString().parse('30') });
+      const { id: placeId } = await addPlace(ctx, { code: `L${tag()}`, name: `Store ${tag()}`, kind: 'store' });
+      await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId, locationId: placeId,
+        qty: q('1'), rate: unitPriceString().parse('30'), batches: [{ batchNo: 'B1', qty: q('1') }], units: [{ serialNo, chassisNo: `MA2${tag()}` }] }] });
+      return { customerId, agentId, itemId, placeId };
+    });
+    await priceListFrom(su, DATE, { [itemId]: '50' }, { partyId: customerId });
+    const { rows: [batch] } = await su.query<{ id: string }>('select id from radcore.batches where item_id = $1', [itemId]);
+    const { id: orderId } = await run((ctx) => addOrder(ctx, { partyId: customerId, businessDate: DATE, notes: null, agentId, lines: [line(itemId)] }));
+    await run((ctx) => confirmOrderNow(ctx, { id: orderId }));
+    const [orderLine] = (await run((ctx) => getOrderById(ctx, { id: orderId }))).lines;
+    const { id: deliveryId } = await run((ctx) => addDelivery(ctx, { orderId, locationId: placeId, businessDate: DATE, notes: null,
+      lines: [{ orderLineId: orderLine!.id, qty: q('1'), batches: [{ batchId: batch!.id, qty: q('1') }], serials: [serialNo] }] }));
+    await run((ctx) => postDeliveryNow(ctx, { id: deliveryId }));
+    const [sent] = (await run((ctx) => getDeliveryById(ctx, { id: deliveryId }))).lines;
+    const { id: invoiceId } = await run((ctx) => addInvoice(ctx, { partyId: customerId, businessDate: DATE, notes: null,
+      lines: [{ deliveryLineId: sent!.id, qty: q('1') }] }));
+    await run((ctx) => postInvoiceNow(ctx, { id: invoiceId }));
+    const mine = async () => (await run((ctx) => commissionsOfMonth(ctx, { month: DATE.slice(0, 7) }))).items.find((a) => a.partyId === agentId);
+    expect(await mine()).toMatchObject({ total: '5.00', rows: [{ invoiceId, value: '50.00', basis: 'percent', amount: '5.00' }] });
+    await run((ctx) => cancelInvoiceNow(ctx, { id: invoiceId, businessDate: DATE, reason: 'Test' }));
+    expect(await mine()).toMatchObject({ total: '0.00', rows: [{ amount: '5.00' }, { amount: '-5.00' }] });
   });
 });

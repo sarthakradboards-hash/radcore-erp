@@ -28,6 +28,7 @@ export {
   addDelivery, askDeliveryOverride, changeDelivery, DELIVERY_SERIES, dropDelivery, getDeliveryById, listDeliveriesPage, listToInvoicePage,
   postDeliveryNow, saveDeliveryCourier,
 } from './services/deliveries.ts';
+export { commissionsOfMonth } from './services/commission.ts';
 export { agentNames, listAgentsByName, saveAgentRate } from './services/agents.ts';
 export { deliveryOverride } from './services/delivery-checks.ts';
 export { addInvoice, changeInvoice, getInvoiceById, listInvoicesPage } from './services/invoices.ts';
