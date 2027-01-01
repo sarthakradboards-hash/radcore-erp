@@ -7,7 +7,7 @@ import { vOrderProgress } from '@radcore/db/views';
 import { getPartyById, holdParty, holdPeriod, listFilterOf, shipAddressText } from '@radcore/lib-accounts';
 import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
 import {
-  AppError, awaitingApproval, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
+  AppError, awaitingApproval, awaitingAsIs, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
   today, withdrawPending, refuseStale,
   checkedTexts, resolvedTexts,
 } from '@radcore/lib-platform';
@@ -131,7 +131,7 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
   const [delivered, invoiced] = [await netDelivered(ctx, ids), await invoicedOf(ctx, ids)];
   // Where its override stands (auditor-3 on #278): a request waiting, one approved for it (confirming checks it still
   // fits), or neither. A change clears an approved one.
-  const pending = (await awaitingApproval(ctx, orderOverride, [id])).has(id);
+  const pending = await awaitingAsIs(ctx, orderOverride, id);
   const override = pending ? 'pending' as const : row.overrideVersion !== null ? 'approved' as const : 'none' as const;
   const { source, ship, updatedAt, ...rest } = row;
   const [read] = await withProgress(ctx, [rest]);

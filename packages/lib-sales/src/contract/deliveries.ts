@@ -60,7 +60,7 @@ export const getDelivery = sessionContract('GET', '/sales/deliveries/:id', 'sale
   input: z.object({ id: idString() }),
   output: piiRecord('deliveries', delivery.extend({ approvedBy: z.object({ id: idString(), number: z.string() }).nullable(), shipTo: shipToOut,
     // True while an invoice must be dated the day the goods left (the lag setting is 0).
-    invoiceSameDay: z.boolean() }),
+    invoiceSameDay: z.boolean(), waitingApproval: z.boolean() }),
     { seenWith: 'parties:contact' }),
 });
 /** A courier's details as a save gives them. */

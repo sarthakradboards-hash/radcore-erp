@@ -120,6 +120,8 @@ export function auditValue(table: string, column: string, v: unknown): string | 
   if (typeof v === 'number') {
     const kind = kindOf(table, column);
     if (kind === 'money') return formatMoney(String(v));
+    // A rate as ordered is in the supplier's currency, not rupees (D-001): no sign.
+    if (column === 'foreign_rate') return asPrice(String(v));
     // A unit price keeps a third paisa place when it has one, which money's two places would round away.
     if (kind === 'price') return dec(String(v)).decimalPlaces() <= 2 ? formatMoney(String(v)) : `₹${asPrice(String(v))}`;
     return kind === 'percent' ? `${asWritten(String(v))}%` : String(v);

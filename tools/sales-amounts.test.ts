@@ -220,6 +220,38 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
     expect([none, pending, await state()]).toEqual(['none', 'pending', 'approved']);
   });
 
+  // ADR-007 §9: a draft edited while its request waits can't be approved as asked, so its maker asks again.
+  it('offers the override again once the waiting order is edited', async () => {
+    const at = await setup({ limit: '1000' });
+    const { id } = await run((ctx) => addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: lines(at) }));
+    const state = () => run((ctx) => getOrderById(ctx, { id })).then((o) => o.override);
+    await run((ctx) => askOrderOverride(ctx, { id }));
+    await run((ctx) => changeOrder(ctx, { id, partyId: at.partyId, businessDate: DATE, notes: null, lines: lines(at, '2') }));
+    const edited = await state();
+    await run((ctx) => askOrderOverride(ctx, { id }));
+    expect([edited, await state()]).toEqual(['none', 'pending']);
+  });
+
+  // The version can't be worked out for a line with no GST rate: the order still opens, and says why.
+  it('opens a waiting order edited to hold an item with no GST rate', async () => {
+    const at = await setup({ limit: '1000' });
+    const { id } = await run((ctx) => addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: lines(at) }));
+    await run((ctx) => askOrderOverride(ctx, { id }));
+    const bare = await run(async (ctx) => {
+      const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
+      return (await addItem(ctx, { sku: `A-${tag()}`, name: 'Bell', categoryId, hsn: `9999${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`,
+        unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: unitPriceString().parse('1') })).id;
+    });
+    await run((ctx) => changeOrder(ctx, { id, partyId: at.partyId, businessDate: DATE, notes: null,
+      lines: [...lines(at), { ...lines(at)[0]!, itemId: bare }] }));
+    const o = await run((ctx) => getOrderById(ctx, { id }));
+    expect([o.override, o.amounts.note === null]).toEqual(['none', false]);
+    // The queue leaves it out and still answers.
+    const approver = await approverWith(['sales_orders:approve']);
+    const queue = await run((ctx) => listPendingApprovals(ctx, orderOverride, { limit: 200 }), approver);
+    expect(queue.items.map((i) => i.recordId)).not.toContain(id);
+  });
+
   // e2e-2 on #285 (Part of RAD-113): the approvals list and one request's page are GETs, run read-only, so the invoice
   // override's version reads the company profile without FOR SHARE there. Both answer the pending request.
   it('lists and opens a pending invoice override in a read-only transaction', async () => {
