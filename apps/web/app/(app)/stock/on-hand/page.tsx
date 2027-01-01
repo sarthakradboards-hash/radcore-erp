@@ -3,11 +3,10 @@
 // A position's value is kept by item and place, not by batch (ADR-006 §4a), so each row shows its value once and its batches'
 // quantities; the value is cost(), masked without cost:read. Filtered by place and by an item's SKU or name, as the server does.
 import { dec } from '@radcore/lib-common';
-import { listBelowMinimum } from '@radcore/lib-stock/contract';
-import { listLocations, listStockOnHand, requalifyStockTransfer } from '@radcore/lib-stock/contract';
+import { listBelowMinimum, listLocations, listStockOnHand, requalifyStockTransfer } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useState, type ReactNode } from 'react';
+import { Suspense, useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
@@ -35,12 +34,10 @@ const shortColumns: Column<z.output<typeof listBelowMinimum.output>['items'][num
 ];
 
 /** The items short of their minimum (D-033): one row per item, as an item with none on hand has no place to show. */
-function BelowMinimum({ tools }: { tools: ReactNode }) {
-  const [search, setSearch] = useState('');
+function BelowMinimum({ search }: { search: string }) {
   const list = useApiList(listBelowMinimum, { filter: search === '' ? {} : { search } });
   return (
-    <DataTable main caption={t('stock.onHand.below')} columns={shortColumns} rowKey={(r) => r.itemId} list={list} empty={t('stock.onHand.noneBelow')}
-      filtersOn tools={<><SearchBox compact label={t('stock.onHand.search')} action={t('stock.show')} onSearch={setSearch} />{tools}</>} />
+    <DataTable main caption={t('stock.onHand.below')} columns={shortColumns} rowKey={(r) => r.itemId} list={list} empty={t('stock.onHand.noneBelow')} rowFilter={false} />
   );
 }
 
@@ -72,12 +69,14 @@ function OnHand() {
     <>
       <h1>{t('stock.onHand.title')}</h1>
       <p>{t('stock.onHand.intro')}</p>
-      {below ? <BelowMinimum tools={toggle} /> : <DataTable main caption={t('stock.onHand.title')} columns={mayReinspect ? [...columns, reinspect] : columns} rowKey={(r) => `${r.itemId}:${r.locationId}`}
-        list={list} empty={t('stock.onHand.empty')} filtersOn={place !== ''} tools={<>
+      {/* One table's tools for both lists, so what was typed and the tick box's focus stay. */}
+      <DataTable main caption={t('stock.onHand.title')} columns={mayReinspect ? [...columns, reinspect] : columns} rowKey={(r) => `${r.itemId}:${r.locationId}`}
+        list={list} empty={t('stock.onHand.empty')} filtersOn={below || place !== ''}
+        instead={below ? <BelowMinimum search={search} /> : undefined} tools={<>
           <SearchBox compact label={t('stock.onHand.search')} action={t('stock.show')} onSearch={setSearch} />
-          <ChoiceSelect label={t('stock.place')} value={place} onChange={setPlace} options={[{ value: '', label: t('stock.onHand.everyPlace') }, ...places]} />
+          {below ? null : <ChoiceSelect label={t('stock.place')} value={place} onChange={setPlace} options={[{ value: '', label: t('stock.onHand.everyPlace') }, ...places]} />}
           {toggle}
-        </>} />}
+        </>} />
     </>
   );
 }

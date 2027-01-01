@@ -11,7 +11,7 @@ test.use({ storageState: stateFor('admin') });
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // Read through the contract, so a made-up item can't lack a field the pages read.
 const ITEMS = listItems.output.parse({ next: null, items: Array.from({ length: 12 }, (_, n) => ({ id: id(n + 1), name: `Made-up battery ${n + 1}`, sku: `MADE-UP-${n + 1}`,
-  categoryId: id(900), hsn: '85076000', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, active: true, purchasePrice: null, weightKg: null, pictures: [] })) }).items;
+  categoryId: id(900), hsn: '85076000', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, active: true, purchasePrice: null, minQty: null, weightKg: null, pictures: [] })) }).items;
 
 test.beforeEach(async ({ page }) => {
   await page.route(/\/api\/(items(\/[^/?]+)?)(\?|$)/, (route) => {
