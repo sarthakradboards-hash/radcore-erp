@@ -6,7 +6,6 @@ import { addInvoice, addOrder, postInvoiceNow } from '@radcore/lib-sales';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PERMISSIONS } from '../packages/lib-platform/src/permissions.ts';
@@ -29,7 +28,7 @@ describe.skipIf(!url || !superUrl)('merging two records of one customer', { time
   const su = new pg.Pool({ connectionString: superUrl, max: 1 });
   const db = createDatabase(pool);
   afterAll(async () => { await Promise.all([pool.end(), su.end()]); });
-  const as = (p: Principal) => <R>(fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db, WRITE, p, randomUUID(), fn, { settings: testSettings() });
+  const as = (p: Principal) => <R>(fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db, WRITE, p, randomUUID(), fn);
   const run = as(AS);
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)));
   const owned = async (sql: string, values: unknown[]) => {
