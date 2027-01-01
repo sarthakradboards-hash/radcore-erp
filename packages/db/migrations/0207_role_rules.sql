@@ -13,3 +13,7 @@ ON CONFLICT DO NOTHING;
 DELETE FROM radcore.role_grants WHERE role = 'stores' AND permission IN ('cost:read', 'purchasing:write');
 --> statement-breakpoint
 DELETE FROM radcore.role_templates WHERE role = 'stores' AND permission IN ('cost:read', 'purchasing:write');
+--> statement-breakpoint
+-- The Roles page says what stores does; a description an owner has reworded stays.
+UPDATE radcore.roles SET description = 'Whoever receives and issues goods: inward and QC, transfers, counts and adjustments, imports'
+WHERE key = 'stores' AND description = 'Whoever receives and issues goods: purchase orders, inward and QC, transfers, counts and adjustments, imports';
