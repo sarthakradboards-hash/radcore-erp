@@ -4,8 +4,8 @@
 // here, and the payments, split as the customer pays: cash, UPI or a bank transfer (both into an account, with a reference), or a card
 // by its approval code alone. What the bill totals, the tax, whether it needs an approval, the day's cash limit and what is left unpaid
 // are the server's to work out and refuse; this form only fills the contract in and words what comes back.
-import { dec, formatMoney, indiaDate, moneyString, quantityString, sum } from '@radcore/lib-common';
-import { getPartyStatement, listMoneyAccounts, findParties } from '@radcore/lib-accounts/contract';
+import { dec, formatMoney, moneyString, quantityString, sum } from '@radcore/lib-common';
+import { listMoneyAccounts, findParties } from '@radcore/lib-accounts/contract';
 import { getSalePrice } from '@radcore/lib-sales/contract';
 import { getItem, getOnHand } from '@radcore/lib-stock/contract';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -17,6 +17,7 @@ import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../admin/decimal.ts';
+import { Balance } from '../balance.tsx';
 import { usePlaces } from '../deliveries/shared.tsx';
 import { batchKey, StockPick } from '../deliveries/stock-pick.tsx';
 import { customerMasters } from '../../masters-create.tsx';
@@ -31,23 +32,6 @@ import { QUICK_BILL_MESSAGES } from './shared.ts';
 import './quick-bill.css';
 
 const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
-
-/** What the named customer owes today, from To collect's statement (receivables:read); a person without that key sees nothing of it.
- * What a customer may owe is the server's to judge when the bill is saved. */
-export function Balance({ partyId }: { partyId: string }) {
-  const may = useMe().permissions.includes('receivables:read');
-  const today = indiaDate(new Date());
-  const owed = useApiQuery(getPartyStatement, { id: partyId, from: today, to: today }, { enabled: may && partyId !== '' }).data?.toCollect;
-  if (!may || owed === undefined) return null;
-  if (dec(owed.outstanding).lt(0)) return <p>{t('sales.quick.balance.credit', { amount: formatMoney(dec(owed.outstanding).neg().toString()) })}</p>;
-  if (!dec(owed.outstanding).gt(0)) return <p>{t('sales.quick.balance.none')}</p>;
-  return (
-    <p>
-      {t('sales.quick.balance.owes', { outstanding: formatMoney(owed.outstanding) })}
-      {dec(owed.overdue).gt(0) ? ` ${t('sales.quick.balance.overdue', { overdue: formatMoney(owed.overdue) })}` : ''}
-    </p>
-  );
-}
 
 /** The customer, asked first so each line's rate is theirs from the start, and optional: the Counter (walk-in) customer unless one is named. Found by name or GSTIN, or by mobile number
  * (parties:contact), or created into Masters from the box. `customer` follows whether a party is chosen. */

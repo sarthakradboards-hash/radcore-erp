@@ -3,7 +3,7 @@
 // and when the checks find issues (needs_override) shows what the server named and offers to ask for an override, which
 // someone holding sales:override decides. The screen holds no check of its own; it words what the server says.
 import Link from 'next/link';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { Dialog } from '../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../components/ui/dialog/form-dialog.tsx';
@@ -16,7 +16,7 @@ import { SALES_MESSAGES } from './shared.tsx';
 const nothing = z.object({});
 
 export function OverrideConfirm({ open, onOpenChange, title, body, action, overrideBody, overrideAction, onConfirm, onAskOverride,
-  messages = SALES_MESSAGES, customerHref }: {
+  messages = SALES_MESSAGES, customerHref, note }: {
   open: boolean; onOpenChange: (open: boolean) => void; title: string; body: string; action: string;
   overrideBody: string; overrideAction: string;
   /** Runs the action; what it returns is said to screen readers. */
@@ -27,6 +27,8 @@ export function OverrideConfirm({ open, onOpenChange, title, body, action, overr
   /** Where the customer is edited, offered when the refusal is their missing address (Rule 46), which the server names; null for
    * someone who can't edit customers, who is told to ask instead. */
   customerHref?: string | null;
+  /** Said above the buttons: what the person should see before pressing. */
+  note?: ReactNode;
 }) {
   const [needsOverride, setNeedsOverride] = useState(false);
   const [noAddress, setNoAddress] = useState(false);
@@ -46,6 +48,7 @@ export function OverrideConfirm({ open, onOpenChange, title, body, action, overr
   };
   return (
     <Dialog open={open} onOpenChange={shut} title={title} description={body}>
+      {note}
       <Form schema={nothing} saved={false} messages={messages} defaultValues={{}}
         onSubmit={async () => {
           try {
