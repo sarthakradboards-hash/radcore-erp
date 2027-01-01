@@ -56,5 +56,6 @@ export const approvals = {
   'sales.approvals.err.approver_too_new': 'Your account is too new to approve yet.',
   'sales.approvals.err.version_changed': 'The document changed after it was sent. Reload to see it.',
   'sales.approvals.err.not_pending': 'Someone has already decided this.',
+  'sales.approvals.err.not_a_rejects_place': 'A returned vehicle must go to a Rejected place, and this note names another. Reject it, and have it made again with a Rejected place.',
   'sales.approvals.err.credit_not_posted': 'The refund can only be paid once the credit note is posted.',
 } as const;

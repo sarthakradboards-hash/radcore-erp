@@ -140,7 +140,7 @@ const JOB_WORKER_ERRORS = ['job_worker_required', 'not_a_job_work_place', 'unkno
 export const addLocation = sessionContract('POST', '/stock/locations', 'locations:write', {
   input: z.object({ code: locationCode(), name: locationName(), kind: locationKind, partyId: idString().nullable().optional() }),
   output: z.object({ id: idString() }),
-  errors: ['code_taken', ...JOB_WORKER_ERRORS],
+  errors: ['code_taken', 'sell_to_franchise', ...JOB_WORKER_ERRORS],
 });
 
 /** A location renamed, recoded, moved to another kind, or switched off or on. */
@@ -148,7 +148,7 @@ export const updateLocation = sessionContract('PATCH', '/stock/locations/:id', '
   input: z.object({ id: idString(), code: locationCode().optional(), name: locationName().optional(),
     kind: locationKind.optional(), partyId: idString().nullable().optional(), active: z.boolean().optional(),
     confirmStock: z.boolean().optional() }),
-  output: z.object({}), errors: ['code_taken', 'stock_held', ...JOB_WORKER_ERRORS],
+  output: z.object({}), errors: ['code_taken', 'stock_held', 'sell_to_franchise', ...JOB_WORKER_ERRORS],
 });
 
 /** What the books check compares (ADR-006 §7). */

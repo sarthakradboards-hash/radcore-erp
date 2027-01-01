@@ -21,6 +21,7 @@ import {
   amountsOf, BILL_SERIES, BILL_TOLERANCE, billOf, chargesPast, checkDraft, checkStated, heads, holdOrders, inputOf, linesOf, overPoRate, pastTolerance, refuseVyaparNumber,
   type Row,
 } from './bill-checks.ts';
+import { unitDifferences } from './bill-units.ts';
 import { accrued, jobWorkAccruals, type Accrual } from './bill-job-work.ts';
 import { billedQty } from './billed.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
@@ -94,7 +95,7 @@ async function judge(ctx: Ctx, b: Row, lines: readonly Line[], receipts: readonl
     const value = accrued(r.acceptedValue ?? '0', accepted, accBefore, accBefore.plus(acc))
       .plus(accrued(r.rejectedValue ?? '0', rejectedAll, rejBefore, rejBefore.plus(rej)));
     used.set(r.id, before.plus(qty));
-    accruals.push({ line, n, itemId: r.itemId, rejectsLocationId: r.rejectsLocationId ?? '', accepted: acc, rejected: rej, value, jobWork: false });
+    accruals.push({ line, n, itemId: r.itemId, rejectsLocationId: r.rejectsLocationId ?? '', accepted: acc, rejected: rej, value, jobWork: false, receiptId: r.receiptId, from: accBefore, rejectedFrom: rejBefore });
   }
   accruals.push(...await jobWorkAccruals(ctx, b, lines, made));
   const supplier = await buyingFrom(ctx, b.partyId);
@@ -145,8 +146,15 @@ async function commit(ctx: Ctx, b: Row, lines: readonly Line[], j: Judged): Prom
   };
   const revalues: StockRevalue[] = [];
   const rejects: { itemId: string; locationId: string; lineId: string; d: Decimal; qty: Decimal }[] = [];
+  const ownUnits = await unitDifferences(ctx, j.accruals);
+  const onUnits: { a: Accrual; d: Decimal }[] = [];
   for (const [k, a] of j.accruals.entries()) {
     const d = costOf(goodsAt[k] ?? 0).plus(chargeShares[k] ?? zero()).minus(a.value);
+    // A serialised line's difference lands on its own receipt's units, not on the item's positions by quantity.
+    if (ownUnits.serialised.has((a.jobWork ? a.line.jobWorkReceiptLineId : a.line.receiptLineId) ?? '')) {
+      onUnits.push({ a, d });
+      continue;
+    }
     const qty = a.accepted.plus(a.rejected);
     const dRejected = a.rejected.isZero() || qty.isZero() ? zero() : dec(roundMoney(d.times(a.rejected).div(qty)));
     if (!a.rejected.isZero()) rejects.push({ itemId: a.itemId, locationId: a.rejectsLocationId, lineId: a.line.id, d: dRejected, qty: a.rejected });
@@ -158,7 +166,7 @@ async function commit(ctx: Ctx, b: Row, lines: readonly Line[], j: Judged): Prom
   const items = [...byItem.keys()];
   const seen = await sellableOnHand(ctx, items);
   await holdStock(ctx, [...items.flatMap((itemId) => (seen.get(itemId) ?? []).map((p) => ({ itemId, locationId: p.locationId }))),
-    ...rejects.map((r) => ({ itemId: r.itemId, locationId: r.locationId }))]);
+    ...rejects.map((r) => ({ itemId: r.itemId, locationId: r.locationId })), ...ownUnits.positions]);
   // A billed reject's difference goes onto what its rejects place still holds, so it's worth what was billed (§7). What's
   // left it since (requalified into stock, or written off) takes the rest, with the accepted goods, by ADR-006 §4 (the
   // auditor on #380).
@@ -174,7 +182,10 @@ async function commit(ctx: Ctx, b: Row, lines: readonly Line[], j: Judged): Prom
     add(r.itemId, r.d.minus(toRejects), r.qty.minus(used), r.lineId);
   }
   const on = await sellableOnHand(ctx, items);
-  let cogs = zero();
+  const unitShares = await ownUnits.split(onUnits);
+  revalues.push(...unitShares.revalues);
+  for (const [lineId, qty] of unitShares.covered) cover(lineId, qty);
+  let cogs = unitShares.cogs;
   for (const [itemId, { d, billed }] of byItem) {
     // Only the positions held above (backend-3 on #380): a place that took the item between the two reads would be locked
     // out of order by postStock, so it counts as having taken it just after this bill.

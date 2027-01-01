@@ -196,7 +196,7 @@ export function CreditNoteForm({ labelledBy, initial, against, submit, onSubmit 
   const opening = against !== undefined;
   const accounts = useMoneyAccounts();
   const places = usePlaces('');
-  if (!places.ready) return <p>{t('loading')}</p>;
+  if (!places.settled) return <p>{t('loading')}</p>;
   return (
     <Form<CreditInput, CreditValues> aria-labelledby={labelledBy} schema={opening ? openingCreditSchema : creditSchema} saved={false}
       messages={opening ? OPENING_CREDIT_MESSAGES : CREDIT_MESSAGES} mapIssues={lineIssues} defaultValues={initial} onSubmit={onSubmit}>
