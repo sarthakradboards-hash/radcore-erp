@@ -43,6 +43,8 @@ export const items = radcoreTable('items', {
   stocked: boolean().notNull().default(true),
   // A cost (RAD-89, ADR-001 §7a), and stock valuation's fallback (ADR-006 §4).
   purchasePrice: unitPrice(),
+  // One unit's weight, to share a shipment's freight by (D-001). Null until someone says it.
+  weightKg: qty({ line: true }),
 }, (t) => [
   uniqueIndex('ux_items_sku_key').on(t.skuKey),
   uniqueIndex('ux_items_barcode_key').on(t.barcodeKey),

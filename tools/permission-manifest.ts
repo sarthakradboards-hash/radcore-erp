@@ -372,6 +372,8 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /sales/deliveries/:id/post': 'deliveries:write',
   'POST /sales/deliveries/:id/override': 'deliveries:write',
   'PUT /sales/deliveries/:id/courier': 'deliveries:write',
+  'GET /agents': 'agents:read',
+  'PUT /agents/:partyId': 'agents:write',
   'GET /approvals/sales-delivery-override': 'sales:override',
   'GET /approval-counts/sales-delivery-override': 'sales:override',
   'GET /approvals/sales-delivery-override/:id': 'sales:override',
@@ -814,6 +816,8 @@ export const JOB_PRINCIPALS: Readonly<Record<string, string>> = {
  * the reach out from the code, never from here, so a route or job that starts reaching another module's services, or
  * stops, fails CI until its line here changes, in the same review. */
 const PLATFORM = ['lib-platform'];
+// A quotation keeps and ends its lead's follow-up in lib-crm (D-012, D-013); the quote routes share that service's file.
+const QUOTES = ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'];
 const STOCK = ['lib-platform', 'lib-stock'];
 const HR = ['lib-hr', 'lib-platform'];
 const PAYROLL = ['lib-hr', 'lib-payroll', 'lib-platform'];
@@ -1103,18 +1107,18 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'PUT /sales/party-price-lists/:partyId': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales'],
   // Quotes and orders check their party (lib-accounts) and their items' quantities (lib-stock); an order's credit and
   // price checks read its items' GST (lib-gst).
-  'GET /sales/quotes': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
+  'GET /sales/quotes': QUOTES,
   'GET /sales/quote-counts': ['lib-platform', 'lib-sales'],
   // The limit's setting is declared beside the invoice's posting, so the file reaches what posting does.
   'GET /sales/b2c-limit': ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'],
-  'GET /sales/quotes/:id': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
-  'POST /sales/quotes': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
-  'PUT /sales/quotes/:id': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
-  'DELETE /sales/quotes/:id': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
-  'POST /sales/quotes/:id/send': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
-  'POST /sales/quotes/:id/email': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
-  'POST /sales/quotes/:id/accept': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
-  'POST /sales/quotes/:id/close': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
+  'GET /sales/quotes/:id': QUOTES,
+  'POST /sales/quotes': QUOTES,
+  'PUT /sales/quotes/:id': QUOTES,
+  'DELETE /sales/quotes/:id': QUOTES,
+  'POST /sales/quotes/:id/send': QUOTES,
+  'POST /sales/quotes/:id/email': QUOTES,
+  'POST /sales/quotes/:id/accept': QUOTES,
+  'POST /sales/quotes/:id/close': QUOTES,
   'POST /sales/leads/:id/quote': ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /sales/orders': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /sales/online-orders': SHOPIFY_ORDERS,
@@ -1164,6 +1168,8 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /sales/deliveries/:id/post': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'POST /sales/deliveries/:id/override': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'PUT /sales/deliveries/:id/courier': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
+  'GET /agents': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales'],
+  'PUT /agents/:partyId': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales'],
   'GET /approvals/sales-delivery-override': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /approval-counts/sales-delivery-override': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /approvals/sales-delivery-override/:id': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
@@ -1198,7 +1204,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /l/invoice': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /sales/invoices/:id/pdf': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /sales/deliveries/:id/pdf': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
-  'GET /sales/quotes/:id/pdf': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
+  'GET /sales/quotes/:id/pdf': QUOTES,
   'GET /sales/receipts/:id/pdf': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'POST /sales/deliveries/:id/cancel': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'POST /sales/delivery-returns/:id/cancel': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
@@ -1586,7 +1592,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'sales.shopify-payout': SHOPIFY_ORDERS,
   'sales.settlement-import': SETTLEMENTS,
   'sales.invoice-email': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
-  'sales.quote-email': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
+  'sales.quote-email': QUOTES,
   'sales.shopify-refund': SHOPIFY_ORDERS,
   'stock.shopify-push': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'accounts.statement-import': ['lib-accounts', 'lib-platform'],

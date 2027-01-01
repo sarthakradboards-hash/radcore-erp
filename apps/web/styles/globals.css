@@ -45,6 +45,8 @@ h1 { font-size: var(--text-xl); line-height: 1.25; }
 .page-head-title, .page-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-inline-size: 0; }
 /* A sentence among the actions takes its own line, never sharing one with a button. */
 .page-head-actions > p { flex-basis: 100%; }
+/* Its box can be wider than the buttons: they still end at the right edge (RAD-278). */
+@media (min-width: 48.01rem) { .page-head-actions { justify-content: flex-end; margin-inline-start: auto; } }
 /* Wide, it sits under the buttons and is no wider than them, so a long one cannot push the group under the title (RAD-278). */
 @media (min-width: 48.01rem) { .page-head-actions > p { order: 1; inline-size: 0; min-inline-size: max(100%, 18rem); } }
 .page-intro { margin: var(--space-1) 0 var(--space-4); max-inline-size: 70ch; color: var(--text-muted); font-size: var(--text-sm); }
@@ -99,14 +101,18 @@ h1 { font-size: var(--text-xl); line-height: 1.25; }
 .shell-user p { margin: 0; }
 /* A narrower desktop gives the menus the space between the bar's blocks, beside their words and from the wordmark, so the
    long ones keep to two rows, down to a 1280 px screen less its scrollbar (RAD-277). Every target keeps the tap height. */
-@media (min-width: 48.0625rem) and (max-width: 85rem) {
+@media (min-width: 48.0625rem) and (max-width: 90rem) {
   .shell-header { gap: var(--space-2); padding-inline: var(--space-3); }
   .shell-nav { gap: var(--space-1); }
   .shell-app { margin-inline-end: 0; }
   .shell-user { gap: var(--space-2); }
   .shell-app-menus a, .shell-app-menu { padding-inline: var(--space-2); }
   .shell-wordmark { inline-size: 6.5rem; }
+  /* The name would push a long menu to a third row, so it is a screen reader's here; the avatar and its menu say who. */
+  .shell-user-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* Wider, a long name is cut short rather than take the menus' room (RAD-278). */
+.shell-user-name { max-inline-size: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-avatar { flex: none; display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border: 0; padding: 0; cursor: pointer;
   border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 700; font-size: var(--text-sm); }
 /* The profile menu (RAD-207): who, the theme choice, the person's pages, Sign out. */
@@ -128,8 +134,9 @@ h1 { font-size: var(--text-xl); line-height: 1.25; }
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text);
 }
-/* A narrow screen: the app's menus become one Menu button, so the bar stays one row (RAD-50). */
-@media (max-width: 64rem) {
+/* A narrow screen: the app's menus become one Menu button, so the bar stays one row (RAD-50). Up to 1240 px, below which
+   an admin's or owner's Accounts menu takes three rows and more (RAD-278). */
+@media (max-width: 77.5rem) {
   .shell-app-menus, .shell-company { display: none; }
   .shell-menu-button { display: block; }
   /* The words give way, not the buttons or the one row (D-022): the person's name and the bell's word are a screen reader's,
@@ -151,7 +158,11 @@ a.kit-button { display: inline-flex; align-items: center; justify-content: cente
 #main { display: block; flex: 1; inline-size: 100%; min-inline-size: 0; max-inline-size: var(--content-w); margin-inline: auto; padding: var(--space-2) var(--space-6) var(--space-7); }
 @media (max-width: 48rem) { #main { padding: var(--space-4); } .page-head h1 { font-size: var(--text-lg); } }
 /* On a phone the main button takes a row of its own, below the plain ones: it is last for Tab too. */
-@media (max-width: 48rem) { .page-head-actions > .kit-button-primary { flex: 1 1 100%; } }
+@media (max-width: 48rem) {
+  /* The buttons' row is the whole width even beside a short title, or the main one stops short of it (RAD-278). */
+  .page-head-actions:has(> .kit-button-primary) { flex-basis: 100%; }
+  .page-head-actions > .kit-button-primary { flex: 1 1 100%; }
+}
 /* Beside a List/Board switch the main button keeps its own width (RAD-278). */
 .page-head-actions > .view-switch ~ .kit-button-primary { flex: none; }
 /* One left edge: the breadcrumb and a screen's content line up. */
@@ -306,7 +317,7 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.1
 
 /* The notifications bell (RAD-128): the unread count beside its label, and the list it opens. Unread reads "New" in
    words too, never by colour alone. */
-.bell { display: inline-flex; align-items: center; gap: var(--space-1); }
+.bell { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); }
 .bell .shell-icon { fill: currentColor; }
 .bell-count { min-inline-size: 1.5em; padding: 0 var(--space-1); border-radius: 999px; background: var(--accent); color: var(--surface-raised); font-size: var(--text-sm); font-weight: 600; text-align: center; }
 .bell-list { display: grid; gap: var(--space-2); margin: 0 0 var(--space-3); padding: 0; list-style: none; max-block-size: 60vh; overflow-y: auto; }
