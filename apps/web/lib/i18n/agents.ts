@@ -27,4 +27,5 @@ export const agents = {
   'books.agents.save': 'Save',
   'books.agents.keep': 'Cancel',
   'books.agents.saved': 'The agent is saved',
+  'books.agents.err.version_changed': 'Nothing was saved: this supplier is already an agent, or their terms changed since this page was loaded. Reload the page and use Change.',
 } as const;

@@ -23,3 +23,6 @@ SELECT r, p, 'all' FROM unnest(ARRAY['admin', 'owner', 'accounts']) r, unnest(AR
 ON CONFLICT DO NOTHING;
 --> statement-breakpoint
 SELECT radcore.audit_attach('agents', keep => array['party_id', 'basis', 'active'], redact => array['figure']);
+--> statement-breakpoint
+-- An agent is switched off, never deleted.
+REVOKE DELETE, TRUNCATE ON radcore.agents FROM radcore_app;

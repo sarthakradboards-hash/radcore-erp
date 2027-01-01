@@ -21,6 +21,7 @@ import { PickedField } from '../../sales/picked-field.tsx';
 type Agent = z.output<typeof listAgents.output>['items'][number];
 
 const refresh = [listAgents];
+const MESSAGES = { version_changed: t('books.agents.err.version_changed') };
 const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
 const earns = (a: Agent) => (a.basis === 'percent' ? t('books.agents.percent', { figure: asWritten(a.figure) })
   : t('books.agents.fixed', { figure: formatMoney(a.figure) }));
@@ -30,9 +31,9 @@ function TermsDialog({ agent, onDone }: { agent: Agent | null; onDone: () => voi
   const save = useApiMutation(saveAgent, { invalidates: refresh });
   return (
     <FormDialog onOpenChange={(open) => { if (!open) onDone(); }} title={agent === null ? t('books.agents.add') : t('books.agents.change', { name: agent.name })}
-      schema={saveAgent.input} cancel={t('books.agents.keep')} action={t('books.agents.save')}
-      defaultValues={agent === null ? { partyId: '', basis: 'percent', figure: '', active: true }
-        : { partyId: agent.partyId, basis: agent.basis, figure: agent.figure, active: agent.active }}
+      schema={saveAgent.input} messages={MESSAGES} cancel={t('books.agents.keep')} action={t('books.agents.save')}
+      defaultValues={agent === null ? { partyId: '', basis: 'percent', figure: '', active: true, version: null }
+        : { partyId: agent.partyId, basis: agent.basis, figure: agent.figure, active: agent.active, version: agent.version }}
       onSubmit={async (v) => {
         await save.submit(v);
         onDone();
@@ -69,10 +70,10 @@ function Agents({ agents, mayWrite }: { agents: readonly Agent[]; mayWrite: bool
           </div>
         ) },
       ]} />
-      {switching === null ? null : <ConfirmDialog open onOpenChange={(open) => { if (!open) setSwitching(null); }}
+      {switching === null ? null : <ConfirmDialog open messages={MESSAGES} onOpenChange={(open) => { if (!open) setSwitching(null); }}
         title={`${word(switching)}?`} body={t(switching.active ? 'books.agents.switchOff.body' : 'books.agents.switchOn.body')} action={word(switching)}
         done={t('books.agents.saved')} onConfirm={async () => {
-          await flip.submit({ partyId: switching.partyId, basis: switching.basis, figure: switching.figure, active: !switching.active });
+          await flip.submit({ partyId: switching.partyId, basis: switching.basis, figure: switching.figure, active: !switching.active, version: switching.version });
         }} />}
       {changing === null ? null : <TermsDialog key={changing.partyId} agent={changing} onDone={() => setChanging(null)} />}
     </>
