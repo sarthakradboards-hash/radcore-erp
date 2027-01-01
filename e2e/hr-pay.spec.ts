@@ -4,7 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSession, changePerson, seedPerson, type Person } from './people.ts';
+import { apiSession, changePerson, seedPerson, seedRole, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -12,7 +12,7 @@ const R = randomBytes(3).toString('hex').toUpperCase();
 let admin: Person;
 let owner: Person;
 let hr: Person;
-let operations: Person;
+let viewer: Person;
 let profile = '';
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
@@ -33,7 +33,9 @@ test.beforeAll(async ({ baseURL }) => {
   admin = await seedPerson('admin', { name: `E2E Pay Admin ${R}` });
   owner = await seedPerson('owner', { name: `E2E Pay Owner ${R}` });
   hr = await seedPerson('hr', { name: `E2E Pay HR ${R}` });
-  operations = await seedPerson('operations', { name: `E2E Pay Operations ${R}` });
+  // No built-in role reads employees without pay (D-109), so a role of this test's own.
+  await seedRole('hr_no_pay', 'E2E employees without pay', ['session:read', 'employees:read']);
+  viewer = await seedPerson('hr_no_pay', { name: `E2E Pay Viewer ${R}` });
   // An employee whose April salary is already approved: the admin proposes it, the owner approves it.
   const maker = await apiSession(baseURL!, admin.email);
   const employeeId = (await post(maker, '/api/hr/employees', { code: `PAY-${R}`, name: `Asha ${R}` }))['id'] as string;
@@ -104,7 +106,7 @@ test('HR sees the figures and can propose a change, but has nothing to approve',
 });
 
 test('without pay:read every figure and account is masked, and can\'t be changed', async ({ page, baseURL }) => {
-  await signedIn(page, baseURL!, operations);
+  await signedIn(page, baseURL!, viewer);
   await page.goto(profile);
   const salaries = page.getByRole('table', { name: 'Salary' });
   await expect(salaries.getByRole('row')).toHaveCount(3);
