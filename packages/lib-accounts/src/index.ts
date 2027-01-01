@@ -1,6 +1,6 @@
 // lib-accounts' entry (ADR-001 §2): its services, for the api's route file and for other libraries.
 export {
-  addAccount, changeAccount, chartOfAccounts, entryDates, journalEntryById, journalPage, postManual, reverseJournalEntry, stockInHand, systemBalance, trialBalance,
+  addAccount, changeAccount, chartOfAccounts, entryDates, journalEntryById, journalPage, manualJournalSpec, postManual, reverseJournalEntry, stockInHand, systemBalance, trialBalance,
 } from './services/books.ts';
 export {
   addExpenseCategory, categoryPairs, changeExpenseCategory, expenseCategoriesList,

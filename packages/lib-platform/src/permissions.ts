@@ -83,6 +83,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
     records: ['@radcore/db/accounts#partyManagers'] },
   { key: 'journal:read', module: 'Journal', label: 'See the chart of accounts and the journal' },
   { key: 'journal:post', module: 'Journal', label: 'Post a manual journal', secondFactor: true },
+  { key: 'journal:approve', module: 'Journal', label: 'Approve a manual journal', secondFactor: true },
   { key: 'journal:reverse', module: 'Journal', label: 'Reverse a journal entry', secondFactor: true },
   // The period lock and year close (M5-09, ADR-009 §6, §9): company rows, not owned records, so all-only. Moving the lock
   // back or reopening a year needs a second person's books:unlock (D-06), which has the second factor.

@@ -1492,6 +1492,13 @@
       "when": 1798809298026,
       "tag": "0214_unit_cost",
       "breakpoints": true
+    },
+    {
+      "idx": 213,
+      "version": "7",
+      "when": 1798814337196,
+      "tag": "0215_manual_journals",
+      "breakpoints": true
     }
   ]
 }

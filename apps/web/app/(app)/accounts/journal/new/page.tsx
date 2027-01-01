@@ -5,7 +5,7 @@
 // and whether its year is open are the server's to say (journal:post, with the second factor).
 import { ReadFailure } from '../../../../../components/ui/page-state.tsx';
 import { dateString, formatMoney, indiaDate, moneyString, reason, sum } from '@radcore/lib-common';
-import { listAccounts, listJournal, postJournal } from '@radcore/lib-accounts/contract';
+import { listAccounts, listJournal, manualJournalApproval, postJournal } from '@radcore/lib-accounts/contract';
 import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -74,7 +74,7 @@ function Lines({ accounts }: { accounts: Account[] }) {
 function NewJournal() {
   const router = useRouter();
   const q = useApiQuery(listAccounts, {});
-  const post = useApiMutation(postJournal, { invalidates: [listJournal] });
+  const post = useApiMutation(postJournal, { invalidates: [listJournal, manualJournalApproval.listPending, manualJournalApproval.countPending] });
   const accounts = q.data?.items;
   if (q.data === undefined && q.error !== null) return <ReadFailure error={q.error} retry={q.refetch} />;
   if (accounts === undefined) return <p>{t('loading')}</p>;
@@ -88,8 +88,8 @@ function NewJournal() {
         defaultValues={{ businessDate: indiaDate(new Date()), reason: '', lines: [blank, blank] }}
         onSubmit={async (v) => {
           const done = await post.submit(v);
-          later(t('books.new.posted', { number: done.number }));
-          router.push(`/accounts/journal/${done.id}`);
+          later(done.number === null ? t('books.new.sent') : t('books.new.posted', { number: done.number }));
+          router.push(done.number === null ? '/accounts/journal' : `/accounts/journal/${done.id}`);
         }}>
         <TextField name="businessDate" label={t('books.journal.date')} type="date" />
         <TextAreaField name="reason" label={t('books.reason')} hint={t('books.new.reason.hint')} />

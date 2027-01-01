@@ -5,6 +5,7 @@ import { bankApproval, monthApproval, salaryApproval } from '@radcore/lib-payrol
 import type { ReactNode } from 'react';
 import { Review as ExpenseReview } from '../accounts/expenses/approvals/review.tsx';
 import { Review as UndoReview } from '../accounts/gst/filings/approvals/review.tsx';
+import { Review as JournalReview } from '../accounts/journal/approvals/review.tsx';
 import { Review as CashReview } from '../accounts/payments/approvals/review.tsx';
 import { Review as UnlockReview } from '../accounts/period/approvals/review.tsx';
 import { Review as PriceReview } from '../admin/price-approvals/review.tsx';
@@ -30,6 +31,7 @@ const REVIEWS: Partial<Record<string, (request: Row) => ReactNode>> = {
   stockAdjustment: (r) => <StockReview kind={adjustment} request={r} />,
   expenseCash: (r) => <ExpenseReview request={r} />,
   cashLimit: (r) => <CashReview request={r} />,
+  manualJournal: (r) => <JournalReview request={r} />,
   periodUnlock: (r) => <UnlockReview request={r} />,
   filingUndo: (r) => <UndoReview request={r} />,
   priceList: (r) => <PriceReview request={r} />,

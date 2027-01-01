@@ -1,12 +1,13 @@
 // The chart of accounts and the journal as RAD-86's routes answer them (M2-16's screens; ADR-006 §2, §3). Reads, and
 // the engine's own manual journal and reversal: nothing here writes the books except through journal.ts.
-import { accounts, accountsTx, after, journalEntries, journalLines } from '@radcore/db/accounts';
+import { accounts, accountsTx, after, journalEntries, journalLines, manualJournals } from '@radcore/db/accounts';
 import { ACCOUNT_TYPES, CONTROL_KINDS, dec, ENTRY_KINDS, roundMoney, type In, type Out } from '@radcore/lib-common';
-import { AppError, cursorOf, found, pageRows, principalsOf, type Ctx } from '@radcore/lib-platform';
+import { aboutEach, AppError, cursorOf, found, pageRows, principalId, principalsOf, requestApproval, roleOf, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
 import { and, asc, desc, eq, gte, inArray, lte, sum } from 'drizzle-orm';
 import { z } from 'zod';
-import type { createAccount, getJournal, listAccounts, listJournal, postJournal, reverseJournal, setAccount } from '../contract.ts';
-import { periodLockRow, postManualJournal, reverseEntry, type Posted } from './journal.ts';
+import type { createAccount, getJournal, listAccounts, listJournal, reverseJournal, setAccount } from '../contract.ts';
+import { postJournal } from '../contract.ts';
+import { judgeManualJournal, lockPeriod, periodLockRow, postManualJournal, reverseEntry, type Posted } from './journal.ts';
 import { refuseIfAnyMatched } from './bank-matching.ts';
 
 /** GET /accounts: every account, by code where it has one, then by name. */
@@ -157,12 +158,48 @@ export async function journalEntryById(ctx: Ctx, { id }: In<typeof getJournal>):
       debit: roundMoney(debit), credit: roundMoney(credit) })) };
 }
 
-/** POST /journal: a manual journal, through the engine (ordinary accounts only, balanced, in an open period). */
-export function postManual(ctx: Ctx, j: In<typeof postJournal>): Promise<Posted> {
-  return postManualJournal(ctx, { businessDate: j.businessDate, reason: j.reason, lines: j.lines.map((l) => ({
-    account: { id: l.accountId }, ...(l.debit === undefined ? {} : { debit: l.debit }), ...(l.credit === undefined ? {} : { credit: l.credit }),
-  })) });
+/** A waiting journal as it's approved: its lines as the route took them, each an account and a debit or a credit. */
+type Waiting = { businessDate: string; reason: string; lines: { [key: string]: string }[] };
+const manualEntry = (j: In<typeof postJournal>) => ({ businessDate: j.businessDate, reason: j.reason, lines: j.lines.map((l) => ({
+  account: { id: l.accountId }, ...(l.debit === undefined ? {} : { debit: l.debit }), ...(l.credit === undefined ? {} : { credit: l.credit }),
+})) });
+
+/** POST /journal: a manual journal, through the engine (ordinary accounts only, balanced, in an open period). A person's
+ * waits for another's approval; the built-in Owner's posts at once (D-106). */
+export async function postManual(ctx: Ctx, j: In<typeof postJournal>): Promise<Out<typeof postJournal>> {
+  if (ctx.principal.kind !== 'user' || await roleOf(ctx, principalId(ctx.principal)) === 'owner') {
+    return { ...(await postManualJournal(ctx, manualEntry(j))), status: 'posted' };
+  }
+  await judgeManualJournal(ctx, manualEntry(j));
+  const [row] = await accountsTx(ctx).insert(manualJournals).values({ businessDate: j.businessDate, reason: j.reason, lines: j.lines })
+    .returning({ id: manualJournals.id });
+  if (row === undefined) throw new Error('the manual journal was not stored');
+  await requestApproval(ctx, manualJournalSpec, row.id);
+  return { id: row.id, status: 'pending_approval', number: null };
 }
+
+/** A waiting manual journal's approval: it posts as it was asked. A refused one stays unposted. */
+export const manualJournalSpec: ApprovalSpec<Waiting> = {
+  kind: 'manual-journal',
+  table: 'manual_journals',
+  async version(ctx, id, { forUpdate }) {
+    const q = accountsTx(ctx).select().from(manualJournals).where(eq(manualJournals.id, id)).limit(1);
+    const [r] = forUpdate ? await q.for('update') : await q;
+    return r === undefined ? null : { businessDate: r.businessDate, reason: r.reason, lines: r.lines as Waiting['lines'] };
+  },
+  async about(ctx, rows) {
+    return ctx.can('journal:read') ? aboutEach(rows, true, (v) => ({ date: v.businessDate, note: v.reason, why: [],
+      amount: roundMoney(v.lines.reduce((total, l) => total.plus(l['debit'] ?? '0'), dec('0'))) })) : new Map();
+  },
+  lockFirst: async (ctx) => { await lockPeriod(ctx); },
+  async approved(ctx, id) {
+    const j = await manualJournalSpec.version(ctx, id, { forUpdate: true });
+    if (j === null) throw new AppError('not_found', 'There’s no such journal');
+    // Read back through the route's own schema.
+    await postManualJournal(ctx, manualEntry(postJournal.input.parse(j)), id);
+    await accountsTx(ctx).update(manualJournals).set({ appliedAt: new Date() }).where(eq(manualJournals.id, id));
+  },
+};
 
 /** POST /journal/:id/reverse: the engine's reversal of a manual journal, dated `businessDate`, with the reason. A
  * document's entry is reversed by cancelling the document (ADR-006 §3), which keeps the two in step: reversed here, the
