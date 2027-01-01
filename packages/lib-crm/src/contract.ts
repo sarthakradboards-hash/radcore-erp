@@ -50,8 +50,8 @@ export const getLead = sessionContract('GET', '/leads/:id', 'leads:read', {
     // When the customer opted out of WhatsApp (RAD-198), if they have; a quick reply is then refused.
     optedOutAt: momentString().nullable(),
     enquiries: z.array(z.object({ source: z.enum(LEAD_SOURCES), message: z.string().nullable(), receivedAt: momentString() })),
-    activities: z.array(z.object({ kind: z.enum(['follow_up', 'quick_reply', 'stage']), stage: stage.nullable(),
-      note: z.string().nullable(), at: momentString(), by: principalOut })),
+    activities: z.array(z.object({ kind: z.enum(['follow_up', 'quick_reply', 'stage', 'owner']), stage: stage.nullable(),
+      note: z.string().nullable(), subject: z.string().nullable(), at: momentString(), by: principalOut })),
   }), { seenWith: 'leads:contact' }),
 });
 

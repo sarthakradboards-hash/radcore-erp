@@ -192,6 +192,23 @@ describe.skipIf(!url || !superUrl)('taking a device in at the desk', { timeout: 
     }
     try {
       expect(await run((ctx) => jobDevice(ctx, { serialNo }))).toMatchObject({ itemId, soldOn: '2026-04-01' });
+      // Sold to a franchise with no rider recorded (D-054): the desk asks for the date instead of saying out of warranty.
+      const toFranchise = async (on: boolean) => {
+        await su.query('set session_replication_role = replica');
+        await su.query('update radcore.invoices set to_franchise = $2 where id = $1', [invoiceId, on]);
+        await su.query('set session_replication_role = origin');
+      };
+      await toFranchise(true);
+      expect(await run((ctx) => jobDevice(ctx, { serialNo }))).toMatchObject({ soldOn: null, riderNeeded: true });
+      expect(await code(run(async (ctx) => takeIn(ctx, { ...await input(), serialNo })))).toBe('rider_needed');
+      // The way past it: a reason, from someone who may set a warranty (a reason alone isn't enough); the reason is kept.
+      const reasoned = async () => ({ ...await input(), customer: null, partyId: buyer ?? '', serialNo, warrantyReason: 'Franchise stock, never sold to a rider' });
+      expect(await code(run(async (ctx) => takeIn(ctx, await reasoned())))).toBe('rider_needed');
+      const head = person([...DESK, 'jobs:warranty']);
+      const decided = await run(async (ctx) => takeIn(ctx, await reasoned()), head);
+      expect(await one('select warranty, warranty_reason from radcore.jobs where id = $1', [decided.id]))
+        .toEqual({ warranty: 'non_warranty', warranty_reason: 'Franchise stock, never sold to a rider' });
+      await toFranchise(false);
       expect(await code(run(async (ctx) => takeIn(ctx, { ...await input(), itemId: null, modelText: 'Other brand', serialNo, productTypeId: (await setup(false)).typeId })))).toBe('invalid_input');
       // A customer made, then made a system one or switched off, can't be chosen.
       const phone = ((await one<{ phone: string }>('select phone from radcore.parties where id = (select party_id from radcore.jobs where id = $1)', [first]))?.phone ?? '').slice(3);

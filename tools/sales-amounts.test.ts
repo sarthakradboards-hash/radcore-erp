@@ -246,6 +246,10 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
       lines: [...lines(at), { ...lines(at)[0]!, itemId: bare }] }));
     const o = await run((ctx) => getOrderById(ctx, { id }));
     expect([o.override, o.amounts.note === null]).toEqual(['none', false]);
+    // The queue leaves it out and still answers.
+    const approver = await approverWith(['sales_orders:approve']);
+    const queue = await run((ctx) => listPendingApprovals(ctx, orderOverride, { limit: 200 }), approver);
+    expect(queue.items.map((i) => i.recordId)).not.toContain(id);
   });
 
   // e2e-2 on #285 (Part of RAD-113): the approvals list and one request's page are GETs, run read-only, so the invoice
