@@ -65,10 +65,12 @@ export function ReturnPlaceField({ current, label, placeholder }: { current: str
   });
   const failed = held && rejects.failed;
   const hint = !held || failed ? undefined : t(rejects.ready && rejects.options.length === 0 ? 'sales.return.place.none' : 'sales.return.place.held');
-  const saved = failed && current !== '' ? [{ value: current, label: t('sales.delivery.place.unknown') }] : [];
+  // Also while it is read again: an option that leaves the list, even for a moment, leaves the box's choice with it.
+  const unread = held && (!rejects.ready || rejects.failed);
+  const saved = unread && current !== '' ? [{ value: current, label: t('sales.delivery.place.unknown') }] : [];
   return (
     <>
-      <SelectField name="locationId" label={label} placeholder={placeholder} options={failed ? saved : held ? rejects.options : any.options} hint={hint} />
+      <SelectField name="locationId" label={label} placeholder={placeholder} options={unread ? saved : held ? rejects.options : any.options} hint={hint} />
       {failed ? <ReadFailed message={t('sales.return.place.failed')} retry={rejects.retry} /> : null}
     </>
   );

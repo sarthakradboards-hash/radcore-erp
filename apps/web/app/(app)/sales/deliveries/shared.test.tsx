@@ -12,15 +12,22 @@ vi.mock('../../../../lib/api/query.ts', () => ({
   useApiList: () => list.now,
 }));
 
-it('says the places could not be loaded, and keeps the saved one (RAD-278)', () => {
-  list.now = failedRead;
-  const html = renderToStaticMarkup(
+const render = () => renderToStaticMarkup(
     <Form aria-label="Return" schema={z.any()} defaultValues={{ locationId: '7', lines: [{ serials: ['A'] }] }} onSubmit={async () => {}}>
       <ReturnPlaceField current="7" label="Place" placeholder="Pick" />
     </Form>);
+
+it('says the places could not be loaded, and keeps the saved one (RAD-278)', () => {
+  list.now = failedRead;
+  const html = render();
   expect(html).toContain('The places couldn’t be loaded.');
   expect(html).not.toContain('Add one under Locations');
   expect(html).toContain('value="7"');
+});
+
+it('keeps the saved place in the box while the places are read again', () => {
+  list.now = { ...failedRead, isPending: true, error: null };
+  expect(render()).toContain('value="7"');
 });
 
 it('keeps a form up while a failed list is read again, so the two never take turns for ever', () => {
