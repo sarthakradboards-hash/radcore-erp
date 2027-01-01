@@ -11,7 +11,7 @@
 import { after, salesOrderLines, salesOrders, salesTx, vehicleBookings } from '@radcore/db/sales';
 import { listFilterOf, heldLeft, holdParty, holdPeriod, JOURNAL_SERIES, PAYMENT_SERIES, RECEIPT_SERIES, recordHeldReceipt, refundHeld } from '@radcore/lib-accounts';
 import { dec, type In, type Out, roundMoney } from '@radcore/lib-common';
-import { bookingCancelled, holdLead, leadConverted } from '@radcore/lib-crm';
+import { backToInterested, holdLead, leadConverted } from '@radcore/lib-crm';
 import {
   AppError, type Ctx, cursorOf, defineSeries, found, holdSeries, listScope, nextNumber, pageRows, readyFile, rowOf, today, wrongStatus,
 } from '@radcore/lib-platform';
@@ -217,7 +217,7 @@ export async function cancelBookingNow(ctx: Ctx, { id, businessDate, reason, ref
   if (b.leadId !== null) {
     await holdLead(ctx, b.leadId);
     if (!(await otherLiveBooking(ctx, b.leadId, id))) {
-      await bookingCancelled(ctx, b.leadId, `Booking ${b.number ?? ''} cancelled: ${reason}`, businessDate);
+      await backToInterested(ctx, b.leadId, `Booking ${b.number ?? ''} cancelled: ${reason}`, businessDate);
     }
   }
   // §1's order for the rest (the architect on RAD-115): the party, then the unit, released, then the refunds' series, the
