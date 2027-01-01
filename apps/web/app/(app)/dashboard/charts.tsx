@@ -185,14 +185,15 @@ export function Donut({ caption, nameHead, valueHead, shareHead, slices, centre,
   const starts = lens.map((_, i) => lens.slice(0, i).reduce((a, b) => a + b, 0));
   const share = (d: Decimal) => (whole.isZero() ? '0' : d.div(whole).times(100).toFixed(1));
   return (
-    <div className="dash-donut">
+    <div className={slices.length > 8 ? 'dash-donut dash-donut-many' : 'dash-donut'}>
       <svg viewBox="0 0 200 200" width="180" height="180" aria-hidden="true" focusable="false">
         <circle className="dash-ring" cx="100" cy="100" r={R} />
         {slices.map((s, i) => (
           <circle key={s.name} className={`dash-slice dash-stroke-${s.tone}`} cx="100" cy="100" r={R}
             strokeDasharray={`${lens[i]} ${C}`} strokeDashoffset={-starts[i]!} transform="rotate(-90 100 100)" />
         ))}
-        <text className="dash-centre" x="100" y="106" textAnchor="middle">{centre}</text>
+        {/* A long total is squeezed to the hole of the ring (114 wide). */}
+        <text className="dash-centre" x="100" y="106" textAnchor="middle" {...(centre.length > 11 ? { textLength: 104, lengthAdjust: 'spacingAndGlyphs' } : {})}>{centre}</text>
       </svg>
       <ul className="dash-legend dash-legend-list" aria-hidden="true">
         {slices.map((s, i) => (

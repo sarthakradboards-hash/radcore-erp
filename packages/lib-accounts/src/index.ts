@@ -21,7 +21,7 @@ export {
   type JournalLine, type Posted,
 } from './services/journal.ts';
 export {
-  cancelPayment, cashLimitSpec, DEFAULT_CREDIT_DAYS, heldLeft, moneyAccount, moneyAccountRefusal, PAYMENT_SERIES, RECEIPT_SERIES,
+  cancelPayment, cashLimitSpec, DEFAULT_CREDIT_DAYS, heldLeft, holdHeld, moneyAccount, moneyAccountRefusal, PAYMENT_SERIES, RECEIPT_SERIES,
   recordCounterReceipt, recordHeldReceipt, recordPayment, refundCredit, refundHeld, systemAccountId,
 } from './services/payments.ts';
 export { getPaymentById, listPaymentsPage, receiptTotals } from './services/payment-reads.ts';

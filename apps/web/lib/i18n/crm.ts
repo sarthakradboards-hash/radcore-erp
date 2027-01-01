@@ -94,6 +94,8 @@ export const crm = {
   'crm.walkin.checking': 'Checking the number…',
   'crm.walkin.lookup.err': 'Couldn’t check whether this number is a customer. Try typing it again, or carry on: nothing is made twice.',
   'crm.walkin.known': '{name} is already a customer.',
+  'crm.walkin.several': 'Several customers have this number. Who is it?',
+  'crm.walkin.several.none': 'Someone else',
   'crm.walkin.new': 'No customer has this number.',
   'crm.walkin.interest': 'What are they interested in?',
   'crm.walkin.interest.hint': 'Kept as a note on the enquiry when you save the visit. Buying now saves no enquiry.',
