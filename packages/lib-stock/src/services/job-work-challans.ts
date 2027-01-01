@@ -157,7 +157,7 @@ export async function getChallanById(ctx: Ctx, { id }: In<typeof getJobWorkChall
     lines: lines.map((l) => {
       const picks = picksOf<string>(l.picks);
       const d = done.get(l.id) ?? { used: roundQty('0', 3), back: roundQty('0', 3), lost: roundQty('0', 3) };
-      return { id: l.id, lineNo: l.lineNo, itemId: l.itemId, ...skuName(labels, l.itemId),
+      return { id: l.id, lineNo: l.lineNo, itemId: l.itemId, ...skuName(labels, l.itemId), ...(l.itemName === null ? {} : { name: l.itemName }),
         qty: quantityString().parse(l.qty), serials: picks.serials, value: l.value,
         serialsOut: picks.serials.filter((s) => out.has(`${l.itemId} ${serialKey(s)}`)),
         batches: shownBatches(picks.batches, batchNos),

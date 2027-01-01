@@ -119,7 +119,7 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
   const d = await deliveryOf(ctx, id, 'sales:read');
   const lines = await salesTx(ctx).select({ id: deliveryLines.id, lineNo: deliveryLines.lineNo, orderLineId: deliveryLines.orderLineId,
     itemId: deliveryLines.itemId, qty: deliveryLines.qty, picks: deliveryLines.picks, value: deliveryLines.value, taxable: deliveryLines.taxable,
-    gst: deliveryLines.gst }).from(deliveryLines).where(eq(deliveryLines.deliveryId, id)).orderBy(asc(deliveryLines.lineNo));
+    gst: deliveryLines.gst, itemName: deliveryLines.itemName }).from(deliveryLines).where(eq(deliveryLines.deliveryId, id)).orderBy(asc(deliveryLines.lineNo));
   const left = await leftToInvoice(ctx, lines, d.status === 'posted');
   // Its order's ship-to: an order with a delivery is no longer edited.
   const [ship] = await salesTx(ctx).select({ owner: salesOrders.createdBy, name: salesOrders.shipToName, address: salesOrders.shipToAddress, stateCode: salesOrders.shipToStateCode })
