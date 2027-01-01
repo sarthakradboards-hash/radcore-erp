@@ -18,12 +18,14 @@ const line = () => ({ itemId: item('plain').id, qty: '2', batches: [] as { batch
 /** A document of the kind, its approval asked by the admin. */
 async function ask(r: APIRequestContext, kind: Kind) {
   const batch = await batchId(item('plain').id, 'B1');
+  // The limit stays at 1.00 while the request waits: raising it would change what was asked.
+  await limit(r, '1000000.00');
   const id = kind === 'order' ? (await call<{ id: string }>(r, 'post', '/sales/orders', { partyId: ids.buyer, businessDate: today, notes: null, lines: [{ itemId: item('plain').id, qty: '2', rate: '100.00', discountPercent: '0' }] })).id
     : kind === 'delivery' ? await draftDelivery(r, [{ itemId: item('plain').id, qty: '2', batch }])
       : kind === 'count' ? (await call<{ id: string }>(r, 'post', '/stock/counts', { locationId: ids.store, countedAt: new Date(Date.now() - 1000).toISOString(), businessDate: today, reason: `Count ${u}`, lines: [{ itemId: item('plain').id, batchId: batch, qty: '5', serials: [] }] })).id
         : (await call<{ id: string }>(r, 'post', '/stock/adjustments', { locationId: ids.store, businessDate: today, reason: `Adjust ${u}`, lines: [{ ...line(), batches: [{ batchId: batch, qty: '2' }], direction: 'out', condition: null }] })).id;
   const sales = kind === 'order' || kind === 'delivery'; if (sales) await limit(r, '1.00');
-  await call(r, 'post', `/${api[kind]}/${id}/${sales ? 'override' : 'approval'}`, { id }); if (sales) await limit(r, '1000000.00'); return id;
+  await call(r, 'post', `/${api[kind]}/${id}/${sales ? 'override' : 'approval'}`, { id }); return id;
 }
 let blind: Awaited<ReturnType<APIRequestContext['storageState']>>;
 test.beforeAll(async ({ browser, baseURL }) => {
