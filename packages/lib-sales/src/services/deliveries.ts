@@ -288,11 +288,11 @@ export async function listToInvoicePage(ctx: Ctx, input: In<typeof listToInvoice
     after([deliveries.businessDate, deliveries.id], key && [key.date, key.id], 'asc'),
   )).orderBy(asc(deliveries.businessDate), asc(deliveries.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.businessDate, id: r.id }));
-  const lines = page.length === 0 ? [] : await salesTx(ctx).select({ id: deliveryLines.id, deliveryId: deliveryLines.deliveryId,
+  const lines = page.length === 0 ? [] : await swapped(ctx, await salesTx(ctx).select({ id: deliveryLines.id, deliveryId: deliveryLines.deliveryId,
     lineNo: deliveryLines.lineNo, itemId: deliveryLines.itemId, qty: deliveryLines.qty, taxable: deliveryLines.taxable,
     gst: deliveryLines.gst, picks: deliveryLines.picks, orderLineNo: salesOrderLines.lineNo }).from(deliveryLines)
     .innerJoin(salesOrderLines, eq(salesOrderLines.id, deliveryLines.orderLineId))
-    .where(inArray(deliveryLines.deliveryId, page.map((p) => p.id))).orderBy(asc(deliveryLines.lineNo));
+    .where(inArray(deliveryLines.deliveryId, page.map((p) => p.id))).orderBy(asc(deliveryLines.lineNo)));
   const back = await returnedOf(ctx, lines);
   const left = new Map<string, ReturnType<typeof dec>>();
   for (const l of lines) {
