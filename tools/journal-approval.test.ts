@@ -37,7 +37,7 @@ describe.skipIf(!url || !superUrl)('a manual journal waits for a second person (
       `select id, version_digest from radcore.approvals where record_id = $1 and decided_at is null`, [journal]);
     return code(as(people[role]!)((ctx) => decideApproval(ctx, manualJournalSpec, r!.id, reject === undefined
       ? { decision: 'approve', versionHash: r!.version_digest }
-      : { decision: 'reject', versionHash: r!.version_digest, reason: reject })));
+      : { decision: 'reject', reason: reject })));
   };
 
   beforeAll(async () => {
