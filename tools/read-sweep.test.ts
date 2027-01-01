@@ -250,9 +250,13 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
 
     // The books: a manual journal.
     await step('journal', async () => {
-      const posted = await run(async (ctx) => postManual(ctx, { businessDate: DATE, reason: 'Bank charges',
+      const journal = (as: typeof run) => as(async (ctx) => postManual(ctx, { businessDate: DATE, reason: 'Bank charges',
         lines: [{ accountId: await systemAccountId(ctx, 'round_off'), debit: m('10') }, { accountId: await systemAccountId(ctx, 'bank'), credit: m('10') }] }));
-      add(['GET /journal/:id'], posted.id);
+      add(['GET /journal/:id'], (await journal(runAs({ kind: 'system', name: 'test', permissions: [] }))).id);
+      // A person's waits for approval (D-106).
+      const waiting = await journal(run);
+      add(['GET /approvals/manual-journal/:id'], (await su.query<{ id: string }>("select id from radcore.approvals where kind = 'manual-journal' and record_id = $1",
+        [waiting.id])).rows[0]?.id);
       // An expense category, blocked, on an ordinary expense account (RAD-152), and one allowed.
       const cash = await run(async (ctx) => {
         // An expense head added under a group (POST /accounts), so the chart reads one.
@@ -734,7 +738,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const full = who.kind === 'user' ? { ...who, permissions: [...who.permissions, 'pay:read'] } : undefined;
       const other = await person();
       if (full === undefined || other.kind !== 'user') throw new Error('not a user');
-      const READ = ['sales:read', 'purchasing:read', 'expenses:read', 'payments:read', 'stock:read', 'prices:read', 'books:unlock', 'reports:read', 'pay:read'];
+      const READ = ['sales:read', 'purchasing:read', 'expenses:read', 'payments:read', 'stock:read', 'prices:read', 'books:unlock', 'reports:read', 'pay:read', 'journal:read'];
       // Of each kind: what its row must say.
       const SAYS: Record<string, readonly string[]> = {
         'sales-order-override': ['name', 'date', 'amount'], 'sales-delivery-override': ['name', 'ref', 'date', 'amount'],
@@ -742,7 +746,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         'purchase-order': ['name', 'date', 'amount'], 'purchase-bill': ['name', 'ref', 'date', 'amount'], 'expense-cash': ['date', 'amount'],
         'cash-limit': ['name', 'date', 'amount'], 'supplier-payment': ['name', 'date', 'amount'], 'stock-count': ['name', 'date'],
         'stock-adjustment': ['name', 'date'], 'price-list': ['name'], 'period-unlock': ['date'], 'gst-filing-undo': ['date'],
-        'opening-balances': ['date'], 'salary-change': ['name', 'date', 'amount'], 'bank-change': ['name', 'date'],
+        'opening-balances': ['date'], 'salary-change': ['name', 'date', 'amount'], 'bank-change': ['name', 'date'], 'manual-journal': ['date', 'amount', 'note'],
       };
       // Their own-scope key can be held over one's own records only; the rest are all-or-nothing.
       const SCOPED = ['sales-order-override', 'sales-delivery-override', 'sales-invoice-override', 'credit-note', 'purchase-order',
