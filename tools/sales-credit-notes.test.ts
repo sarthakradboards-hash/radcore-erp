@@ -26,6 +26,7 @@ import { mayUse } from '../packages/lib-platform/src/scope.ts';
 import { takeBooksTurn, turnsHeldBy } from './books-turn.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { renameItem } from './rename-item.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -531,6 +532,8 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       const inv = await invoice(ctx, at);
       const goods = async () => (await getInvoiceById(ctx, { id: inv.id })).lines[0]?.goods;
       const before = await goods();
+      // D-066: the note's line takes the name its invoice posted under, not the item's of today.
+      await renameItem(ctx, at.itemId);
       const { id } = await goodsBack(ctx, at, inv, '1', { serials: [serial] });
       // e2e-playwright on #299: a draft's and a pending note's amounts are worked out on read, not 0.00 until it posts.
       const state = async () => {

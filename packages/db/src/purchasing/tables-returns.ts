@@ -52,7 +52,10 @@ export const supplierReturnLines = radcoreTable('supplier_return_lines', {
   unbilledQty: qty(),
   unbilledValue: money(),
   movementId: uuid().references(() => stockMovements.id, { onDelete: 'restrict' }),
+  // The item's name as the line posted (D-066), stamped by stamp_item_name with the posted figures.
+  itemName: text(),
 }, (t) => [
+  check('ck_supplier_return_lines_item_name', sql`(${t.itemName} is null) = (${t.rate} is null)`),
   check('ck_supplier_return_lines_posted', sql`num_nulls(${t.rate}, ${t.unbilledQty}, ${t.unbilledValue}, ${t.movementId}) in (0, 4)
     and (${t.unbilledQty} is null or ${t.unbilledQty} <= ${t.qty})`),
   uniqueIndex('ux_supplier_return_lines_line').on(t.returnId, t.lineNo),

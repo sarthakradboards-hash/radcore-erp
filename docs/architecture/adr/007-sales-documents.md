@@ -148,6 +148,11 @@ removal, so a delivery for a sale is invoiced the same day by default:
 - a delivery that isn't a sale (goods on approval, job work, demo) is a stock transfer (M4-06), not a delivery, and
   isn't invoiced.
 
+**Only the Owner back-dates an invoice (D-089, Sarthak, 1 Jan, RAD-278).** Anyone else posting one dated before today is
+refused (`backdate_owner_only`), by the invoice, the quick bill and a job's bill alike. It's judged when the invoice is
+posted, or when its approval is asked, so an invoice sent for approval on its own day may post later on that date.
+Other documents keep their dates, within the period lock.
+
 ### 5. Advances and GST (CA-09)
 
 - **An advance for goods** (a booking, a dealer's prepayment) is a receipt with no invoice yet. It posts Dr Bank or
@@ -229,6 +234,10 @@ removal, so a delivery for a sale is invoiced the same day by default:
   `credit_notes:cancel` cancels one (admin, owner and accounts); `deliveries:cancel` cancels a delivery
   or a return (admin, owner and stores).
 
+**A returned vehicle is held for inspection (D-036, Sarthak, 1 Jan, RAD-278).** A delivery return or credit note with a
+serialised line brings its goods into a place of kind `rejected`, whole, since a document has one place. They go back on
+sale by a re-inspection (ADR-008 §9).
+
 ### 7. The invoice itself (RC-022, RC-113)
 
 - **Frozen issuer details.** Posting copies the company profile into the invoice's own columns: legal name,
@@ -288,6 +297,8 @@ M3-07's `checkSale`. What it finds needs someone else's approval, through `defin
 which needs the second factor (D-19, Sarthak, 20 Nov). The stage holds its party (`holdParty`, ADR-006 §1) after
 locking its own documents and before the check, so two sales to one party can't both pass on the same balance.
 `checkSale` itself takes no lock, since it also answers in read-only paths.
+A delivery over the customer's credit keeps needing that approval, and the delivery screen also shows what the customer
+owes, `checkSale`'s own figure (Sarthak, 1 Jan, RAD-278).
 - **Credit, at every stage.** A party's exposure is its net Debtors balance (an advance already reduces it), plus
   what it has been delivered and not billed, at selling value with GST, plus this document, nothing counted twice:
   an invoice replaces the deliveries it bills. It's over when it's above the party's credit limit.
@@ -447,6 +458,15 @@ one transaction, never a copy of it, so any refusal on the way rolls all of it b
 - **The lead.** A booking converts its lead. A cancellation sends it back to `interested`, with a follow-up on the
   cancellation's date, only when it has no other live booking; the lead is locked right after the booking and
   judged under that lock.
+- **A quotation converts its lead too, and keeps its follow-up** (Sarthak, 31 Dec, RAD-278): the follow-up date, the
+  plan and the reminders go on while the quotation is live, so the converted lead isn't forgotten.
+  - **They stop at a booking,** which ends them as before, **or when the quotation is accepted,** since it's an order
+    then (the architect's reading).
+  - **When the last live quotation is declined or expires,** and the lead has no live booking or order, the lead goes
+    back to `interested` with a follow-up that day. It's judged as a cancelled booking's is: the quotation locked,
+    then the lead, under that lock.
+  - **"Expires" means someone marks it expired** (the architect's reading). Nothing does so by itself, so a quotation
+    past its valid-until date stays live, and keeps its reminders, until it's marked.
 - **Test rides** (`test_rides`) take one of our demo units (else `not_demo`) out for a lead the person may open.
   They're records, not locks, so a unit's several rides in a day all stand. Each records its outcome once (`liked`,
   `not_interested`, `wants_another`, `no_show` or `cancelled`), and before its time only `cancelled`.
