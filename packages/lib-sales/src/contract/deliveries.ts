@@ -57,7 +57,9 @@ export const getDelivery = sessionContract('GET', '/sales/deliveries/:id', 'sale
   // approvedBy: the order whose approval let it through, when one did (RAD-234).
   // shipTo: its order's (RAD-254); a delivery keeps no copy of its own.
   input: z.object({ id: idString() }),
-  output: piiRecord('deliveries', delivery.extend({ approvedBy: z.object({ id: idString(), number: z.string() }).nullable(), shipTo: shipToOut }),
+  output: piiRecord('deliveries', delivery.extend({ approvedBy: z.object({ id: idString(), number: z.string() }).nullable(), shipTo: shipToOut,
+    // True while an invoice must be dated the day the goods left (the lag setting is 0).
+    invoiceSameDay: z.boolean() }),
     { seenWith: 'parties:contact' }),
 });
 /** A courier's details as a save gives them. */
