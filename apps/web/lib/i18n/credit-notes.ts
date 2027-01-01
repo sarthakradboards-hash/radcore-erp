@@ -95,6 +95,7 @@ export const creditNotes = {
   'sales.credit.form.against': 'Against invoice {number}, {party}',
   'sales.credit.form.remove': 'Remove line {n}',
   'sales.credit.err.amount': 'Enter an amount with up to 2 decimals',
+  'sales.credit.err.kind': 'Choose value only or goods back',
   'sales.credit.err.nothing': 'Type a taxable value on at least one line',
   'sales.credit.err.refund': 'Give both an amount and the account it is paid from, or neither',
   'sales.credit.err.date_before_source': 'A credit note can’t be dated before its invoice.',
