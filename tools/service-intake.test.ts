@@ -201,6 +201,13 @@ describe.skipIf(!url || !superUrl)('taking a device in at the desk', { timeout: 
       await toFranchise(true);
       expect(await run((ctx) => jobDevice(ctx, { serialNo }))).toMatchObject({ soldOn: null, riderNeeded: true });
       expect(await code(run(async (ctx) => takeIn(ctx, { ...await input(), serialNo })))).toBe('rider_needed');
+      // The way past it: a reason, from someone who may set a warranty (a reason alone isn't enough); the reason is kept.
+      const reasoned = async () => ({ ...await input(), customer: null, partyId: buyer ?? '', serialNo, warrantyReason: 'Franchise stock, never sold to a rider' });
+      expect(await code(run(async (ctx) => takeIn(ctx, await reasoned())))).toBe('rider_needed');
+      const head = person([...DESK, 'jobs:warranty']);
+      const decided = await run(async (ctx) => takeIn(ctx, await reasoned()), head);
+      expect(await one('select warranty, warranty_reason from radcore.jobs where id = $1', [decided.id]))
+        .toEqual({ warranty: 'non_warranty', warranty_reason: 'Franchise stock, never sold to a rider' });
       await toFranchise(false);
       expect(await code(run(async (ctx) => takeIn(ctx, { ...await input(), itemId: null, modelText: 'Other brand', serialNo, productTypeId: (await setup(false)).typeId })))).toBe('invalid_input');
       // A customer made, then made a system one or switched off, can't be chosen.

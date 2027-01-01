@@ -319,6 +319,7 @@ export const stock = {
   'stock.rider.phone': 'Mobile number',
   'stock.rider.boughtOn': 'Date bought',
   'stock.rider.record': 'Record the rider',
+  'stock.rider.record.for': 'Record the rider of {serial}',
   'stock.rider.change': 'Change the rider',
   'stock.rider.save': 'Save the rider',
   'stock.rider.saved': 'Rider saved',

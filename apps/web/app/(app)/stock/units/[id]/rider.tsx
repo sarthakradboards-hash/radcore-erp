@@ -16,7 +16,9 @@ type Unit = z.output<typeof getServiceUnit.output>;
 const schema = registerRider.input.omit({ id: true });
 const MESSAGES = { not_franchise_sale: t('stock.rider.err.not_franchise_sale'), rider_date: t('stock.rider.err.rider_date') };
 
-export function Rider({ id, franchise, rider, onSaved }: { id: string; franchise: boolean; rider: Unit['rider']; onSaved?: () => void }) {
+// `forSerial` is intake's: the window names the vehicle, and the date starts empty, as today would start its warranty today.
+export function Rider({ id, franchise, rider, onSaved, forSerial }: { id: string; franchise: boolean; rider: Unit['rider'];
+  onSaved?: () => void; forSerial?: string }) {
   const mayRecord = useMe().permissions.includes('units:register');
   const [open, setOpen] = useState(false);
   const save = useApiMutation(registerRider, { invalidates: [getServiceUnit] });
@@ -40,8 +42,8 @@ export function Rider({ id, franchise, rider, onSaved }: { id: string; franchise
           </div>
           {/* Its submit must not reach a form this sits in (intake): React events bubble through the dialog's portal. */}
           <div onSubmit={(e) => e.stopPropagation()}>
-          <FormDialog open={open} onOpenChange={setOpen} title={t(rider === null ? 'stock.rider.record' : 'stock.rider.change')} schema={schema}
-            defaultValues={{ name: whole(rider?.name), phone: whole(rider?.phone), boughtOn: rider?.boughtOn ?? indiaDate(new Date()) }}
+          <FormDialog open={open} onOpenChange={setOpen} title={forSerial === undefined ? t(rider === null ? 'stock.rider.record' : 'stock.rider.change') : t('stock.rider.record.for', { serial: forSerial })} schema={schema}
+            defaultValues={{ name: whole(rider?.name), phone: whole(rider?.phone), boughtOn: rider?.boughtOn ?? (forSerial === undefined ? indiaDate(new Date()) : '') }}
             messages={MESSAGES} cancel={t('admin.cancel')} action={t('stock.rider.save')}
             onSubmit={async (v) => { await save.submit({ id, ...v }); setOpen(false); later(t('stock.rider.saved')); onSaved?.(); }}>
             <TextField name="name" label={t('stock.rider.name')} autoComplete="off" />

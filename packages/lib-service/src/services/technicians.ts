@@ -114,7 +114,8 @@ export async function dropTechnician(ctx: Ctx, { userId }: In<typeof removeTechn
   return {};
 }
 
-/** POST /jobs/:id/technician: the job is locked first (ADR-011 §9); the move is in its history with the reason. */
+/** POST /jobs/:id/technician: the job is locked first (ADR-011 §9), so whether it is a move, which needs a reason, is
+ * judged on the holder it has now. */
 export async function reassign(ctx: Ctx, { id, userId, reason }: In<typeof reassignJob>): Promise<Out<typeof reassignJob>> {
   const tx = serviceTx(ctx);
   const job = await found(tx.select({ number: jobs.number, status: jobs.status, productTypeId: jobs.productTypeId, technicianId: jobs.technicianId }).from(jobs)
@@ -123,6 +124,10 @@ export async function reassign(ctx: Ctx, { id, userId, reason }: In<typeof reass
     throw new AppError('wrong_status', `This job is ${job.status.replaceAll('_', ' ')}, so it can’t be reassigned`);
   }
   if (job.technicianId === `user:${userId}`) throw new AppError('same_technician', 'The job is already with this person');
+  if (job.technicianId !== null && reason === undefined) {
+    throw new AppError('reason_needed', 'This job already has a technician: say why it is moving',
+      [{ path: ['reason'], code: 'reason_needed', message: 'Say why, in your own words' }]);
+  }
   if (await holdsKey(ctx, userId, 'jobs:work') !== true) throw cannotWork();
   const [skill] = await tx.select({ userId: technicians.userId }).from(technicians)
     .innerJoin(technicianSkills, and(eq(technicianSkills.userId, technicians.userId), eq(technicianSkills.productTypeId, job.productTypeId ?? '')))
@@ -130,7 +135,7 @@ export async function reassign(ctx: Ctx, { id, userId, reason }: In<typeof reass
   const outsideRules = skill === undefined;
   await giveJob(ctx, id, userId);
   await alertTechnician(ctx, userId, id, job.number ?? '');
-  await tx.insert(jobEvents).values({ jobId: id, fromStatus: job.status, toStatus: job.status, reason, technicianId: `user:${userId}`, outsideRules });
+  await tx.insert(jobEvents).values({ jobId: id, fromStatus: job.status, toStatus: job.status, reason: reason ?? null, technicianId: `user:${userId}`, outsideRules });
   return { outsideRules };
 }
 
