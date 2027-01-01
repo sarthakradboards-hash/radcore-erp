@@ -15,6 +15,7 @@ import {
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { getSupplierReturn } from '@radcore/lib-purchasing/contract';
 import pg from 'pg';
+import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { renameItem } from './rename-item.ts';
@@ -239,6 +240,24 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
 
   // §8: each line is its own receipt line's, its supplier's, from a rejects place, never more than came in on it less what
   // other returns sent; and a receipt whose goods went back can't be cancelled.
+  // D-036: accepted on arrival, sold, then brought back by the customer into Rejected: it may go back to its supplier, once.
+  it('sends back a unit the customer returned, and not a second time', async () => {
+    const at = await received();
+    const serialNo = at.serials[0];
+    const moved = { itemId: at.itemId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], units: [{ serialNo }] };
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+      outs: [{ ...moved, locationId: at.stores, sourceLineId: randomUUID() }] }), at.staff);
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+      ins: [{ ...moved, locationId: at.rejects, rate: unitPriceString().parse('62000'), unitEvent: 'returned' }] }), at.staff);
+    const send = async () => {
+      const { id } = await draft(at, { serials: [serialNo] });
+      await run((ctx) => postReturn(ctx, { id }), at.staff);
+    };
+    expect(await code(send())).toBe('ok');
+    expect(await unit(serialNo)).toMatchObject({ ownership: 'gone', location_id: null });
+    expect(await code(send())).not.toBe('ok');
+  });
+
   it('refuses another supplier, a sellable place, another batch, and more than came in; and the receipt’s cancel once returned', async () => {
     const at = await received();
     const other = await code(draft(at, { supplierId: at.otherSupplierId }));

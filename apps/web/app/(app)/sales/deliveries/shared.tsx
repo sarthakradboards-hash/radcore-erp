@@ -45,7 +45,10 @@ export function usePlaces(current: string, also?: string, only?: string) {
   if (only === undefined && current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: t('sales.delivery.place.unknown') });
   // A failed read is not "no places": the caller must not clear a saved one on it.
   const failed = places.error !== null && places.items.length === 0;
-  return { options, ready: !places.isPending && !kinds.isPending, failed, retry: places.refetch };
+  // `settled`: the first read has ended. A form waits on this, not `ready`: after a failed read, a second reader of the same
+  // list reads again, `ready` drops, and a form that unmounted on it would mount that reader again for ever.
+  const settled = (!places.isPending || places.isFetchedAfterMount) && (!kinds.isPending || kinds.isFetchedAfterMount);
+  return { options, ready: !places.isPending && !kinds.isPending, settled, failed, retry: places.refetch };
 }
 
 /** Where returned goods go. With a serialised unit ticked, only rejects places: a returned vehicle is held there until it

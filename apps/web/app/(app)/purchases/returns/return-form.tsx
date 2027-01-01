@@ -39,7 +39,7 @@ function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
   const supplierId = useWatch({ control, name: 'supplierId' });
   const onReturn = useWatch({ control, name: 'lines' }).map((l) => l.receiptLineId);
   const placeId = useWatch({ control, name: 'locationId' });
-  // shortcut: the first 200 units in the place; a rejects place holds few.
+  // shortcut: a place holding over 200 units offers only what was rejected; a rejects place holds few.
   const inPlace = useApiList(listStockUnits, { filter: { locationId: placeId } }, { limit: 200, enabled: placeId !== '' });
   // Only to say that there is none: the picker searches the server for the one to add.
   const any = useApiList(listGoodsReceipts, { filter: { supplierId, status: 'posted' } }, { limit: 1, enabled: supplierId !== '' });
@@ -52,8 +52,9 @@ function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
   useEffect(() => { if (seen.current !== supplierId) { seen.current = supplierId; setPicked(null); } }, [supplierId]);
   if (supplierId === '') return <p>{t('purchases.return.pickSupplierFirst')}</p>;
   // A receipt line already on this return isn't offered again: one line each, as the server counts it.
+  const read200 = placeId !== '' && !inPlace.isPending && inPlace.error === null && !inPlace.hasNextPage;
   const offered = (receipt?.lines ?? []).filter((l) => !onReturn.includes(l.id)).flatMap((l) => {
-    const o = returnable(l, inPlace.items);
+    const o = returnable(l, read200 ? inPlace.items : null);
     return o === null ? [] : [{ l, ...o }];
   });
   const units = (receipt?.lines ?? []).some((l) => l.serials.length > 0);
