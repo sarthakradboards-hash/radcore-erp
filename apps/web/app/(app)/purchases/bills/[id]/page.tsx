@@ -18,6 +18,7 @@ import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { AmountsSummary, useNoteStop } from '../../../sales/shared.tsx';
 import { PURCHASE_MESSAGES, showCost, Stale, toHeading } from '../../shared.tsx';
@@ -45,6 +46,7 @@ export default function PurchaseBillPage() {
   // What a step answered (status and number): until a read shows it, the page says it, and a failed refresh brings no step back.
   const [took, setTook] = useState<{ from: string; status: (typeof PURCHASE_BILL_STATUSES)[number]; number: string | null; awaiting: boolean } | null>(null);
   const read = q.data;
+  useCrumb(read === undefined ? null : read.number ?? t('sales.draft'));
   const payment = useBillPayment(read, q);
   // A failed background refresh keeps what's loaded, so an open dialog keeps what's typed.
   const noRate = useNoteStop(read?.amounts.note ?? null);
@@ -66,7 +68,9 @@ export default function PurchaseBillPage() {
             {mayWrite && sees && !held && draft ? <Link className="kit-button" href={`/purchases/bills/${id}/edit`}>{t('purchases.edit')}</Link> : null}
             {draft ? null : <JournalButton table="purchase_bills" id={id} />}
             {mayWrite && sees && !held && draft && !b.awaitingApproval
-              ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('post')}>{t('purchases.bill.post')}</button> : null}
+              ? <button type="button" className={b.fileId === null ? 'kit-button' : 'kit-button kit-button-primary'} onClick={() => setDialog('post')}>{t('purchases.bill.post')}</button> : null}
+            {mayWrite && sees && !held && draft && !b.awaitingApproval && b.fileId === null
+              ? <Link className="kit-button kit-button-primary" href={`/purchases/bills/${id}/edit`}>{t('purchases.bill.attach')}</Link> : null}
             {held ? <Stale refetch={q.refetch} /> : payment.button}
           </>
         )}
@@ -101,7 +105,7 @@ export default function PurchaseBillPage() {
           </>
         )}
         tabsLabel={t('purchases.bill.match')}
-        tabs={[{ key: 'match', label: t('purchases.bill.match'), content: (
+        tabs={[{ key: 'match', label: t('purchases.bill.tab'), content: (
           <>
             <MatchView bill={b} />
             <AmountsSummary number={billNumberText(b.number)} amounts={b.amounts} />

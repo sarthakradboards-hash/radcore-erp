@@ -45,7 +45,7 @@ export const deliveries = {
   'sales.delivery.col.taxable': 'Taxable value',
   'sales.delivery.col.gst': 'GST',
   'sales.delivery.col.value': 'Cost',
-  'sales.delivery.batches': '{n} batch(es)',
+  'sales.delivery.batches.one': '1 batch', 'sales.delivery.batches': '{n} batches',
   'sales.delivery.batchUnknown': 'Batch unknown',
   'sales.delivery.serials': '{n} serial(s)',
   'sales.delivery.noSerials': 'None',
