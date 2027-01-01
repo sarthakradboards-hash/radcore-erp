@@ -68,8 +68,25 @@ describe.skipIf(!url || !superUrl)('lead capture', { timeout: 30_000 }, () => {
     const mine = await as(asha, (ctx) => captureEnquiry(ctx, { phone: mobile(), name: 'Dev', source: 'walk_in', receivedAt: new Date() }));
     await as(sales(await person()), (ctx) => captureEnquiry(ctx, { phone: mobile(), name: 'Om', source: 'walk_in', receivedAt: new Date() }));
     expect(await as(asha, leadCounts)).toEqual({ newToday: 1 });
-    await owner("update radcore.leads set created_at = now() - interval '2 days' where id = $1", [mine.id]);
+    // created_at is stamped by a trigger, so the move is made as a replica, which runs none.
+    const c = await su.connect();
+    try {
+      await c.query('begin');
+      await c.query('set local session_replication_role = replica');
+      await c.query("update radcore.leads set created_at = now() - interval '2 days' where id = $1", [mine.id]);
+      await c.query('commit');
+    } finally {
+      c.release();
+    }
+    // A repeat enquiry to a lead made earlier is not a new lead.
+    const [row] = await owner<{ phone: string }>('select phone from radcore.leads where id = $1', [mine.id]);
+    await as(asha, (ctx) => captureEnquiry(ctx, { phone: row?.phone ?? '', source: 'walk_in', receivedAt: new Date() }));
     expect(await as(asha, leadCounts)).toEqual({ newToday: 0 });
+    // One that no one owns counts only for a holder of leads:unassigned (D-11).
+    const picker: Principal = { ...asha, permissions: ['leads:read', 'leads:unassigned'] };
+    const before = (await as(picker, leadCounts)).newToday;
+    await as(FORM, (ctx) => captureEnquiry(ctx, { phone: mobile(), source: 'form', receivedAt: new Date() }));
+    expect([(await as(picker, leadCounts)).newToday - before, (await as(asha, leadCounts)).newToday]).toEqual([1, 0]);
   });
 
   it('joins a repeat to its lead, however the number is typed, tells the owner and brings the follow-up forward (RC-142)', async () => {

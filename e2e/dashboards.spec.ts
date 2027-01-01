@@ -39,7 +39,7 @@ const invoiced = (label: string) => (page: Page) => tile(page, label).getByRole(
 
 test.beforeAll(async ({ baseURL }) => {
   await seedRole('dash_owner', 'E2E dashboards, owner', ['session:read', 'reports:read', 'payments:read', 'payments:write', 'cost:read', 'locations:read',
-    'stock:read', 'money_accounts:read', 'jobs:read', 'jobs:reports', 'sales:read', 'sales:dashboard', 'employees:read', 'gst:returns', 'journal:read']);
+    'stock:read', 'money_accounts:read', 'jobs:read', 'jobs:reports', 'sales:read', 'sales:dashboard', 'employees:read', 'gst:returns', 'journal:read', 'leads:read']);
   await seedRole('dash_seller', 'E2E dashboards, own sales', ['session:read', 'sales:read', 'sales:dashboard']);
   await seedOwnScope('dash_seller', 'sales:read');
   await seedRole('dash_hr', 'E2E dashboards, HR with pay', ['session:read', 'employees:read', 'pay:read']);
@@ -66,13 +66,14 @@ test('the owner sees every tile, and each is the report’s own figure', async (
   const api = await apiSession(baseURL!, owner.email);
   try {
     await page.goto('/dashboard');
-    for (const label of ['Income', 'Collections', 'To collect', 'To pay', 'Stock value', 'Cash and bank', 'Open service jobs', 'Service revenue', 'Sales today']) {
+    for (const label of ['Income', 'Collections', 'To collect', 'To pay', 'Stock value', 'Cash and bank', 'Open service jobs', 'Service revenue', 'Sales today', 'New leads today']) {
       await expect(tile(page, label), label).toBeVisible();
     }
     const pl = await get<{ totals: { income: string } }>(api, '/reports/profit-and-loss', { from: monthStart, to: today });
     const receipts = await get<{ total: string }>(api, '/payments/receipt-totals', { dates: { from: monthStart, to: today } });
     const owed = await get<{ totals: { balance: string } }>(api, '/reports/ageing', { filter: { side: 'receivable' }, limit: 1 });
     await expect.poll(async () => num(await figure(page, 'Income').textContent()), { timeout: 15_000 }).toBe(num(pl.totals.income));
+    await expect(figure(page, 'New leads today')).toHaveText(/^\d+$/);
     await expect.poll(async () => num(await figure(page, 'Collections').textContent())).toBe(num(receipts.total));
     expect(Number(receipts.total)).toBeGreaterThanOrEqual(1000);
     await expect.poll(async () => num(await figure(page, 'To collect').textContent())).toBe(num(owed.totals.balance));
@@ -266,6 +267,7 @@ test('each linked figure opens a list that adds up to it', async ({ page, baseUR
   await expect(fromBox).toHaveValue('');
 
   await opens(page, '/dashboard', linked('Income'), total('Income'));
+  await opens(page, '/dashboard', invoiced('Sales today'), (p) => foot(p, 'Invoice total'));
   await opens(page, '/dashboard', linked('Collections'), (p) => foot(p, 'Amount'));
   await opens(page, '/dashboard', linked('To collect'), after('Balance'));
   await opens(page, '/dashboard', linked('To pay'), after('Owed'));

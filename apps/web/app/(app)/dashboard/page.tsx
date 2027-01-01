@@ -15,7 +15,7 @@ import { Pii } from '../../../components/ui/masked.tsx';
 import { useApiQuery } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
 import { Bars, ChartCard } from './charts.tsx';
-import { Card, Failed, monthsIn, Note, Opens, Tabs } from './parts.tsx';
+import { Card, Failed, monthsIn, Note, Opens, Parts, Tabs } from './parts.tsx';
 import './dashboard.css';
 
 const PERIODS = ['month', 'last', 'fy'] as const;
@@ -89,8 +89,14 @@ function Today() {
   const note = `${t('dash.asAt', { date: formatDate(today) })}`;
   return (
     <>
-      {permissions.includes('sales:dashboard') ? <Figure tint={3} label={t('dash.soldToday')} href={`/sales/invoices?status=posted&from=${today}&to=${today}`}
-        note={`${t('dash.withGst')} · ${note}`} q={sales} value={() => formatMoney(dec(sales.data!.total).minus(sales.data!.credited).toFixed(2))} /> : null}
+      {permissions.includes('sales:dashboard') ? <Card tint={3} label={t('dash.soldToday')}>
+        {sales.error !== null ? <Failed /> : sales.data === undefined ? null : <>
+          <p className="dash-kpi-value">{formatMoney(dec(sales.data.total).minus(sales.data.credited).toFixed(2))}</p>
+          {/* The figure is net of credit notes, so the invoices' list opens from the invoiced amount (as on Sales). */}
+          <Parts of={sales.data} href={`/sales/invoices?status=posted&from=${today}&to=${today}`} />
+        </>}
+        <Note>{`${t('dash.withGst')} · ${note}`}</Note>
+      </Card> : null}
       {permissions.includes('leads:read') ? <Figure tint={4} label={t('dash.newLeads')} href="/crm/leads" note={note} q={leads} value={() => String(leads.data!.newToday)} /> : null}
     </>
   );

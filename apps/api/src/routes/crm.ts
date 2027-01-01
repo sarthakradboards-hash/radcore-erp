@@ -17,9 +17,9 @@ export default [
   defineRoute(captureLead, captureEnquiry),
   // Before GET /leads/:id, which would otherwise answer for it (Express takes the first match).
   defineRoute(listLeadHolders, leadHolders),
+  defineRoute(getLeadCounts, leadCounts),
   defineRoute(getLead, leadById),
   defineRoute(listLeads, listLeadsPage),
-  defineRoute(getLeadCounts, leadCounts),
   defineRoute(getLeadLists, leadLists),
   defineRoute(createLostReason, addLostReason),
   defineRoute(updateLostReason, changeLostReason),
