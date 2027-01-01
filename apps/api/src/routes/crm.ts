@@ -2,12 +2,12 @@
 import { defineRoute } from '@radcore/lib-platform';
 import {
   addLostReason, addPlan, addQuickReply, assignLeadOwner, captureEnquiry, leadHolders, handOver, heldLeads, changeLostReason, changePlan, changeQuickReply, followUpDone,
-  leadById, leadLists, listLeadsPage, moveLeadStage, putOnPlan, quickReplyText, updateLeadDetails,
+  leadById, leadLists, listLeadsPage, leadCounts, moveLeadStage, putOnPlan, quickReplyText, updateLeadDetails,
   addAdSpend, addCampaign, addLeadSource, adSpendPage, campaignsPage, changeLeadSource, costPerLeadIn, endCampaignNow, leadSourcesList,
   setAsidePage, catchUpMeta, checkMeta,
 } from '@radcore/lib-crm';
 import {
-  assignLead, captureLead, createLostReason, createPlan, createQuickReply, followUpLead, getLead, getLeadLists, listLeadHolders, listLeads, getHeldLeads, handOverLeads, moveLead,
+  assignLead, captureLead, createLostReason, createPlan, createQuickReply, followUpLead, getLead, getLeadCounts, getLeadLists, listLeadHolders, listLeads, getHeldLeads, handOverLeads, moveLead,
   planLead, quickReply, updateLead, updateLostReason, updatePlan, updateQuickReply,
   costPerLead, createCampaign, createLeadSource, endCampaign, listAdSpend, listCampaigns, listLeadSources, listSetAside, recordAdSpend,
   updateLeadSource, catchUpMetaLeads, checkMetaConnection,
@@ -19,6 +19,7 @@ export default [
   defineRoute(listLeadHolders, leadHolders),
   defineRoute(getHeldLeads, heldLeads),
   defineRoute(handOverLeads, handOver),
+  defineRoute(getLeadCounts, leadCounts),
   defineRoute(getLead, leadById),
   defineRoute(listLeads, listLeadsPage),
   defineRoute(getLeadLists, leadLists),

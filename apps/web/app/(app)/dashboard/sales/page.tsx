@@ -8,7 +8,7 @@ import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { ChartCard, StackedBars } from '../charts.tsx';
-import { Card, Failed, Gate, lastMonths, monthName, Note, Opens, Tabs } from '../parts.tsx';
+import { Card, Failed, Gate, lastMonths, monthName, Note, Opens, Parts, Tabs } from '../parts.tsx';
 import '../dashboard.css';
 
 const MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short', year: '2-digit', timeZone: 'UTC' });
@@ -22,11 +22,6 @@ export default function SalesDashboardPage() {
 /** Sales: what was invoiced, less its credit notes. */
 const sales = (of: { total: string; credited: string }) => dec(of.total).minus(of.credited).toFixed(2);
 const NONE = { total: '0.00', credited: '0.00' };
-
-/** Under a sales figure: the invoiced amount, which opens the invoices it adds up, and the credit notes taken off. */
-function Parts({ of, href }: { of: { total: string; credited: string }; href: string }) {
-  return <Note><Opens alone href={href}>{t('dash.invoicedAmount', { amount: formatMoney(of.total) })}</Opens> · {t('dash.creditedAmount', { amount: formatMoney(of.credited) })}</Note>;
-}
 
 function SalesDashboard() {
   const today = indiaDate(new Date());
