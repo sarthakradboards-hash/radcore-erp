@@ -80,6 +80,8 @@ export const dashboard = {
   'dash.draftInvoices': 'Draft invoices',
   'dash.draftDeliveries.one': '1 draft delivery',
   'dash.draftDeliveries.other': '{count} draft deliveries',
+  'dash.toInvoice.one': '1 delivery to invoice',
+  'dash.toInvoice.other': '{count} deliveries to invoice',
   'dash.byStatus': 'Invoices by payment status',
   'dash.s.not_paid': 'Not paid',
   'dash.s.partially_paid': 'Partly paid',

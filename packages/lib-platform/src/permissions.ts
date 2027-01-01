@@ -189,7 +189,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'stock:move', module: 'Stock', label: 'Transfer stock between places, and undo a transfer', records: STOCK_DOCS },
   { key: 'job_work:write', module: 'Stock', label: 'Send goods for job work and receive them back, and undo either', records: JOB_WORK },
   { key: 'stock:count', module: 'Stock', label: 'Count stock and propose adjustments', records: STOCK_DOCS },
-  { key: 'stock:approve', module: 'Stock', label: 'Approve stock counts, adjustments and transfers that need it, and cancel them',
+  { key: 'stock:approve', module: 'Stock', label: 'Approve stock counts and adjustments, and cancel them',
     records: STOCK_DOCS },
   { key: 'locations:write', module: 'Stock', label: 'Add and change locations, switch them off' },
   // HR (M2-14, RAD-92): the employee master. Writing it reaches HR, so it needs the second factor (D-19); reading is a
