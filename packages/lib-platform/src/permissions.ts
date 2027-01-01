@@ -56,7 +56,8 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'items:write', module: 'Items', label: 'Add and change items and their categories' },
   { key: 'parties:read', module: 'Parties', label: 'See customers, dealers, franchisees and suppliers' },
   { key: 'parties:write', module: 'Parties', label: 'Add and change parties' },
-  { key: 'parties:contact', module: 'Parties', label: 'See customers’ and suppliers’ contact details', allOnly: true, unmasks: true },
+  { key: 'parties:contact', module: 'Parties', label: 'See customers’, dealers’ and franchisees’ contact details', allOnly: true, unmasks: true },
+  { key: 'suppliers:contact', module: 'Parties', label: 'See suppliers’ contact details', allOnly: true, unmasks: true },
   { key: 'parties:manage', module: 'Parties', label: 'Set a party’s credit days and credit limit', secondFactor: true },
   { key: 'accounts:write', module: 'Journal', label: 'Change the chart of accounts: codes, and switching accounts off and on' },
   // The accounts a payment may name, for a screen's picker (RAD-116, the architect): no balance, so no second factor.
