@@ -5,7 +5,7 @@
 // the limits waits as a draft for an owner's approval (RC-114). A posted payment is frozen, and cancelled only by a
 // mirror entry dated the cancellation's day. Each test uses parties of its own.
 import { randomUUID } from 'node:crypto';
-import { cancelPayment, cashLimitSpec, supplierPaymentSpec, heldLeft, openFinancialYear, recordHeldReceipt, recordPayment, refundHeld } from '@radcore/lib-accounts';
+import { cancelPayment, cashLimitSpec, getPaymentById, listPaymentsPage, supplierPaymentSpec, heldLeft, openFinancialYear, recordHeldReceipt, recordPayment, refundHeld } from '@radcore/lib-accounts';
 import { recordPaymentContract } from '@radcore/lib-accounts/contract';
 import { moneyString, requestFor } from '@radcore/lib-common';
 import { AppError, decideApproval, listPendingApprovals, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -362,6 +362,10 @@ describe.skipIf(!url || !superUrl)('receipts, payments and refunds', { timeout: 
     const asked = (await su.query<{ id: string; kind: string; version_digest: string }>(
       'select id, kind, version_digest from radcore.approvals where record_id = any($1::uuid[]) order by created_at', [[split.id, cash.id]])).rows;
     expect(asked.map((a) => a.kind)).toEqual(['supplier-payment', 'supplier-payment']);
+    // Both reads say it waits, so nobody pays the bill twice.
+    const { items } = await run((ctx) => listPaymentsPage(ctx, { limit: 50, filter: { partyId: supplier, status: 'draft' } }));
+    expect(items.map((i) => i.awaitingApproval)).toEqual([true, true]);
+    expect((await run((ctx) => getPaymentById(ctx, { id: split.id }))).awaitingApproval).toBe(true);
     const approve = (who: Principal) => code(as(who)((ctx) => decideApproval(ctx, supplierPaymentSpec, asked[0]?.id ?? '',
       { decision: 'approve', versionHash: asked[0]?.version_digest ?? '' })));
     expect([await approve(other), await approve(owner)]).toEqual(['forbidden', 'ok']);

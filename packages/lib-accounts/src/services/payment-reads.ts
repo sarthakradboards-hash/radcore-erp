@@ -8,7 +8,11 @@ import { and, asc, count, desc, eq, inArray, sum as sumOf } from 'drizzle-orm';
 import type { getPaymentContract, getReceiptTotals, listPaymentsContract } from '../contract.ts';
 import { paymentUsed } from './allocations.ts';
 import { listFilterOf } from './list-filter.ts';
-import { cashLimitSpec } from './payments.ts';
+import { cashLimitSpec, supplierPaymentSpec } from './payments.ts';
+
+/** Which of these drafts waits, for cash past the limit or a supplier paid past it (D-050). */
+const waitingOf = async (ctx: Ctx, ids: readonly string[]) =>
+  new Set([...await awaitingApproval(ctx, cashLimitSpec, ids), ...await awaitingApproval(ctx, supplierPaymentSpec, ids)]);
 
 type Row = Out<typeof listPaymentsContract>['items'][number];
 
@@ -56,7 +60,7 @@ export async function listPaymentsPage(ctx: Ctx, input: In<typeof listPaymentsCo
   )).orderBy(desc(payments.businessDate), desc(payments.createdAt), desc(payments.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.businessDate, at: r.recordedAt, id: r.id }));
   const left = await leftOf(ctx, page.filter((r) => r.status === 'posted' && r.kind !== 'refund'));
-  const waiting = await awaitingApproval(ctx, cashLimitSpec, page.filter((r) => r.status === 'draft').map((r) => r.id));
+  const waiting = await waitingOf(ctx, page.filter((r) => r.status === 'draft').map((r) => r.id));
   return { items: page.map((r) => ({ ...shown(r), left: left.get(r.id) ?? null, awaitingApproval: waiting.has(r.id) })), next };
 }
 
@@ -72,7 +76,7 @@ export async function getPaymentById(ctx: Ctx, { id }: In<typeof getPaymentContr
   const reversed = new Set(applied.flatMap((a) => (a.reversesId === null ? [] : [a.reversesId])));
   const live = applied.filter((a) => a.direction === 'apply' && !reversed.has(a.id));
   const used = await paymentUsed(ctx, id);
-  const waiting = await awaitingApproval(ctx, cashLimitSpec, row.status === 'draft' ? [id] : []);
+  const waiting = await waitingOf(ctx, row.status === 'draft' ? [id] : []);
   return {
     ...shown(row), awaitingApproval: waiting.has(id), narration: row.narration, cancelReason: row.cancelReason,
     allocations: live.map((a) => ({ id: a.id, documentTable: a.documentTable, documentId: a.documentId, amount: roundMoney(a.amount),

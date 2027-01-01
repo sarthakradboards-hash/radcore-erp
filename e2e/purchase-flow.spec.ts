@@ -319,79 +319,84 @@ async function theirBill(page: Page, n: number | string, total: string, gstin = 
   await expect(page.getByText('Their bill is attached. Choose another file to replace it.')).toBeVisible();
 }
 
-test('create bill from the first receipt: only its goods, confirmed, then the payment registered', async ({ page, pageProblems }) => {
-  await page.goto(run.receipt);
-  await page.getByRole('link', { name: 'Create bill' }).click();
-  await expect(page).toHaveURL(/\/purchases\/bills\/new\?orderId=.*&receiptId=/);
-  await expect(page.getByRole('combobox', { name: 'Supplier' })).toHaveValue(SUPPLIER);
-  // The receipt's 2, not the order's 3: the other receipt's goods are not on this bill.
-  await expect(page.getByRole('group', { name: /^Line \d+: / })).toHaveCount(1);
-  await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
-  await expect(line(page).getByLabel(/^Billed rate/)).toHaveValue('10000.00');
-  // The order's section and note follow its only line, with nothing under them, so this bill leaves them out; a note is added here (RAD-228).
-  await expect(page.getByText('Left out: 1 section with nothing billed under it')).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Section heading' })).toHaveCount(0);
-  await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toHaveCount(0);
-  await btn(page, 'Add a note').click();
-  await page.getByRole('textbox', { name: 'Note', exact: true }).fill(NOTE);
-  // 2 x 10,000.00 = 20,000.00, GST 18%: 23,600.00
-  await theirBill(page, 1, '23600.00');
-  // The server's working shows before anything is saved (RAD-277), and another GSTIN is said at once.
-  await expect(page.getByRole('region', { name: 'Worked out from the lines' })).toContainText('₹23,600.00');
-  await page.getByLabel('Supplier’s GSTIN').fill(GSTIN);
-  await expect(page.getByText('This differs from the one on file')).toBeVisible();
-  await page.getByLabel('Supplier’s GSTIN').fill(NEW_GSTIN);
-  await expectAccessible(page);
-  await narrow(page); // the form with its supplier picked fits 320 px
-  await btn(page, 'Save the draft').click();
-  await expect(page).toHaveURL(/\/purchases\/bills\/[0-9a-f-]{36}$/);
-  run.bill = new URL(page.url()).pathname;
-  await expect(bar(page)).toHaveText(['Draft (now)', 'Posted']);
-  const match = page.getByRole('region', { name: 'Goods against their purchase orders and receipts' }).getByRole('row').nth(1);
-  await expect(match).toContainText(ITEM);
-  await expect(match).toContainText('Received');
-  await expect(match).toContainText('Within tolerance');
-  const texts = page.getByRole('table', { name: 'Sections and notes' });
-  await expect(texts).toContainText(NOTE);
-  await expect(texts).not.toContainText(SECTION);
-  await expect(btn(page, 'Register payment')).toHaveCount(0);
-  await narrow(page);
-  await noSwipe(page);
+// The owner: a supplier paid 23,600.00 by anyone else waits for the Owner's approval (D-050).
+test.describe('the first bill', () => {
+  test.use({ storageState: stateFor('owner') });
 
-  // Confirmed, and the refresh after it fails: Confirm doesn't come back and focus is on the heading.
-  const restore = await dropReads(page, run.bill, 'bills');
-  await btn(page, 'Confirm').click();
-  await dialog(page).getByRole('button', { name: 'Confirm' }).click();
-  await expect(dialog(page)).toHaveCount(0);
-  await expect(btn(page, 'Confirm')).toHaveCount(0);
-  // The page says it is posted, with its number, and offers no Edit, Delete or Cancel.
-  await expect(heading(page)).toHaveText(/^Purchase bill \S+/);
-  await expect(bar(page)).toHaveText(['Draft (done)', 'Posted (now)']);
-  await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
-  await notOffered(page, 'Delete', 'Cancel', 'Cancel it');
-  await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
-  await expect(heading1(page)).toBeFocused();
-  await restore();
-  // The payment's own notice has a retry too; this one is the page's.
-  await page.getByRole('button', { name: 'Try again', exact: true }).first().click();
-  dropped(pageProblems);
-  await expect(heading(page)).toHaveText(/^Purchase bill \S+/);
-  await expect(bar(page)).toHaveText(['Draft (done)', 'Posted (now)']);
-  await expect(fact(page, 'Amount due')).toHaveText('₹23,600.00');
+  test('create bill from the first receipt: only its goods, confirmed, then the payment registered', async ({ page, pageProblems }) => {
+    await page.goto(run.receipt);
+    await page.getByRole('link', { name: 'Create bill' }).click();
+    await expect(page).toHaveURL(/\/purchases\/bills\/new\?orderId=.*&receiptId=/);
+    await expect(page.getByRole('combobox', { name: 'Supplier' })).toHaveValue(SUPPLIER);
+    // The receipt's 2, not the order's 3: the other receipt's goods are not on this bill.
+    await expect(page.getByRole('group', { name: /^Line \d+: / })).toHaveCount(1);
+    await expect(line(page).getByLabel('Quantity')).toHaveValue('2');
+    await expect(line(page).getByLabel(/^Billed rate/)).toHaveValue('10000.00');
+    // The order's section and note follow its only line, with nothing under them, so this bill leaves them out; a note is added here (RAD-228).
+    await expect(page.getByText('Left out: 1 section with nothing billed under it')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Section heading' })).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: 'Note', exact: true })).toHaveCount(0);
+    await btn(page, 'Add a note').click();
+    await page.getByRole('textbox', { name: 'Note', exact: true }).fill(NOTE);
+    // 2 x 10,000.00 = 20,000.00, GST 18%: 23,600.00
+    await theirBill(page, 1, '23600.00');
+    // The server's working shows before anything is saved (RAD-277), and another GSTIN is said at once.
+    await expect(page.getByRole('region', { name: 'Worked out from the lines' })).toContainText('₹23,600.00');
+    await page.getByLabel('Supplier’s GSTIN').fill(GSTIN);
+    await expect(page.getByText('This differs from the one on file')).toBeVisible();
+    await page.getByLabel('Supplier’s GSTIN').fill(NEW_GSTIN);
+    await expectAccessible(page);
+    await narrow(page); // the form with its supplier picked fits 320 px
+    await btn(page, 'Save the draft').click();
+    await expect(page).toHaveURL(/\/purchases\/bills\/[0-9a-f-]{36}$/);
+    run.bill = new URL(page.url()).pathname;
+    await expect(bar(page)).toHaveText(['Draft (now)', 'Posted']);
+    const match = page.getByRole('region', { name: 'Goods against their purchase orders and receipts' }).getByRole('row').nth(1);
+    await expect(match).toContainText(ITEM);
+    await expect(match).toContainText('Received');
+    await expect(match).toContainText('Within tolerance');
+    const texts = page.getByRole('table', { name: 'Sections and notes' });
+    await expect(texts).toContainText(NOTE);
+    await expect(texts).not.toContainText(SECTION);
+    await expect(btn(page, 'Register payment')).toHaveCount(0);
+    await narrow(page);
+    await noSwipe(page);
 
-  const pay = page.getByRole('dialog', { name: 'Register payment' });
-  await btn(page, 'Register payment').click();
-  await expect(pay.getByLabel('Amount')).toHaveValue('23600.00');
-  const account = pay.getByLabel('Money account');
-  const bank = (await account.locator('option', { hasText: /bank/i }).first().textContent())!;
-  await account.selectOption({ label: bank });
-  await expectAccessible(page);
-  await pay.getByRole('button', { name: 'Register payment' }).click();
-  await expect(pay).toHaveCount(0);
-  await expect(heading1(page)).toBeFocused();
-  await expect(fact(page, 'Amount due')).toHaveText('₹0.00');
-  await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
-  await expect(btn(page, 'Register payment')).toHaveCount(0);
+    // Confirmed, and the refresh after it fails: Confirm doesn't come back and focus is on the heading.
+    const restore = await dropReads(page, run.bill, 'bills');
+    await btn(page, 'Confirm').click();
+    await dialog(page).getByRole('button', { name: 'Confirm' }).click();
+    await expect(dialog(page)).toHaveCount(0);
+    await expect(btn(page, 'Confirm')).toHaveCount(0);
+    // The page says it is posted, with its number, and offers no Edit, Delete or Cancel.
+    await expect(heading(page)).toHaveText(/^Purchase bill \S+/);
+    await expect(bar(page)).toHaveText(['Draft (done)', 'Posted (now)']);
+    await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
+    await notOffered(page, 'Delete', 'Cancel', 'Cancel it');
+    await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
+    await expect(heading1(page)).toBeFocused();
+    await restore();
+    // The payment's own notice has a retry too; this one is the page's.
+    await page.getByRole('button', { name: 'Try again', exact: true }).first().click();
+    dropped(pageProblems);
+    await expect(heading(page)).toHaveText(/^Purchase bill \S+/);
+    await expect(bar(page)).toHaveText(['Draft (done)', 'Posted (now)']);
+    await expect(fact(page, 'Amount due')).toHaveText('₹23,600.00');
+
+    const pay = page.getByRole('dialog', { name: 'Register payment' });
+    await btn(page, 'Register payment').click();
+    await expect(pay.getByLabel('Amount')).toHaveValue('23600.00');
+    const account = pay.getByLabel('Money account');
+    const bank = (await account.locator('option', { hasText: /bank/i }).first().textContent())!;
+    await account.selectOption({ label: bank });
+    await expectAccessible(page);
+    await pay.getByRole('button', { name: 'Register payment' }).click();
+    await expect(pay).toHaveCount(0);
+    await expect(heading1(page)).toBeFocused();
+    await expect(fact(page, 'Amount due')).toHaveText('₹0.00');
+    await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
+    await expect(btn(page, 'Register payment')).toHaveCount(0);
+  });
 });
 
 test('the second bill starts with only what is left; a quantity typed too high is refused, a price past the tolerance waits for approval', async ({ page, pageProblems }) => {
