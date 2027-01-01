@@ -16,7 +16,9 @@ import { SALES_MESSAGES } from './shared.tsx';
 const nothing = z.object({});
 
 export function OverrideConfirm({ open, onOpenChange, title, body, action, overrideBody, overrideAction, onConfirm, onAskOverride,
-  messages = SALES_MESSAGES, customerHref }: {
+  messages = SALES_MESSAGES, customerHref, waiting = false }: {
+  /** An override is already asked for and undecided: it isn't offered again. */
+  waiting?: boolean;
   open: boolean; onOpenChange: (open: boolean) => void; title: string; body: string; action: string;
   overrideBody: string; overrideAction: string;
   /** Runs the action; what it returns is said to screen readers. */
@@ -63,7 +65,7 @@ export function OverrideConfirm({ open, onOpenChange, title, body, action, overr
       </Form>
       {!noAddress || customerHref === undefined ? null : customerHref === null ? <p>{t('sales.invoice.err.customerAsk')}</p>
         : <p><Link href={customerHref}>{t('sales.invoice.err.customerLink')}</Link></p>}
-      {needsOverride ? (
+      {needsOverride && waiting ? <p>{t('sales.order.override.pending')}</p> : needsOverride ? (
         <div>
           <p>{overrideBody}</p>
           {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
