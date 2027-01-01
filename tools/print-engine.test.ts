@@ -78,16 +78,16 @@ describe('the print engine', () => {
   }, 60_000);
 
   it('draws Kannada: every letter, sign and digit has a glyph, regular and bold, on A4 and the roll (D-091)', async () => {
-    // Modern Kannada, U+0C80..0CEF less the historic and rare marks (ಀ ಁ ಄ ಼ ಽ ೄ, the length marks, ೝ ೞ ೠ..ೣ).
-    const all = [...Array(0x70).keys()].map((i) => String.fromCodePoint(0xc80 + i)).filter((c) => /\p{Script=Kannada}/u.test(c) && !'ಀಁ಄಼ಽೄೕೖೝೞೠೡೢೣ'.includes(c)).join(' ');
+    // Modern Kannada, U+0C80..0CEF less the historic and rare marks (ಀ ಁ ಄ ಼ ಽ ೄ, the length marks, ೜ ೝ ೞ ೠ..ೣ).
+    const all = [...Array(0x70).keys()].map((i) => String.fromCodePoint(0xc80 + i)).filter((c) => /\p{Script=Kannada}/u.test(c) && !'ಀಁ಄಼ಽೄೕೖ೜ೝೞೠೡೢೣ'.includes(c)).join(' ');
     const words = 'ಕರ್ನಾಟಕ ಬೆಂಗಳೂರು ಮೋಟಾರ್ಸ್ ಕೃಷ್ಣ ಶ್ರೀ ಕ್ಷೇತ್ರ ಜ್ಞಾನ ಸ್ಕೂಟರ್ ಕೊಡು ಕೋಟೆ ಕೈ';
     const doc: PrintBlock[] = [{ kind: 'heading', text: words }, { kind: 'text', text: all }, { kind: 'text', text: all, bold: true },
       { kind: 'text', text: words }, { kind: 'text', text: words, bold: true }];
     for (const paper of ['a4', 'thermal80'] as const) {
       const pdf = await pool().render(doc, paper, 'ಕನ್ನಡ');
-      // A split vowel sign (ೀ ೇ ೈ ೊ ೋ) is mapped by its parts or whole, so compare decomposed on both sides.
-      const mapped = new Set(streams(pdf).flatMap((s) => [...s.matchAll(/<([0-9a-f ]+)>/gi)].flatMap((m) => (m[1] ?? '').split(' ')
-        .flatMap((x) => [...String.fromCodePoint(Number.parseInt(x, 16) || 0).normalize('NFD')]))));
+      // A split vowel sign (ೀ ೇ ೈ ೊ ೋ) is mapped by its parts or whole, so compare decomposed on both sides. A ligature's entry runs its code points together, four hex digits each.
+      const mapped = new Set(streams(pdf).flatMap((s) => [...s.matchAll(/<([0-9a-f ]+)>/gi)].flatMap((m) => (m[1]?.match(/[0-9a-f]{4}/gi) ?? [])
+        .flatMap((x) => [...String.fromCharCode(Number.parseInt(x, 16)).normalize('NFD')]))));
       expect([paper, [...`${all}${words}`.normalize('NFD')].filter((c) => c !== ' ' && !mapped.has(c))]).toEqual([paper, []]);
       expect(pages(pdf).length).toBe(1);
     }
