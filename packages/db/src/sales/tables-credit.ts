@@ -79,7 +79,10 @@ export const creditNoteLines = radcoreTable('credit_note_lines', {
   cost: money(),
   // Its invoice line's supply kind, copied at posting with the rate (ADR-010 §2, RAD-154); null only on a draft.
   supplyKind: text(),
+  // The item's name as the line posted (D-066), stamped by stamp_item_name with the posted figures.
+  itemName: text(),
 }, (t) => [
+  check('ck_credit_note_lines_item_name', sql`(${t.itemName} is null) = (${t.gstRate} is null)`),
   check('ck_credit_note_lines_source', sql`num_nonnulls(${t.invoiceLineId}, ${t.openingInvoiceLineId}) = 1`),
   check('ck_credit_note_lines_supply_kind', sql`(${t.supplyKind} is null) = (${t.gstRate} is null)
     and (${t.supplyKind} is null or ${t.supplyKind} in ('taxable', 'nil', 'exempt', 'non_gst'))`),
