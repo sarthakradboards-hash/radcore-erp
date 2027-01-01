@@ -52,3 +52,23 @@ export const decideLeave = defineContract({
     .refine((v) => v.decision === 'approve' || (v.reason ?? '') !== '', { message: 'Say why', path: ['reason'] }),
   output: z.object({}), errors: ['not_your_team', 'own_request', 'not_pending', 'leave_short', 'month_closed', 'day_marked'],
 });
+
+export const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'] as const;
+/** GET /hr/employees/:id/time-off (D-090): the company's weekly off, this person's own by the day it starts (newest
+ * first, null: none), and each leave type's days a year with this person's own, if any. */
+export const timeOff = defineContract({
+  method: 'GET', path: '/hr/employees/:id/time-off', auth: 'session', perm: 'employees:read', tx: read, input: z.object({ id: idString() }),
+  output: z.object({ company: z.enum(WEEKDAYS), offs: z.array(z.object({ fromDay: dateString(), weekday: z.enum(WEEKDAYS).nullable() })),
+    leave: z.array(z.object({ typeId: idString(), name: z.string(), daysAYear: z.number(), own: z.number().nullable() })) }),
+});
+/** POST /hr/employees/:id/weekly-off: from a day on; the same day again corrects it. */
+export const setWeeklyOff = defineContract({
+  method: 'POST', path: '/hr/employees/:id/weekly-off', auth: 'session', perm: 'employees:write', tx: write,
+  input: z.object({ id: idString(), fromDay: dateString().refine((d) => d >= '2020-01-01', 'Choose a date from 2020 on'), weekday: z.enum(WEEKDAYS).nullable() }),
+  output: z.object({}), errors: ['month_closed'],
+});
+/** POST /hr/employees/:id/leave-days: this person's days a year of a type; null goes back to the type's. */
+export const setLeaveDays = defineContract({
+  method: 'POST', path: '/hr/employees/:id/leave-days', auth: 'session', perm: 'employees:write', tx: write,
+  input: z.object({ id: idString(), typeId: idString(), days: days().nullable() }), output: z.object({}),
+});

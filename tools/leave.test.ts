@@ -166,4 +166,31 @@ describe.skipIf(!url || !superUrl)('attendance', () => {
     expect(lapse).toBeLessThan(0);
     expect(through).toBe(90);
   });
+
+  it("follows a person's own weekly off and leave days (D-090), and refuses a change into a closed month", async () => {
+    const hrPerson = await staff('hr');
+    const worker = await staff('stores', hrPerson.employee);
+    const earned = await grant(worker.employee);
+    const url = `/hr/employees/${worker.employee}`;
+    await serve(hrPerson.principal, async (call) => {
+      expect((await call('POST', `${url}/weekly-off`, { fromDay: '2026-03-01', weekday: 'wednesday' })).status).toBe(200);
+      expect((await call('POST', `${url}/leave-days`, { typeId: earned, days: 24 })).status).toBe(200);
+      expect((await call('GET', `${url}/time-off${q({ id: worker.employee })}`)).body['offs']).toEqual([{ fromDay: '2026-03-01', weekday: 'wednesday' }]);
+    });
+    // 2026-03-04 is a Wednesday, now off; Sunday the 8th is a working day.
+    await serve(worker.principal, async (call) => {
+      const ask = (day: string) => call('POST', '/me/leave', { typeId: earned, fromDay: day, toDay: day, half: false });
+      expect((await ask('2026-03-04')).body['code']).toBe('no_working_days');
+      expect((await ask('2026-03-08')).status).toBe(200);
+      const days = (await call('GET', `/hr/attendance/days${q({ employeeId: worker.employee, month: '2026-03' })}`)).body['days'] as { day: string; status: string }[];
+      expect(['2026-03-01', '2026-03-04', '2026-03-08'].map((d) => days.find((x) => x.day === d)?.status)).toEqual(['absent', 'weekly_off', 'absent']);
+    });
+    await runInTransaction(db, WRITE, { kind: 'system', name: 'test', permissions: [] }, randomUUID(), (ctx) => accrueMonth(ctx, '2026-11-30'));
+    const got = await su.query<{ halves: number }>(`select halves from radcore.leave_ledger where employee_id = $1 and type_id = $2 and period = '2026-11'`, [worker.employee, earned]);
+    expect(got.rows[0]?.halves).toBe(4);
+    await su.query(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.month_locks (month, closed, employee_id) select '2026-05', true, $1 from p`, [worker.employee]);
+    await serve(hrPerson.principal, async (call) =>
+      expect((await call('POST', `${url}/weekly-off`, { fromDay: '2026-04-01', weekday: null })).body['code']).toBe('month_closed'));
+  });
 });

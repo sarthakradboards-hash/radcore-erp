@@ -60,3 +60,27 @@ export const leaveRequests = radcoreTable('leave_requests', {
   check('ck_leave_requests_range', sql`${t.toDay} >= ${t.fromDay} and (not ${t.half} or ${t.toDay} = ${t.fromDay})`),
   check('ck_leave_requests_halves', sql`${t.halves} > 0 and ${t.unpaidHalves} between 0 and ${t.halves}`),
 ]);
+
+/** A person's own weekly off from a day on (D-090); `weekday` null is none. The latest row on or before a day decides it,
+ * and with no row the company's setting does. */
+export const employeeWeeklyOffs = radcoreTable('employee_weekly_offs', {
+  id: id(),
+  employeeId: uuid().notNull().references(() => employees.id, { onDelete: 'restrict' }),
+  fromDay: date({ mode: 'string' }).notNull(),
+  weekday: text(),
+}, (t) => [
+  uniqueIndex('ux_employee_weekly_offs_day').on(t.employeeId, t.fromDay),
+  check('ck_employee_weekly_offs_weekday', sql`${t.weekday} in ('sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday')`),
+]);
+
+/** A person's own days a year of a leave type (D-090), over the type's quota; 0 gives none, null goes back to the type's. */
+export const employeeLeaveDays = radcoreTable('employee_leave_days', {
+  id: id(),
+  employeeId: uuid().notNull().references(() => employees.id, { onDelete: 'restrict' }),
+  typeId: uuid().notNull().references(() => leaveTypes.id, { onDelete: 'restrict' }),
+  days: integer(),
+}, (t) => [
+  uniqueIndex('ux_employee_leave_days_type').on(t.employeeId, t.typeId),
+  index('ix_employee_leave_days_type').on(t.typeId),
+  check('ck_employee_leave_days_days', sql`${t.days} between 0 and 366`),
+]);
