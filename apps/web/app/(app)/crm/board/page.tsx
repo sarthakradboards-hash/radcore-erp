@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { Menu } from '../../../../components/ui/dialog/menu.tsx';
+import { PageHead } from '../../../../components/ui/page/page-head.tsx';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { announce, later } from '../../../../components/ui/live-region.tsx';
@@ -139,9 +140,7 @@ export default function LeadBoardPage() {
   };
   return (
     <>
-      <h1>{t('crm.board.title')}</h1>
-      <ViewSwitch on="board" />
-      <p>{t('crm.board.intro')}</p>
+      <PageHead title={t('crm.board.title')} intro={t('crm.board.intro')} actions={<ViewSwitch on="board" />} />
       <div className="admin-toolbar">
         <ChoiceButtons<Whose> label={t('crm.leads.whose')} value={whose} onChange={setWhose} options={[
           { value: 'all', label: t('crm.leads.whose.all') }, { value: 'me', label: t('crm.leads.whose.mine') },

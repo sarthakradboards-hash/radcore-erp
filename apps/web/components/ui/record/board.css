@@ -12,6 +12,8 @@
 .board-card { background: var(--surface-raised); border-radius: var(--radius-sm); padding: var(--space-2); margin-bottom: var(--space-2); }
 .board-card[draggable="true"] { cursor: grab; }
 .board-card p { margin: 0.125rem 0; }
+/* A long time left wraps rather than leaving its card (RAD-278). */
+.board-card .time-left { white-space: normal; }
 .view-switch { display: flex; gap: var(--space-1); }
 .view-switch a { display: inline-flex; align-items: center; text-decoration: none; }
 .view-switch a[aria-current] { background: var(--surface-selected); font-weight: 700; }

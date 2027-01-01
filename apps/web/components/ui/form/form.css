@@ -65,7 +65,8 @@ div.kit-field[data-required] > label::after, .kit-field[data-required] > legend:
 .kit-button {
   min-block-size: var(--btn-h);
   min-inline-size: var(--tap);
-  padding: 0 var(--space-4);
+  /* Room above and below words that wrap onto a second line. */
+  padding: var(--space-1) var(--space-4);
   border-radius: var(--radius-sm);
   font-weight: 600;
   cursor: pointer;

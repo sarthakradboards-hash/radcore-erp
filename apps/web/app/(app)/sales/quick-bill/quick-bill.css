@@ -44,10 +44,13 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 .bill-body { flex: 1; min-block-size: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-content: start; padding: var(--space-1); }
 
 /* A line: its name and remove, three boxes, its amount, then the stock choice. */
-.bill-line > legend, .bill-pay > legend { float: inline-start; grid-column: 1; align-self: center; padding: 0; overflow-wrap: anywhere; }
+/* A line's and a payment's name are drawn by their own span, the legend left to screen readers: WebKit ignores a float in a
+   grid, and drew the legend on the fieldset's top edge. */
+.bill-name { grid-column: 1; align-self: center; overflow-wrap: anywhere; font-weight: 600; }
 /* The × has its own cell of the grid: placed absolutely in a fieldset, WebKit draws it lower, over the boxes. */
 .bill-line { display: grid; grid-template-columns: minmax(0, 1fr) var(--tap); }
 .bill-line > * { grid-column: 1 / -1; }
+.bill-line > .bill-name { grid-column: 1; }
 .bill-line > .bill-x { grid-area: 1 / 2; }
 .bill-x { inline-size: var(--tap); block-size: var(--tap); padding: 0; border: 0; border-radius: var(--radius-sm);
   background: none; color: var(--text-muted); font-size: var(--text-lg); line-height: 1; cursor: pointer; }
@@ -81,7 +84,7 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 .bill-pay > .bill-x { grid-area: 1 / 3; }
 /* On a phone the amount has its own row, so a large one isn't cut. */
 @media (max-width: 30rem) {
-  .bill-pay > legend { grid-column: 1 / 3; }
+  .bill-pay > .bill-name { grid-column: 1 / 3; }
   .bill-pay > .kit-field:first-of-type { grid-area: 2 / 1 / 3 / -1; }
 }
 .bill-pay input, .bill-pay select { inline-size: 100%; min-inline-size: 0; }
