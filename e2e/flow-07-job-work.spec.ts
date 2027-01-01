@@ -60,7 +60,7 @@ test.beforeAll(async () => {
   const pool = new pg.Pool({ connectionString: APP_URL, max: 3 });
   try {
     const staff: Principal = { kind: 'user', userId: randomUUID(), ownScope: [],
-      permissions: ['parties:write', 'parties:manage', 'parties:contact', 'items:write', 'locations:write', 'gst:write', 'cost:read'] };
+      permissions: ['parties:write', 'parties:manage', 'parties:contact', 'suppliers:contact', 'items:write', 'locations:write', 'gst:write', 'cost:read'] };
     await runInTransaction(createDatabase(pool), { readOnly: false, isolation: 'read committed' }, staff, randomUUID(), async (ctx: Ctx) => {
       await openFinancialYear(ctx, today());
       WORKER.id = (await addParty(ctx, { name: WORKER.name, kinds: ['supplier'], gstin: null, pan: null, composition: false, stateCode: '27',
@@ -118,8 +118,9 @@ test.describe('stores, sending goods out', () => {
   });
 });
 
-test.describe('stores, receiving the work back', () => {
-  test.use({ storageState: stateFor('stores') });
+test.describe('admin, receiving the work back', () => {
+  // Admin: the values this screen shows need cost:read, which stores doesn't hold (RAD-278).
+  test.use({ storageState: stateFor('admin') });
 
   test('records 4 panels made, 8 sheets used, 1 sent back and 1 lost: the challan closes and the panels are priced', async ({ page, request }) => {
     await page.goto(run.challanUrl);
