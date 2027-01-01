@@ -1,6 +1,6 @@
 // Who bought a delivered unit, for its page (RAD-273): its delivery and the posted invoice that billed the line.
 import { deliveries, deliveryLines, invoiceLines, invoices, salesTx } from '@radcore/db/sales';
-import { partyNames } from '@radcore/lib-accounts';
+import { isFranchisee, partyNames } from '@radcore/lib-accounts';
 import type { Ctx } from '@radcore/lib-platform';
 import { and, asc, eq } from 'drizzle-orm';
 
@@ -26,4 +26,14 @@ export async function unitBuyer(ctx: Ctx, deliveryLineId: string): Promise<{ hid
     invoice: invoice === null ? null : { id: invoice.id, number: invoice.number },
     delivery: delivery === null ? null : { id: delivery.id, number: delivery.number },
   };
+}
+
+/** The date of the invoice that sold this delivered line to a franchise; null if it isn't billed, or not to one (D-054). */
+export async function franchiseBilledOn(ctx: Ctx, deliveryLineId: string): Promise<string | null> {
+  // Only who records riders, or may read sales, learns a sale was a franchise's.
+  if (!ctx.can('units:register') && !ctx.can('sales:read')) return null;
+  const [billed] = await salesTx(ctx).select({ on: invoices.businessDate, partyId: invoices.partyId })
+    .from(invoiceLines).innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
+    .where(and(eq(invoiceLines.deliveryLineId, deliveryLineId), eq(invoices.status, 'posted'))).orderBy(asc(invoices.businessDate)).limit(1);
+  return billed !== undefined && await isFranchisee(ctx, billed.partyId) ? billed.on : null;
 }
