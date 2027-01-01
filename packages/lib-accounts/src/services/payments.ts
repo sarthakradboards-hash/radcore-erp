@@ -31,6 +31,12 @@ export const CASH_PAYMENT_LIMIT = defineSetting('accounts.cash_payment_limit', m
   description: 'A party’s cash payments and refunds in a day past this wait for an owner’s approval (section 40A(3)).',
   input: { kind: 'money' },
 });
+/** D-050: a supplier paid past this in a day, by any method, asks the Owner. */
+export const SUPPLIER_PAYMENT_LIMIT = defineSetting('accounts.supplier_limit', moneyString(), roundMoney('10000'), {
+  label: 'Paid to a supplier in a day',
+  description: 'A supplier’s payments in a day past this, cash or not, wait for the Owner’s approval.',
+  input: { kind: 'money' },
+});
 /** The days a bill may stay unpaid for a party with no credit days of its own (Sarthak: "keep it dynamic"; the
  * architect on RAD-111): 0 by default, so its bills are due the day they're made. The sale checks read it (M3-07), and
  * M3-15 will. */
@@ -167,6 +173,21 @@ async function pastCashLimit(ctx: Ctx, p: { id: string; kind: string; partyId: s
   return sum([...earlier.map((e) => e.amount), p.amount]).gte(ctx.settings.get(CASH_RECEIPT_LIMIT));
 }
 
+const isOwner = (ctx: Ctx) => ctx.principal.kind === 'user' && ctx.principal.role === 'owner';
+
+/** D-050: whether this payment, with the party's other posted payments that day, passes the Owner's limit, so splitting one
+ * doesn't get round it. The party is held, as for cash. */
+async function pastSupplierLimit(ctx: Ctx, p: { id: string; partyId: string; businessDate: string; amount: Money }) {
+  await holdParty(ctx, p.partyId);
+  const earlier = await accountsTx(ctx).select({ id: payments.id, amount: payments.amount, status: payments.status }).from(payments)
+    .where(and(eq(payments.partyId, p.partyId), eq(payments.businessDate, p.businessDate), inArray(payments.status, ['posted', 'draft']),
+      eq(payments.kind, 'payment'), ne(payments.id, p.id)));
+  // One still waiting counts: its approval would post it. A refused one doesn't.
+  const waiting = await waitingOf(ctx, earlier.filter((e) => e.status === 'draft').map((e) => e.id));
+  const counted = earlier.filter((e) => e.status === 'posted' || waiting.has(e.id));
+  return dec(sum([...counted.map((e) => e.amount), p.amount])).gt(ctx.settings.get(SUPPLIER_PAYMENT_LIMIT));
+}
+
 /** What an owner approves for cash past the limit: the payment's own figures, the row locked while it's checked. The
  * figures, whatever the status: posting changes the status, never what was approved (ADR-001 §8b), and post() refuses
  * a payment that isn't a draft. */
@@ -192,6 +213,21 @@ export const cashLimitSpec: ApprovalSpec<{ kind: string; partyId: string; busine
   approved: async (ctx, id) => { await post(ctx, id); },
   // A refused one stays a draft, unposted: its maker changes it or lets it be (no `rejected`).
 };
+
+/** A supplier payment past SUPPLIER_PAYMENT_LIMIT (D-050): the same figures and posting, approved by the built-in Owner
+ * alone. By role, not a key: an admin must hold every key of a role to give it. */
+export const supplierPaymentSpec: typeof cashLimitSpec = {
+  ...cashLimitSpec,
+  kind: 'supplier-payment',
+  approved: async (ctx, id) => {
+    if (!isOwner(ctx)) throw new AppError('forbidden', 'Only the Owner approves this payment');
+    await post(ctx, id);
+  },
+};
+
+/** Which of these drafts waits, for cash past the limit or a supplier paid past it (D-050). */
+export const waitingOf = async (ctx: Ctx, ids: readonly string[]) =>
+  new Set([...await awaitingApproval(ctx, cashLimitSpec, ids), ...await awaitingApproval(ctx, supplierPaymentSpec, ids)]);
 
 /** For a document's own service (bookings' key rule, RAD-117; the architect's ruling): what's left of each posted
  * receipt held for `owner`, its amount less its net allocations, its posted refunds and its refunds still waiting for
@@ -324,8 +360,10 @@ async function record(ctx: Ctx, input: In<typeof recordPaymentContract>, heldFor
     await tx.insert(paymentTds).values({ paymentId: id, sectionId: p.tdsSectionId, expected: input.tds ?? null });
     madeAdvance(ctx, id);
   }
-  if (cash && await pastCashLimit(ctx, { id, ...p }, counter)) {
-    await requestApproval(ctx, cashLimitSpec, id);
+  // The supplier limit before the cash one: over both, the Owner is asked once. The Owner's own skips it (D-050).
+  const forOwner = p.kind === 'payment' && !isOwner(ctx) && await pastSupplierLimit(ctx, { id, ...p });
+  if (forOwner || (cash && await pastCashLimit(ctx, { id, ...p }, counter))) {
+    await requestApproval(ctx, forOwner ? supplierPaymentSpec : cashLimitSpec, id);
     return { id, status: 'pending_approval', number: null };
   }
   return { id, status: 'posted', ...(await post(ctx, id)) };
