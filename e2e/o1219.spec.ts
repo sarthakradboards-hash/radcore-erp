@@ -130,8 +130,8 @@ for (const kind of ['order', 'delivery'] as const) test(`a waiting ${kind} is ed
     await page.goto(url); await ask(); await waits('first request');
     await owner.goto('/approvals'); const row = owner.getByRole('table', { name: list }).getByRole('button', { name: /^Review: / }); await expect(row.first()).toBeVisible({ timeout: 30_000 }); say(`${kind} requests`, await row.evaluateAll((b) => b.map((e) => e.getAttribute('aria-label'))));
     const asked = (await call<{ items: { id: string; recordId: string }[] }>(o.request, 'get', `/approvals/${api}?input=${enc({ filter: {}, limit: 100 })}`)).items.find((p) => p.recordId === id)!.id, old = (await call<{ versionHash: string }>(o.request, 'get', `/approvals/${api}/${asked}?input=${enc({ id: asked })}`)).versionHash;
-    await head.getByRole('link', { name: /Edit/ }).click(); await expect(page).toHaveURL(new RegExp(`${url}/edit$`)); const qty = main(page).locator('[name="lines.0.qty"]'); await expect(qty).toHaveValue('2'); await qty.fill('3');
-    if (kind === 'delivery') { const from1 = main(page).getByLabel(/batch B1/i).first(); if (await from1.count() > 0) await from1.fill('3'); else say('no batch box', true); } await btn(page, kind === 'order' ? 'Save the order' : 'Save the delivery').click(); await expect(page).toHaveURL(new RegExp(`${url}$`)); await expect(act).toBeVisible();
+    await head.getByRole('link', { name: /Edit/ }).click(); await expect(page).toHaveURL(new RegExp(`${url}/edit$`)); const qty = main(page).locator('[name="lines.0.qty"]'); await expect(qty).toHaveValue('2'); const to = kind === 'order' ? '3' : '1'; await qty.fill(to);
+    if (kind === 'delivery') { const from1 = main(page).getByLabel(/batch B1/i).first(); if (await from1.count() > 0) await from1.fill(to); else say('no batch box', true); } await btn(page, kind === 'order' ? 'Save the order' : 'Save the delivery').click(); await expect(page).toHaveURL(new RegExp(`${url}$`)); await expect(act).toBeVisible();
     await expect(main(page).getByText(/^An override (has been asked for|was approved)/)).toHaveCount(0); say(`${kind} after the edit`, (await head.innerText()).split('\n')); await look(page, `edited-${kind}`, '#main', [1366, 320]); await page.setViewportSize({ width: 1366, height: 800 });
     // What was asked before the edit can't be approved.
     const stale = await o.request.post(`/api/approvals/${api}/${asked}/decision`, { headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL!).origin }, data: { id: asked, decision: 'approve', versionHash: old } }); say(`${kind} old request approved`, [stale.status(), (await stale.text()).slice(0, 200)]); expect(stale.ok()).toBe(false);
@@ -141,4 +141,17 @@ for (const kind of ['order', 'delivery'] as const) test(`a waiting ${kind} is ed
     await page.reload(); await expect(act).toBeVisible({ timeout: 30_000 }); if (kind === 'order') await expect(main(page).getByText('An override was approved. Confirm the order now.')).toBeVisible();
     await tryIt(); await expect(dialog).toHaveCount(0); await expect(page.getByRole('heading', { level: 1 })).toContainText(kind === 'order' ? /SO\// : /DC\//); say(`${kind} done`, (await head.innerText()).split('\n')); await bothThemes(page);
   } finally { await o.close(); await limit('1000000.00'); }
+});
+
+for (const kind of ['order', 'delivery'] as const) test(`a waiting draft ${kind} still opens when its GST can't be worked out`, async ({ page, browser, baseURL }) => {
+  const limit = (creditLimit: string) => behind(browser, baseURL!, (r) => call(r, 'put', `/parties/${ids.buyer}/credit`, { id: ids.buyer, creditDays: 30, creditLimit, reason: 'E2E: terms' }));
+  const u = `${r6.toUpperCase()}${kind[0]!.toUpperCase()}`, sku = `NOGST-${u}`, made = await behind(browser, baseURL!, async (r) => { const { id: categoryId } = await call<{ id: string }>(r, 'post', '/item-categories', { name: `No GST ${u}` }); return (await call<{ id: string }>(r, 'post', '/items', { sku, name: `No GST part ${u}`, categoryId, hsn: '9503', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: '30' })).id; });
+  await receive(made, ids.store, [{ no: 'B1', qty: '5' }]); const batch = await batchId(made, 'B1');
+  const id = await behind(browser, baseURL!, async (r) => kind === 'delivery' ? draftDelivery(r, [{ itemId: made, qty: '2', batch }]) : (await call<{ id: string }>(r, 'post', '/sales/orders', { partyId: ids.buyer, businessDate: today, notes: null, lines: [{ itemId: made, qty: '2', rate: '100.00', discountPercent: '0' }] })).id); await limit('1.00');
+  try {
+    await behind(browser, baseURL!, (r) => call(r, 'post', `/sales/${kind === 'order' ? 'orders' : 'deliveries'}/${id}/override`, { id }));
+    // Its HSN has no rate any more.
+    await sql('update radcore.items set hsn = $2 where id = $1', [made, '8714'], true); say('rates for it', await sql('select count(*)::int n from radcore.gst_rates where hsn = $1', ['8714']).catch((e: unknown) => String(e).slice(0, 120)));
+    await page.goto(`/sales/${kind === 'order' ? 'orders' : 'deliveries'}/${id}`); await expect(page.getByRole('heading', { level: 1, name: kind === 'order' ? 'Draft order' : 'Draft delivery' })).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(800); say(`${kind} without a rate`, (await main(page).innerText()).slice(0, 700)); await look(page, `no-gst-${kind}`, '#main', [1366, 320]);
+  } finally { await sql('update radcore.items set hsn = $2 where id = $1', [made, '9503'], true); await limit('1000000.00'); }
 });
