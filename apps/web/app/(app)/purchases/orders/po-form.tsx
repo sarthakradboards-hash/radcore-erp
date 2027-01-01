@@ -118,6 +118,17 @@ function Currency() {
   );
 }
 
+/** Why the order can't be saved yet: until the picked supplier is read, its currency isn't known, and rates typed in
+ * another would be saved as rupees. */
+export const stillReading = (supplierId: string, party: { id: string } | undefined): string | undefined =>
+  (supplierId === '' || party?.id === supplierId ? undefined : t('purchases.order.supplier.reading'));
+
+function Save({ label }: { label: string }) {
+  const id = useWatch<PoInput, 'supplierId'>({ name: 'supplierId' });
+  const party = useApiQuery(getParty, { id }, { enabled: id !== '' }).data;
+  return <SubmitButton missing={stillReading(id, party)}>{label}</SubmitButton>;
+}
+
 /** A row's amount is shown in rupees, so a rate in another currency is turned into them; with no whole rate yet, no amount. */
 function inRupees(row: Row | undefined, currency: string, fxRate: string): Row | undefined {
   if (row?.kind !== 'item' || currency === '') return row;
@@ -191,7 +202,7 @@ export function PoForm({ labelledBy, initial, supplier, placed = false, submit, 
       <TextField name="expectedBy" label={t('purchases.order.expectedBy')} hint={t('purchases.order.expectedBy.hint')} type="date" />
       <TextAreaField name="notes" label={t('purchases.order.notes')} />
       <Lines />
-      <SubmitButton>{submit}</SubmitButton>
+      {placed ? <SubmitButton>{submit}</SubmitButton> : <Save label={submit} />}
     </Form>
   );
 }

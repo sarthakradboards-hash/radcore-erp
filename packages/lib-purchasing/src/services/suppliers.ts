@@ -4,7 +4,7 @@ import { BUYS_FROM_KINDS, getPartyById } from '@radcore/lib-accounts';
 import { gstRateFor, supplierKind } from '@radcore/lib-gst';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 
-type Supplier = { name: string; stateCode: string; gstin: string | null; pan: string | null; composition: boolean; overseas: boolean };
+type Supplier = { name: string; stateCode: string; gstin: string | null; pan: string | null; composition: boolean; overseas: boolean; currency: string | null };
 
 /** An overseas supplier's goods can be ordered and received (D-001), but not yet billed or claimed on. */
 export const servicesOnly = (name: string) => new AppError('overseas_services_only', `${name} is an overseas supplier: goods from it can’t be billed or claimed here yet`,
@@ -40,5 +40,5 @@ export async function buyingFrom(ctx: Ctx, partyId: string, o: { goods?: boolean
       [{ path: ['supplierId'], code: 'not_a_supplier', message: party.active ? 'Choose a supplier' : 'This party is switched off' }]);
   }
   if (o.goods === true && party.overseas) throw servicesOnly(party.name);
-  return { name: party.name, stateCode: party.stateCode, gstin: party.gstin, pan: party.pan, composition: party.composition, overseas: party.overseas };
+  return { name: party.name, stateCode: party.stateCode, gstin: party.gstin, pan: party.pan, composition: party.composition, overseas: party.overseas, currency: party.currency };
 }
