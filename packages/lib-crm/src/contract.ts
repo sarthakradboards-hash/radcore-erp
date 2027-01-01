@@ -115,7 +115,7 @@ export const updateLead = sessionContract('PATCH', '/leads/:id', 'leads:write', 
   input: z.object({ id: idString(), name: z.string().trim().min(1).max(120).nullable().optional(),
     email: emailString().nullable().optional(), value: moneyString().nullable().optional(), score: score.nullable().optional(),
     notes: z.string().trim().min(1).max(2000).nullable().optional(), followUpOn: dateString().nullable().optional() }),
-  output: z.object({}), errors: ['lead_taken'],
+  output: z.object({}), errors: ['lead_taken', 'past_follow_up'],
 });
 
 /** Moves a lead to a stage. Lost takes an active lost reason (`unknown_reason` otherwise); converted and lost end its
@@ -129,7 +129,7 @@ export const moveLead = sessionContract('POST', '/leads/:id/stage', 'leads:write
  * the plan's next step counted from today, else none. */
 export const followUpLead = sessionContract('POST', '/leads/:id/follow-up', 'leads:write', {
   input: z.object({ id: idString(), note: note().optional(), nextOn: dateString().optional() }),
-  output: z.object({ followUpOn: dateString().nullable() }), errors: ['wrong_stage', 'lead_taken'],
+  output: z.object({ followUpOn: dateString().nullable() }), errors: ['wrong_stage', 'lead_taken', 'past_follow_up'],
 });
 
 /** Puts a lead on an active follow-up plan, its first follow-up that many days from today; null takes it off. */

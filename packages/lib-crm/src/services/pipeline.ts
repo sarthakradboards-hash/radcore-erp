@@ -90,11 +90,19 @@ export async function linkLeadParty(ctx: Ctx, id: string, partyId: string): Prom
   await crmTx(ctx).update(leads).set({ partyId }).where(eq(leads.id, id));
 }
 
+/** A follow-up is set for today or later; a day already kept may stay as it is (D-077). */
+function notPast(day: string | null | undefined, kept?: string | null): void {
+  if (day !== null && day !== undefined && day !== kept && day < today()) {
+    throw new AppError('past_follow_up', 'Choose today or a later day');
+  }
+}
+
 const wrongStage = () => new AppError('wrong_stage', 'Move the lead back into the pipeline first');
 
 /** PATCH /leads/:id (leads:write). */
 export async function updateLeadDetails(ctx: Ctx, { id, email, ...rest }: In<typeof updateLead>): Promise<Out<typeof updateLead>> {
-  await leadFor(ctx, id);
+  const lead = await leadFor(ctx, id);
+  notPast(rest.followUpOn, lead.followUpOn);
   const set = Object.fromEntries(Object.entries({ ...rest, email: email === null || email === undefined ? email : normaliseEmail(email) })
     .filter(([, v]) => v !== undefined));
   if (Object.keys(set).length > 0) await crmTx(ctx).update(leads).set(set).where(eq(leads.id, id));
@@ -103,14 +111,16 @@ export async function updateLeadDetails(ctx: Ctx, { id, email, ...rest }: In<typ
 
 /** POST /leads/:id/stage (leads:write). */
 export async function moveLeadStage(ctx: Ctx, { id, stage, lostReasonId, note }: In<typeof moveLead>): Promise<Out<typeof moveLead>> {
-  await leadFor(ctx, id);
+  const lead = await leadFor(ctx, id);
   const tx = crmTx(ctx);
   const [reason] = stage !== 'lost' || lostReasonId === undefined ? [] : await tx.select({ id: leadLostReasons.id })
     .from(leadLostReasons).where(and(eq(leadLostReasons.id, lostReasonId), eq(leadLostReasons.active, true)));
   if (stage === 'lost' && reason === undefined) {
     throw new AppError('unknown_reason', 'Choose why the lead was lost', [{ path: ['lostReasonId'], code: 'unknown', message: 'Choose a reason' }]);
   }
-  const ends = ENDED.includes(stage) ? { followUpOn: null, planId: null, planStep: null } : {};
+  // A lead back in the pipeline is due today unless it has a day already, so it doesn't sit there unseen (D-078).
+  const ends = ENDED.includes(stage) ? { followUpOn: null, planId: null, planStep: null }
+    : ENDED.includes(lead.stage as Stage) && lead.followUpOn === null ? { followUpOn: today(), followUpToldOn: null } : {};
   await tx.update(leads).set({ stage, lostReasonId: reason?.id ?? null, ...ends }).where(eq(leads.id, id));
   await tx.insert(leadActivities).values({ leadId: id, kind: 'stage', stage, note: note ?? null });
   return {};
@@ -120,6 +130,7 @@ export async function moveLeadStage(ctx: Ctx, { id, stage, lostReasonId, note }:
 export async function followUpDone(ctx: Ctx, { id, note, nextOn }: In<typeof followUpLead>): Promise<Out<typeof followUpLead>> {
   const lead = await leadFor(ctx, id);
   if (ENDED.includes(lead.stage as Stage)) throw wrongStage();
+  notPast(nextOn);
   const tx = crmTx(ctx);
   // This step and the one after it, as the plan reads now: a step it no longer has ends the plan.
   const steps = nextOn !== undefined || lead.planId === null || lead.planStep === null ? undefined
