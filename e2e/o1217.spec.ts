@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, test } from './fixtures.ts';
-import { as, call, main, seedSales, showTheme } from './o3.ts';
+import { as, call, main, seedSales, showTheme, sql } from './o3.ts';
 import { stateFor } from './people.ts';
 import { bothThemes, faults, rows } from './rows.ts';
 test.use({ storageState: stateFor('admin'), actionTimeout: 15_000, expectedStatuses: [503] });
@@ -77,4 +77,12 @@ test('a failed re-read keeps the price list and a typed reason', async ({ page }
 test('notices on a record page stand one gap apart', async ({ page }) => {
   for (const [name, path] of [['purchase order', `/purchases/orders/${po}`], ['supplier', `/admin/parties/${s.supplierId}`], ['customer', `/admin/parties/${s.dealerId}`], ['draft invoice', `/sales/invoices/${s.draft.id}`]] as const) { await page.goto(path); await expect(page.locator('.record-fields')).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(700);
     for (const width of [1366, 320]) { await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(150); const gaps = await page.evaluate(() => { const k = [...document.querySelectorAll('.record-fields > *')].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect()); return k.slice(1).map((q, i) => Math.round(q.top - k[i]!.bottom)); }); const f = await faults(page); say(`gaps ${name} ${width}`, { gaps, f }); expect.soft(gaps.every((g) => g >= 8 && g <= 16), `${name} ${width} ${gaps}`).toBe(true); expect.soft(f).toEqual([]); await shot(page, `gaps-${name.replace(' ', '-')}-${width}`, true); } }
+});
+test('on a wide screen the head buttons end at the right edge, with or without a sentence', async ({ page }) => {
+  const jobs = await sql('select id, status from radcore.jobs order by created_at desc limit 6', []);
+  const all: [string, string][] = [['quotes', '/sales/quotes'], ['jobs', '/workshop/jobs'], ['leads', '/crm/leads'], ['customer', `/admin/parties/${s.dealerId}`], ['item', `/admin/items/${s.itemId}`], ['purchase-order', `/purchases/orders/${po}`], ['invoice', `/sales/invoices/${s.open.id}`], ['draft-invoice', `/sales/invoices/${s.draft.id}`], ...jobs.map((j, i): [string, string] => [`job-${i}-${String(j['status'])}`, `/workshop/jobs/${String(j['id'])}`])];
+  for (const [name, path] of all) { await page.setViewportSize({ width: 1366, height: 800 }); await page.goto(path); await expect(page.locator('.page-head').first()).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(700);
+    for (const width of [1366, 1280, 1025, 800]) { await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(150);
+      const at = await page.evaluate(() => { const head = document.querySelector('.page-head')!, acts = head.querySelector('.page-head-actions'); if (acts === null) return null; const kids = [...acts.children].filter((e) => e.checkVisibility() && e.tagName !== 'P'), right = Math.max(...kids.map((e) => e.getBoundingClientRect().right)); return { short: Math.round(head.getBoundingClientRect().right - right), wrapped: acts.getBoundingClientRect().top >= head.querySelector('h1')!.getBoundingClientRect().bottom, rows: new Set(kids.map((e) => Math.round(e.getBoundingClientRect().top / 20))).size, sentence: [...acts.querySelectorAll(':scope > p')].map((e) => e.textContent) }; });
+      const f = await faults(page); say(`wide ${name} ${width}`, { ...at, f }); expect.soft(f, `${name} ${width}`).toEqual([]); if (at !== null && !at.wrapped) expect.soft(at.short, `${name} ${width} short of the edge`).toBeLessThanOrEqual(1); if ((at?.sentence.length ?? 0) > 0 || width === 800) await shot(page, `wide-${name}-${width}`); } }
 });
