@@ -78,7 +78,9 @@ export async function getPaymentById(ctx: Ctx, { id }: In<typeof getPaymentContr
     allocations: live.map((a) => ({ id: a.id, documentTable: a.documentTable, documentId: a.documentId, amount: roundMoney(a.amount),
       businessDate: a.businessDate })),
     allocated: roundMoney(used.allocated), refunded: roundMoney(used.refunded),
-    left: roundMoney(dec(row.amount).minus(sum([used.allocated, used.refunded]))),
+    // Only a posted receipt or payment has money left, as in the list: a draft's isn't received yet, a cancelled one's was
+    // taken back (RAD-278 D-085), and a refund's is paid out.
+    left: roundMoney(row.status === 'posted' && row.kind !== 'refund' ? dec(row.amount).minus(sum([used.allocated, used.refunded])) : dec('0')),
   };
 }
 

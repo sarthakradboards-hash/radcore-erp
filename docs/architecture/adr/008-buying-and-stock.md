@@ -111,17 +111,17 @@ the document it comes from (`date_before_source`):
   composition, charges no GST, so its lines are at 0% (§7a).
 - **Placing.** The PO's total with GST, the figure it shows and what will be paid, is compared with the placer's role
   limit (Sarthak, 22 Nov, "Total with GST"):
-  - **within it,** the PO is placed at once and takes its number;
-  - **above it,** placing requests approval through `defineApproval`, kind `purchase-order`, under
+  - **below it,** the PO is placed at once and takes its number;
+  - **at it or above,** placing requests approval through `defineApproval`, kind `purchase-order`, under
     `purchasing:approve`. The PO stays a draft while the request is pending, and the approval's `approved` step
     places it.
   - **The limit is dynamic:** `purchase_order_limits (role, max_total)` gives a role its own limit, and a role
-    without a row takes `purchasing.order_limit_default`. **Its default is 0, so every PO is approved,** as the
-    discount limit's is (D-21, 18 Nov), until one is set. Sarthak confirmed it (22 Nov, "0 — every PO approved").
+    without a row takes `purchasing.order_limit_default`. **Its default is 5,000:** 5,000 and above need approval
+    (Sarthak, 1 Jan, RAD-278, in place of 0). 0 still sends every PO for approval.
   - **Setting the limits** (RAD-136): `GET /purchasing/order-limits` lists them under `purchasing:read`, and
     `PUT /purchasing/order-limits` sets one under `purchasing:approve`, with a `reason()`, as the discount limits are
     set. A null role sets the default. A null limit removes a role's own, so it takes the default again; given for
-    the default, it resets it to 0.
+    the default, it resets it to 5,000.
   - Placing posts nothing, but `approved` checks the PO's date against the open year and the period lock, so the
     spec declares `lockFirst` (`lockPeriod`), as ADR-001 §8b asks of any spec whose `approved` takes the period lock
     (RAD-136). Its version is the PO's own lines and total.
@@ -287,6 +287,9 @@ document is worked out; what's placed or posted keeps its figures. A bill from o
   transfer are refused (`use_job`).
 - **A transfer can be undone (RC-124).** Cancelling it mirrors it at the same values, dated the cancellation's day.
   It's refused if the goods are no longer where it put them, or a unit on it has moved since (`goods_moved_on`).
+- **Stock for a franchise is sold, not transferred** (D-053, Sarthak, 1 Jan, RAD-278). A transfer into a `franchisee`
+  place is refused (`sell_to_franchise`), and no new place of that kind is made. One out of it still posts, so stock
+  there can come back. This replaces the setting below.
 - **No approval, except into a franchisee's store when an admin turns it on.** Plan flow 7 asks a reason of a transfer
   and an approval of counts and adjustments only. `stock.franchisee_transfer_approval` (yes or no, **default no**,
   Sarthak, 22 Nov, "Setting, default no"):
@@ -310,6 +313,9 @@ document is worked out; what's placed or posted keeps its figures. A bill from o
     book quantity is the sum of the movements posted up to that moment, and the difference is what was found less
     that. The difference is what posts, so a sale made after the counting, whether before or after the approval, is
     neither missed nor counted twice.
+  - **A batch left out is counted as 0 (Sarthak, 31 Dec, RAD-278):** for each item the count lists, every other batch
+    the books hold at the place is added, found 0. The approver sees the difference, and approving writes it off. An
+    item the count doesn't list at all is left as it is.
   - **A serial found here but booked at another location** is refused (`serial_elsewhere`): it's a transfer, not a
     gain here and a loss there.
   - **A serial the books don't know** is refused (`serial_unknown`). It comes in through its goods receipt, or through
@@ -403,10 +409,10 @@ The duplicate-bill check is held by its unique index, not by a lock, so two save
 | Key | What it allows | Default grants |
 |---|---|---|
 | `purchasing:read` | see purchase orders, receipts, bills and returns | admin, owner, stores, accounts |
-| `purchasing:write` | draft, place, change, close short and cancel purchase orders | admin, stores |
+| `purchasing:write` | draft, place, change, close short and cancel purchase orders (with `cost:read`, which Stores no longer hold; D-113, RAD-278) | admin, owner, accounts |
 | `purchasing:approve` | approve a purchase order above its placer's limit, and set the limits (§5) | admin, owner |
 | `inward:write` | record goods that arrived (`inward`, not `receipts`, which are payments: `receipts:print`) | admin, stores |
-| `inward:qc` | inspect and post a receipt; re-inspect rejects (§9) | admin, stores |
+| `inward:qc` | inspect and post a receipt someone else recorded (`same_person`, every role; D-029, RAD-278); re-inspect rejects (§9) | admin, stores |
 | `bills:write` | enter, post and cancel supplier bills | admin, accounts |
 | `bills:approve` | approve a bill over the tolerance | admin, owner |
 | `supplier_returns:write` | return rejects, raise debit notes, undo a return | admin, stores, accounts |

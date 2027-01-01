@@ -10,7 +10,7 @@ import {
 } from '@radcore/lib-platform';
 import { createDatabase } from '@radcore/lib-platform/runtime';
 import {
-  cancelInvoiceNow, DOCUMENT_LINK_DAYS, invoiceByLink, invoiceLinks, postInvoiceNow, remindWithLink, revokeInvoiceLinkNow,
+  cancelInvoiceNow, DOCUMENT_LINK_DAYS, getDeliveryById, getInvoiceById, invoiceByLink, invoiceLinks, postInvoiceNow, remindWithLink, revokeInvoiceLinkNow,
   listInvoicesPage, shareInvoiceLink,
 } from '@radcore/lib-sales';
 import { viewInvoiceLink } from '@radcore/lib-sales/contract';
@@ -22,6 +22,7 @@ import { createApp, listen } from '../apps/api/src/app.ts';
 import salesRoutes from '../apps/api/src/routes/sales.ts';
 import { rawOf } from '../packages/db/src/tx.ts';
 import { actingAs, DATE, invoiceFixture, staff } from './invoice-fixture.ts';
+import { renameItem } from './rename-item.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -75,6 +76,23 @@ describe.skipIf(!url || !superUrl)('invoice links', () => {
     // Its sections and notes, in their places, as the printout shows them (RAD-239).
     expect(out.view.texts).toEqual([{ afterLine: 0, kind: 'section', text: 'Scooters' }, { afterLine: 1, kind: 'note', text: 'Thank you' }]);
     expect(JSON.stringify(out.view)).not.toMatch(/cost|phone|email|notes|createdBy|owner/i);
+  });
+
+  // D-066 (RAD-278): a rename changes drafts, never what a posted document says.
+  it('keeps the item’s name a delivery and an invoice posted under, while a draft follows the item', async () => {
+    const at = await delivered();
+    const second = await delivered();
+    const names = await inBooks(async (ctx) => {
+      const inv = await posted(ctx, at);
+      const link = await shareInvoiceLink(ctx, { id: inv.id });
+      const drafted = await draft(ctx, second);
+      for (const id of [at.itemId, second.itemId]) await renameItem(ctx, id);
+      const name = async (p: Promise<{ lines: { name: string }[] }>) => (await p).lines[0]?.name;
+      const view = await opened(ctx, link.token);
+      return [await name(getInvoiceById(ctx, { id: inv.id })), await name(getDeliveryById(ctx, { id: at.deliveryId })),
+        view === 'not_found' ? view : view.lines[0]?.name, await name(getInvoiceById(ctx, { id: drafted.id }))];
+    });
+    expect(names).toEqual(['Scooter', 'Scooter', 'Scooter', 'Renamed']);
   });
 
   it('finds an invoice by its number or its party’s name, within a date range (RAD-208)', async () => {

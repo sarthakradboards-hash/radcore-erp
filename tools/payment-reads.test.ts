@@ -83,9 +83,13 @@ describe.skipIf(!url || !superUrl)('reading receipts, payments and refunds', { t
     const first = await day('2026-11-30', 'receipt', '1000.00');
     await day('2026-12-01', 'receipt', '250.50');
     await day('2026-12-01', 'payment', '99.00');
-    await write((ctx) => recordPayment(ctx, { kind: 'refund', partyId: p, businessDate: '2026-12-01', amount: m('10.00'), accountId: account, refundOf: first.id }));
+    const back = await write((ctx) => recordPayment(ctx, { kind: 'refund', partyId: p, businessDate: '2026-12-01', amount: m('10.00'), accountId: account, refundOf: first.id }));
+    // A refund is money paid out, so none of it is left (RAD-278).
+    expect((await read((ctx) => getPaymentById(ctx, { id: back.id }))).left).toBe('0.00');
     const bounced = await day('2026-12-01', 'receipt', '700.00');
     await write((ctx) => cancelPayment(ctx, { id: bounced.id, businessDate: '2026-12-01', reason: 'Cheque bounced' }));
+    // A cancelled receipt has nothing left (RAD-278 D-085).
+    expect((await read((ctx) => getPaymentById(ctx, { id: bounced.id }))).left).toBe('0.00');
     await day('2026-10-31', 'receipt', '5.00');
     const dates = { from: '2026-11-30', to: '2026-12-31' };
     const listed = new Map<string, { count: number; cents: number }>();
