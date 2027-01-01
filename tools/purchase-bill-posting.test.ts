@@ -24,6 +24,7 @@ import { createApp, listen } from '../apps/api/src/app.ts';
 import purchasingRoutes from '../apps/api/src/routes/purchasing.ts';
 import { listAuditTrailPage } from '../packages/lib-platform/src/audit-trail.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { checker } from './second-person.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -130,7 +131,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       const { id: receiptId } = await addReceipt(ctx, { orderId, businessDate: DATE, locationId: places.stores, rejectsLocationId: places.rejected,
         supplierRef: null, notes: null, lines: [{ orderLineId: poLineId, received: q(received) }] });
       const receiptLineId = (await getReceiptById(ctx, { id: receiptId })).lines[0]?.id ?? '';
-      await postReceipt(ctx, { id: receiptId, lines: [{ lineId: receiptLineId, batches: [{ batchNo: o.serials === undefined ? null : 'L1', accepted: q(o.received.accepted),
+      await postReceipt(checker(ctx), { id: receiptId, lines: [{ lineId: receiptLineId, batches: [{ batchNo: o.serials === undefined ? null : 'L1', accepted: q(o.received.accepted),
         rejected: q(o.received.rejected) }],
         serials: (o.serials ?? []).map((serialNo, n) => ({ serialNo, chassisNo: null, batchNo: 'L1', rejected: n >= Number(o.received.accepted) })), rejectReason: o.received.rejected === '0' ? null : 'Dented panel' }] });
       return { orderId, poLineId, receiptId, receiptLineId };
@@ -264,11 +265,11 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
 
   // D-108: the posted bill as a register row, and its return's debit note as a minus row, under the range's totals.
   it('lists a bill and its return’s debit note in the purchase register', async () => {
-    const at = await setup({ stock: {}, ordered: '2', received: { accepted: '2', rejected: '0' } });
+    const at = await setup({ stock: {}, ordered: '2', received: { accepted: '1', rejected: '1' } });
     const { id } = await draft(at, { lines: [goods(at, '2', '62000')], total: '130200' });
     await post(at, id);
     const batchId = await receivedBatch(at);
-    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.stores,
+    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.rejected,
       reason: 'Dented', notes: null, lines: [{ receiptLineId: at.receiptLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] }), at.staff);
     await run((ctx) => postReturn(ctx, { id: back }), at.staff);
     const r = await run((ctx) => purchaseRegister(ctx, { from: DATE, to: DATE }), at.staff);
@@ -277,6 +278,59 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       ['debit_note', at.supplierGstin, '-62000.00', '-65100.00']]);
     const paise = (v: unknown) => BigInt(String(v).replace('.', ''));
     expect(paise(r.totals.total)).toBe(r.rows.reduce((t, x) => t + paise(x.total), 0n));
+  });
+
+  // D-105 (ADR-006 §4): a serialised line's difference lands on the units of its own receipt, not on the item by quantity.
+  it('puts a bill’s price difference on its receipt’s own units, and takes it back on cancel', async () => {
+    const serials = [1, 2, 3].map((n) => `SB-${n}-${tag()}`);
+    const at = await setup({ stock: {}, ordered: '3', received: { accepted: '2', rejected: '1' }, serials });
+    const costs = async () => (await pool.query<{ cost: string }>('select cost::text from radcore.units where item_id = $1', [at.itemId])).rows.map((r) => r.cost);
+    const { id } = await draft(at, { lines: [goods(at, '3', '63000')], total: '198450' });
+    await post(at, id);
+    expect(await costs()).toEqual(['63000.00', '63000.00', '63000.00']);
+    await run((ctx) => cancelBillNow(ctx, { id, businessDate: DATE, reason: 'Test' }), at.staff);
+    expect(await costs()).toEqual(['62000.00', '62000.00', '62000.00']);
+  });
+
+  // A bill of the accepted alone leaves the reject out, even when its serial sorts first.
+  it('keeps the reject’s share off when only the accepted are billed', async () => {
+    const serials = [2, 3, 1].map((n) => `SC-${n}-${tag()}`);
+    const at = await setup({ stock: {}, ordered: '3', received: { accepted: '2', rejected: '1' }, serials });
+    const costs = async () => (await pool.query<{ cost: string }>('select cost::text from radcore.units where item_id = $1 order by serial_no', [at.itemId]))
+      .rows.map((r) => r.cost);
+    const bill = async (qty: string, total: string) => post(at, (await draft(at, { lines: [goods(at, qty, '63000')], total })).id);
+    await bill('2', '132300');
+    expect(await costs()).toEqual(['62000.00', '63000.00', '63000.00']);
+    await bill('1', '66150');
+    expect(await costs()).toEqual(['63000.00', '63000.00', '63000.00']);
+  });
+
+  it('puts the share on the reject kept when the other went back before the bill', async () => {
+    const serials = [1, 2, 3].map((n) => `SG-${n}-${tag()}`);
+    const at = await setup({ stock: {}, ordered: '3', received: { accepted: '1', rejected: '2' }, serials });
+    const batchId = await receivedBatch(at);
+    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.rejected,
+      reason: 'Dented', notes: null, lines: [{ receiptLineId: at.receiptLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }],
+        serials: [serials[1]!] }] }), at.staff);
+    await run((ctx) => postReturn(ctx, { id: back }), at.staff);
+    const { id } = await draft(at, { lines: [goods(at, '2', '63000')], total: '132300' });
+    await post(at, id);
+    const costs = await pool.query<{ cost: string }>('select cost::text from radcore.units where item_id = $1 order by serial_no', [at.itemId]);
+    expect(costs.rows.map((r) => r.cost)).toEqual(['63000.00', '62000.00', '63000.00']);
+  });
+
+  // The unit leaves at what the bill left it worth, not at what it came in at (D-105).
+  it('returns a billed unit to the supplier at its cost after the bill', async () => {
+    const serials = [1, 2].map((n) => `SR-${n}-${tag()}`);
+    const at = await setup({ stock: {}, ordered: '2', received: { accepted: '1', rejected: '1' }, serials });
+    const { id } = await draft(at, { lines: [goods(at, '2', '63000')], total: '132300' });
+    await post(at, id);
+    const batchId = await receivedBatch(at);
+    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.rejected,
+      reason: 'Dented', notes: null, lines: [{ receiptLineId: at.receiptLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }],
+        serials: [serials[1]!] }] }), at.staff);
+    await run((ctx) => postReturn(ctx, { id: back }), at.staff);
+    expect(await position(at.itemId, at.places.rejected)).toEqual({ qty: '0', value: '0.00' });
   });
 
   it('leaves the reject unbilled when only the accepted are billed, and clears GRNB exactly when the reject is billed after', async () => {
@@ -318,7 +372,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       supplierRef: null, notes: null, lines: [{ orderLineId: at.poLineId, received: q(received) }] });
     if (post) {
       const lineId = (await getReceiptById(ctx, { id })).lines[0]?.id ?? '';
-      await postReceipt(ctx, { id, lines: [{ lineId, batches: [{ batchNo: null, accepted: q(received), rejected: q('0') }], serials: [], rejectReason: null }] });
+      await postReceipt(checker(ctx), { id, lines: [{ lineId, batches: [{ batchNo: null, accepted: q(received), rejected: q('0') }], serials: [], rejectReason: null }] });
     }
     return id;
   }, at.staff);

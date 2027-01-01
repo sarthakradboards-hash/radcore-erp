@@ -130,7 +130,7 @@ export function ReturnForm({ labelledBy, initial, submit, onSubmit }: {
   labelledBy: string; initial: ReturnInput; submit: string; onSubmit: (values: ReturnValues) => Promise<unknown>;
 }) {
   const places = usePlaces(initial.locationId);
-  if (!places.ready) return <p>{t('loading')}</p>;
+  if (!places.settled) return <p>{t('loading')}</p>;
   return (
     <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={RETURN_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
       <ReturnPlaceField current={initial.locationId} label={t('sales.return.form.place')} placeholder={t('sales.return.form.place.none')} />

@@ -174,8 +174,11 @@ test.describe('a return’s credit', () => {
     const receipt = await api<{ id: string }>(r, 'post', '/purchasing/receipts', { orderId: order.id, businessDate: today, locationId, rejectsLocationId,
       supplierRef: null, notes: null, lines: [{ orderLineId: poLineId, received: '2.000' }] });
     const receiptLineId = (await api<{ lines: { id: string }[] }>(r, 'get', `/purchasing/receipts/${receipt.id}`)).lines[0]!.id;
-    await api(r, 'post', `/purchasing/receipts/${receipt.id}/post`, { lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: '1.000', rejected: '1.000' }],
+    // A second person checks the goods (D-029).
+    const checker = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+    await api(checker.request, 'post', `/purchasing/receipts/${receipt.id}/post`, { lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: '1.000', rejected: '1.000' }],
       rejectReason: 'Dented', serials: [] }] });
+    await checker.close();
     const batchId = (await api<{ lines: { batches: { batchId: string }[] }[] }>(r, 'get', `/purchasing/receipts/${receipt.id}`)).lines[0]!.batches[0]!.batchId;
     const theirs = async (number: string, lines: unknown[], statedTotal: string) => {
       const { id } = await api<{ id: string }>(r, 'post', '/purchasing/bills', { supplierId: party, businessDate: today, supplierInvoiceNumber: number,

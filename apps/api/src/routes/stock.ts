@@ -3,7 +3,7 @@ import { defineApproval, defineExport, defineImport, defineRoute } from '@radcor
 import {
   addCategory, addItem, addItemPicture, addPlace, changeItem, dropItemPicture, getItemById, listCategories, listItemsPage,
   listKinds, listPlaces, listUnits, onHand, renameCategory, setKindLabel, updatePlace,
-  addTransfer, askTransferApproval, cancelTransferNow, dropTransfer, getTransferById, listTransfersPage, requalifyTransfer, transferApprovalSpec,
+  addTransfer, cancelTransferNow, dropTransfer, getTransferById, listTransfersPage, requalifyTransfer,
   addCount, askCountApproval, cancelCountNow, changeCount, countApprovalSpec, dropCount, getCountById, listCountsPage,
   addAdjustment, adjustmentApprovalSpec, askAdjustmentApproval, cancelAdjustmentNow, changeAdjustment, dropAdjustment, getAdjustmentById,
   listAdjustmentsPage, addChallan, cancelChallanNow, getChallanById, listChallansPage, addReceipt, cancelReceiptNow, getReceiptById, listReceiptsPage,
@@ -16,8 +16,7 @@ import {
   getChannelStockStatus, listChannelItems, mapChannelItem, addLocation, attachItemPicture, checkBooksContract, createItem, createItemCategory, getItem, getOnHand, listItemCategories, listItems, listLocationKinds,
   listLocations, listUnitsOfMeasure, removeItemPicture, renameItemCategory, setLocationKindLabel, updateItem, updateLocation,
   cancelStockTransfer, createStockTransfer, deleteStockTransfer, getStockTransfer, listStockTransfers, requalifyStockTransfer,
-  requestStockTransferApproval,
-  stockTransferApproval, cancelStockCount, createStockCount, deleteStockCount, getStockCount, listStockCounts, requestStockCountApproval,
+  cancelStockCount, createStockCount, deleteStockCount, getStockCount, listStockCounts, requestStockCountApproval,
   stockCountApproval, updateStockCount, cancelStockAdjustment, createStockAdjustment, deleteStockAdjustment, getStockAdjustment,
   listStockAdjustments, requestStockAdjustmentApproval, stockAdjustmentApproval, updateStockAdjustment, cancelJobWorkChallan, cancelJobWorkReceipt,
   createJobWorkChallan, createJobWorkReceipt, getJobWorkChallan, getJobWorkReceipt, listJobWorkChallans, listJobWorkReceipts,
@@ -56,8 +55,6 @@ export default [
   // Before /stock/transfers/:id's routes, so `requalify` is never read as an id.
   defineRoute(requalifyStockTransfer, requalifyTransfer),
   defineRoute(deleteStockTransfer, dropTransfer),
-  defineRoute(requestStockTransferApproval, askTransferApproval),
-  ...defineApproval(stockTransferApproval, transferApprovalSpec),
   defineRoute(cancelStockTransfer, cancelTransferNow),
   defineRoute(listStockCounts, listCountsPage),
   defineRoute(getStockCount, getCountById),
