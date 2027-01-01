@@ -13,7 +13,7 @@ import {
   AppError, type Ctx, cursorOf, found, holdsKey, isoMoment, type JobContract, listScope, MOMENT_PAGE_KEY, notify, pageRows, peopleHolding,
   principalId, principalsOf, refuseIfOptedOut, roleOf, today,
 } from '@radcore/lib-platform';
-import { and, asc, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
   assignLead, followUpLead, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
@@ -184,7 +184,9 @@ export async function quickReplyText(ctx: Ctx, { id, replyId }: In<typeof quickR
 /** GET /leads/holders (leads:write at `all`): the people a lead may be handed to, as assignLeadOwner accepts them. */
 export async function leadHolders(ctx: Ctx): Promise<Out<typeof listLeadHolders>> {
   if (!ctx.can('leads:write', { owner: '' })) throw new AppError('forbidden', 'Only someone who works every lead may hand one on');
-  return { items: await peopleHolding(ctx, 'leads:read') };
+  const held = await crmTx(ctx).select({ owner: leads.owner, n: count() }).from(leads)
+    .where(and(ne(leads.stage, 'converted'), ne(leads.stage, 'lost'))).groupBy(leads.owner);
+  return { items: (await peopleHolding(ctx, 'leads:read')).map((p) => ({ ...p, openLeads: held.find((h) => h.owner === `user:${p.id}`)?.n ?? 0 })) };
 }
 
 /** POST /leads/:id/owner (leads:write at `all`): hands a lead to an active person whose role sees leads, or back to no

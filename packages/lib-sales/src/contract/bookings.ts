@@ -12,6 +12,8 @@ const status = z.enum(BOOKING_STATUSES);
 /** Money in or out of the customer: how much, from or to which cash or bank account, on which day. */
 const money = z.object({ amount: moneyString(), accountId: idString(), businessDate: dateString(),
   narration: z.string().trim().min(1).max(500).optional() });
+/** An advance also keeps the money's own trail: a UPI UTR or a cheque number. */
+const advanceMoney = money.extend({ reference: z.string().trim().min(1).max(40).optional() });
 /** A receipt or refund as lib-accounts answered it: posted with its number, or waiting for an owner past the cash limit. */
 const payment = z.object({ id: idString(), status: z.enum(['posted', 'pending_approval']), number: z.string().nullable() });
 
@@ -50,15 +52,15 @@ export const getBooking = sessionContract('GET', '/sales/bookings/:id', 'booking
  * from, if named, must be one the person may open (else `not_found`), and becomes converted.
  */
 export const createBooking = sessionContract('POST', '/sales/bookings', 'bookings:write', {
-  input: z.object({ orderLineId: idString(), serialNo: z.string().trim().min(1).max(60), leadId: idString().optional(), advance: money }),
+  input: z.object({ orderLineId: idString(), serialNo: z.string().trim().min(1).max(60), leadId: idString().optional(), advance: advanceMoney }),
   output: z.object({ id: idString(), number: z.string(), receipt: payment }),
   errors: ['wrong_status', 'booking_one_unit', 'not_serialised', 'unit_unavailable', 'unit_held', 'line_booked', 'advance_required',
-    'place_not_sellable', 'location_inactive', 'use_job', ...MONEY_ERRORS],
+    'place_not_sellable', 'location_inactive', 'use_job', 'looks_like_card_number', ...MONEY_ERRORS],
 });
 
 /** Another advance on a live booking: a receipt held for it, like the first. */
 export const addBookingAdvance = sessionContract('POST', '/sales/bookings/:id/advance', 'bookings:write', {
-  input: money.extend({ id: idString() }), output: payment, errors: ['wrong_status', 'advance_required', ...MONEY_ERRORS],
+  input: advanceMoney.extend({ id: idString() }), output: payment, errors: ['wrong_status', 'advance_required', 'looks_like_card_number', ...MONEY_ERRORS],
 });
 
 /**

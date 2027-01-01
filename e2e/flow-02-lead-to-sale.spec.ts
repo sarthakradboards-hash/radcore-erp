@@ -126,6 +126,8 @@ test.describe('sales: the enquiry, the ride, the quote and order, the booking', 
     for (const width of [1366, 320]) {
       await page.setViewportSize({ width, height: 700 });
       await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click({ trial: true });
+      const text = (await dialog(page).locator('.crm-reply-text').boundingBox())!;
+      expect((await dialog(page).getByRole('button', { name: 'Copy the text' }).boundingBox())!.y - (text.y + text.height)).toBeGreaterThanOrEqual(8);
     }
     await page.setViewportSize(size);
     await dialog(page).getByRole('button', { name: 'Close' }).first().click();
@@ -240,7 +242,9 @@ test.describe('stores', () => {
     await linked(page).getByRole('link', { name: 'Delivery', exact: true }).click();
     await page.getByLabel('Deliver from').selectOption({ label: STORE });
     const delivering = page.getByRole('group', { name: /^Line 1\b/ });
-    await delivering.getByRole('checkbox', { name: new RegExp(CHASSIS[0]!) }).check();
+    // The booked unit starts ticked (D-020), and no batch box asks for what the tick says (D-063).
+    await expect(delivering.getByRole('checkbox', { name: new RegExp(CHASSIS[0]!) })).toBeChecked();
+    await expect(delivering.getByLabel(/^From batch /)).toHaveCount(0);
     await expect(delivering.getByLabel('Quantity to deliver')).toHaveValue('1');
     await btn(page, 'Save the delivery').click();
     await expect(page).toHaveURL(/\/sales\/deliveries\/[0-9a-f-]{36}$/);
@@ -285,10 +289,10 @@ test.describe('stores', () => {
 test.describe('sales, the checklist', () => {
   test.use({ storageState: stateFor('sales') });
 
-  test('sees the courier on the delivery, with no way to add or change it', async ({ page }) => {
+  test('sees the courier on the delivery, and may change it, as sales delivers too (RAD-278)', async ({ page }) => {
     await page.goto(run.deliveryPath);
     await expect(courier(page)).toContainText(TRACKING);
-    await expect(page.getByRole('button', { name: /courier details/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Change courier details' })).toBeVisible();
   });
 
   test('the booking is delivered and its checklist is filled in with a photo and a signed note', async ({ page, pageProblems }) => {

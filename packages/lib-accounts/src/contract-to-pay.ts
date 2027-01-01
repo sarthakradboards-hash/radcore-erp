@@ -20,13 +20,19 @@ export const listToPay = sessionContract('GET', '/to-pay', 'reports:read', {
   output: listOf(z.object({ partyId: idString(), name: z.string(), ...owed })).extend({ totals: z.object(owed) }),
 });
 
-/** GET /to-pay/:id (reports:read): one supplier's figures and open bills, the one due first first. A bill's amounts are
- * costs; its supplier's number is null to someone who may not read every such document. */
+/** GET /to-pay/:id (reports:read): one supplier's figures and open bills, the one due first first; its credits with
+ * something left, oldest first; and its credit applications not undone, newest first, 50 at most (RAD-275). Amounts are
+ * costs; a document's supplier number is null to someone who may not read every such document. */
 export const getToPay = sessionContract('GET', '/to-pay/:id', 'reports:read', {
   tx: snapshot,
   input: z.object({ id: idString() }),
   output: z.object({ party: z.object({ id: idString(), name: z.string(), creditDays: z.number().int() }), ...owed,
     bills: z.array(z.object({ table: z.string(), id: idString(), entryNumber: z.string(), number: z.string().nullable(),
       date: dateString(), due: dateString(), overdue: z.boolean(), amount: cost(moneyString()), paid: cost(moneyString()),
-      open: cost(moneyString()) })) }),
+      open: cost(moneyString()) })),
+    credits: z.array(z.object({ table: z.enum(['supplier_returns', 'supplier_credits', 'opening_payments']), id: idString(),
+      entryNumber: z.string(), number: z.string().nullable(), date: dateString(), amount: cost(moneyString()), left: cost(moneyString()) })),
+    applied: z.array(z.object({ id: idString(), creditTable: z.string(), creditId: idString(), creditNumber: z.string().nullable(),
+      creditEntryNumber: z.string(), documentTable: z.string(), documentId: idString(), documentNumber: z.string().nullable(),
+      documentEntryNumber: z.string(), amount: cost(moneyString()), date: dateString() })) }),
 });

@@ -18,12 +18,20 @@ const BULLETS = '••••••';
 /** Whether this request may be shown a kind, given the record's own `seenWith` key (RAD-90). The handler's mask and
  * every service (`ctx.shows`) ask the same, so they can't disagree (the auditor on #166). An indirect request
  * (ADR-005 §7c) is shown nothing. */
-export type Sight = (kind: PiiKind, seenWith?: string) => boolean;
+export type Sight = (kind: PiiKind, seenWith?: string | readonly string[]) => boolean;
 export const sightOf = (permissions: readonly string[], direct = true): Sight => (kind, seenWith) =>
   direct && (kind === 'pay' ? permissions.includes('pay:read') : kind === 'cost' ? permissions.includes('cost:read')
-    : permissions.includes('pii:read') || (seenWith !== undefined && permissions.includes(seenWith)));
+    : permissions.includes('pii:read') || (seenWith !== undefined && [seenWith].flat().some((k) => permissions.includes(k))));
 
-export const piiRecords = z.registry<{ table: string; seenWith?: string }>();
+/** One key, or a key by what the record is: each value of its array `field` names one, and holding any of those shows the
+ * record (RAD-278 D-110: a party who is both customer and supplier). */
+export type SeenWith = string | { field: string; keys: Readonly<Record<string, string>> };
+/** The keys a `seenWith` can ask for. */
+export const seenWithKeys = (s: SeenWith): string[] => (typeof s === 'string' ? [s] : Object.values(s.keys));
+const keysFor = (s: SeenWith, record: Record<string, unknown>): string | string[] =>
+  (typeof s === 'string' ? s : (record[s.field] as string[]).map((v) => s.keys[v]).filter((k): k is string => k !== undefined));
+
+export const piiRecords = z.registry<{ table: string; seenWith?: SeenWith }>();
 
 /** An output field holding personal data, or `{ masked }`, inside a piiRecord. Never an input: edits patch. */
 export function pii<T extends z.ZodType = z.ZodString>(schema?: T, kind: PiiKind = 'whole') {
@@ -37,11 +45,10 @@ export function cost<O extends string | null, I extends string | null = O>(schem
 /** An object schema holding pii() fields, with an `id`, and its table. `seenWith` is one more key that shows this
  * record's own whole and last4 fields, never a nested record's or pay (RAD-90). */
 export function piiRecord<S extends z.ZodRawShape & { id: z.ZodType }>(table: string, schema: z.ZodObject<S>,
-  { seenWith }: { seenWith?: string } = {}): z.ZodObject<S> {
+  { seenWith }: { seenWith?: SeenWith } = {}): z.ZodObject<S> {
   if (!/^[a-z][a-z0-9_]*$/.test(table)) throw new TypeError(`piiRecord: ${table} isn't a table's name`);
-  if (seenWith !== undefined && !/^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$/.test(seenWith)) {
-    throw new TypeError(`piiRecord: ${seenWith} isn't a permission key`);
-  }
+  const wrong = seenWith === undefined ? undefined : seenWithKeys(seenWith).find((k) => !/^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*$/.test(k));
+  if (wrong !== undefined) throw new TypeError(`piiRecord: ${wrong} isn't a permission key`);
   piiRecords.add(schema as z.ZodType, { table, ...(seenWith === undefined ? {} : { seenWith }) });
   return schema;
 }
@@ -53,7 +60,7 @@ export function maskOf(value: unknown, kind: PiiKind): Masked {
   return { masked: kind === 'last4' && chars.length >= 8 ? BULLETS + chars.slice(-4).join('') : BULLETS };
 }
 
-export type PiiPlan = { kind: PiiKind } | { fields: Readonly<Record<string, PiiPlan>>; table?: string; seenWith?: string }
+export type PiiPlan = { kind: PiiKind } | { fields: Readonly<Record<string, PiiPlan>>; table?: string; seenWith?: SeenWith }
   | { each: PiiPlan };
 
 const kindOf = (s: z.ZodType): PiiKind | undefined =>
@@ -123,7 +130,7 @@ export const piiPlan = (schema: z.ZodType): PiiPlan | null => planOf(schema, fal
 
 /** A record shown with at least one unmasked pii() value. */
 export type Look = { table: string; id: string };
-type Record_ = { table: string; id: unknown; seenWith?: string } | undefined;
+type Record_ = { table: string; id: unknown; seenWith?: string | string[] } | undefined;
 function walk(plan: PiiPlan, value: unknown, may: Sight, record: Record_, looks: Map<string, Look>): unknown {
   if (value === null || value === undefined) return value;
   if ('kind' in plan) {
@@ -140,7 +147,7 @@ function walk(plan: PiiPlan, value: unknown, may: Sight, record: Record_, looks:
   const object = value as Record<string, unknown>;
   // The nearest record holds the look and its own key: a customer in an order is a look at the customer.
   const here: Record_ = plan.table === undefined ? record
-    : { table: plan.table, id: object['id'], ...(plan.seenWith === undefined ? {} : { seenWith: plan.seenWith }) };
+    : { table: plan.table, id: object['id'], ...(plan.seenWith === undefined ? {} : { seenWith: keysFor(plan.seenWith, object) }) };
   const out = { ...object };
   for (const [k, p] of Object.entries(plan.fields)) if (k in out) out[k] = walk(p, out[k], may, here, looks);
   return out;

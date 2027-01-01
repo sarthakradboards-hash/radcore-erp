@@ -131,8 +131,8 @@ test.describe('confirming an address', () => {
 
 test.describe('a role without the payroll months', () => {
   test.use({ expectedStatuses: [403] }); // the list is refused, and the page says so in words
-  test('HR sees a plain notice on the payroll page, not "could not be loaded"', async ({ page, baseURL }) => {
-    await signedIn(page, baseURL!, await seedPerson('hr', { name: `E2E Slip HR ${R}` }));
+  test('a role without pay keys sees a plain notice on the payroll page, not "could not be loaded"', async ({ page, baseURL }) => {
+    await signedIn(page, baseURL!, await seedPerson('operations', { name: `E2E Slip Operations ${R}` }));
     await page.goto('/hr/payroll');
     await expect(page.getByText('Your role isn’t allowed to see the payroll months', { exact: false })).toBeVisible();
     await expect(page.getByText('could not be loaded', { exact: false })).toHaveCount(0);

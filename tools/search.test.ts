@@ -100,6 +100,13 @@ describe.skipIf(!url || !superUrl)('search and Home numbers', { timeout: 30_000 
     expect((await as(other, (ctx) => searchAll(ctx, { q: w }))).hits.map((h) => h.kind).sort()).toEqual(['item', 'party']);
   });
 
+  it('lists the party typed exactly first, then names that start with it, then the rest (RAD-278 D-049)', async () => {
+    const word = `Zq${randomBytes(6).toString('hex')}`;
+    for (const name of [`A ${word} stores`, `${word} Motors`, word]) await owner("insert into radcore.parties (name, customer, state_code) values ($1, true, '27')", [name]);
+    const { hits } = await as(person(ALL), (ctx) => searchAll(ctx, { q: word.toLowerCase() }));
+    expect(hits.map((h) => h.title)).toEqual([word, `${word} Motors`, `A ${word} stores`]);
+  });
+
   it('caps each kind at five and takes a % in the text as itself', async () => {
     const w = word();
     for (let i = 0; i < 7; i += 1) await owner("insert into radcore.parties (name, customer, state_code) values ($1, true, '27')", [`Many ${w} ${i}`]);
