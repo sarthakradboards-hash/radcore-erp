@@ -7,6 +7,18 @@ ALTER TABLE "radcore"."supplier_return_lines" ADD COLUMN "item_name" text;--> st
 -- be the name they were issued under; earlier names are in the item's audit log. Posted lines are fixed
 -- (guard_document_line), so only that guard is lifted while they're filled; the audit trigger records the change.
 SELECT set_config('app.principal', 'system:migrate', true);--> statement-breakpoint
+SELECT radcore.audit_attach('invoice_lines', keep => array['invoice_id', 'line_no', 'delivery_line_id', 'item_id', 'qty', 'rate',
+  'discount_percent', 'list_rate', 'list_version_id', 'hsn', 'gst_rate', 'gst_rate_source', 'taxable', 'cgst', 'sgst', 'igst', 'cess_ad_valorem', 'cess_per_unit_amount',
+  'line_total', 'cost', 'delivery_taxable', 'delivery_gst', 'unit_condition', 'supply_kind', 'item_name'], owner => 'invoice_id', owner_table => 'invoices');--> statement-breakpoint
+SELECT radcore.audit_attach('credit_note_lines', keep => array['credit_note_id', 'line_no', 'invoice_line_id', 'opening_invoice_line_id', 'item_id', 'hsn',
+  'qty', 'picks', 'taxable', 'gst_rate', 'gst_rate_source', 'cgst', 'sgst', 'igst', 'line_total', 'cost', 'supply_kind', 'item_name'], owner => 'credit_note_id',
+  owner_table => 'credit_notes');--> statement-breakpoint
+SELECT radcore.audit_attach('delivery_lines', keep => array['delivery_id', 'line_no', 'order_line_id', 'item_id', 'qty', 'picks',
+  'value', 'taxable', 'gst', 'item_name'], owner => 'delivery_id', owner_table => 'deliveries');--> statement-breakpoint
+SELECT radcore.audit_attach('supplier_return_lines', keep => array['return_id', 'line_no', 'receipt_line_id', 'item_id', 'qty', 'picks', 'rate',
+  'unbilled_qty', 'unbilled_value', 'movement_id', 'item_name'], owner => 'return_id', owner_table => 'supplier_returns');--> statement-breakpoint
+SELECT radcore.audit_attach('job_work_challan_lines', keep => array['challan_id', 'line_no', 'item_id', 'qty', 'picks', 'value', 'item_name'],
+  owner => 'challan_id', owner_table => 'job_work_challans');--> statement-breakpoint
 ALTER TABLE radcore.invoice_lines DISABLE TRIGGER guard_document_line;--> statement-breakpoint
 UPDATE radcore.invoice_lines l SET item_name = i.name FROM radcore.items i WHERE i.id = l.item_id AND l.gst_rate IS NOT NULL;--> statement-breakpoint
 ALTER TABLE radcore.invoice_lines ENABLE TRIGGER guard_document_line;--> statement-breakpoint
@@ -54,16 +66,4 @@ CREATE TRIGGER stamp_item_name BEFORE INSERT OR UPDATE ON radcore.delivery_lines
 CREATE TRIGGER stamp_item_name BEFORE INSERT OR UPDATE ON radcore.job_work_challan_lines
   FOR EACH ROW EXECUTE FUNCTION radcore.stamp_item_name('value');--> statement-breakpoint
 CREATE TRIGGER stamp_item_name BEFORE INSERT OR UPDATE ON radcore.supplier_return_lines
-  FOR EACH ROW EXECUTE FUNCTION radcore.stamp_item_name('rate');--> statement-breakpoint
-SELECT radcore.audit_attach('invoice_lines', keep => array['invoice_id', 'line_no', 'delivery_line_id', 'item_id', 'qty', 'rate',
-  'discount_percent', 'list_rate', 'list_version_id', 'hsn', 'gst_rate', 'gst_rate_source', 'taxable', 'cgst', 'sgst', 'igst', 'cess_ad_valorem', 'cess_per_unit_amount',
-  'line_total', 'cost', 'delivery_taxable', 'delivery_gst', 'unit_condition', 'supply_kind', 'item_name'], owner => 'invoice_id', owner_table => 'invoices');--> statement-breakpoint
-SELECT radcore.audit_attach('credit_note_lines', keep => array['credit_note_id', 'line_no', 'invoice_line_id', 'opening_invoice_line_id', 'item_id', 'hsn',
-  'qty', 'picks', 'taxable', 'gst_rate', 'gst_rate_source', 'cgst', 'sgst', 'igst', 'line_total', 'cost', 'supply_kind', 'item_name'], owner => 'credit_note_id',
-  owner_table => 'credit_notes');--> statement-breakpoint
-SELECT radcore.audit_attach('delivery_lines', keep => array['delivery_id', 'line_no', 'order_line_id', 'item_id', 'qty', 'picks',
-  'value', 'taxable', 'gst', 'item_name'], owner => 'delivery_id', owner_table => 'deliveries');--> statement-breakpoint
-SELECT radcore.audit_attach('supplier_return_lines', keep => array['return_id', 'line_no', 'receipt_line_id', 'item_id', 'qty', 'picks', 'rate',
-  'unbilled_qty', 'unbilled_value', 'movement_id', 'item_name'], owner => 'return_id', owner_table => 'supplier_returns');--> statement-breakpoint
-SELECT radcore.audit_attach('job_work_challan_lines', keep => array['challan_id', 'line_no', 'item_id', 'qty', 'picks', 'value', 'item_name'],
-  owner => 'challan_id', owner_table => 'job_work_challans');
+  FOR EACH ROW EXECUTE FUNCTION radcore.stamp_item_name('rate');

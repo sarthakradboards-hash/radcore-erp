@@ -57,6 +57,9 @@ describe.skipIf(!adminUrl)('the item names’ backfill', () => {
       for (const t of Object.keys(LINES)) {
         const { rows } = await c.query(`select item_name from radcore.${t} where item_id = $1 order by line_no`, [item]);
         expect(rows, t).toEqual([{ item_name: 'Made-up scooter' }, { item_name: null }]);
+        // The fill is on the audit trail: the log keeps item_name before the rows are written.
+        const logged = await c.query(`select 1 from radcore.audit_log where table_name = $1 and to_jsonb(audit_log)::text like '%Made-up scooter%'`, [t]);
+        expect(logged.rows.length, t).toBeGreaterThan(0);
       }
     } finally {
       await c.end();
