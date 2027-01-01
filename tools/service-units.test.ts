@@ -132,6 +132,7 @@ describe.skipIf(!url || !superUrl)('a unit’s page and its search', { timeout: 
         .toEqual(['rider_date', 'rider_date', 'ok', 'ok']);
       expect(await read(sold.unitId, staff)).toMatchObject({ franchise: true, rider: { name: 'Rider Two', phone: '+919876500000', boughtOn: '2026-04-03' } });
       expect(JSON.stringify((await read(sold.unitId)).rider)).not.toMatch(/Rider|98765/);
+      expect(await read(sold.unitId, person(['stock:read']))).toMatchObject({ franchise: false, rider: null });
       // Returned: out on no sale line, so nobody's rider.
       await replica(async () => { await sys("update radcore.units set ownership = 'ours', sale_line_id = null, location_id = $2 from p where id = $1", [sold.unitId, randomUUID()]); });
       expect(await read(sold.unitId, staff)).toMatchObject({ franchise: false, rider: null });

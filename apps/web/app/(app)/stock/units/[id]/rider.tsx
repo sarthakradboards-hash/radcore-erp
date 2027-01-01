@@ -35,13 +35,15 @@ export function Rider({ id, franchise, rider }: { id: string; franchise: boolean
       )}
       {!mayRecord || !franchise ? null : (
         <>
-          <button type="button" className="kit-button" onClick={() => setOpen(true)}>{t(rider === null ? 'stock.rider.record' : 'stock.rider.change')}</button>
-          <FormDialog open={open} onOpenChange={setOpen} title={t('stock.rider.record')} schema={schema}
-            defaultValues={{ name: whole(rider?.name), phone: whole(rider?.phone).replace(/^\+91/, ''), boughtOn: rider?.boughtOn ?? indiaDate(new Date()) }}
-            messages={MESSAGES} cancel={t('kit.reason.keep')} action={t('stock.rider.save')}
+          <div className="kit-actions">
+            <button type="button" className="kit-button" onClick={() => setOpen(true)}>{t(rider === null ? 'stock.rider.record' : 'stock.rider.change')}</button>
+          </div>
+          <FormDialog open={open} onOpenChange={setOpen} title={t(rider === null ? 'stock.rider.record' : 'stock.rider.change')} schema={schema}
+            defaultValues={{ name: whole(rider?.name), phone: whole(rider?.phone), boughtOn: rider?.boughtOn ?? indiaDate(new Date()) }}
+            messages={MESSAGES} cancel={t('admin.cancel')} action={t('stock.rider.save')}
             onSubmit={async (v) => { await save.submit({ id, ...v }); setOpen(false); later(t('stock.rider.saved')); }}>
             <TextField name="name" label={t('stock.rider.name')} autoComplete="off" />
-            <TextField name="phone" label={t('stock.rider.phone')} inputMode="numeric" autoComplete="off" />
+            <TextField name="phone" label={t('stock.rider.phone')} type="tel" inputMode="tel" autoComplete="off" />
             <TextField name="boughtOn" label={t('stock.rider.boughtOn')} type="date" />
           </FormDialog>
         </>

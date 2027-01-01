@@ -1,6 +1,6 @@
 // A unit's sale, warranty and service jobs (RAD-273), worked out as the desk does (ADR-011 §4). Imports only zod and
 // lib-common (D5).
-import { dateString, idString, pii, piiRecord, sessionContract } from '@radcore/lib-common';
+import { dateString, idString, phoneString, pii, piiRecord, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 import { jobRow } from './contract-jobs.ts';
 
@@ -36,6 +36,6 @@ export const getServiceUnit = sessionContract('GET', '/service/units/:id', 'stoc
  * invoice, or after today. */
 export const registerRider = sessionContract('POST', '/service/units/:id/rider', 'units:register', {
   input: z.object({ id: idString(), name: z.string().trim().min(1, 'Enter the rider’s name').max(200),
-    phone: z.string().regex(/^[6-9][0-9]{9}$/, 'Enter the 10-digit mobile number'), boughtOn: dateString() }),
+    phone: phoneString(), boughtOn: dateString() }),
   output: z.object({}), errors: ['not_franchise_sale', 'rider_date'],
 });

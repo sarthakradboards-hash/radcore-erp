@@ -21,7 +21,7 @@ ALTER TABLE "radcore"."role_grants" ADD CONSTRAINT "ck_role_grants_scope" CHECK 
 ALTER TABLE "radcore"."role_templates" ADD CONSTRAINT "ck_role_templates_scope" CHECK ("radcore"."role_templates"."scope" in ('all', 'own') and ("radcore"."role_templates"."permission" not in ('parties:contact', 'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'money_accounts:read', 'sales:counter_credit', 'receipts:print', 'payments:read', 'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'tds:read', 'gst:returns', 'gst:file', 'tasks:allocate', 'integrations:manage', 'online_orders:review', 'integrations:read', 'integrations:retry', 'jobs:reports', 'warranty_claims:write', 'units:register', 'attendance:read', 'attendance:write', 'leave:approve', 'invoices:extend_due') or "radcore"."role_templates"."scope" = 'all'));
 --> statement-breakpoint
 -- D-054 (RAD-278): who rode a franchise's vehicle away; audited (name and phone redacted), corrected but never deleted (D-12).
-SELECT radcore.audit_attach('unit_riders', keep => array['unit_id', 'sale_line_id', 'bought_on']);
+SELECT radcore.audit_attach('unit_riders', keep => array['unit_id', 'sale_line_id', 'bought_on'], redact => array['name', 'phone']);
 --> statement-breakpoint
 REVOKE DELETE, TRUNCATE ON radcore.unit_riders FROM radcore_app;
 --> statement-breakpoint
