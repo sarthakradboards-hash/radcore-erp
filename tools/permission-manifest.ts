@@ -544,6 +544,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'GET /stock/location-kinds': 'locations:read',
   'GET /stock/on-hand': 'stock:read',
   'GET /stock/positions': 'stock:read',
+  'GET /stock/movements': 'stock:read',
   'GET /stock/units': 'stock:read',
   'GET /stock/units/:id': 'stock:read',
   // Transfers, counts and adjustments (M4-06, RAD-141; ADR-008 §13).
@@ -1339,6 +1340,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /stock/location-kinds': STOCK,
   'GET /stock/on-hand': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'GET /stock/positions': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
+  'GET /stock/movements': ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'],
   'GET /stock/units': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'GET /stock/units/:id': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'GET /stock/job-work/challans': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],

@@ -1,7 +1,7 @@
 /* The dashboard (RAD-176): pastel KPI cards and plain-SVG charts. Colours are tokens only (tokens.css). */
 /* minmax(0): a long name in a card must not widen the page. */
 .dash { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-.dash h1 { margin: 0; }
+.dash h1 { margin: 0; padding-block: var(--space-2) var(--space-1); }
 .dash-lede { margin: var(--space-1) 0 0; color: var(--text-muted); }
 
 .dash-kpis, .dash-charts {

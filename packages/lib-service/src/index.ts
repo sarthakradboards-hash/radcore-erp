@@ -3,6 +3,7 @@ import type { Series } from '@radcore/lib-platform';
 import { JOB_SERIES } from './services/numbering.ts';
 
 export { checkBooks, closeYearChecked } from './services/books-check.ts';
+export { stockHistory } from './services/stock-history.ts';
 export { jobById, jobCustomer, jobDevice, jobModels, jobQueue, receiveForm, takeIn } from './services/jobs.ts';
 export { clockOf, daysOpen, movesOf, turnaround } from './services/deadline.ts';
 export { afterFormFilesMoved, counterFormFiles, moveFormFiles } from './services/counter-files.ts';
