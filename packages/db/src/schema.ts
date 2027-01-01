@@ -30,6 +30,7 @@ import * as salesAgents from './sales/tables-agents.ts';
 import * as salesCouriers from './sales/tables-couriers.ts';
 import * as purchasingBills from './purchasing/tables-bills.ts';
 import * as purchasingReturns from './purchasing/tables-returns.ts';
+import * as purchasingImports from './purchasing/tables-imports.ts';
 import * as purchasingCredits from './purchasing/tables-credits.ts';
 import * as accountsExpenses from './accounts/tables-expenses.ts';
 import * as accountsTds from './accounts/tables-tds.ts';
@@ -84,6 +85,7 @@ export * from './sales/tables-channel.ts';
 export * from './stock/tables-channel.ts';
 export * from './purchasing/tables-bills.ts';
 export * from './purchasing/tables-returns.ts';
+export * from './purchasing/tables-imports.ts';
 export * from './purchasing/tables-credits.ts';
 export * from './accounts/tables-expenses.ts';
 export * from './accounts/tables-tds.ts';
@@ -106,7 +108,7 @@ export * from './service/tables-estimates.ts';
 /** Every module's tables and relations, as they land: the same files drizzle.config.ts lists. */
 export const SCHEMA: Readonly<Record<string, unknown>> = Object.freeze({ ...platform, ...platformMessages, ...platformSignIn, ...accounts, ...accountsClose, ...crm, ...gst, ...hr, ...hrHiring, ...hrAttendance, ...hrLeave, ...payrollPay, ...payrollRuns, ...payrollStatutory, ...sales,
   ...salesCredit, ...salesPrices, ...salesBookings, ...salesQuickBills, ...salesCouriers, ...salesAgents, ...salesAmendments, ...salesChannel, ...stockChannel, ...stock, ...stockMoves, ...stockJobWork, ...purchasingOrders,
-  ...purchasingReceipts, ...purchasingBills, ...purchasingReturns, ...purchasingCredits, ...accountsExpenses, ...accountsTds, ...accountsTransfers, ...accountsBank, ...accountsFilings, ...accountsOpening, ...accountsReconciliation,
+  ...purchasingReceipts, ...purchasingBills, ...purchasingReturns, ...purchasingImports, ...purchasingCredits, ...accountsExpenses, ...accountsTds, ...accountsTransfers, ...accountsBank, ...accountsFilings, ...accountsOpening, ...accountsReconciliation,
   ...serviceSetup, ...serviceCatalog, ...serviceJobs, ...serviceStaff, ...serviceWork, ...serviceEstimates, ...serviceClaims, ...serviceRiders });
 
 /** The Drizzle client lib-platform builds on its pool. */

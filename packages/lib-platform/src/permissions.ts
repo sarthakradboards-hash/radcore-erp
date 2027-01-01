@@ -140,7 +140,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   // Purchasing (ADR-008 §13, RAD-136): ordinary catalogue keys, scoped by each document's maker, with no second factor,
   // since none moves money (D-19). Approving is someone else's, under its own key.
   { key: 'purchasing:read', module: 'Purchasing', label: 'See purchase orders, goods receipts, bills and supplier returns',
-    records: purchasing('purchaseOrders', 'goodsReceipts', 'purchaseBills', 'supplierReturns') },
+    records: purchasing('purchaseOrders', 'goodsReceipts', 'purchaseBills', 'supplierReturns', 'importShipments') },
   { key: 'purchasing:write', module: 'Purchasing', label: 'Draft, place, change, close short and cancel purchase orders',
     records: purchasing('purchaseOrders') },
   { key: 'purchasing:approve', module: 'Purchasing', label: 'Approve a purchase order above its placer’s limit, and set the limits' },
@@ -151,7 +151,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
     records: purchasing('goodsReceipts') },
   // Supplier bills (M4-03, RAD-138; ADR-008 §13): none needs the second factor, since a bill makes a payable and paying it
   // is M3-12's (D-19). Records by who entered each (created_by).
-  { key: 'bills:write', module: 'Purchasing', label: 'Enter, post and cancel supplier bills', records: purchasing('purchaseBills') },
+  { key: 'bills:write', module: 'Purchasing', label: 'Enter, post and cancel supplier bills', records: purchasing('purchaseBills', 'importShipments') },
   { key: 'bills:approve', module: 'Purchasing', label: 'Approve a supplier bill over the tolerance' },
   // Integrations (ADR-013 §11, RAD-197): all-only, no second factor, since none moves money by itself. A released online order
   // still passes the order's own checks.

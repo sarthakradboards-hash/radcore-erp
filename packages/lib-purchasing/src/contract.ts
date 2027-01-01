@@ -8,3 +8,5 @@ export * from './contract/receipts.ts';
 export * from './contract/bills.ts';
 // Supplier returns and debit notes (M4-05, RAD-140).
 export * from './contract/returns.ts';
+// Import shipments (RAD-278, D-001).
+export * from './contract/imports.ts';

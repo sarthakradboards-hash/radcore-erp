@@ -4,12 +4,12 @@
 // or its placer's limit. Each test makes its own supplier, item and role, so the shuffled order doesn't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, changeParty, getPartyById, openFinancialYear } from '@radcore/lib-accounts';
-import { PURCHASE_ORDER_STATUSES, STATE_TRANSITIONS, gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { PURCHASE_ORDER_STATUSES, STATE_TRANSITIONS, dec, gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addOrder, addReceipt, cancelOrder, changeOrder, closeOrder, dropOrder, getOrderById, getReceiptById, listOrderLimits, listOrdersPage, orderApproval, placeOrder,
+  addOrder, addReceipt, addShipment, cancelOrder, changeOrder, closeOrder, dropOrder, getOrderById, getReceiptById, getShipmentById, shareOut, listOrderLimits, listOrdersPage, orderApproval, placeOrder,
   postReceipt, purchaseOrderPrint, purchasingCounts, setOrderLimit,
 } from '@radcore/lib-purchasing';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
@@ -155,6 +155,14 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
       notes: null, currency: 'USD', fxRate, lines: [{ itemId: at.itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('100') }] }), buyer);
     expect(await code(again('80'))).toBe('fixed_once_placed');
     expect(await code(again('83.500'))).toBe('ok');
+    // D-001 slice 3: the receipt goes in a shipment, its duty shared by value; freight waits for a weight.
+    const shipment = { businessDate: DATE, reference: `BL-${tag()}`, notes: null, receiptIds: [receiptId],
+      costs: [{ kind: 'freight' as const, amount: moneyString().parse('100.00'), note: null }, { kind: 'duty' as const, amount: moneyString().parse('50.00'), note: null }] };
+    const { id: shipmentId } = await run((ctx) => addShipment(ctx, shipment), buyer);
+    const split = await run((ctx) => getShipmentById(ctx, { id: shipmentId }), buyer);
+    expect(split.lines).toMatchObject([{ value: '8350.00', others: '50.00', freight: null, each: null }]);
+    expect(split.withoutWeight).toHaveLength(1);
+    expect(await code(run((ctx) => addShipment(ctx, shipment), buyer))).toBe('receipt_in_shipment');
     // The party keeps its country and currency, and loses them when unticked as overseas.
     const where = async () => { const p = await run((ctx) => getPartyById(ctx, { id: abroad })); return [p.country, p.currency]; };
     expect(await where()).toEqual(['China', 'USD']);
@@ -162,6 +170,10 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect(await where()).toEqual(['Japan', 'JPY']);
     await run((ctx) => changeParty(ctx, { id: abroad, overseas: false, stateCode: '27' }));
     expect(await where()).toEqual([null, null]);
+  });
+
+  it('shares a cost to the paisa, so the shares add up to it', () => {
+    expect(shareOut(dec('100'), [dec('1'), dec('1'), dec('1')]).map((x) => x.toFixed(2))).toEqual(['33.33', '33.34', '33.33']);
   });
 
   // D-001: what is approved is the dollars as much as the rupees.
