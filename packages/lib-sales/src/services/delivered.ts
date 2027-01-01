@@ -16,7 +16,7 @@ import { dec, roundMoney, roundQty, type Decimal, type Money, type Quantity } fr
 import { systemPartyId } from '@radcore/lib-accounts';
 import type { Ctx } from '@radcore/lib-platform';
 import { serialKey, unitsChangedAfter } from '@radcore/lib-stock';
-import { and, asc, eq, inArray, isNotNull, ne, sum } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, ne, sum, type SQL } from 'drizzle-orm';
 import { toRupee } from './invoice-rules.ts';
 
 const QTY_PLACES = 3; // a line's quantity column, numeric(18, 3)
@@ -57,6 +57,11 @@ export async function hasDeliveries(ctx: Ctx, orderId: string): Promise<boolean>
   const [row] = await salesTx(ctx).select({ id: deliveries.id }).from(deliveries).where(eq(deliveries.orderId, orderId)).limit(1);
   return row !== undefined;
 }
+
+/** Whether a delivery of the caller's query has something left to invoice (v_delivery_left): a condition on the caller's
+ * own rows, so the to-invoice list and its count can't disagree, and a page is never short of deliveries still waiting. */
+export const stillToInvoice = (ctx: Ctx): SQL => inArray(deliveries.id,
+  salesTx(ctx).select({ id: vDeliveryLeft.deliveryId }).from(vDeliveryLeft).where(gt(vDeliveryLeft.left, '0')));
 
 /** What has gone from one of the caller's delivery lines, on posted returns and posted invoices together: how many, and
  * their shares of the line's cost, taxable value and GST, so whichever takes the last of it clears what's left

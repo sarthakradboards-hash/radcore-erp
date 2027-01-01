@@ -24,6 +24,7 @@ import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { SALES_MESSAGES } from '../../shared.tsx';
 import { deliverySteps } from '../../status.ts';
+import { CreateInvoice } from '../../orders/create-invoice.tsx';
 import { CourierSection } from '../courier.tsx';
 import { DELIVERY_CANCEL_MESSAGES, DELIVERY_MESSAGES, DocumentLines, PlaceName } from '../shared.tsx';
 import { PrintButtons } from '../../print-buttons.tsx';
@@ -39,6 +40,9 @@ export default function DeliveryPage() {
   const mayWrite = permissions.includes('deliveries:write');
   const mayCancel = permissions.includes('deliveries:cancel');
   const q = useApiQuery(getDelivery, { id });
+  const billable = permissions.includes('invoices:write') && q.data?.status === 'posted';
+  // The invoice carries the order's printed texts, as the order page's button has it.
+  const order = useApiQuery(getOrder, { id: q.data?.orderId ?? '' }, { enabled: billable });
   const returns = useApiList(listDeliveryReturns, { filter: { deliveryId: id } });
   const billed = useApiList(listInvoices, { filter: { deliveryId: id } });
   // The count comes from the server's own count, never from adding up the page of links above (RC-176).
@@ -85,6 +89,10 @@ export default function DeliveryPage() {
       <DocumentLines caption={delivery.number === null ? t('sales.lines') : t('sales.lines.of', { number: delivery.number })} lines={delivery.lines} />
       <CourierSection id={id} number={delivery.number} courier={delivery.courier} status={delivery.status} mayWrite={mayWrite} />
       <div className="kit-actions">
+        {billable && order.data !== undefined ? (
+          <CreateInvoice partyId={delivery.partyId} texts={order.data.texts} deliveryIds={[id]}
+            note={delivery.invoiceSameDay && delivery.businessDate === indiaDate(new Date()) ? t('sales.delivery.invoiceToday') : undefined} />
+        ) : null}
         {delivery.status !== 'draft' ? <PrintButtons contract={printChallan} id={id} /> : null}
         {mayWrite && delivery.status === 'draft' ? (
           <>

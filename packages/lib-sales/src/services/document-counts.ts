@@ -4,6 +4,7 @@
 import { deliveries, deliveryReturns, invoices, salesOrders, salesQuotes, salesTx } from '@radcore/db/sales';
 import { type In, type Out, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES } from '@radcore/lib-common';
 import { listScope, type Ctx } from '@radcore/lib-platform';
+import { stillToInvoice } from './delivered.ts';
 import { and, count, eq, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { countDeliveryReturns, countOrders, countQuotes, countSalesDrafts } from '../contract.ts';
@@ -27,12 +28,15 @@ export const orderCounts = (ctx: Ctx, { partyId }: In<typeof countOrders>): Prom
   countBy(ctx, SALES_ORDER_STATUSES, { table: salesOrders, status: salesOrders.status, owner: salesOrders.createdBy },
     partyId === undefined ? undefined : eq(salesOrders.partyId, partyId));
 
-/** GET /sales/draft-counts (sales:read): the draft invoices and deliveries, as /sales/invoices and /sales/deliveries list them (RAD-194). */
+/** GET /sales/draft-counts (sales:read): the draft invoices and deliveries, as /sales/invoices and /sales/deliveries list
+ * them (RAD-194), and the posted deliveries still to invoice, as the to-invoice list has them. */
 export async function salesDraftCounts(ctx: Ctx): Promise<Out<typeof countSalesDrafts>> {
-  const [i, d] = await Promise.all([
+  const [i, d, [waiting]] = await Promise.all([
     countBy(ctx, ['draft'], { table: invoices, status: invoices.status, owner: invoices.owner }, undefined),
-    countBy(ctx, ['draft'], { table: deliveries, status: deliveries.status, owner: deliveries.owner }, undefined)]);
-  return { invoices: i.byStatus.draft, deliveries: d.byStatus.draft };
+    countBy(ctx, ['draft'], { table: deliveries, status: deliveries.status, owner: deliveries.owner }, undefined),
+    salesTx(ctx).select({ n: count() }).from(deliveries)
+      .where(and(eq(deliveries.status, 'posted'), stillToInvoice(ctx), listScope(ctx, 'sales:read', deliveries.owner)))]);
+  return { invoices: i.byStatus.draft, deliveries: d.byStatus.draft, toInvoice: waiting?.n ?? 0 };
 }
 
 /** GET /sales/delivery-return-counts (sales:read): a delivery's, with `deliveryId` (auditor-3 on #288). */

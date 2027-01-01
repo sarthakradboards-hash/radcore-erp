@@ -6,6 +6,7 @@ import { countSalesDrafts, getSalesDashboard } from '@radcore/lib-sales/contract
 import { dec, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { ChartCard, StackedBars } from '../charts.tsx';
 import { Card, Failed, Gate, lastMonths, monthName, Note, Opens, Tabs } from '../parts.tsx';
 import '../dashboard.css';
@@ -34,6 +35,7 @@ function SalesDashboard() {
   const now = months.at(-1)!;
   const q = useApiQuery(getSalesDashboard, { dates: { from: first.start, to: today } });
   const drafts = useApiQuery(countSalesDrafts, {});
+  const mayInvoice = useMe().permissions.includes('invoices:write');
   const current = q.data?.months.find((m) => m.month === now.label);
   const posted = (from: string) => `/sales/invoices?status=posted&from=${from}&to=${today}`;
   return (
@@ -57,6 +59,9 @@ function SalesDashboard() {
         <Card tint={2} label={t('dash.draftInvoices')}>
           {drafts.error !== null ? <Failed /> : drafts.data === undefined ? null : <p className="dash-kpi-value"><Opens href="/sales/invoices?status=draft">{drafts.data.invoices}</Opens></p>}
           <Note>{drafts.data === undefined ? '' : <Opens alone href="/sales/deliveries?status=draft">{t(drafts.data.deliveries === 1 ? 'dash.draftDeliveries.one' : 'dash.draftDeliveries.other', { count: String(drafts.data.deliveries) })}</Opens>}</Note>
+          {mayInvoice && drafts.data !== undefined && drafts.data.toInvoice > 0 ? (
+            <Note><Opens alone href="/sales/deliveries?status=to_invoice">{t(drafts.data.toInvoice === 1 ? 'dash.toInvoice.one' : 'dash.toInvoice.other', { count: String(drafts.data.toInvoice) })}</Opens></Note>
+          ) : null}
         </Card>
       </section>
       <section aria-label={t('dash.charts')} className="dash-charts">
