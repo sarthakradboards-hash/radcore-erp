@@ -10,7 +10,7 @@ import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addOrder, addReceipt, cancelOrder, changeOrder, closeOrder, dropOrder, getOrderById, getReceiptById, listOrderLimits, listOrdersPage, orderApproval, placeOrder,
-  postReceipt, purchasingCounts, setOrderLimit,
+  postReceipt, purchaseOrderPrint, purchasingCounts, setOrderLimit,
 } from '@radcore/lib-purchasing';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -130,6 +130,14 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
       ['USD', '83.50000000', '100.000000', '8350.000000', '16700.00']);
     // 200 US dollars is 16,700.00: at the limit, so it waits.
     expect((await run((ctx) => placeOrder(ctx, { id }), maker)).status).toBe('pending_approval');
+    // The supplier's copy is in dollars only: no rupee figure and no rate of exchange.
+    const buyer = await placer('500000');
+    const placed = await run((ctx) => addOrder(ctx, { supplierId: abroad, businessDate: DATE, expectedBy: null, notes: null,
+      currency: 'USD', fxRate: '83.5', lines: [{ itemId: at.itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('100') }] }), buyer);
+    await run((ctx) => placeOrder(ctx, { id: placed.id }), buyer);
+    const page = JSON.stringify(purchaseOrderPrint.layout(await run((ctx) => purchaseOrderPrint.read(ctx, placed.id), buyer), 'a4'));
+    for (const there of ['USD 100.00', 'USD 200.00', 'China']) expect(page).toContain(there);
+    for (const never of ['₹', '16,700', '8,350', '83.5', 'GST ']) expect(page).not.toContain(never);
   });
 
   // RAD-267: a supplier that can't charge GST has its order at the goods' own value, on the draft, against the placer's
