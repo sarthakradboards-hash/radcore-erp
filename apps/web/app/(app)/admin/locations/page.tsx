@@ -40,6 +40,9 @@ export default function LocationsPage() {
     value: k.kind, label: k.label, detail: t(k.sellable ? 'admin.locations.sellable' : 'admin.locations.notSellable'),
   }));
 
+  // A franchise buys its stock (D-053): only a place already of that kind still offers it.
+  const optionsFor = (now?: Location['kind']) => kindOptions.filter((o) => o.value !== 'franchisee' || now === 'franchisee');
+
   const [acting, setActing] = useState<Acting | null>(null);
   // The server says what stock the place holds; pressing Switch off again is the yes (RAD-278).
   const [asked, setAsked] = useState(false);
@@ -107,7 +110,7 @@ export default function LocationsPage() {
         }}>
         <TextField name="code" label={t('admin.locations.col.code')} hint={t('admin.locations.code.hint')} autoComplete="off" />
         <TextField name="name" label={t('admin.locations.col.name')} autoComplete="off" />
-        <RadioField name="kind" label={t('admin.locations.col.kind')} options={kindOptions} />
+        <RadioField name="kind" label={t('admin.locations.col.kind')} options={optionsFor()} />
       </FormDialog>
 
       <Dialog open={acting?.kind === 'edit'} onOpenChange={close} title={t('admin.locations.edit.title', { code: editing?.code ?? '' })}>
@@ -120,7 +123,7 @@ export default function LocationsPage() {
             }}>
             <TextField name="code" label={t('admin.locations.col.code')} hint={t('admin.locations.code.hint')} autoComplete="off" />
             <TextField name="name" label={t('admin.locations.col.name')} autoComplete="off" />
-            <RadioField name="kind" label={t('admin.locations.col.kind')} options={kindOptions} />
+            <RadioField name="kind" label={t('admin.locations.col.kind')} options={optionsFor(editing.kind)} />
             <FormActions cancel={t('admin.cancel')} submit={t('admin.locations.save')} />
           </Form>
         )}

@@ -74,7 +74,8 @@ const ARRIVAL_ERRORS = ['date_in_future', 'year_not_open', 'period_locked', 'mon
 // What QC and posting add: the split, the batches and serials (checked by name before the database's RA007 and RA008),
 // the stock engine's and the ledger's refusals, and the number.
 const POST_ERRORS = [...ARRIVAL_ERRORS, 'qc_mismatch', 'reject_reason_required', 'serials_mismatch', 'serial_twice', 'serial_written_differently', 'not_serialised',
-  'serial_sold', 'serial_in_stock', 'rejects_place_required', 'chassis_required', 'chassis_not_allowed', 'chassis_taken', 'account_inactive', 'series_full'] as const;
+  'serial_sold', 'serial_in_stock', 'rejects_place_required', 'chassis_required', 'chassis_not_allowed', 'chassis_taken', 'account_inactive', 'series_full',
+  'same_person'] as const;
 
 /** Goods receipts, newest first, a page at a time; the principal's own where that's their scope. */
 export const listGoodsReceipts = sessionContract('GET', '/purchasing/receipts', 'purchasing:read', {

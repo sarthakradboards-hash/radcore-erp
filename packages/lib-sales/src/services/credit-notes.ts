@@ -215,7 +215,8 @@ export async function creditNoteShown(ctx: Ctx, { id }: In<typeof getCreditNote>
 export async function addCreditNote(ctx: Ctx, input: In<typeof createCreditNote>): Promise<Out<typeof createCreditNote>> {
   const source = await sourceOf(ctx, input, 'credit_notes:write', input.businessDate);
   checkDate(input.businessDate, today(), source.from);
-  if (input.locationId !== null) await checkPlace(ctx, input.locationId);
+  // A returned vehicle is held for inspection: with any serialised line, the place is a rejects one (D-036).
+  if (input.locationId !== null) await checkPlace(ctx, input.locationId, { rejects: input.lines.some((l) => (l.serials ?? []).length > 0) });
   const figures = await source.figures(input.kind, input.lines);
   const total = roundMoney(figures.reduce((s, f) => s.plus(dec(f.lineTotal)), dec('0')).toDecimalPlaces(0));
   // A counter refund only of what's left once the note settles its invoice, said to the maker now (the RAD-114 note);

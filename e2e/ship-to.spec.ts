@@ -50,7 +50,8 @@ async function narrow(page: Page) {
 test('saved on the party, filled on the order, kept on the order, changed and cleared there', async ({ page }) => {
   await page.goto(`/admin/parties/${partyId}`);
   await expect(fact(page, 'Shipping address')).toHaveText('Same as billing');
-  const form = page.getByRole('form', { name: 'Change the party' });
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Change the party' });
   await form.getByLabel('Shipping address', { exact: true }).fill('7 Depot Road');
   await form.getByLabel('Shipping city').fill('Bengaluru');
   await form.getByLabel('Shipping PIN code').fill('560001');
@@ -144,7 +145,8 @@ test.describe('without parties:contact', () => {
       await page.reload();
       await expect(fact(page, 'Ship to')).toHaveText(`${OTHER}, 9 Ring Road, Delhi 110001, Delhi`);
       await theirs.goto(`/admin/parties/${otherId}`);
-      const form = theirs.getByRole('form', { name: 'Change the party' });
+      await theirs.getByRole('button', { name: 'Edit', exact: true }).click();
+      const form = theirs.getByRole('dialog', { name: 'Change the party' });
       await expect(form.getByRole('combobox', { name: 'Shipping state' })).toHaveCount(0);
       await form.getByLabel('Name', { exact: true }).fill(`${OTHER} renamed`);
       await form.getByRole('button', { name: 'Save party' }).click();

@@ -7,7 +7,9 @@ import { postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-acco
 import { dec, formatDate, quantityString, roundMoney, type Money, type Rate, type UnitCondition, type Decimal } from '@radcore/lib-common';
 import { AppError, principalId, type Ctx } from '@radcore/lib-platform';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
-import { postStock, purchasePriceOf, reverseStock, type PostedMovement, type StockIn, type StockOut } from '../engine/stock.ts';
+import { purchasePriceOf } from '../engine/issue.ts';
+import { postStock, reverseStock, type PostedMovement, type StockIn, type StockOut } from '../engine/stock.ts';
+import { shared, totalOf, unitCosts, unitKey } from '../engine/unit-cost.ts';
 import { averageIssue, averageOf } from '../engine/valuation.ts';
 import { averageCost, positionAt } from './cost.ts';
 
@@ -39,8 +41,11 @@ function shareOf(outValue: Decimal, qtys: readonly string[], at: number): Money 
 
 /** A draft's differences as they would post now (ADR-008 §10, the approver sees them), `qty` signed, by the posting's own
  * steps: each shortage off what's left, in line order, then the gains rated from what remains. Null where there is no
- * cost to go by. The posted value is the movement's own. */
-export async function expectedValues(ctx: Ctx, locationId: string, lines: readonly { itemId: string; qty: string; units?: boolean }[]): Promise<(Money | null)[]> {
+ * cost to go by. The posted value is the movement's own. `serials` are a serialised line's units, which move at their own
+ * costs (D-105): a shortage's null when one isn't in stock; a found one keeps the cost it had, else takes its share. */
+export async function expectedValues(ctx: Ctx, locationId: string, lines: readonly { itemId: string; qty: string; serials?: readonly string[] }[]): Promise<(Money | null)[]> {
+  const costs = await unitCosts(ctx, lines.flatMap((l) => (l.serials ?? []).map((serialNo) => ({ itemId: l.itemId, serialNo }))));
+  const costsOf = (l: { itemId: string; serials?: readonly string[] }) => (l.serials ?? []).map((serialNo) => costs.get(unitKey({ itemId: l.itemId, serialNo })));
   const values: (Money | null)[] = lines.map(() => roundMoney('0'));
   for (const itemId of new Set(lines.map((l) => l.itemId))) {
     const mine = lines.map((l, n) => ({ ...l, n })).filter((l) => l.itemId === itemId);
@@ -52,18 +57,22 @@ export async function expectedValues(ctx: Ctx, locationId: string, lines: readon
     for (const o of outs) {
       const qty = quantityString().parse(dec(o.qty).neg().toFixed(3));
       // More than is there: posting will refuse it, so there is no value to show.
-      const value = dec(qty).gt(left.qty) ? null : averageIssue(left, qty, left.qty, '');
+      const own = costsOf(o);
+      const value = dec(qty).gt(left.qty) || own.includes(undefined) ? null
+        : own.length > 0 ? totalOf(own.flatMap((c) => c ?? [])) : averageIssue(left, qty, left.qty, '');
       values[o.n] = value;
       if (value === null) continue;
       left = { qty: left.qty.minus(dec(qty)), value: left.value.minus(dec(value)) };
       outQty = outQty.plus(dec(qty));
       outValue = outValue.plus(dec(value));
     }
-    const moves = outs.length > 0 && !mine.some((l) => l.units) && outQty.eq(ins.reduce((t, x) => t.plus(dec(x.qty)), dec('0')));
+    const moves = outs.length > 0 && !ins.some((l) => l.serials?.length) && outQty.eq(ins.reduce((t, x) => t.plus(dec(x.qty)), dec('0')));
     for (const [k, i] of ins.entries()) {
       try {
-        values[i.n] = moves ? shareOf(outValue, ins.map((x) => x.qty), k)
+        const line = moves ? shareOf(outValue, ins.map((x) => x.qty), k)
           : roundMoney(dec(i.qty).times(dec(await gainRate(ctx, itemId, averageOf([left])))));
+        const own = costsOf(i);
+        values[i.n] = own.length === 0 ? line : totalOf(shared(line, own.length).map((share, n) => own[n] ?? share));
       } catch (e) {
         if (!(e instanceof AppError && e.code === 'no_estimate')) throw e;
         values[i.n] = null;
@@ -93,7 +102,7 @@ export async function postDifferences(ctx: Ctx, p: { sourceTable: string; source
     const outValue = outOf(i.itemId).reduce((t, m) => t.plus(dec(m.value)), dec('0'));
     const moves = outQty.eq(inQty) && i.units.length === 0;
     ins.push({ itemId: i.itemId, locationId: p.locationId, sourceLineId: i.lineId, qty: q(i.qty), rate: await gainRate(ctx, i.itemId, await averageCost(ctx, i.itemId, p.locationId)),
-      ...(moves ? { value: shareOf(outValue, sameItem.map((x) => x.qty), sameItem.indexOf(i)) } : {}),
+      ...(moves ? { value: shareOf(outValue, sameItem.map((x) => x.qty), sameItem.indexOf(i)) } : {}), keptCost: true,
       batches: i.units.length > 0 || i.batches.length === 0 ? [{ batchNo: p.batchNo, qty: q(i.qty) }] : i.batches.map((b) => ({ batchId: b.batchId, qty: q(b.qty) })),
       units: i.units.map((u) => ({ serialNo: u.serialNo, batchNo: p.batchNo, ...(u.chassisNo === null ? {} : { chassisNo: u.chassisNo }),
         ...(u.condition === null ? {} : { condition: u.condition }) })), unitEvent: 'received' as const });

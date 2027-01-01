@@ -14,19 +14,21 @@ import { getPartyById, holdParty, holdPeriod, reverseTds, JOURNAL_SERIES, lockPe
 import { dec, formatDate, roundMoney, roundQty, type Decimal, type In, type Out } from '@radcore/lib-common';
 import { AppError, holdSeries, nextNumber, principalId, requestApproval, today, wrongStatus, type ApprovalSpec, type Ctx, aboutEach, readableIds } from '@radcore/lib-platform';
 import { creditFrom, inputCredit, supplierKind } from '@radcore/lib-gst';
-import { holdStock, jobWorkLinesFor, postStock, quantitiesAt, revaluesOf, sellableOnHand, type StockRevalue } from '@radcore/lib-stock';
+import { holdStock, jobWorkLinesFor, postStock, quantitiesAt, sellableOnHand, type StockRevalue } from '@radcore/lib-stock';
 import { eq, inArray } from 'drizzle-orm';
 import type { cancelPurchaseBill, postPurchaseBill } from '../contract.ts';
 import {
   amountsOf, BILL_SERIES, BILL_TOLERANCE, billOf, chargesPast, checkDraft, checkStated, heads, holdOrders, inputOf, linesOf, overPoRate, pastTolerance, refuseVyaparNumber,
   type Row,
 } from './bill-checks.ts';
+import { unitDifferences } from './bill-units.ts';
 import { accrued, jobWorkAccruals, type Accrual } from './bill-job-work.ts';
 import { billedQty } from './billed.ts';
 import { receiptLinesFor } from './receipt-lines.ts';
 import { acceptedLeft, billDebited, returnedOf } from './received.ts';
 import { billTds } from './bill-tds.ts';
-import { minOf, needCost, signed, zero } from './shared.ts';
+import { undoDifference } from './bill-undo.ts';
+import { minOf, needCost, signed, spread, zero } from './shared.ts';
 import { buyingFrom } from './suppliers.ts';
 
 type Line = typeof purchaseBillLines.$inferSelect;
@@ -93,7 +95,7 @@ async function judge(ctx: Ctx, b: Row, lines: readonly Line[], receipts: readonl
     const value = accrued(r.acceptedValue ?? '0', accepted, accBefore, accBefore.plus(acc))
       .plus(accrued(r.rejectedValue ?? '0', rejectedAll, rejBefore, rejBefore.plus(rej)));
     used.set(r.id, before.plus(qty));
-    accruals.push({ line, n, itemId: r.itemId, rejectsLocationId: r.rejectsLocationId ?? '', accepted: acc, rejected: rej, value, jobWork: false });
+    accruals.push({ line, n, itemId: r.itemId, rejectsLocationId: r.rejectsLocationId ?? '', accepted: acc, rejected: rej, value, jobWork: false, receiptId: r.receiptId, from: accBefore, rejectedFrom: rejBefore });
   }
   accruals.push(...await jobWorkAccruals(ctx, b, lines, made));
   const supplier = await buyingFrom(ctx, b.partyId);
@@ -114,18 +116,6 @@ async function judge(ctx: Ctx, b: Row, lines: readonly Line[], receipts: readonl
   const credits = amounts.lines.map((a, i) => inputCredit({ tax: a.reverseCharge ?? a, kind, creditFrom: from, blocked: blocked[i] ?? false,
     intraState: amounts.intraState, reverseCharge: a.reverseCharge !== null, on: b.businessDate, invoiceDate: b.supplierInvoiceDate }));
   return { amounts, accruals, over: lineOver || chargesOver, credits, service, overseas: supplier.overseas };
-}
-
-/** Spreads `total` over `weights` by value, to the paisa, the last taking what's left so the shares add up exactly. */
-function spread(total: Decimal, weights: readonly Decimal[]): Decimal[] {
-  const sum = weights.reduce((s, w) => s.plus(w), zero());
-  let left = total;
-  return weights.map((w, i) => {
-    if (i === weights.length - 1) return left;
-    const share = sum.isZero() ? zero() : dec(roundMoney(total.times(w).div(sum)));
-    left = left.minus(share);
-    return share;
-  });
 }
 
 /** Posts a judged bill: its price difference into stock and cost of goods sold, its entry, its tax and number. */
@@ -156,8 +146,15 @@ async function commit(ctx: Ctx, b: Row, lines: readonly Line[], j: Judged): Prom
   };
   const revalues: StockRevalue[] = [];
   const rejects: { itemId: string; locationId: string; lineId: string; d: Decimal; qty: Decimal }[] = [];
+  const ownUnits = await unitDifferences(ctx, j.accruals);
+  const onUnits: { a: Accrual; d: Decimal }[] = [];
   for (const [k, a] of j.accruals.entries()) {
     const d = costOf(goodsAt[k] ?? 0).plus(chargeShares[k] ?? zero()).minus(a.value);
+    // A serialised line's difference lands on its own receipt's units, not on the item's positions by quantity.
+    if (ownUnits.serialised.has((a.jobWork ? a.line.jobWorkReceiptLineId : a.line.receiptLineId) ?? '')) {
+      onUnits.push({ a, d });
+      continue;
+    }
     const qty = a.accepted.plus(a.rejected);
     const dRejected = a.rejected.isZero() || qty.isZero() ? zero() : dec(roundMoney(d.times(a.rejected).div(qty)));
     if (!a.rejected.isZero()) rejects.push({ itemId: a.itemId, locationId: a.rejectsLocationId, lineId: a.line.id, d: dRejected, qty: a.rejected });
@@ -169,7 +166,7 @@ async function commit(ctx: Ctx, b: Row, lines: readonly Line[], j: Judged): Prom
   const items = [...byItem.keys()];
   const seen = await sellableOnHand(ctx, items);
   await holdStock(ctx, [...items.flatMap((itemId) => (seen.get(itemId) ?? []).map((p) => ({ itemId, locationId: p.locationId }))),
-    ...rejects.map((r) => ({ itemId: r.itemId, locationId: r.locationId }))]);
+    ...rejects.map((r) => ({ itemId: r.itemId, locationId: r.locationId })), ...ownUnits.positions]);
   // A billed reject's difference goes onto what its rejects place still holds, so it's worth what was billed (§7). What's
   // left it since (requalified into stock, or written off) takes the rest, with the accepted goods, by ADR-006 §4 (the
   // auditor on #380).
@@ -185,7 +182,10 @@ async function commit(ctx: Ctx, b: Row, lines: readonly Line[], j: Judged): Prom
     add(r.itemId, r.d.minus(toRejects), r.qty.minus(used), r.lineId);
   }
   const on = await sellableOnHand(ctx, items);
-  let cogs = zero();
+  const unitShares = await ownUnits.split(onUnits);
+  revalues.push(...unitShares.revalues);
+  for (const [lineId, qty] of unitShares.covered) cover(lineId, qty);
+  let cogs = unitShares.cogs;
   for (const [itemId, { d, billed }] of byItem) {
     // Only the positions held above (backend-3 on #380): a place that took the item between the two reads would be locked
     // out of order by postStock, so it counts as having taken it just after this bill.
@@ -206,6 +206,8 @@ async function commit(ctx: Ctx, b: Row, lines: readonly Line[], j: Judged): Prom
     }
   }
   const moved = revalues.length === 0 ? [] : await postStock(ctx, { sourceTable: SOURCE, sourceId: b.id, businessDate: b.businessDate, revalues });
+  // A unit's cost stops at 0 (D-105): what a cheaper bill can't take off the units goes to Cost of Goods Sold.
+  cogs = cogs.plus(revalues.reduce((s, r) => s.plus(dec(r.value)), zero())).minus(moved.reduce((s, m) => s.plus(dec(m.value)), zero()));
   const t = j.amounts.totals;
   const entryLines: JournalLine[] = [
     ...signed({ system: 'grni' }, j.accruals.reduce((s, a) => (a.jobWork ? s : s.plus(a.value)), zero())),
@@ -315,58 +317,6 @@ export async function postBillNow(ctx: Ctx, { id }: In<typeof postPurchaseBill>)
     return { status: 'pending_approval', number: null, approvalId: asked.id, versionHash: asked.versionHash };
   }
   return { status: 'posted', number: await commit(ctx, b, lines, j), approvalId: null, versionHash: null };
-}
-
-/**
- * A cancelled bill's price difference, taken back as things stand now (the architect on RAD-138, ADR-008 §7): its entry
- * is mirrored whole, so the Cost of Goods Sold part comes back from there; its stock part comes back by ADR-006 §4's
- * split, from the places still holding the item (the sellable ones, and a rejects place it revalued), by quantity, and
- * from Cost of Goods Sold for what's gone. No position at quantity 0 is revalued (0044). A `revaluation` entry moves the
- * mirror's stock lines to where the value really comes back from, so each position's movements and lines still agree
- * (RA007).
- */
-async function undoDifference<T>(ctx: Ctx, b: Row, lines: readonly Line[], businessDate: string, mirror: () => Promise<T>): Promise<T> {
-  const original = await revaluesOf(ctx, SOURCE, b.id);
-  if (original.length === 0) return mirror();
-  const items = [...new Set(original.map((r) => r.itemId))];
-  const seen = await sellableOnHand(ctx, items);
-  const sellableAt = (itemId: string) => new Set((seen.get(itemId) ?? []).map((p) => p.locationId));
-  // The rejects places it revalued count while they still hold the item.
-  const others = original.filter((r) => !sellableAt(r.itemId).has(r.locationId)).map((r) => ({ itemId: r.itemId, locationId: r.locationId }));
-  await holdStock(ctx, [...items.flatMap((itemId) => (seen.get(itemId) ?? []).map((p) => ({ itemId, locationId: p.locationId }))), ...others]);
-  const mirrored = await mirror();
-  const [on, there] = [await sellableOnHand(ctx, items), await quantitiesAt(ctx, others)];
-  const revalues: StockRevalue[] = [];
-  let cogs = zero();
-  for (const itemId of items) {
-    const share = original.filter((r) => r.itemId === itemId).reduce((t, r) => t.plus(dec(r.value)), zero());
-    const covered = lines.reduce((t, l) => (l.itemId === itemId ? t.plus(dec(l.revaluedQty ?? '0')) : t), zero());
-    const held = sellableAt(itemId);
-    const places = [...(on.get(itemId) ?? []).filter((p) => held.has(p.locationId)).map((p) => ({ locationId: p.locationId, qty: dec(p.qty) })),
-      ...others.filter((o) => o.itemId === itemId).map((o) => ({ locationId: o.locationId, qty: dec(there.get(`${itemId} ${o.locationId}`) ?? '0') }))]
-      .filter((p) => p.qty.gt(0));
-    const now = places.reduce((t, p) => t.plus(p.qty), zero());
-    const back = now.gte(covered) ? share : now.gt(0) ? dec(roundMoney(share.times(now).div(covered))) : zero();
-    cogs = cogs.plus(share.minus(back));
-    for (const [i, part] of spread(back, places.map((p) => p.qty)).entries()) {
-      if (!part.isZero()) revalues.push({ itemId, locationId: places[i]?.locationId ?? '', value: roundMoney(part.negated()) });
-    }
-  }
-  const moved = revalues.length === 0 ? [] : await postStock(ctx, { sourceTable: SOURCE, sourceId: b.id, businessDate, revalues });
-  // Per position: the mirror credited what posting debited, so put that back and take off what really came back.
-  const net = new Map<string, { itemId: string; locationId: string; value: Decimal }>();
-  const at = (itemId: string, locationId: string, v: Decimal) => {
-    const key = `${itemId} ${locationId}`;
-    net.set(key, { itemId, locationId, value: (net.get(key)?.value ?? zero()).plus(v) });
-  };
-  for (const r of original) at(r.itemId, r.locationId, dec(r.value));
-  for (const m of moved) at(m.itemId, m.locationId, dec(m.value));
-  const entryLines = [...[...net.values()].flatMap((p) => signed({ system: 'stock' }, p.value, { itemId: p.itemId, locationId: p.locationId })),
-    ...signed({ system: 'cogs' }, cogs.negated())];
-  if (entryLines.length > 0) {
-    await postEntry(ctx, { kind: 'revaluation', businessDate, source: { table: SOURCE, id: b.id }, lines: entryLines });
-  }
-  return mirrored;
 }
 
 /** POST /purchasing/bills/:id/cancel (bills:write): its entry and price difference mirrored, dated the cancellation's
