@@ -93,6 +93,20 @@ describe.skipIf(!url || !superUrl)('a serialised item costed unit by unit', () =
     expect(await f.costs()).toEqual(['8999.99', '8999.99', '8999.99', '0.00', '0.00']);
   });
 
+  it('takes a second difference on the same units from what the first left', async () => {
+    const f = await fleet();
+    const id = randomUUID();
+    await run(async (ctx) => {
+      const moved = await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: id, businessDate: DATE,
+        revalues: ['-200000', '-200000'].map((value) => ({ itemId: f.itemId, locationId: f.store, value: m(value) })) });
+      await postEntry(ctx, { kind: 'revaluation', businessDate: DATE, source: { table: SOURCE_TABLE, id }, lines: moved.flatMap((x): JournalLine[] => {
+        const size = m(dec(x.value).abs().toFixed(2));
+        return [{ account: { system: 'cogs' }, debit: size }, { account: { system: 'stock' }, itemId: x.itemId, locationId: x.locationId, credit: size }];
+      }) });
+    });
+    expect(await f.costs()).toEqual(['0.00', '0.00', '0.00', '0.00', '0.00']);
+  });
+
   it('refuses to cancel a transfer once a unit’s cost has changed', async () => {
     const f = await fleet();
     const transfer = randomUUID();
