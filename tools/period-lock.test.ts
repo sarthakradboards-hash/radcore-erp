@@ -92,7 +92,7 @@ describe.skipIf(!adminUrl)('the period lock and year close', { timeout: 60_000 }
       as(clerk)((ctx) => closeYear(ctx, { start, ticks, reason: 'Year end' }, check));
     const lock = async (through: string) => {
       const was = await lockNow();
-      return code(as(clerk)((ctx) => moveLockForward(ctx, { through, was, reason: 'Month end' })));
+      return code(as(clerk)((ctx) => moveLockForward(ctx, { through, was: was ?? null, reason: 'Month end' })));
     };
 
     // 2024-25 first: it isn't locked through its 31 March yet, and a lock moves only to a day before today, and forward.
@@ -158,7 +158,7 @@ describe.skipIf(!adminUrl)('the period lock and year close', { timeout: 60_000 }
     // Moving back into a closed year, or reopening one with a later one closed, is refused.
     expect(await code(as(clerk)((ctx) => askToUnlock(ctx, { kind: 'move_back', through: '2026-01-31', reason: 'Fix' })))).toBe('year_closed');
     const seen = await lockNow();
-    expect(await code(as(clerk)((ctx) => moveLockForward(ctx, { through: '2026-01-31', was: seen, reason: 'Fix' })))).toBe('year_closed');
+    expect(await code(as(clerk)((ctx) => moveLockForward(ctx, { through: '2026-01-31', was: seen ?? null, reason: 'Fix' })))).toBe('year_closed');
     expect(await code(as(clerk)((ctx) => askToUnlock(ctx, { kind: 'reopen_year', through: '2025-02-28', reason: 'Fix' }))))
       .toBe('later_year_closed');
 
