@@ -34,5 +34,6 @@ export async function jobReceipts(ctx: Ctx, deliveryId: string): Promise<{ numbe
   linkRecord(ctx, 'service.track');
   const live = await salesTx(ctx).select({ id: invoices.id }).from(invoiceLines).innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
     .innerJoin(deliveryLines, eq(deliveryLines.id, invoiceLines.deliveryLineId)).where(and(eq(deliveryLines.deliveryId, deliveryId), eq(invoices.status, 'posted')));
-  return receiptsApplied(ctx, 'invoices', [...new Set(live.map((i: { id: string }) => i.id))]);
+  const paid = await receiptsApplied(ctx, 'invoices', [...new Set(live.map((i: { id: string }) => i.id))]);
+  return paid.map((r) => ({ number: r.number, businessDate: r.businessDate, amount: r.amount }));
 }

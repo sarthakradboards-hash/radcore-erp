@@ -213,6 +213,22 @@ test('a total that moved before the save waits for another look', async ({ page 
   expect(saves).toBe(0);
 });
 
+test('a payment is never filled from a total the bill no longer has', async ({ page }) => {
+  await open(page);
+  await pickCustomer(page, BUYER);
+  const line = await addPlain(page);
+  await expect(fact(page, 'Total')).toHaveText('₹105.00');
+  await page.route('**/api/sales/quick-bills/preview**', () => {}); // never answered
+  const amount = (n: number) => page.getByRole('group', { name: new RegExp(`^Payment ${n}:`) }).getByLabel('Amount');
+  await line.getByLabel('Rate before GST').fill('500.00');
+  await expect(page.locator('.bill-total')).toContainText('—');
+  await btn(page, 'Add cash').click();
+  await expect(amount(1)).toHaveValue('');
+  await page.getByRole('button', { name: /^Remove NI part/ }).click();
+  await btn(page, 'Add cash').click();
+  await expect(amount(2)).toHaveValue('');
+});
+
 /** A short screen, as with a phone's keyboard open: nothing reached by Tab, from the first field down to Save, is behind the bar. */
 async function tabsClear(page: Page) {
   const size = page.viewportSize()!;
