@@ -154,4 +154,23 @@ describe.skipIf(!url)('the stock reads', () => {
     const missing = await get<{ code: string }>(operations, `/stock/units/${randomUUID()}`, {});
     expect([missing.status, missing.body.code]).toEqual([404, 'not_found']);
   });
+
+  it('lists an item’s movements newest first with a running balance, its value only for cost:read (D-034)', async () => {
+    const at = await setup();
+    type Move = { direction: string; qty: string; balance: string; value: unknown; locationName: string; number: string | null; batches: { batchNo: string | null; qty: string }[] };
+    const read = async (who: Principal, filter: object) => {
+      const first = await get<Page<Move>>(who, '/stock/movements', { filter, limit: 3 });
+      const rest = first.body.next === null ? [] : (await get<Page<Move>>(who, '/stock/movements', { filter, limit: 3, after: first.body.next })).body.items;
+      return [...first.body.items, ...rest];
+    };
+    const all = await read(staff, { itemId: at.pad });
+    // 3 and 2 came into A in one save, then 1 of P1 moved to B in another. Newest first; one save's lines have no order.
+    expect(all.map((m) => `${m.direction} ${m.qty} ${m.locationName.slice(0, 7)} ${m.number}`).toSorted()).toEqual(
+      ['in 1.000 Place B null', 'in 2.000 Place A null', 'in 3.000 Place A null', 'out 1.000 Place A null']);
+    expect([all[0]?.balance, all.slice(2).map((m) => m.direction), all[2]?.balance]).toEqual(['5.000', ['in', 'in'], '5.000']);
+    expect(all.find((m) => m.qty === '3.000')?.batches).toEqual([{ batchNo: 'P1', qty: '3.000' }]);
+    expect((await read(staff, { itemId: at.pad, locationId: at.b })).map((m) => [m.direction, m.balance])).toEqual([['in', '1.000']]);
+    expect(typeof all[0]?.value).toBe('string');
+    expect(typeof (await read(operations, { itemId: at.pad }))[0]?.value).toBe('object');
+  });
 });

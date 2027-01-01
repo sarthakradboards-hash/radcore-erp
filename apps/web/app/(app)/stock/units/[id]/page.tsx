@@ -14,18 +14,9 @@ import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { PAGES, SALES } from '../../documents.ts';
 import { UnitService, whole } from './service.tsx';
 import './unit.css';
-
-/** A document's page, by the table the trail names; a document without one shows its kind alone. */
-const PAGES: Partial<Record<string, string>> = {
-  goods_receipts: '/purchases/receipts', deliveries: '/sales/deliveries', delivery_returns: '/sales/delivery-returns',
-  invoices: '/sales/invoices', stock_transfers: '/stock/transfers', stock_adjustments: '/stock/adjustments', stock_counts: '/stock/counts',
-  job_work_challans: '/stock/job-work', job_work_receipts: '/stock/job-work/receipts', sales_orders: '/sales/orders',
-  credit_notes: '/sales/credit-notes', purchase_bills: '/purchases/bills', supplier_returns: '/purchases/returns',
-};
-/** Sales documents: linked only for a reader who may open them, so never a dead end. */
-const SALES = new Set(['deliveries', 'delivery_returns', 'invoices', 'sales_orders', 'credit_notes']);
 
 /** A phone's rows have no column heads, so each of these values carries its own name for a screen reader. */
 const named = (name: string, value: ReactNode) => (value === '' ? '' : <><span className="unit-label">{name}: </span>{value}</>);
