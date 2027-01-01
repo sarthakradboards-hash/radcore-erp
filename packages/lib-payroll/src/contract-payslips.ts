@@ -69,9 +69,9 @@ export const resendPayslip = sessionContract('POST', '/payroll/payslips/:id/emai
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'no_email', 'address_not_confirmed', 'emailed_recently'],
 });
 
-/** The address a payslip would go to, whole, for the person confirming it (payroll:approve, so never HR, who sets it; shown, so logged as a look). `signIn`: it is their sign-in's
+/** The address a payslip would go to, whole, (pay:read; shown, so logged as a look). `signIn`: it is their sign-in's
  * address and needs no confirming. */
-export const payslipAddress = sessionContract('GET', '/payroll/employees/:id/payslip-address', 'payroll:approve', {
+export const payslipAddress = sessionContract('GET', '/payroll/employees/:id/payslip-address', 'pay:read', {
   input: z.object({ id: idString() }),
   output: piiRecord('employees', z.object({ id: idString(), code: z.string(), name: z.string(), address: pay(z.string().nullable()), signIn: z.boolean() })),
 });

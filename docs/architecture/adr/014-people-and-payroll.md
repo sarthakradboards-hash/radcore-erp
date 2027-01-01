@@ -47,7 +47,7 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
 - **Both change only by approval** (`defineApproval`): one person proposes and another approves the exact version
   seen (its hash). Proposing needs `pay:write`, and approving `payroll:approve` (`own_request` if the same
   person). The audit row keeps who proposed, who
-  approved and when, with every amount and the holder, account number and IFSC redacted (RC-036). Nobody proposes a change to their own salary or bank details (`own_pay`); the other pay holder proposes it, and they may approve it.
+  approved and when, with every amount and the holder, account number and IFSC redacted (RC-036). Nobody proposes a change to their own salary or bank details (`own_pay`), and nobody approves one either, whoever proposed it; rejecting your own is allowed (D-109).
 - **A change dated into an approved or paid month is refused** (`month_closed`, RC-098).
 
 ### 4. Attendance (H3)
@@ -192,7 +192,7 @@ Dr the scheme's payable, Cr Bank, under `payroll:pay` (admin and accounts), numb
   - **The message text carries no figures** (RC-049).
   - It goes to the employee's sign-in address if they have one (linked only under `users:write`), else to their email only while it
     equals the copy last confirmed by someone with `pay:read` (`payslip_email`); an address changed since, by HR, a hire or an import,
-    sends nothing until it's confirmed again (D-20, RAD-238). Confirming (`POST /payroll/employees/:id/payslip-email/confirm`) carries
+    sends nothing until it's confirmed again (D-20, RAD-238). Confirming (`POST /payroll/employees/:id/payslip-email/confirm`, `payroll:approve`, so never HR, who sets the address) carries
     the address that was on screen and is refused if it changed since (`address_changed`); the person confirming sees it whole, logged
     as a look. The job and a resend compare at the moment of sending. Such a person shows as "Address not confirmed" and counts with
     those who have no address.

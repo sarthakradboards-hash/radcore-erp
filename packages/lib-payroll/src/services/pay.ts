@@ -47,6 +47,11 @@ export async function accountNumberOf(ctx: Ctx, { id }: In<typeof showAccount>):
 
 // A rejected change frees its date for another (live_from null).
 const decided = (table: typeof salaryHistory | typeof bankAccounts, status: 'approved' | 'rejected') => async (ctx: Ctx, id: string) => {
+  // Nor does anyone approve a change to their own pay, whoever proposed it; rejecting it changes no pay.
+  if (status === 'approved') {
+    const [row] = await payrollTx(ctx).select({ employeeId: table.employeeId }).from(table).where(eq(table.id, id));
+    if (row !== undefined) await notOwn(ctx, row.employeeId, 'You can’t approve a change to your own pay: another admin or the owner must');
+  }
   // A month can close between the proposal and its approval: a salary then doesn't count (RC-098).
   if (table === salaryHistory && status === 'approved') {
     const [s] = await payrollTx(ctx).select({ fromDate: salaryHistory.fromDate }).from(salaryHistory).where(eq(salaryHistory.id, id));
@@ -103,10 +108,10 @@ export const bankSpec: ApprovalSpec = {
   rejected: decided(bankAccounts, 'rejected'),
 };
 
-/** Nobody proposes a change to their own pay (ADR-014 §3): the other pay holder does, and they may approve it. */
-async function notOwn(ctx: Ctx, employeeId: string): Promise<void> {
+/** Nobody proposes or approves a change to their own pay (ADR-014 §3). */
+async function notOwn(ctx: Ctx, employeeId: string, refusal = 'You can’t change your own pay: someone else with pay rights must'): Promise<void> {
   const user = await signInOf(ctx, employeeId);
-  if (ctx.principal.kind === 'user' && ctx.principal.userId === user) throw new AppError('own_pay', 'You can’t change your own pay: someone else with pay rights must');
+  if (ctx.principal.kind === 'user' && ctx.principal.userId === user) throw new AppError('own_pay', refusal);
 }
 
 /** A change dated into an approved or paid month is refused (ADR-014 §3, RC-098). */

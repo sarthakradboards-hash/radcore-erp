@@ -130,7 +130,7 @@ describe.skipIf(!url || !superUrl)('salary history and bank details', () => {
     expect(rows.map((r) => r.changed).join(' ')).not.toMatch(/20000|25000|8000|Asha Rao|123456789012|9012|SBIN/);
   });
 
-  it('refuses a proposal for your own pay (own_pay), and lets you approve the other pay holder’s proposal for you', async () => {
+  it('refuses to propose or approve a change to your own pay (own_pay), and lets you reject one', async () => {
     const me = await person('admin');
     const other = await person('owner');
     const mine = (await serve(HR, (call) => call('POST', '/hr/employees', { code: `OWN-${tag()}`, name: 'Me' }))).body['id'] as string;
@@ -144,6 +144,12 @@ describe.skipIf(!url || !superUrl)('salary history and bank details', () => {
       expect(bank.body['code']).toBe('own_pay');
     });
     const proposed = (await serve(other, (call) => call('POST', '/payroll/salaries', salary))).body['id'] as string;
-    expect((await serve(me, (call) => approve(call, 'salary-change', proposed))).body).toEqual({ status: 'approved' });
+    await serve(me, async (call) => {
+      expect((await approve(call, 'salary-change', proposed)).body['code']).toBe('own_pay');
+      const pending = (await call('GET', `/approvals/salary-change${q({ filter: {}, limit: 200 })}`)).body['items'] as { id: string; recordId: string }[];
+      const id = pending.find((p) => p.recordId === proposed)?.id ?? '';
+      const shown = (await call('GET', `/approvals/salary-change/${id}${q({ id })}`)).body;
+      expect((await call('POST', `/approvals/salary-change/${id}/decision`, { id, decision: 'reject', reason: 'Not this one', versionHash: shown['versionHash'] })).body).toEqual({ status: 'rejected' });
+    });
   });
 });
