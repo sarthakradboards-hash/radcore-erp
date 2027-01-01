@@ -15,7 +15,7 @@ import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { DocPicker, PickedField } from '../../sales/picked-field.tsx';
-import { PURCHASE_MESSAGES, ReadFailed } from '../shared.tsx';
+import { ReadFailed, RETURN_MESSAGES } from '../shared.tsx';
 import { returnable } from './returnable.ts';
 import { returnSchema, type ReturnInput, type ReturnLineInput } from './return-values.ts';
 
@@ -143,7 +143,7 @@ export function ReturnForm({ labelledBy, initial, supplier, onSubmit }: {
 }) {
   const { permissions } = useMe();
   return (
-    <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
+    <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={RETURN_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
       {supplier === undefined
         ? <PickedField name="supplierId" label={t('purchases.order.supplier')} initial={null} useSearch={useSuppliers} optionLabel={(p) => p.name} />
         : <p>{t('purchases.return.supplier', { name: supplier.name })}</p>}

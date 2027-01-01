@@ -145,10 +145,9 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
     expect((await order(at)).status).toBe('closed');
   });
 
-  // The architect on RAD-140 (F4's second variant): Rejected holds A's reject at 62,000.00 and B's at 60,000.00. Each goes
-  // out at the place's average, 61,000.00, while Goods Received Not Billed gets back what each receipt accrued; the
-  // difference goes to Cost of Goods Sold, and nets to nothing once both are back.
-  it('returns rejects of two rates at the place’s average, GRNI at each receipt’s rate, the difference to COGS', async () => {
+  // Rejected holds A's unit at 62,000.00 and B's at 60,000.00. A serialised unit goes out at its own cost (D-105, ADR-006 §4),
+  // not the place's average, so it is what its receipt accrued and nothing is left for Cost of Goods Sold.
+  it('returns rejects of two rates, each at its own cost against GRNI, with nothing to COGS', async () => {
     const at = await received();
     const sB = `S-0008-${tag()}`;
     const b = await run(async (ctx) => {
@@ -170,8 +169,8 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
         serials: [sB] }] }), at.staff);
     await run((ctx) => postReturn(ctx, { id: second }), at.staff);
     expect([await entryOf(at, first), await entryOf(at, second)]).toEqual([
-      ['Goods Received Not Billed 62000.00 0.00', 'Stock in Hand 0.00 61000.00', 'Cost of Goods Sold 0.00 1000.00'],
-      ['Goods Received Not Billed 60000.00 0.00', 'Stock in Hand 0.00 61000.00', 'Cost of Goods Sold 1000.00 0.00']]);
+      ['Goods Received Not Billed 62000.00 0.00', 'Stock in Hand 0.00 62000.00'],
+      ['Goods Received Not Billed 60000.00 0.00', 'Stock in Hand 0.00 60000.00']]);
     expect([await onHand(at.itemId, at.rejects), (await run((ctx) => getReturnById(ctx, { id: first }), at.staff)).unbilledValue])
       .toEqual([{ qty: '0', value: '0.00' }, '62000.00']);
   });

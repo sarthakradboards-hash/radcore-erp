@@ -182,7 +182,7 @@ export async function postReturn(ctx: Ctx, { id }: In<typeof postSupplierReturn>
   const receipt = await checkDraft(ctx, draft, { except: id, posting: true });
   for (const [n, l] of lines.entries()) {
     const came = receipt.get(l.receiptLineId)?.receiptDate ?? r.businessDate;
-    if (r.businessDate < came) throw refuse('date_before_source', `Those goods came in on ${came}`, ['lines', n, 'receiptLineId']);
+    if (r.businessDate < came) throw refuse('date_before_source', `Those goods came in on ${formatDate(came)}`, ['lines', n, 'receiptLineId']);
   }
   // Each line split, unbilled first, then against its bills latest first, which are locked here, after the return (§12).
   const splits = await splitLines(ctx, lines, receivedBy(receipt), { forUpdate: true });
@@ -204,10 +204,10 @@ export async function postReturn(ctx: Ctx, { id }: In<typeof postSupplierReturn>
     units: picks(l).serials.map((serialNo) => ({ serialNo })), unitEvent: 'returned_to_supplier' }));
   const moved = (await postStock(ctx, { sourceTable: SOURCE, sourceId: id, businessDate: r.businessDate, outs }))
     .filter((m) => m.direction === 'out');
-  // The architect on RAD-140: the goods leave at the rejects place's average (the stock side), while the supplier's side
-  // stays at the documents' values: Goods Received Not Billed gets back what it accrued, the receipt line's rate × the
-  // unbilled quantity (F4), and the debit note is at its bills' rates. Any difference goes to Cost of Goods Sold, as a
-  // bill's price difference on goods no longer on hand does (ADR-006 §4).
+  // The architect on RAD-140: the goods leave at the rejects place's average, a serialised unit at its own cost (D-105),
+  // the stock side, while the supplier's side stays at the documents' values: Goods Received Not Billed gets back what it
+  // accrued, the receipt line's rate × the unbilled quantity (F4), and the debit note is at its bills' rates. Any difference
+  // goes to Cost of Goods Sold, as a bill's price difference on goods no longer on hand does (ADR-006 §4).
   const rateOf = (l: Line) => receipt.get(l.receiptLineId)?.rate ?? '0';
   const accrued = lines.map((_, i) => splits[i]?.unbilledValue ?? ('0.00' as Money));
   const value = roundMoney(sumOf(accrued));

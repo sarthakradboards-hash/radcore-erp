@@ -73,8 +73,15 @@ async function checkJobWorker(ctx: Ctx, kind: string, partyId: string | null): P
   }
 }
 
+/** No new franchisee place, made or changed into one: a franchise buys its stock (D-053). */
+function refuseFranchise(): never {
+  throw new AppError('sell_to_franchise', 'A franchise buys its stock, so it has no place of its own here',
+    [{ path: ['kind'], code: 'sell_to_franchise', message: 'Choose another kind' }]);
+}
+
 /** POST /stock/locations (locations:write). */
 export async function addPlace(ctx: Ctx, input: In<typeof addLocation>): Promise<Out<typeof addLocation>> {
+  if (input.kind === 'franchisee') refuseFranchise();
   const partyId = input.partyId ?? null;
   await checkJobWorker(ctx, input.kind, partyId);
   const row = await insertOne(sameCodeRefused(stockTx(ctx).insert(locations)
@@ -91,6 +98,7 @@ export async function updatePlace(ctx: Ctx, input: In<typeof updateLocation>): P
     // The place as it would be, judged whole: a kind changed to or from job work moves its party with it.
     const now = await found(tx.select({ kind: locations.kind, partyId: locations.partyId }).from(locations).where(eq(locations.id, id))
       .for('update'), 'There is no such location');
+    if (fields.kind === 'franchisee' && now.kind !== 'franchisee') refuseFranchise();
     await checkJobWorker(ctx, fields.kind ?? now.kind, fields.partyId === undefined ? now.partyId : fields.partyId);
   }
   if (fields.active === false && confirmStock !== true) {

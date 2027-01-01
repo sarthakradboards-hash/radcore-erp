@@ -132,6 +132,16 @@ describe.skipIf(!url || !superUrl)('receipts, payments and refunds', { timeout: 
     }
   });
 
+  it('asks before taking a reference the account already has on a receipt, capitals and spaces aside (RAD-278, D-084)', async () => {
+    const [p, bank] = [await party(), await systemId('bank')];
+    const ref = `UTR ${randomUUID().slice(0, 8)}`;
+    const take = (reference: string, sameRefOk?: boolean) => run((ctx) => recordPayment(ctx, { kind: 'receipt', partyId: p, businessDate: DAY,
+      amount: m('5000.00'), accountId: bank, reference, ...(sameRefOk === undefined ? {} : { sameRefOk }) }));
+    await take(ref);
+    expect([await code(take(ref.replace(' ', '').toLowerCase())), await code(take(`${ref}9`)), await code(take(ref, true))])
+      .toEqual(['same_reference', 'ok', 'ok']);
+  });
+
   // e2e-2 on #348 (RAD-126): an amount of 0 is refused as itself, never as a TDS problem.
   it('refuses an amount of 0 as amount_not_positive, with or without TDS', async () => {
     const [p, bank] = [await party(), await systemId('bank')];
