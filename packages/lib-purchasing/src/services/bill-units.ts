@@ -12,11 +12,11 @@ const slice = <T>(rows: readonly T[], from: Decimal, qty: Decimal): T[] =>
 
 /** Which of the bill's receipt lines brought units, and where those still ours are (their locks). `split`, called under
  * the locks, answers a line's difference `d` shared over the units it bills: the accepted ones after those billed before,
- * and the rejects the same.
- * shortcut: after a unit goes back to the supplier unbilled, a later part bill may still put a share on it (it goes to
- * Cost of Goods Sold); order returned units last if part-billed returns become common. */
+ * and the rejects the same. Units gone (sent back, written off) are billed last.
+ * shortcut: which units earlier bills billed isn't recorded, so a unit gone between two part bills shifts the order; record
+ * it per unit if part bills of one serialised line become common. */
 export async function unitDifferences(ctx: Ctx, accruals: readonly Accrual[]) {
-  const read = () => receivedUnits(ctx, accruals.map(receiptLineOf));
+  const read = () => receivedUnits(ctx, accruals.map((a) => ({ receiptId: a.receiptId, lineId: receiptLineOf(a) })));
   const first = await read();
   return {
     serialised: new Set(first.map((u) => u.receiptLineId)),
@@ -28,8 +28,8 @@ export async function unitDifferences(ctx: Ctx, accruals: readonly Accrual[]) {
       const covered = new Map<string, Decimal>();
       let cogs = zero();
       for (const { a, d } of diffs) {
-        const own = now.filter((u) => u.receiptLineId === receiptLineOf(a));
-        const billed = [...slice(own.filter((u) => a.rejected.isZero() || u.into !== a.rejectsLocationId), a.from, a.accepted),
+        const own = now.filter((u) => u.receiptLineId === receiptLineOf(a)).sort((x, y) => Number(x.gone) - Number(y.gone));
+        const billed = [...slice(own.filter((u) => u.into !== a.rejectsLocationId), a.from, a.accepted),
           ...slice(own.filter((u) => u.into === a.rejectsLocationId), a.rejectedFrom, a.rejected)];
         const shares = shared(roundMoney(d), billed.length);
         const byPlace = new Map<string, { serialNo: string; value: (typeof shares)[number] }[]>();

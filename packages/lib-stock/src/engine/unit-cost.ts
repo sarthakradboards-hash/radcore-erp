@@ -41,17 +41,19 @@ export async function unitsAt(ctx: Ctx, itemId: string, locationId: string): Pro
   return rows.map((r) => ({ itemId, serialNo: r.serialNo }));
 }
 
-/** The units each receipt line brought in, in serial order: the place each came into, and where it is now if it's still
- * ours (a bill's difference on a serialised line goes to its own receipt line's units, §4). */
-export async function receivedUnits(ctx: Ctx, receiptLineIds: readonly string[]):
-  Promise<{ receiptLineId: string; itemId: string; serialNo: string; into: string; locationId: string | null }[]> {
-  if (receiptLineIds.length === 0) return [];
+/** The units each receipt line brought in, in serial order: the place each came into, where it is now if it's still ours,
+ * and whether it's gone (a bill's difference on a serialised line goes to its own receipt line's units, §4). */
+export async function receivedUnits(ctx: Ctx, lines: readonly { receiptId: string; lineId: string }[]):
+  Promise<{ receiptLineId: string; itemId: string; serialNo: string; into: string; locationId: string | null; gone: boolean }[]> {
+  if (lines.length === 0) return [];
   const rows = await stockTx(ctx).select({ receiptLineId: stockMovements.sourceLineId, itemId: unitEvents.itemId, serialNo: unitEvents.serialNo,
     into: stockMovements.locationId, ownership: units.ownership, locationId: units.locationId }).from(unitEvents)
     .innerJoin(stockMovements, eq(stockMovements.id, unitEvents.inMovementId)).innerJoin(units, eq(units.id, unitEvents.unitId))
-    .where(and(inArray(stockMovements.sourceLineId, [...receiptLineIds]), eq(unitEvents.kind, 'received'))).orderBy(asc(units.serialKey));
+    .where(and(inArray(stockMovements.sourceTable, ['goods_receipts', 'job_work_receipts']),
+      inArray(stockMovements.sourceId, lines.map((l) => l.receiptId)), inArray(stockMovements.sourceLineId, lines.map((l) => l.lineId)),
+      eq(unitEvents.kind, 'received'))).orderBy(asc(units.serialKey));
   return rows.map((r) => ({ receiptLineId: r.receiptLineId ?? '', itemId: r.itemId, serialNo: r.serialNo, into: r.into,
-    locationId: r.ownership === 'ours' ? r.locationId : null }));
+    locationId: r.ownership === 'ours' ? r.locationId : null, gone: r.ownership === 'gone' }));
 }
 
 /** A difference on units, never taking a cost below 0: what each takes of it. The caller puts the rest to Cost of Goods

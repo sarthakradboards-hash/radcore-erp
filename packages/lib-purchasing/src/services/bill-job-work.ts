@@ -12,6 +12,7 @@ import { billedCharges } from './billed.ts';
 type Line = typeof purchaseBillLines.$inferSelect;
 export type Accrual = { line: Line; n: number; itemId: string; rejectsLocationId: string; accepted: Decimal; rejected: Decimal; value: Decimal;
   jobWork: boolean;
+  receiptId: string;
   /** How much of its receipt line earlier bills billed, of the accepted and of the rejected. */
   from: Decimal; rejectedFrom: Decimal };
 const refuse = (code: string, message: string, path: (string | number)[]) => new AppError(code, message, [{ path, code, message }]);
@@ -37,7 +38,7 @@ export async function jobWorkAccruals(ctx: Ctx, b: Row, lines: readonly Line[], 
     }
     used.set(r.id, before.plus(qty));
     out.push({ line, n, itemId: r.madeItemId, rejectsLocationId: '', accepted: qty, rejected: dec('0'),
-      value: accrued(r.charge ?? '0', madeQty, before, before.plus(qty)), jobWork: true, from: before, rejectedFrom: dec('0') });
+      value: accrued(r.charge ?? '0', madeQty, before, before.plus(qty)), jobWork: true, receiptId: r.receiptId, from: before, rejectedFrom: dec('0') });
   }
   return out;
 }
