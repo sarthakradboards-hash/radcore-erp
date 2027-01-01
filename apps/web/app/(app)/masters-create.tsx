@@ -10,7 +10,7 @@ import { FormDialog } from '../../components/ui/dialog/form-dialog.tsx';
 import { SearchBox } from '../../components/ui/form/search-box.tsx';
 import { later } from '../../components/ui/live-region.tsx';
 import { ApiError } from '../../lib/api-client.ts';
-import { useApiList, useApiMutation, useApiQuery } from '../../lib/api/query.ts';
+import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../lib/api/query.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { costField } from './admin/items/cost-field.ts';
 import { ItemFields, newItemSchema } from './admin/items/item-fields.tsx';
@@ -81,10 +81,18 @@ function MoreItems({ initial, ...rest }: { initial: string; title: string; choos
 
 type PartyKind = 'customer' | 'supplier';
 const partyFilter = (kind: PartyKind) =>
-  ({ ...(kind === 'customer' ? { sellsTo: true as const } : { buysFrom: true as const }), active: true });
+  ({ ...(kind === 'customer' ? { sellsTo: true as const } : { buysFrom: true as const }), active: true as const });
 
 const blankParty = { gstin: '', pan: '', stateCode: '', composition: false, overseas: false, phone: '', email: '',
   addressLine1: '', addressLine2: '', city: '', pincode: '' };
+
+/** A sales form's customer box: by name or GSTIN, or, for someone who sees phones (parties:contact), by a full phone number.
+ * The number is matched exactly, never in part (RAD-103). */
+export function useCustomerSearch(query: string) {
+  const may = useMe().permissions.includes('parties:contact');
+  return useApiSearch(findParties, query, { params: { filter: partyFilter('customer') },
+    filterFor: (text) => (may && /^\+?[\d\s()-]+$/.test(text) && text.replaceAll(/\D/g, '').length >= 10 && text.length <= 20 ? { phone: text } : { search: text }) });
+}
 
 function partyMasters(kind: PartyKind): Masters {
   return function usePartyMasters(label, query, choose) {
@@ -114,7 +122,7 @@ function partyMasters(kind: PartyKind): Masters {
           {...(open.why === undefined ? {} : { description: open.why })}
           defaultValues={{ ...blankParty, name: open.name, kinds: [kind] }} messages={PARTY_MESSAGES} cancel={t('admin.cancel')}
           action={t('admin.parties.save')} onSubmit={async (v) => { const { id } = await add.submit(v); close(); added(id, v.name); }}>
-          <PartyFields />
+          <PartyFields phoneTaken={{ filter: partyFilter(kind), onUse: (p) => { close(); choose(p); } }} />
         </FormDialog>
       ),
     };

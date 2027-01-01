@@ -5,7 +5,7 @@
 // by its approval code alone. What the bill totals, the tax, whether it needs an approval, the day's cash limit and what is left unpaid
 // are the server's to work out and refuse; this form only fills the contract in and words what comes back.
 import { dec, formatMoney, indiaDate, moneyString, quantityString, sum } from '@radcore/lib-common';
-import { getPartyStatement, listMoneyAccounts, findParties } from '@radcore/lib-accounts/contract';
+import { getPartyStatement, listMoneyAccounts } from '@radcore/lib-accounts/contract';
 import { getSalePrice } from '@radcore/lib-sales/contract';
 import { getItem, getOnHand } from '@radcore/lib-stock/contract';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
@@ -14,12 +14,12 @@ import { SelectField, TextAreaField, TextField } from '../../../../components/ui
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { ActButton, Form, SaveBar, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
-import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
+import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../admin/decimal.ts';
 import { usePlaces } from '../deliveries/shared.tsx';
 import { batchKey, StockPick } from '../deliveries/stock-pick.tsx';
-import { customerMasters } from '../../masters-create.tsx';
+import { customerMasters, useCustomerSearch } from '../../masters-create.tsx';
 import { PickedField } from '../picked-field.tsx';
 import {
   blankLine, blankPayment, PAYMENT_METHODS, quickBillSchema, rateFor, type QuickBillInput, type QuickBillValues, type Refusal,
@@ -30,7 +30,6 @@ import { Tiles, type Tile } from './quick-bill-tiles.tsx';
 import { QUICK_BILL_MESSAGES } from './shared.ts';
 import './quick-bill.css';
 
-const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
 
 /** What the named customer owes today, from To collect's statement (receivables:read); a person without that key sees nothing of it.
  * What a customer may owe is the server's to judge when the bill is saved. */
@@ -64,7 +63,7 @@ function CustomerBox() {
       <legend className="visually-hidden">{t('sales.quick.customer')}</legend>
       <p className="visually-hidden">{t('sales.quick.customer.hint')}</p>
       <div className="bill-two">
-      <PickedField name="partyId" label={t('sales.quick.party')} hint={t('sales.quick.party.hint')} initial={chosen} useSearch={useParties}
+      <PickedField name="partyId" label={t('sales.quick.party')} hint={t('sales.quick.party.hint')} initial={chosen} useSearch={useCustomerSearch}
         optionLabel={(p) => p.name} masters={customerMasters} />
       {mayContact ? (
           <div className="kit-field">
