@@ -77,7 +77,23 @@ describe('the print engine', () => {
     }
   }, 60_000);
 
-  it('breaks a long unspaced note between whole letters, never inside a Hindi conjunct or vowel sign', () => {
+  it('draws Kannada: every letter, sign and digit has a glyph, regular and bold, on A4 and the roll (D-091)', async () => {
+    // Modern Kannada, U+0C80..0CEF less the historic and rare marks (ಀ ಁ ಄ ಼ ಽ ೄ, the length marks, ೝ ೞ ೠ..ೣ).
+    const all = [...Array(0x70).keys()].map((i) => String.fromCodePoint(0xc80 + i)).filter((c) => /\p{Script=Kannada}/u.test(c) && !'ಀಁ಄಼ಽೄೕೖೝೞೠೡೢೣ'.includes(c)).join(' ');
+    const words = 'ಕರ್ನಾಟಕ ಬೆಂಗಳೂರು ಮೋಟಾರ್ಸ್ ಕೃಷ್ಣ ಶ್ರೀ ಕ್ಷೇತ್ರ ಜ್ಞಾನ ಸ್ಕೂಟರ್ ಕೊಡು ಕೋಟೆ ಕೈ';
+    const doc: PrintBlock[] = [{ kind: 'heading', text: words }, { kind: 'text', text: all }, { kind: 'text', text: all, bold: true },
+      { kind: 'text', text: words }, { kind: 'text', text: words, bold: true }];
+    for (const paper of ['a4', 'thermal80'] as const) {
+      const pdf = await pool().render(doc, paper, 'ಕನ್ನಡ');
+      // A split vowel sign (ೀ ೇ ೈ ೊ ೋ) is mapped by its parts or whole, so compare decomposed on both sides.
+      const mapped = new Set(streams(pdf).flatMap((s) => [...s.matchAll(/<([0-9a-f ]+)>/gi)].flatMap((m) => (m[1] ?? '').split(' ')
+        .flatMap((x) => [...String.fromCodePoint(Number.parseInt(x, 16) || 0).normalize('NFD')]))));
+      expect([paper, [...`${all}${words}`.normalize('NFD')].filter((c) => c !== ' ' && !mapped.has(c))]).toEqual([paper, []]);
+      expect(pages(pdf).length).toBe(1);
+    }
+  }, 60_000);
+
+  it('breaks a long unspaced note between whole letters, never inside a Hindi or Kannada conjunct or vowel sign', () => {
     const lines = (text: string) => {
       const [row] = rowsWithTexts([], [{ afterLine: 0, kind: 'note', text }], () => []);
       return row !== undefined && 'span' in row ? row.span.split('\n') : [];
@@ -86,6 +102,8 @@ describe('the print engine', () => {
     const hindi = 'कृष्णाक्षत्रिय'.repeat(40);
     const out = lines(hindi);
     expect([out.join(''), out.length > 1, out.some((l) => /^\p{M}/u.test(l)), out.every((l) => [...new Intl.Segmenter().segment(l)].length <= 30)]).toEqual([hindi, true, false, true]);
+    // 45 conjuncts, so a break that counted a virama's half as a letter would land inside one.
+    expect(lines('ಕ್ಷೇ'.repeat(45))).toEqual(['ಕ್ಷೇ'.repeat(30), 'ಕ್ಷೇ'.repeat(15)]);
   });
 
   // e2e-2 on #736: a note of 250 short lines is taller than a page, so its row breaks across pages and none of it is lost.
