@@ -25,7 +25,7 @@ function Line({ r }: { r: Row }) {
     <span className="to-pay-line">
       <span>{t('books.toPay.col.overdue')} {formatMoney(r.overdue)}</span> · <span>{t('books.toPay.line.week')} {formatMoney(r.dueThisWeek)}</span>
       {dec(r.notOnABill).isZero() ? null : <> · <span>{t('books.toPay.notOnBill')} {formatMoney(r.notOnABill)}</span></>}
-      {dec(r.advances).isZero() ? null : <> · <span>{t('books.toPay.advances')} {formatMoney(r.advances)}</span></>}
+      {dec(r.advances).isZero() ? null : <> · <span>{t('books.toPay.line.advances')} {formatMoney(r.advances)}</span></>}
       {r.oldestDue === null ? null : <> · <span>{t('books.toPay.line.oldest')} {formatDate(r.oldestDue)}</span></>}
     </span>
   );

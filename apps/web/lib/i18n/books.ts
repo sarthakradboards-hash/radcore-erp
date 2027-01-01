@@ -16,6 +16,7 @@ export const books = {
   'books.toPay.col.oldest': 'Oldest due',
   'books.toPay.col.details': 'Details',
   'books.toPay.line.week': 'This week',
+  'books.toPay.line.advances': 'Advances',
   'books.toPay.line.oldest': 'Oldest',
   'books.toPay.notOnBill': 'Not on a bill',
   'books.toPay.notOnBill.note': 'What is not on a bill is a journal or an opening balance. Advances and credits not yet used are shown apart, and are not taken off what is owed.',
