@@ -329,6 +329,8 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     }
     await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: raviId }));
     expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: `user:${raviId}` }]);
+    // Each holder says how many open leads they hold, for the switch-off dialog (RAD-278, D-080).
+    expect((await as(manager(bossId), (ctx) => leadHolders(ctx))).items.find((p) => p.id === raviId)?.openLeads).toBe(1);
     // The owner picker offers exactly whom the hand-on accepts, only to someone who may hand leads on (RAD-109).
     const holders = (await as(manager(bossId), (ctx) => leadHolders(ctx))).items.map((p) => p.id);
     expect([raviId, clerk?.id ?? '', gone?.id ?? '', bossId].map((p) => holders.includes(p))).toEqual([true, false, false, false]);
