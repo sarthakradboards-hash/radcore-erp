@@ -71,7 +71,9 @@ function blockOf(b: Drawn, paper: Paper, key: number): ReactElement {
   const thermal = paper === 'thermal80';
   switch (b.kind) {
     case 'heading':
-      return h(Text, { key, style: { fontSize: size + 3, fontWeight: 700, marginBottom: GAP, ...align(thermal ? 'center' : 'left') } }, b.text);
+      // A Kannada letter's stacked signs need their own line height, or a wrapped heading's lines touch (D-091); others stay as they were.
+      return h(Text, { key, style: { fontSize: size + 3, fontWeight: 700, marginBottom: GAP, ...align(thermal ? 'center' : 'left'),
+        ...(/\p{Script=Kannada}/u.test(b.text) ? { lineHeight: 1.5 } : {}) } }, b.text);
     case 'text':
       return h(Text, { key, style: { fontSize: b.small === true ? size - 1 : size, fontWeight: b.bold === true ? 700 : 400,
         marginBottom: GAP, ...align(b.align) } }, b.text);
