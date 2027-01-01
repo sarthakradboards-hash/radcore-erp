@@ -8,7 +8,7 @@ import { readFile } from 'node:fs/promises';
 import {
   addParty, allocatePayment, changeParty, journalEntryById, journalPage, openFinancialYear, paidOf, recordPayment, reverseAllocation, setCompanyProfile, setCreditTerms,
 } from '@radcore/lib-accounts';
-import { moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
+import { indiaDate, moneyString, percentString, quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
 import { gstr1Of, putGstRate } from '@radcore/lib-gst';
 import { getDelivery, getOrder, listInvoices, recordEInvoice } from '@radcore/lib-sales/contract';
 import { AppError, loadConfig, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -20,7 +20,7 @@ import {
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import salesRoutes from '../apps/api/src/routes/sales.ts';
 import { takeBooksTurn } from './books-turn.ts';
@@ -50,6 +50,11 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
   const su = new pg.Pool({ connectionString: superUrl, max: 1 });
   const db = createDatabase(pool);
+  // The books' days are past ones, and only the built-in Owner back-dates an invoice (D-089): those who post here are Owners.
+  const owners = (...people: Principal[]) => su.query(`with p as (select set_config('app.principal', 'system:test', true))
+    insert into radcore.users (id, email, display_name, role) select x, x || '@example.test', 'Owner', 'owner' from unnest($1::uuid[]) x, p`,
+    [people.map((x) => (x.kind === 'user' ? x.userId : ''))]);
+  beforeAll(async () => { await owners(staff); });
   afterAll(async () => {
     await pool.end();
     await su.end();
@@ -400,6 +405,25 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     expect(out.listed).toEqual([out.id]);
   });
 
+  it('lets only the Owner post an invoice dated before today (D-089)', async () => {
+    const at = await setup({ stock: '1', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
+    const clerk: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
+    expect(await inBooks((ctx) => failure(post(ctx, at, '1')), clerk)).toBe('backdate_owner_only');
+    expect((await inBooks((ctx) => post(ctx, at, '1'))).number).toMatch(/^INV/);
+  });
+
+  it('keeps staff’s draft for yesterday’s delivery, which the Owner dates back and posts (D-089)', async () => {
+    const at = await setup({ stock: '1', stockRate: '600', ordered: '1', rate: '1000', delivered: '1' });
+    const clerk: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
+    const draft = { partyId: at.partyId, notes: null, lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1') }] };
+    const { id } = await run((ctx) => addInvoice(ctx, { ...draft, businessDate: indiaDate(new Date()) }), clerk);
+    expect(await inBooks((ctx) => failure(postInvoiceNow(ctx, { id })), clerk)).toBe('invoice_too_late');
+    expect((await inBooks(async (ctx) => {
+      await changeInvoice(ctx, { id, ...draft, businessDate: DATE });
+      return postInvoiceNow(ctx, { id });
+    })).number).toMatch(/^INV/);
+  });
+
   // F7 (ADR-005 §2, RAD-96): a total rounded to the rupee, with its round-off under 1 posted to Round Off.
   it('rounds F7’s 1,221.30 to 1,221.00, posting the 0.30 to Round Off', async () => {
     const at = await setup({ gst: '18', stock: '10', stockRate: '200', ordered: '3', rate: '345', delivered: '3' });
@@ -576,6 +600,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     const seller: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
     // The seller's own scope: the invoices of the order they made (owner), not any other user's.
     const counter: Principal = { ...seller, ownScope: ['sales:read'] };
+    await owners(seller);
     // An invoice is dated on its delivery's day, so each month's edge day has a delivery of its own.
     const at = await setup({ stock: '6', stockRate: '100', ordered: '4', rate: '1000', delivered: '4', maker: seller, on: '2026-11-30' });
     const next = await setup({ stock: '2', stockRate: '100', ordered: '1', rate: '1000', delivered: '1', maker: seller, on: '2026-12-01' });
@@ -660,6 +685,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
   it('is owned by its deliveries’ shared owner, else by its maker', async () => {
     const seller: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
     const counter: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope: ['sales:read'] };
+    await owners(seller, counter);
     const at = await setup({ stock: '3', stockRate: '100', ordered: '2', rate: '1000', delivered: '2', maker: seller });
     const theirs = await alsoFor(at, '1', counter);
     const out = await inBooks(async (ctx) => {

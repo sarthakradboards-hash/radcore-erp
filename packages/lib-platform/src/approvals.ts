@@ -8,6 +8,7 @@
 //           ─► the module's approved() or rejected() ─► record the decision (only while still pending), same transaction
 import { createHash } from 'node:crypto';
 import { approvals, auditLog, platformTx, users } from '@radcore/db/platform';
+import { indiaDate } from '@radcore/lib-common';
 import { and, asc, desc, eq, gt, inArray, isNull, like, or, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { ApprovalAbout, approvalContracts } from './approval-contracts.ts';
@@ -156,6 +157,13 @@ export async function rejectionOf<V extends ApprovalVersion>(ctx: Ctx, spec: App
   const [latest] = await platformTx(ctx).select({ status: approvals.status, reason: approvals.reason, decidedAt: approvals.decidedAt }).from(approvals)
     .where(and(eq(approvals.kind, spec.kind), eq(approvals.recordId, recordId))).orderBy(desc(approvals.createdAt)).limit(1);
   return latest?.status === 'rejected' && latest.decidedAt !== null ? { reason: latest.reason, at: latest.decidedAt.toISOString() } : null;
+}
+
+/** The day, in India, a record's latest request of this kind was made, if that one was approved: null otherwise. */
+export async function approvedAskedOn<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string): Promise<string | null> {
+  const [latest] = await platformTx(ctx).select({ status: approvals.status, createdAt: approvals.createdAt }).from(approvals)
+    .where(and(eq(approvals.kind, spec.kind), eq(approvals.recordId, recordId))).orderBy(desc(approvals.createdAt)).limit(1);
+  return latest?.status === 'approved' ? indiaDate(latest.createdAt) : null;
 }
 
 /** A request with the record as it is now: `changed` when it no longer hashes to the version requested. */

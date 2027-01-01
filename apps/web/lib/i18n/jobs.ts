@@ -281,7 +281,6 @@ export const jobs = {
   'jobs.bill.err.overpaid': 'That is more than the invoice comes to. Lower the amount.',
   'jobs.bill.err.not_approved': 'This job has no approved estimate to bill.',
   'jobs.bill.err.not_repaired': 'This job was not repaired, so it is handed back without a bill.',
-  'jobs.bill.err.invoice_too_late': 'The invoice date is too long after the parts were handed over. Use an earlier date.',
   'jobs.bill.err.no_estimate': 'This job has no approved estimate to bill.',
   'jobs.bill.err.quick_bill_held': 'A bill for this job is already on hold. Ask your admin.',
   'jobs.bill.warranty.done': 'Job closed under warranty: invoice {number} at nothing to pay.',
