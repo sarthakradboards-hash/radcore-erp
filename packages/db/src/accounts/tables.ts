@@ -75,6 +75,8 @@ export const journalEntries = radcoreTable('journal_entries', {
   number: text().notNull().unique(),
   kind: text().notNull(),
   ...ledgerDates(),
+  // Read as PostgreSQL's text, so a ledger's page key keeps its microseconds (momentKey).
+  postedAt: timestamp({ withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   sourceTable: text().notNull(),
   sourceId: uuid().notNull(),
   reversesEntryId: uuid().unique(),
@@ -107,6 +109,8 @@ export const journalLines = radcoreTable('journal_lines', {
   lineNo: smallint().notNull(),
   entryKind: text().notNull(),
   ...ledgerDates(),
+  // Read as PostgreSQL's text, so a ledger's page key keeps its microseconds (momentKey).
+  postedAt: timestamp({ withTimezone: true, mode: 'string' }).notNull().defaultNow(),
   accountId: uuid().notNull(),
   accountControlKind: text().notNull(),
   ruleKind: text().generatedAlwaysAs(sql`nullif(account_control_kind, 'none')`),

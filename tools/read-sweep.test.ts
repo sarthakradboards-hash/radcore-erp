@@ -609,7 +609,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const person = (await run((ctx) => newApplicant(ctx, { openingId: opening, name: 'Sweep', phone: '9876512345' }))).id;
       add(['opening'], opening);
       const employeeId = (await run((ctx) => hire(ctx, { id: person, code: `SW-${tag()}`, joinedOn: DATE, designation: 'Sweep', workState: '27' }))).id;
-      add(['GET /hr/employees/:id', 'GET /payroll/employees/:id/pay'], employeeId);
+      add(['GET /hr/employees/:id', 'GET /hr/employees/:id/time-off', 'GET /payroll/employees/:id/pay'], employeeId);
       // A salary and a bank account, each waiting for approval (RAD-213). Proposing pay needs pay:read (D-109).
       const propose = runAs({ ...who, permissions: [...who.permissions, 'pay:read'] });
       const salary = (await propose((ctx) => newSalary(ctx, { employeeId, fromDate: DATE, basic: m('20000.00'),
