@@ -12,7 +12,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addDeliveryReturn, addInvoice, askOrderOverride, orderOverride, postInvoiceNow, listDeliveryReturnsPage, addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
+  addDelivery, addDeliveryReturn, addInvoice, askOrderOverride, orderOverride, postInvoiceNow, listDeliveryReturnsPage, addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeDelivery, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
   dropDelivery,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow, salesDraftCounts,
 } from '@radcore/lib-sales';
@@ -534,9 +534,10 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(await failure(run((ctx) => postDeliveryNow(ctx, { id }), maker))).toBe('needs_override');
     await approve(id);
     // Approved for that unit: the same draft with the dearer one asks again.
-    await run((ctx) => dropDelivery(ctx, { id }), maker);
-    const swapped = await draft(at, '1', [dearer], maker);
-    expect(await failure(run((ctx) => postDeliveryNow(ctx, { id: swapped.id }), maker))).toBe('needs_override');
+    await run((ctx) => changeDelivery(ctx, { id, orderId: at.orderId, locationId: at.placeId, businessDate: DATE, notes: null,
+      lines: [{ orderLineId: at.orderLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [dearer] }] }), maker);
+    const swapped = { id };
+    expect(await failure(run((ctx) => postDeliveryNow(ctx, { id }), maker))).toBe('needs_override');
     await approve(swapped.id);
     await run((ctx) => postDeliveryNow(ctx, { id: swapped.id }), maker);
     // On the invoice a changed price under the delivered unit's cost asks again; the unchanged one isn't judged again.
