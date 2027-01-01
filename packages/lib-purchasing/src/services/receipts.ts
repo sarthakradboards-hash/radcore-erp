@@ -13,8 +13,8 @@ import {
   type Ctx,
 } from '@radcore/lib-platform';
 import {
-  batchKey, checkPlace, checkQuantity, holdStock, itemFlags, itemLabels, movementBatches, placeNames, postStock, reverseStock, serialKey, unitOwners,
-  type StockIn,
+  chassisKey, batchKey, checkPlace, checkQuantity, holdStock, itemFlags, itemLabels, movementBatches, otherSpellings, placeNames, postStock, reverseStock,
+  serialKey, spelledOtherwise, type StockIn, unitOwners,
 } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type {
@@ -176,7 +176,7 @@ async function checkQc(ctx: Ctx, lines: readonly Line[], qc: readonly QcLine[]):
         throw refuse('serials_mismatch', 'Name a serial for each unit, in its batch', ['lines', n, 'serials']);
       }
       for (const [s, serial] of q.serials.entries()) {
-        const key = `${line.itemId} ${serialKey(serial.serialNo)}`;
+        const key = `${line.itemId} ${chassisKey(serial.serialNo)}`;
         if (seen.has(key)) throw refuse('serial_twice', `${serial.serialNo} is named twice`, ['lines', n, 'serials', s, 'serialNo']);
         seen.add(key);
         if (serial.chassisNo === null && item.hasChassis) {
@@ -187,7 +187,10 @@ async function checkQc(ctx: Ctx, lines: readonly Line[], qc: readonly QcLine[]):
         }
       }
       const owners = await unitOwners(ctx, line.itemId, q.serials.map((s) => s.serialNo));
+      const spelled = await otherSpellings(ctx, q.serials.map((s) => ({ itemId: line.itemId, serialNo: s.serialNo })));
       for (const [s, serial] of q.serials.entries()) {
+        const as = spelled(line.itemId, serial.serialNo);
+        if (as !== undefined) throw refuse('serial_written_differently', spelledOtherwise(as), ['lines', n, 'serials', s, 'serialNo']);
         const owner = owners.get(serialKey(serial.serialNo));
         if (owner === 'customer') throw refuse('serial_sold', `${serial.serialNo} has been sold: it can’t be received`, ['lines', n, 'serials', s, 'serialNo']);
         if (owner === 'ours') throw refuse('serial_in_stock', `${serial.serialNo} is already in stock`, ['lines', n, 'serials', s, 'serialNo']);

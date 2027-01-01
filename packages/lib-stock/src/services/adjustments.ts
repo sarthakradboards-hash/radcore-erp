@@ -14,7 +14,7 @@ import type {
   requestStockAdjustmentApproval, updateStockAdjustment,
 } from '../contract.ts';
 import { holdStock } from '../engine/stock.ts';
-import { serialKey } from '../engine/units.ts';
+import { chassisKey, otherSpellings, serialKey, spelledOtherwise, unitOwners } from '../engine/units.ts';
 import { batchNumbers, batchOwners, itemFlags, itemLabels } from './items.ts';
 import { batchIdsOf, checkLines, datedPage, newestFirst, picksOf, placeNames, placeOf, shownBatches, skuName, stockFilter } from './moves-lines.ts';
 import { postDifferences, undoMoves } from './moves-post.ts';
@@ -42,6 +42,9 @@ async function checkAdjustment(ctx: Ctx, input: Pick<AdjustmentIn, 'locationId' 
   const flags = await itemFlags(ctx, itemIds);
   const batchIds = input.lines.flatMap((l) => l.batches.flatMap((b) => (b.batchId === null ? [] : [b.batchId])));
   const known = await batchOwners(ctx, batchIds);
+  const found = input.lines.flatMap((l) => (l.direction === 'in' ? l.serials.map((s) => ({ itemId: l.itemId, serialNo: s.serialNo })) : []));
+  if (new Set(found.map((f) => `${f.itemId} ${chassisKey(f.serialNo)}`)).size !== found.length) throw refuse('serial_twice', 'A serial is named once', ['lines']);
+  const spelled = await otherSpellings(ctx, found);
   for (const [n, l] of input.lines.entries()) {
     for (const [b, batch] of l.batches.entries()) {
       if (batch.batchId !== null && known.get(batch.batchId)?.itemId !== l.itemId) throw refuse('unknown_batch', 'That batch isn’t this item’s', ['lines', n, 'batches', b, 'batchId']);
@@ -70,9 +73,14 @@ async function checkAdjustment(ctx: Ctx, input: Pick<AdjustmentIn, 'locationId' 
       }
     }
     if (l.direction === 'in' && keys.length > 0) {
-      const held = await stockTx(ctx).select({ key: units.serialKey }).from(units)
-        .where(and(eq(units.itemId, l.itemId), inArray(units.serialKey, keys), eq(units.ownership, 'ours')));
-      if (held.length > 0) throw refuse('serial_elsewhere', 'The books already hold this serial: move it, don’t find it', ['lines', n, 'serials']);
+      const held = await unitOwners(ctx, l.itemId, l.serials.map((s) => s.serialNo));
+      if ([...held.values()].includes('ours')) throw refuse('serial_elsewhere', 'The books already hold this serial: move it, don’t find it', ['lines', n, 'serials']);
+      // A sold unit comes back on a return or a credit note; the database would refuse it here, unworded.
+      if ([...held.values()].includes('customer')) throw refuse('serial_sold', 'This serial was sold to a customer: take it back on a return', ['lines', n, 'serials']);
+      for (const [s, serial] of l.serials.entries()) {
+        const as = spelled(l.itemId, serial.serialNo);
+        if (as !== undefined) throw refuse('serial_written_differently', spelledOtherwise(as), ['lines', n, 'serials', s, 'serialNo']);
+      }
     }
   }
 }
