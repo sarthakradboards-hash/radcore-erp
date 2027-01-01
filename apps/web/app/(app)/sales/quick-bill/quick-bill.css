@@ -41,7 +41,7 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 /* The panel is as tall as the screen: its lines scroll inside it, so the total and the button stay where they are. */
 .bill-side { position: sticky; inset-block-start: calc(var(--shell-header-h) + var(--space-3)); block-size: calc(100dvh - 17rem); min-block-size: 24rem;
   display: flex; flex-direction: column; gap: var(--space-3); }
-.bill-body { flex: 1; min-block-size: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-content: start; padding: var(--space-1); }
+.bill-body { position: relative; flex: 1; min-block-size: 0; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); align-content: start; padding: var(--space-1); }
 
 /* A line: its name and remove, three boxes, its amount, then the stock choice. */
 /* A line's and a payment's name are drawn by their own span, the legend left to screen readers: WebKit ignores a float in a
