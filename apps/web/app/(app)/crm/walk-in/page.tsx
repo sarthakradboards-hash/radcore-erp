@@ -5,13 +5,13 @@
 // instead of making a second (RC-142). "Buying now" opens Quick bill with the phone and the customer filled in.
 import { findParties } from '@radcore/lib-accounts/contract';
 import { captureLead, getLeadLists, listLeads, moveLead, updateLead } from '@radcore/lib-crm/contract';
-import { dateString, isMasked } from '@radcore/lib-common';
+import { dateString, indiaDate, isMasked } from '@radcore/lib-common';
 import { useRouter } from '../../../../components/ui/page-router.ts';
 import { useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
+import { RadioField, SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
@@ -19,13 +19,18 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { QUICK_BILL_NEEDS } from '../../sales/quick-bill/shared.ts';
 import { handOver } from '../../sales/quick-bill/walk-in-handoff.ts';
 import { CRM_MESSAGES, emptyIsLeftOut } from '../shared.ts';
+import { SourceField } from '../source-field.tsx';
 
 const shape = captureLead.input.shape;
 const OUTCOMES = ['buying', 'follow_up', 'looking', 'lost'] as const;
 const schema = z.object({
-  phone: shape.phone, name: emptyIsLeftOut(shape.name), interest: emptyIsLeftOut(updateLead.input.shape.notes.unwrap().unwrap().optional()),
+  phone: shape.phone, name: emptyIsLeftOut(shape.name), modelWanted: emptyIsLeftOut(shape.modelWanted),
+  sourceId: emptyIsLeftOut(shape.sourceId),
   outcome: z.enum(OUTCOMES), partyId: z.string(), followUpOn: emptyIsLeftOut(dateString().optional()), lostReasonId: z.string(),
-}).refine((v) => v.outcome !== 'lost' || v.lostReasonId !== '', { path: ['lostReasonId'], error: t('crm.move.needsReason') });
+}).refine((v) => v.outcome !== 'lost' || v.lostReasonId !== '', { path: ['lostReasonId'], error: t('crm.move.needsReason') })
+  // Judged before anything is saved: the server would refuse a past day only after the lead is in (D-077).
+  .refine((v) => v.outcome !== 'follow_up' || v.followUpOn === undefined || v.followUpOn >= indiaDate(new Date()),
+    { path: ['followUpOn'], error: t('crm.err.past_follow_up') });
 
 // Quick bill is opened with a customer's id only: a phone number never goes in the address (history, logs, shared links), so a number that
 // is not a customer yet is handed over in memory (walk-in-handoff.ts). Buying now saves no lead, so pressing it twice makes none.
@@ -78,12 +83,13 @@ function Visit() {
       )}
       {/* The same outcomes for a customer we know and for anyone else. */}
       <>
-          <TextAreaField name="interest" label={t('crm.walkin.interest')} hint={t('crm.walkin.interest.hint')} />
+          <TextField name="modelWanted" label={t('crm.walkin.interest')} hint={t('crm.walkin.interest.hint')} autoComplete="off" />
+          <SourceField channel="walk_in" />
           <RadioField name="outcome" label={t('crm.walkin.outcome')} options={[
             { value: 'buying', label: t('crm.walkin.outcome.buying'), disabled: unbillable, ...(unbillable ? { detail: t('crm.walkin.cannotBill') } : {}) }, { value: 'follow_up', label: t('crm.walkin.outcome.follow_up') },
             { value: 'looking', label: t('crm.walkin.outcome.looking') }, { value: 'lost', label: t('crm.walkin.outcome.lost') },
           ]} />
-          {outcome === 'follow_up' ? <TextField name="followUpOn" label={t('crm.walkin.followUpOn')} hint={t('crm.walkin.followUpOn.hint')} type="date" /> : null}
+          {outcome === 'follow_up' ? <TextField name="followUpOn" label={t('crm.walkin.followUpOn')} hint={t('crm.walkin.followUpOn.hint')} type="date" min={indiaDate(new Date())} /> : null}
           {outcome === 'lost' ? (
             <SelectField name="lostReasonId" label={t('crm.move.reason')} placeholder={t('crm.move.reason.pick')} options={reasons.map((r) => ({ value: r.id, label: r.label }))} />
           ) : null}
@@ -114,7 +120,7 @@ export default function WalkInPage() {
       {leftBehind.map((b) => <p key={b.phone} role="status" className="admin-notice">{t(b.mine ? 'crm.walkin.leftBehind' : 'crm.walkin.leftBehindHidden', { phone: b.phone })}</p>)}
       {notKept ? <p role="status" className="admin-notice">{t('crm.walkin.notKept')}</p> : null}
       <Form aria-labelledby="walk-in" schema={schema} saved={false} messages={CRM_MESSAGES}
-        defaultValues={{ phone: '', name: '', partyId: '', interest: '', outcome: 'follow_up', followUpOn: '', lostReasonId: '' }}
+        defaultValues={{ phone: '', name: '', partyId: '', modelWanted: '', sourceId: '', outcome: 'follow_up', followUpOn: '', lostReasonId: '' }}
         onSubmit={async (v) => {
           if (v.outcome === 'buying') { if (v.partyId !== '') router.push(`/sales/quick-bill?party=${v.partyId}`);
             else { handOver(v.phone, v.name ?? ''); router.push('/sales/quick-bill'); }
@@ -128,10 +134,13 @@ export default function WalkInPage() {
             return; // save again to go on with this number
           }
           const got = captured.current?.phone === v.phone ? captured.current
-            : { phone: v.phone, ...(await capture.submit({ phone: v.phone, source: 'walk_in', ...(v.name === undefined ? {} : { name: v.name }) })) };
+            : { phone: v.phone, ...(await capture.submit({ phone: v.phone, source: 'walk_in', ...(v.name === undefined ? {} : { name: v.name }),
+              ...(v.sourceId === undefined ? {} : { sourceId: v.sourceId }) })) };
           captured.current = got;
           const { id, repeat } = got;
-          const extras = v.interest !== undefined || v.followUpOn !== undefined || v.outcome === 'lost';
+          // A day typed before the outcome changed is hidden, so it isn't sent.
+          const followUpOn = v.outcome === 'follow_up' ? v.followUpOn : undefined;
+          const extras = v.modelWanted !== undefined || followUpOn !== undefined || v.outcome === 'lost';
           if (id === undefined && extras) {
             // The server keeps nothing of a visit on an enquiry its person can't open, so say what wasn't saved and stay put.
             setNotKept(true);
@@ -139,8 +148,8 @@ export default function WalkInPage() {
             return;
           }
           if (id !== undefined) {
-            if (v.interest !== undefined || v.followUpOn !== undefined) {
-              await update.submit({ id, ...(v.interest === undefined ? {} : { notes: v.interest }), ...(v.followUpOn === undefined ? {} : { followUpOn: v.followUpOn }) });
+            if (v.modelWanted !== undefined || followUpOn !== undefined) {
+              await update.submit({ id, ...(v.modelWanted === undefined ? {} : { modelWanted: v.modelWanted }), ...(followUpOn === undefined ? {} : { followUpOn }) });
             }
             if (v.outcome === 'lost') await move.submit({ id, stage: 'lost', lostReasonId: v.lostReasonId });
           }

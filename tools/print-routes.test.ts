@@ -9,6 +9,7 @@ import { AppError, createPrintPool, createSecrets, loadConfig, type Ctx, type Pr
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { addInvoice, addQuote, cancelEInvoiceNow, cancelInvoiceNow, challanPrint, invoicePrint, postInvoiceNow, quotePrint, receiptPrint, recordEInvoiceNow, addDeliveryReturn, getDeliveryById, postDeliveryReturnNow } from '@radcore/lib-sales';
 import { recordEInvoice } from '@radcore/lib-sales/contract';
+import { addPlace } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -107,7 +108,9 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
   it('prints a posted receipt under receipts:print alone, with no balance; a draft or a payment out is not_found', async () => {
     const at = await postedDelivery(run, su, DATE);
     const pay = (kind: 'receipt' | 'payment', amount: string) => run(async (ctx) => recordPayment(ctx, { kind, partyId: at.partyId,
-      businessDate: DATE, amount: moneyString().parse(amount), accountId: await systemAccountId(ctx, 'cash'), reference: 'UTR 4431' }));
+      businessDate: DATE, amount: moneyString().parse(amount), accountId: await systemAccountId(ctx, 'cash'),
+      // Each its own reference: a second receipt with the same one is asked about first (RAD-278, D-084).
+      reference: amount === '500.00' ? 'UTR 4431' : `UTR ${amount}` }));
     const posted = await pay('receipt', '500.00');
     // Past the day's cash limit, so it waits as a draft for an owner (s.269ST).
     const draft = await pay('receipt', '250000.00');
@@ -195,7 +198,9 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
     await run((ctx) => cancelInvoiceNow(ctx, { id, businessDate: DATE, reason: 'Billed in error' }), cancels);
     await run(async (ctx) => {
       const [line] = (await getDeliveryById(ctx, { id: at.deliveryId })).lines;
-      const back = await addDeliveryReturn(ctx, { deliveryId: at.deliveryId, locationId: at.placeId, businessDate: DATE, notes: null,
+      // A serialised unit comes back only into a rejects place (D-036).
+      const { id: rejectsId } = await addPlace(ctx, { code: `R${randomUUID().slice(0, 8).toUpperCase()}`, name: `Rejects ${randomUUID()}`, kind: 'rejected' });
+      const back = await addDeliveryReturn(ctx, { deliveryId: at.deliveryId, locationId: rejectsId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: q('2'), batches: line!.batches.map((b) => ({ batchId: b.batchId, qty: q(b.qty) })), serials: at.serials }] });
       await postDeliveryReturnNow(ctx, { id: back.id });
     });

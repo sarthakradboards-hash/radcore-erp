@@ -49,10 +49,23 @@ function fit(el: HTMLElement) {
  * reader it is a table: say each part's role out loud. */
 export function keepRoles(within: HTMLElement) {
   for (const [parts, role] of [['table', 'table'], ['thead, tbody, tfoot', 'rowgroup'], ['tr', 'row'], ['thead th', 'columnheader'],
-    ['tbody th', 'rowheader'], ['td', 'cell']] as const) {
+    ['tbody th, tfoot th', 'rowheader'], ['td', 'cell']] as const) {
     for (const part of within.querySelectorAll(parts)) part.setAttribute('role', role);
   }
+  // A card hides some cells but keeps their headings, so a count of what is drawn pairs a value with the wrong one:
+  // number the columns, and each cell keeps its own.
+  for (const row of within.querySelectorAll('tr')) {
+    let column = 1;
+    for (const cell of row.cells) {
+      cell.setAttribute('aria-colindex', String(column));
+      column += cell.colSpan;
+    }
+  }
 }
+
+/** What a row repeats from the one above it, such as its entry's number: drawn only where rows are cards, so that no
+ * card stands without it. A table says it once. */
+export const cardsOnly = (node: ReactNode) => <span className="kit-cards-only">{node}</span>;
 
 const align = (c: { numeric?: boolean }) => (c.numeric === true ? 'kit-numeric' : undefined);
 

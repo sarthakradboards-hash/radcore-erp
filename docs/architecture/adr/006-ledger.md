@@ -250,6 +250,12 @@ once the item has stock.
   and a quick bill name one, so theirs uses that unit's cost.
 - **A part-billed delivery line** still moves a share by quantity to Cost of Goods Sold (below), since an invoice line
   names no serial. Across all the invoices of the line the total is exact.
+- **A return on a part-billed line** leaves Goods Delivered Not Invoiced by its share by quantity, as above, while the
+  stock takes back the unit's own cost. The difference goes to Cost of Goods Sold in the same entry.
+- **A cancellation that takes a unit out is refused** (`goods_moved_on`, or `units_mismatch`) when the unit's cost is no
+  longer what that document moved it at. A new transfer or delivery moves it on instead.
+- **A cancelled bill** takes each unit's amount back off that unit while it's ours, and from Cost of Goods Sold for one
+  that's sold or gone. A cost never goes below 0: the rest of a difference goes to Cost of Goods Sold.
 - **Units already here when this lands** each take an equal share of their location's value, the last the remainder. No
   value moves and nothing is posted, so closed months stay as they are.
 

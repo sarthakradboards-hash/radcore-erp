@@ -67,8 +67,8 @@ test.beforeAll(async ({ browser, baseURL }) => {
       await post(owner.request, `/approvals/purchase-order/${asked.approvalId}/decision`, { decision: 'approve', versionHash: asked.versionHash });
     }
     const lineId = ((await (await r.get(`/api/purchasing/orders/${ids.order}`)).json()) as { lines: { id: string }[] }).lines[0]!.id;
-    // The storekeeper receives: records the arrival and posts it, by quantity alone.
-    ids.receipt = (await post<{ id: string }>(keeperApi, '/purchasing/receipts', { orderId: ids.order, businessDate: today(), locationId: store,
+    // The admin records the arrival; the storekeeper, a second person (D-029), checks and posts it, by quantity alone.
+    ids.receipt = (await post<{ id: string }>(r, '/purchasing/receipts', { orderId: ids.order, businessDate: today(), locationId: store,
       rejectsLocationId: rejects, supplierRef: null, notes: null, lines: [{ orderLineId: lineId, received: '2.000' }] })).id;
   } finally {
     await admin.close();

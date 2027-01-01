@@ -32,7 +32,10 @@
   border-radius: 0 0 var(--radius-lg) var(--radius-lg); background-color: var(--surface-raised); }
 /* One quiet label style along the tool row. */
 .kit-list-bar .kit-field label { font-weight: 400; font-size: var(--text-sm); color: var(--text-muted); }
-.kit-table tfoot td { font-weight: 700; border-block-start: 2px solid var(--border-subtle); border-block-end: 0; }
+/* The row's name is a <th>: the line and the weight are the whole row's (RAD-278). */
+.kit-table tfoot :is(th, td) { font-weight: 700; border-block-start: 2px solid var(--border-subtle); border-block-end: 0; }
+/* A report's tables, one under the other, stand apart as cards do. */
+.report-results > .kit-table + .kit-table { margin-block-start: var(--space-4); }
 .kit-group th { background: var(--surface); }
 .kit-group button { min-block-size: 2rem; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 700; cursor: pointer; }
 /* A record's link: weight and colour mark it, the underline comes on hover and focus (RAD-277). */
@@ -99,12 +102,16 @@
   .kit-table-cards .kit-button { max-inline-size: 100%; }
   .kit-table-cards td[data-minor], .kit-table-cards tfoot td:empty { display: none; }
   .kit-table-cards td[colspan], .kit-table-cards .kit-group th { flex-basis: 100%; }
+  .kit-table-cards .kit-cards-only { display: inline; }
   /* Off the main list the cards have no heading to go by: every value but the first carries its column's name, totals too.
      A badge and a button say what they are. */
   .kit-table-cards:not(.kit-table-main) :is(tbody td:not(.kit-pick + td, :has(> :is(.kit-badge, button, a.kit-button, .kit-actions))), tfoot td)[data-label]:not([data-label=""], :empty)::before {
-    content: attr(data-label) " "; white-space: normal; color: var(--text-muted); font-size: var(--text-sm); }
+    /* Drawn for the eye only: a screen reader has the heading. The first line is for browsers without the "/". */
+    content: attr(data-label) " "; content: attr(data-label) " " / ""; white-space: normal; color: var(--text-muted); font-size: var(--text-sm); }
 }
 .kit-pick-all span { display: none; }
+.kit-cards-only { display: none; }
+.kit-table-carded .kit-cards-only { display: inline; }
 @media (min-width: 22.5rem) and (max-width: 48rem) {
   .kit-list-bar[data-open], .kit-list-bar[data-open] .kit-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) { flex-direction: column; align-items: stretch; gap: var(--space-1); }
@@ -139,16 +146,17 @@
 .kit-table-stack { container-type: inline-size; inline-size: 100%; }
 /* Three classes: a page's own width rule for its tables (.approvals in globals.css) must not win while one is measured. */
 .kit-table.kit-table-stack.kit-table-measuring table { inline-size: min-content; }
-.kit-table-carded :is(table, caption, tbody, tr) { display: block; }
+.kit-table-carded :is(table, caption, tbody, tfoot, tr) { display: block; }
 .kit-table-carded thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
-.kit-table-carded tbody tr { padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
-.kit-table-carded tbody tr:last-child { border-block-end: 0; }
-.kit-table-carded tbody > tr > * { display: flex; justify-content: space-between; gap: var(--space-3); block-size: auto; padding-inline: 0; border: 0; overflow-wrap: anywhere; }
+.kit-table-carded :is(tbody, tfoot) tr { padding-block: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
+.kit-table-carded :is(tbody, tfoot) tr:last-child { border-block-end: 0; }
+.kit-table-carded tfoot tr { border-block-start: 2px solid var(--border-subtle); }
+.kit-table-carded :is(tbody, tfoot) > tr > * { display: flex; justify-content: space-between; gap: var(--space-3); block-size: auto; padding-inline: 0; border: 0; overflow-wrap: anywhere; }
 /* In a card, several amounts in one cell may go on to a second line. */
-.kit-table-carded tbody > tr > .kit-numeric { white-space: normal; overflow-wrap: normal; }
+.kit-table-carded :is(tbody, tfoot) > tr > .kit-numeric { white-space: normal; overflow-wrap: normal; }
 /* A section's or a note's row has no numbers: no empty names under it. */
-.kit-table-carded tbody > tr > :empty { display: none; }
-.kit-table-carded tbody > tr > [data-label]::before { content: attr(data-label); white-space: normal; overflow-wrap: normal; color: var(--text-muted); font-size: var(--text-sm); }
+.kit-table-carded :is(tbody, tfoot) > tr > :empty { display: none; }
+.kit-table-carded :is(tbody, tfoot) > tr > [data-label]::before { content: attr(data-label); content: attr(data-label) / ""; white-space: normal; overflow-wrap: normal; color: var(--text-muted); font-size: var(--text-sm); }
 /* On a phone a zero a column calls quiet takes no line of its own (nothing delivered yet, no IGST). */
 @container (max-width: 39.99rem) {
   .kit-table-carded tbody > tr > [data-zero] { display: none; }

@@ -3,7 +3,7 @@
 // a place), and an optional counter refund. The batches and units on offer are the invoice line's own (`goods`): the batches its
 // goods left in and its units still out, each with the batch it left in.
 import type { getOpeningDocument } from '@radcore/lib-accounts/contract';
-import { dec, formatMoney, indiaDate, moneyString, quantityString, sum, type Issue } from '@radcore/lib-common';
+import { asWritten, dec, formatMoney, indiaDate, moneyString, quantityString, sum, type Issue } from '@radcore/lib-common';
 import { createCreditNote, type getInvoice } from '@radcore/lib-sales/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -26,7 +26,9 @@ const line = z.object({
 const fields = z.object({
   // Empty only while there are no lines, which the `lines` check says: one message, on the invoice chooser.
   invoiceId: z.union([z.literal(''), shape.invoiceId.unwrap()]),
-  kind: z.enum(['value', 'goods']),
+  // Nothing chosen at first, so a physical return isn't credited by value unnoticed (D-039).
+  // The message is here too: a radio group left with nothing chosen holds null, which the refine below never sees.
+  kind: z.enum(['', 'value', 'goods'], t('sales.credit.err.kind')),
   businessDate: shape.businessDate,
   reason: shape.reason,
   locationId: z.string(),
@@ -42,8 +44,11 @@ function refundOf({ refund }: z.output<typeof fields>, ctx: z.RefinementCtx) {
   return named[0] && named[1] ? { amount: moneyString().parse(refund.amount), accountId: refund.accountId } : null;
 }
 
+// Judged on the box itself, so it is starred as required and said with the other boxes on the first save.
+const chosen = fields.extend({ kind: fields.shape.kind.refine((k) => k !== '', t('sales.credit.err.kind')) });
+
 // "Nothing to credit" is said on the first line's box: no box is named `lines`, and the form focuses the one with the error.
-export const creditSchema = fields.transform((v, ctx) => {
+export const creditSchema = chosen.transform((v, ctx) => {
   if (v.invoiceId === '') ctx.addIssue({ code: 'custom', message: t('sales.credit.form.lines.none'), path: ['lines'] });
   const refund = refundOf(v, ctx);
   if (v.kind === 'value') {
@@ -100,6 +105,22 @@ export const creditLines = (invoice: z.output<typeof getInvoice.output>): Credit
   invoiceLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, invoiced: l.taxable ?? '', taxable: '', qty: '', pick: {}, serials: [],
 }));
 
+/** A paid invoice returned (D-037): every unit still out and every batch coming back. The invoice's total is filled as the
+ * refund only when that is the whole of it and nothing is `credited` yet; else the person says what to refund.
+ * shortcut: batches are as delivered, so after an earlier part return the server refuses until the person lowers them. */
+export function returnAll(invoice: z.output<typeof getInvoice.output>, credited: boolean): CreditInput {
+  const lines = creditLines(invoice).map((line, i) => {
+    const { batches, units } = invoice.lines[i]!.goods;
+    const back = units.length === 0 ? batches.map((b) => [batchKey(b.batchId), dec(b.qty)] as const)
+      : batches.map((b) => [batchKey(b.batchId), dec(String(units.filter((u) => u.batchId === b.batchId).length))] as const);
+    const held = back.filter(([, qty]) => qty.gt(0));
+    return { ...line, qty: held.length === 0 ? '' : sum(held.map(([, qty]) => qty.toString())).toString(),
+      pick: Object.fromEntries(held.map(([key, qty]) => [key, qty.toString()])), serials: units.map((u) => u.serialNo) };
+  });
+  const whole = !credited && lines.every((line, i) => line.qty !== '' && dec(line.qty).eq(invoice.lines[i]!.qty));
+  return { ...NEW_CREDIT, kind: 'goods', invoiceId: invoice.id, refund: { amount: whole ? invoice.total : '', accountId: '' }, lines };
+}
+
 type OpeningDocument = z.output<typeof getOpeningDocument.output>;
 
 /** The lines of an opening invoice that still have something left to credit: none for any other document. */
@@ -108,10 +129,10 @@ export const openingLeft = (d: OpeningDocument) => d.lines.flatMap((l) => (d.typ
 
 /** Those lines as the form starts them: no item picked and nothing credited yet. */
 export const openingLines = (d: OpeningDocument): CreditLineInput[] => openingLeft(d).map((l) => ({
-  invoiceLineId: l.id, itemId: '', label: t('sales.credit.opening.line', { rate: l.gstRate, taxable: formatMoney(l.taxable), tax: formatMoney(l.tax) }),
+  invoiceLineId: l.id, itemId: '', label: t('sales.credit.opening.line', { rate: asWritten(l.gstRate), taxable: formatMoney(l.taxable), tax: formatMoney(l.tax) }),
   invoiced: '', taxable: '', qty: '', pick: {}, serials: [],
 }));
 
-/** What a new credit note starts from: a value credit, today, nothing chosen. */
-export const NEW_CREDIT: CreditInput = { invoiceId: '', kind: 'value', businessDate: indiaDate(new Date()), reason: '', locationId: '',
+/** What a new credit note starts from: today, nothing chosen. */
+export const NEW_CREDIT: CreditInput = { invoiceId: '', kind: '', businessDate: indiaDate(new Date()), reason: '', locationId: '',
   refund: { amount: '', accountId: '' }, lines: [] };

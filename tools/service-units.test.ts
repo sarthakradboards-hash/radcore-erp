@@ -2,6 +2,7 @@
 // each only to who may read it) and the search finding a unit by serial or chassis number. Sales rows are written in
 // replica role, which skips the sales tables' own rules; they aren't under test here. Each test makes its own rows.
 import { randomUUID } from 'node:crypto';
+import { maskOutput, piiPlan, sightOf } from '@radcore/lib-common';
 import { jobDevice, searchAll } from '@radcore/lib-service';
 import { getServiceUnit, registerRider } from '@radcore/lib-service/contract';
 import { describe, expect, it } from 'vitest';
@@ -135,10 +136,9 @@ describe.skipIf(!url || !superUrl)('a unit’s page and its search', { timeout: 
       expect(await read(sold.unitId, staff)).toMatchObject({ franchise: true, rider: { name: 'Rider Two', phone: '+919876500000', boughtOn: '2026-04-03' } });
       expect(await sys('select sold_on::text, invoiced_on::text from radcore.v_unit_sales, p where unit_id = $1', [sold.unitId]))
         .toMatchObject({ rows: [{ sold_on: '2026-04-03', invoiced_on: '2026-04-02' }] });
-      // Someone who may see the sale but not record riders gets the rider masked.
-      const { rider: masked } = await read(sold.unitId, person(['stock:read', 'sales:read']));
-      expect(masked).not.toBeNull();
-      expect(JSON.stringify(masked)).not.toMatch(/Rider|98765/);
+      // Hidden by the handler, not the service: its mask, for someone without units:register.
+      const shown = maskOutput(piiPlan(getServiceUnit.output)!, await read(sold.unitId), sightOf(['stock:read', 'sales:read'])).value;
+      expect(JSON.stringify((shown as { rider: unknown }).rider)).not.toMatch(/Rider|98765/);
       expect(await read(sold.unitId, person(['stock:read']))).toMatchObject({ franchise: false, rider: null });
       // Returned: out on no sale line, so nobody's rider.
       await replica(async () => { await sys("update radcore.units set ownership = 'ours', sale_line_id = null, location_id = $2 from p where id = $1", [sold.unitId, randomUUID()]); });

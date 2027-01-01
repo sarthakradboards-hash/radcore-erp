@@ -16,6 +16,7 @@ import {
   confirmOrderNow, getBookingById, getDeliveryById, getOrderById, listBookingsPage, listTestRidesPage, postDeliveryNow, postInvoiceNow,
   recordRide, refundBookingNow, saveChecklist, scheduleRide,
 } from '@radcore/lib-sales';
+import { addBookingAdvance } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace, postUnitEvents } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
@@ -334,17 +335,16 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     expect(promised?.n).toBe(1);
   });
 
-  it('refuses to rewrite an order whose booking was cancelled, by name, not with a database error (auditor-2 on #286)', async () => {
+  it('changes an order whose booking was cancelled, keeping the line’s id (RAD-278, D-101)', async () => {
     const booked = `S-${tag()}`;
     const at = await setup({ serials: [booked] });
     const line = at.lines[0] ?? { orderId: '', orderLineId: '' };
     const { id } = await book(line.orderLineId, booked, '10000');
     await run((ctx) => cancelBookingNow(ctx, { id, businessDate: DATE, reason: 'Customer changed mind' }));
-    const rewrite = run((ctx) => changeOrder(ctx, { id: line.orderId, partyId: at.partyId, businessDate: DATE, notes: null,
-      lines: [{ itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('69000'), discountPercent: percentString({ max: '100' }).parse('0') }] }));
-    const refused = await rewrite.catch((e: unknown) => e);
-    expect([(refused as AppError).code, (refused as AppError).message])
-      .toEqual(['booking_live', 'Line 1 has a booking, so this order’s lines are fixed: make a new order for extras or another vehicle']);
+    await run((ctx) => changeOrder(ctx, { id: line.orderId, partyId: at.partyId, businessDate: DATE, notes: null,
+      lines: [{ itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('71000'), discountPercent: percentString({ max: '100' }).parse('0') }] }));
+    const [kept] = (await su.query<{ id: string; rate: string }>('select id, rate from radcore.sales_order_lines where order_id = $1', [line.orderId])).rows;
+    expect([kept?.id, Number(kept?.rate)]).toEqual([line.orderLineId, 71000]);
   });
 
   it('cancels with a reason: the unit is free, the lead is interested and due today, unless it has another live booking (RC-127)', async () => {
@@ -472,6 +472,20 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     const theirs = await leadOf(person([], ['leads:read', 'leads:write']));
     const mine = person([], ['leads:read', 'leads:write']);
     expect(await failure(book(at.lines[0]?.orderLineId ?? '', booked, '1000', { leadId: theirs, as: mine }))).toBe('not_found');
+  });
+
+  it('keeps an advance’s reference on its receipt, and refuses a card’s number (D-019)', async () => {
+    const booked = `S-${tag()}`;
+    const at = await setup({ serials: [booked] });
+    const accountId = await systemId('bank');
+    const advance = { amount: m('1000'), accountId, businessDate: DATE };
+    const { id } = await run((ctx) => addBooking(ctx, { orderLineId: at.lines[0]?.orderLineId ?? '', serialNo: booked, advance: { ...advance, reference: 'UTR-1' } }));
+    await run((ctx) => addAdvance(ctx, { id, ...advance, reference: 'CHQ-2' }));
+    const kept = await su.query<{ reference: string }>('select reference from radcore.payments where held_for_id = $1 order by reference', [id]);
+    expect(kept.rows.map((r) => r.reference)).toEqual(['CHQ-2', 'UTR-1']);
+    // The route takes it: a contract that dropped it would lose it before the service.
+    expect(addBookingAdvance.input.parse({ id, ...advance, reference: 'UTR-3' })).toHaveProperty('reference', 'UTR-3');
+    expect(await failure(run((ctx) => addAdvance(ctx, { id, ...advance, reference: '4111 1111 1111 1111' })))).toContain('looks_like_card_number');
   });
 
   // RAD-278 (D-014): a delivered booking's advance is applied as its invoice posts; 70,000 + 5% = 73,500 a scooter.

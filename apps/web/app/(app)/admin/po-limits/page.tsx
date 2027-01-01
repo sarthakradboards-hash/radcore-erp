@@ -1,7 +1,6 @@
 'use client';
-// Purchase order limits (RAD-143 on RAD-136's contracts, ADR-008 §5): the largest PO total, with GST, each role may place
-// without someone else's approval, and the default for roles without their own (0 until set, so every PO is approved:
-// Sarthak, 22 Nov). Kept beside the discount limits, as Sarthak wants per-role limits there. purchasing:read sees them;
+// Purchase order limits (RAD-143 on RAD-136's contracts, ADR-008 §5): from what PO total, with GST, each role needs
+// someone else's approval to place it, and the default for roles without their own (5,000.00 until set: Sarthak, 1 Jan). Kept beside the discount limits, as Sarthak wants per-role limits there. purchasing:read sees them;
 // purchasing:approve sets one, with a reason. A role's empty box removes its own, so it follows the default again.
 import { ReadFailure } from '../../../../components/ui/page-state.tsx';
 import { formatMoney } from '@radcore/lib-common';
@@ -58,7 +57,7 @@ export default function PurchaseOrderLimitsPage() {
           <button type="button" className="kit-button kit-button-primary" onClick={() => setAdding(true)}>{t('purchases.limits.add')}</button>
         </div>
       ) : null}
-      <Table caption={t('purchases.limits.title')} rows={rows} rowKey={(r) => r.role ?? ''} columns={[
+      <Table stack caption={t('purchases.limits.title')} rows={rows} rowKey={(r) => r.role ?? ''} columns={[
         { header: t('purchases.limits.role'), cell: (r) => r.name },
         { header: t('purchases.limits.max'), numeric: true, cell: (r) => formatMoney(r.current) },
         mayApprove && { header: t('admin.users.col.actions'), cell: (r) => (

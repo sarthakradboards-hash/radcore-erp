@@ -72,7 +72,7 @@ export const Note = ({ children }: { children: ReactNode }) => <p className="das
 // Each dashboard and the key that opens it; the owner summary is always there, its tiles checking their own keys.
 const TABS = [
   { href: '/dashboard', label: 'dash.tab.owner', perm: null },
-  { href: '/dashboard/sales', label: 'dash.tab.sales', perm: 'sales:read' },
+  { href: '/dashboard/sales', label: 'dash.tab.sales', perm: 'sales:dashboard' },
   { href: '/dashboard/accounts', label: 'dash.tab.accounts', perm: ['reports:read', 'gst:returns'] },
   { href: '/dashboard/stores', label: 'dash.tab.stores', perm: 'stock:read' },
   { href: '/dashboard/hr', label: 'dash.tab.hr', perm: 'employees:read' },

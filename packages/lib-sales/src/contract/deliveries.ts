@@ -57,7 +57,9 @@ export const getDelivery = sessionContract('GET', '/sales/deliveries/:id', 'sale
   // approvedBy: the order whose approval let it through, when one did (RAD-234).
   // shipTo: its order's (RAD-254); a delivery keeps no copy of its own.
   input: z.object({ id: idString() }),
-  output: piiRecord('deliveries', delivery.extend({ approvedBy: z.object({ id: idString(), number: z.string() }).nullable(), shipTo: shipToOut }),
+  output: piiRecord('deliveries', delivery.extend({ approvedBy: z.object({ id: idString(), number: z.string() }).nullable(), shipTo: shipToOut,
+    // True while an invoice must be dated the day the goods left (the lag setting is 0).
+    invoiceSameDay: z.boolean() }),
     { seenWith: 'parties:contact' }),
 });
 /** A courier's details as a save gives them. */
@@ -129,11 +131,11 @@ export const getDeliveryReturn = sessionContract('GET', '/sales/delivery-returns
 });
 /** A new draft return of a posted delivery's lines, into the batches they left with. */
 export const createDeliveryReturn = sessionContract('POST', '/sales/delivery-returns', 'deliveries:write', {
-  input: returnIn, output: z.object({ id: idString() }), errors: [...DRAFT_ERRORS],
+  input: returnIn, output: z.object({ id: idString() }), errors: [...DRAFT_ERRORS, 'not_a_rejects_place'],
 });
 /** A draft return, rewritten whole. */
 export const updateDeliveryReturn = sessionContract('PUT', '/sales/delivery-returns/:id', 'deliveries:write', {
-  input: returnIn.extend({ id: idString() }), output: z.object({}), errors: [...DRAFT_ERRORS],
+  input: returnIn.extend({ id: idString() }), output: z.object({}), errors: [...DRAFT_ERRORS, 'not_a_rejects_place'],
 });
 /** A draft return, thrown away. */
 export const deleteDeliveryReturn = sessionContract('DELETE', '/sales/delivery-returns/:id', 'deliveries:write', {
@@ -142,7 +144,7 @@ export const deleteDeliveryReturn = sessionContract('DELETE', '/sales/delivery-r
 /** Posts a draft return (F5's variant): the goods come back at their share of what they went out at, and Goods
  * Delivered Not Invoiced releases the same; its number is drawn last. */
 export const postDeliveryReturn = sessionContract('POST', '/sales/delivery-returns/:id/post', 'deliveries:write', {
-  input: z.object({ id: idString() }), output: z.object({ number: z.string() }), errors: [...POST_ERRORS],
+  input: z.object({ id: idString() }), output: z.object({ number: z.string() }), errors: [...POST_ERRORS, 'not_a_rejects_place'],
 });
 
 // Cancelling a posted delivery or return (RAD-114, ADR-007 §6), under its own key: the stock and entries mirrored on

@@ -65,7 +65,7 @@ async function leadOf(page: Page) {
   const id = page.url().split('/').pop()!;
   const res = await page.request.get(`/api/leads/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`);
   expect(res.status(), await res.text()).toBe(200);
-  return (await res.json()) as { stage: string; followUpOn: string | null; notes: string | null; lostReasonId: string | null; name: string | null };
+  return (await res.json()) as { stage: string; followUpOn: string | null; notes: string | null; modelWanted: string | null; lostReasonId: string | null; name: string | null };
 }
 async function fillVisit(page: Page, phoneNo: string, outcome: string) {
   await page.goto('/crm/walk-in');
@@ -110,7 +110,7 @@ test.describe('as the admin', () => {
     await page.getByLabel('Just looking').check();
     await page.getByRole('button', { name: 'Save the visit' }).click();
     await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
-    expect(await leadOf(page)).toMatchObject({ name: KNOWN, stage: 'new', notes: NOTE });
+    expect(await leadOf(page)).toMatchObject({ name: KNOWN, stage: 'new', modelWanted: NOTE });
     // From the page itself: a phone lookup is answered only to the app's own requests.
     const found = await page.evaluate(async (input) => (await (await fetch('/api/parties/find', { method: 'POST', headers: { 'content-type': 'application/json' }, body: input })).json()) as { items: unknown[] },
       JSON.stringify({ filter: { phone: KNOWN_PHONE }, limit: 50 }));
@@ -184,6 +184,22 @@ test.describe('as the admin', () => {
     await expect(page.getByText('That number already has a lead')).toHaveCount(0);
   });
 
+  test('a past follow-up day is refused before anything is saved, and one left hidden is not sent (D-077)', async ({ page }) => {
+    const mine = phone();
+    await page.goto('/crm/walk-in');
+    await number(page).fill(mine);
+    await page.getByLabel('Follow up on').fill('2020-01-01');
+    await page.getByRole('button', { name: 'Save the visit' }).click();
+    await expect(page.getByText('Choose today or a later day for the follow-up.')).toBeVisible();
+    await page.getByLabel('Just looking').check();
+    await page.getByRole('button', { name: 'Save the visit' }).click();
+    await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
+    // A new lead, so the refused press saved nothing.
+    await expect(page.getByText('That number already has a lead')).toHaveCount(0);
+    // Every new lead is due today; the hidden past day did not replace that.
+    expect(await leadOf(page)).toMatchObject({ followUpOn: indiaDate(new Date()) });
+  });
+
   test.describe('an id that cannot be read', () => {
     test.use({ expectedStatuses: [403, 404] });
     test('a customer id this person cannot open starts a blank bill and says so', async ({ page }) => {
@@ -228,14 +244,14 @@ test.describe('as the admin', () => {
       await page.getByLabel('Follow up on').fill('2031-03-05');
       await page.getByRole('button', { name: 'Save the visit' }).click();
       await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
-      expect(await leadOf(page)).toMatchObject({ stage: 'new', followUpOn: '2031-03-05', notes: NOTE });
+      expect(await leadOf(page)).toMatchObject({ stage: 'new', followUpOn: '2031-03-05', modelWanted: NOTE });
     });
 
     test('just looking: the note, still a new lead', async ({ page }) => {
       await fillVisit(page, phone(), 'Just looking');
       await page.getByRole('button', { name: 'Save the visit' }).click();
       await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
-      expect(await leadOf(page)).toMatchObject({ stage: 'new', notes: NOTE });
+      expect(await leadOf(page)).toMatchObject({ stage: 'new', modelWanted: NOTE });
     });
 
     test('not buying: lost, with the reason chosen', async ({ page }) => {
@@ -246,7 +262,7 @@ test.describe('as the admin', () => {
       await page.getByLabel('Why it was lost').selectOption(reasonId);
       await page.getByRole('button', { name: 'Save the visit' }).click();
       await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
-      expect(await leadOf(page)).toMatchObject({ stage: 'lost', lostReasonId: reasonId, notes: NOTE });
+      expect(await leadOf(page)).toMatchObject({ stage: 'lost', lostReasonId: reasonId, modelWanted: NOTE });
     });
   });
 
@@ -279,7 +295,7 @@ test.describe('as the admin', () => {
       await page.getByRole('button', { name: 'Save the visit' }).click();
       await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
       expect(posts).toBe(1);
-      expect(await leadOf(page)).toMatchObject({ notes: NOTE });
+      expect(await leadOf(page)).toMatchObject({ modelWanted: NOTE });
     });
 
     test('after a failed second step, another number says the first one was kept', async ({ page }) => {

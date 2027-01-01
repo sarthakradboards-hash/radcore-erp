@@ -3,7 +3,7 @@
 // a follow-up plan, a quick reply, its details, and handing it on. The server judges each (claiming an unowned lead,
 // stages, plans, who may hand one on, and to whom); a dialog only words what it says.
 import { readFailure } from '../../../../../lib/api/read-failure.ts';
-import { formatDate, isMasked } from '@radcore/lib-common';
+import { formatDate, indiaDate, isMasked } from '@radcore/lib-common';
 import {
   assignLead, followUpLead, getLead, getLeadLists, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
 } from '@radcore/lib-crm/contract';
@@ -49,7 +49,7 @@ export function FollowUpDialog({ id, open, onOpenChange }: { id: string } & Open
           later(followUpOn === null ? t('crm.followUp.doneNone') : t('crm.followUp.done', { date: formatDate(followUpOn) }));
         }}>
         <TextAreaField name="note" label={t('crm.followUp.note')} />
-        <TextField name="nextOn" label={t('crm.followUp.nextOn')} type="date" />
+        <TextField name="nextOn" label={t('crm.followUp.nextOn')} type="date" min={indiaDate(new Date())} />
         <Actions save={t('crm.followUp.save')} />
       </Form>
     </Dialog>
@@ -78,7 +78,9 @@ export function MoveDialog({ lead, lists, open, onOpenChange }: { lead: Lead; li
         onSubmit={async (v) => {
           await move.submit({ id: lead.id, ...v });
           onOpenChange(false);
-          later(t('crm.move.done', { stage: stageName(v.stage) }));
+          // Back from converted or lost with no day kept: the server made it due today.
+          const due = (lead.stage === 'converted' || lead.stage === 'lost') && v.stage !== 'converted' && v.stage !== 'lost' && lead.followUpOn === null;
+          later(t(due ? 'crm.move.doneDue' : 'crm.move.done', { stage: stageName(v.stage) }));
         }}>
         <RadioField name="stage" label={t('crm.stage')} options={LEAD_STAGES.map((s) => ({ value: s, label: stageName(s) }))} />
         <LostReason reasons={lists.lostReasons} />
@@ -179,6 +181,7 @@ const editSchema = z.object({
   score: z.string().trim().regex(/^(100|\d{1,2})?$/, t('crm.score.hint')).transform((s) => (s === '' ? null : Number(s)))
     .pipe(editShape.score.unwrap()),
   notes: emptyIsNull(editShape.notes.unwrap()),
+  modelWanted: emptyIsNull(editShape.modelWanted.unwrap()),
   followUpOn: emptyIsNull(editShape.followUpOn.unwrap()),
 });
 
@@ -189,7 +192,7 @@ export function EditDialog({ lead, open, onOpenChange }: { lead: Lead } & Open) 
     <Dialog open={open} onOpenChange={onOpenChange} title={t('crm.edit.title')}>
       <Form schema={editSchema} saved={false} messages={LEAD_MESSAGES}
         defaultValues={{ name: lead.name ?? '', email: lead.email ?? '', value: lead.value ?? '',
-          score: lead.score === null ? '' : String(lead.score), notes: lead.notes ?? '', followUpOn: lead.followUpOn ?? '',
+          score: lead.score === null ? '' : String(lead.score), notes: lead.notes ?? '', modelWanted: lead.modelWanted ?? '', followUpOn: lead.followUpOn ?? '',
           // A masked email holds the server's { masked }, which MaskedField shows and the form never sends (as the party form).
         } as unknown as z.input<typeof editSchema>}
         onSubmit={async (v) => {
@@ -202,7 +205,8 @@ export function EditDialog({ lead, open, onOpenChange }: { lead: Lead } & Open) 
           : <TextField name="email" label={t('crm.email')} type="email" autoComplete="off" />}
         <TextField name="value" label={t('crm.value')} inputMode="decimal" autoComplete="off" />
         <TextField name="score" label={t('crm.score')} hint={t('crm.score.hint')} inputMode="numeric" autoComplete="off" />
-        <TextField name="followUpOn" label={t('crm.followUpOn')} type="date" />
+        <TextField name="followUpOn" label={t('crm.followUpOn')} type="date" min={indiaDate(new Date())} />
+        <TextField name="modelWanted" label={t('crm.modelWanted')} autoComplete="off" />
         <TextAreaField name="notes" label={t('crm.notes')} />
         <Actions save={t('crm.edit.save')} />
       </Form>
