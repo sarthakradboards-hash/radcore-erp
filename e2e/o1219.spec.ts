@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, test } from './fixtures.ts';
-import { add, approve, batchId, behind, CHASSIS, draftDelivery, from, ids, item, receive, seed, STORE } from './o250.ts';
+import { add, approve, batchId, behind, BUYER, CHASSIS, draftDelivery, from, ids, item, receive, seed, STORE } from './o250.ts';
 import { as, btn, call, enc, main, sql } from './o3.ts';
 import { stateFor } from './people.ts';
 import { bothThemes, faults, LONG, r6, rows } from './rows.ts';
@@ -154,4 +154,21 @@ for (const kind of ['order', 'delivery'] as const) test(`a waiting draft ${kind}
     await sql('update radcore.items set hsn = $2 where id = $1', [made, '8714'], true); say('rates for it', await sql('select count(*)::int n from radcore.gst_rates where hsn = $1', ['8714']).catch((e: unknown) => String(e).slice(0, 120)));
     await page.goto(`/sales/${kind === 'order' ? 'orders' : 'deliveries'}/${id}`); await expect(page.getByRole('heading', { level: 1, name: kind === 'order' ? 'Draft order' : 'Draft delivery' })).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(800); say(`${kind} without a rate`, (await main(page).innerText()).slice(0, 700)); await look(page, `no-gst-${kind}`, '#main', [1366, 320]);
   } finally { await sql('update radcore.items set hsn = $2 where id = $1', [made, '4901'], true); await limit('1000000.00'); }
+});
+
+test('a waiting draft order and a held bill without a GST rate are on their lists', async ({ page, browser, baseURL }) => {
+  const made = item('free').id, batch = await batchId(made, 'B1'), limit = (r: Parameters<Parameters<typeof behind>[2]>[0], creditLimit: string) => call(r, 'put', `/parties/${ids.buyer}/credit`, { id: ids.buyer, creditDays: 30, creditLimit, reason: 'E2E: terms' });
+  const line = { itemId: made, qty: '2', rate: '100.00', discountPercent: '0' };
+  const [order, held] = await behind(browser, baseURL!, async (r) => {
+    const o = await call<{ id: string }>(r, 'post', '/sales/orders', { partyId: ids.buyer, businessDate: today, notes: null, lines: [line] }); await limit(r, '1.00'); await call(r, 'post', `/sales/orders/${o.id}/override`, { id: o.id });
+    const h = await call<{ orderId: string }>(r, 'post', '/sales/quick-bills/hold', { partyId: ids.buyer, businessDate: today, locationId: ids.store, notes: null, lines: [{ ...line, batches: [{ batchId: batch, qty: '2' }], serials: [] }], payments: [] }); return [o.id, h.orderId];
+  });
+  try {
+    await sql('update radcore.items set hsn = $2 where id = $1', [made, '8714'], true);
+    // The held bills list, on the quick bill page.
+    await page.goto('/sales/quick-bill'); const list = page.getByRole('table', { name: 'Held bills' }).or(page.locator('section[aria-labelledby="held-title"]')).last(); await expect(list.getByRole('row').filter({ hasText: BUYER })).toHaveCount(1, { timeout: 30_000 }); say('held list', (await list.innerText()).slice(0, 400)); await expect(list).toContainText(/waiting/i); await list.scrollIntoViewIfNeeded(); await shot(page, 'no-gst-held');
+    // The approvals list, as the one who decides: both are there, and each opens.
+    await as(page, baseURL!, 'owner'); await page.goto('/approvals'); const rowsOf = main(page).getByRole('row').filter({ hasText: BUYER }); await expect(rowsOf).toHaveCount(2, { timeout: 30_000 }); await expect(main(page).getByRole('alert')).toHaveCount(0); say('approvals list', await rowsOf.allInnerTexts()); await shot(page, 'no-gst-approvals');
+    for (const n of [0, 1]) { await rowsOf.nth(n).getByRole('button', { name: /^Review/ }).click(); const panel = page.locator('.approvals-panel'); await expect(panel).toContainText(item('free').name, { timeout: 15_000 }); await page.waitForTimeout(600); say(`review ${n}`, (await panel.innerText()).slice(0, 700)); await shot(page, `no-gst-review-${n}`); await page.goto('/approvals'); await expect(rowsOf).toHaveCount(2); }
+  } finally { await sql('update radcore.items set hsn = $2 where id = $1', [made, '4901'], true); await behind(browser, baseURL!, async (r) => { await limit(r, '1000000.00'); for (const id of [order, held]) await call(r, 'delete', `/sales/orders/${id}`, { id }); }); }
 });
