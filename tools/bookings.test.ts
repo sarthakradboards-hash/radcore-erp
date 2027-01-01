@@ -5,14 +5,14 @@
 // bookings:refund_full, part bookings:refund_part, judged under the booking's lock with waiting refunds counted. Each
 // test makes its own party, item, places and units.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
+import { addParty, allocatePayment, openFinancialYear, paidOf, reverseAllocation, setCreditTerms } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { captureEnquiry } from '@radcore/lib-crm';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, loadConfig, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addAdvance, addBooking, addDelivery, addInvoice, addOrder, cancelBookingNow, cancelDeliveryNow, cancelOrderNow, changeOrder, closeOrderNow,
+  addAdvance, addBooking, addDelivery, addInvoice, addOrder, cancelBookingNow, cancelDeliveryNow, cancelInvoiceNow, cancelOrderNow, changeOrder, closeOrderNow,
   confirmOrderNow, getBookingById, getDeliveryById, getOrderById, listBookingsPage, listTestRidesPage, postDeliveryNow, postInvoiceNow,
   recordRide, refundBookingNow, saveChecklist, scheduleRide,
 } from '@radcore/lib-sales';
@@ -472,5 +472,74 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     const theirs = await leadOf(person([], ['leads:read', 'leads:write']));
     const mine = person([], ['leads:read', 'leads:write']);
     expect(await failure(book(at.lines[0]?.orderLineId ?? '', booked, '1000', { leadId: theirs, as: mine }))).toBe('not_found');
+  });
+
+  // RAD-278 (D-014): a delivered booking's advance is applied as its invoice posts; 70,000 + 5% = 73,500 a scooter.
+  /** Books and delivers one scooter per order, then drafts one invoice billing them all. */
+  async function billBooked(advances: string[], o: { apart?: boolean; moreOn?: string } = {}) {
+    const serials = advances.map(() => `S-${tag()}`);
+    const at = await setup({ serials, orders: advances.length });
+    const bookings: string[] = [];
+    const billed: { deliveryLineId: string; qty: ReturnType<typeof q> }[] = [];
+    for (const [n, amount] of advances.entries()) {
+      const line = at.lines[n] ?? { orderId: '', orderLineId: '' };
+      bookings.push((await book(line.orderLineId, serials[n] ?? '', amount)).id);
+      if (o.moreOn !== undefined) {
+        const id = bookings[n] ?? '';
+        await run(async (ctx) => addAdvance(ctx, { id, amount: m('1000'), accountId: await systemId('bank'), businessDate: o.moreOn ?? DATE }));
+      }
+      const deliveryId = await deliver(at, line, at.placeId, serials[n] ?? '');
+      const { lines } = await run((ctx) => getDeliveryById(ctx, { id: deliveryId }));
+      billed.push({ deliveryLineId: lines[0]?.id ?? '', qty: q('1') });
+    }
+    const draft = async (lines: typeof billed) => (await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines }))).id;
+    const ids: string[] = [];
+    for (const lines of o.apart ? billed.map((l) => [l]) : [billed]) ids.push(await draft(lines));
+    return { id: ids[0] ?? '', ids, bookings, draftAgain: () => draft(billed) };
+  }
+  const paid = async (invoiceId: string) => (await run((ctx) => paidOf(ctx, 'invoices', [invoiceId]))).get(invoiceId)?.paid ?? '0.00';
+  const left = async (bookingId: string) => (await run((ctx) => getBookingById(ctx, { id: bookingId }))).advance.left;
+
+  it.each([['20000', '20000.00', '0.00'], ['80000', '73500.00', '6500.00']])(
+    'applies an advance of %s to the invoice as it posts, no more than the total (RAD-278)', async (advance, applied, rest) => {
+      const { id, bookings } = await billBooked([advance]);
+      await run((ctx) => postInvoiceNow(ctx, { id }));
+      expect([await paid(id), await left(bookings[0] ?? '')]).toEqual([applied, rest]);
+    });
+  it('applies both advances where one invoice bills two booked scooters (RAD-278)', async () => {
+    const { id, bookings } = await billBooked(['20000', '30000']);
+    await run((ctx) => postInvoiceNow(ctx, { id }));
+    expect([await paid(id), await left(bookings[0] ?? ''), await left(bookings[1] ?? '')]).toEqual(['50000.00', '0.00', '0.00']);
+  });
+  it('applies only what is left of a part-used advance, on an invoice of its own (RAD-278)', async () => {
+    const { ids: [first = '', second = ''], bookings } = await billBooked(['20000', '30000'], { apart: true });
+    await run((ctx) => postInvoiceNow(ctx, { id: first }));
+    const receipt = (await su.query<{ id: string }>('select id from radcore.payments where held_for_id = $1', [bookings[1]])).rows[0]?.id ?? '';
+    await run((ctx) => allocatePayment(ctx, { id: receipt, businessDate: DATE, lines: [{ documentTable: 'invoices', documentId: first, amount: m('15000') }] }));
+    await run((ctx) => postInvoiceNow(ctx, { id: second }));
+    expect([await paid(first), await paid(second), await left(bookings[1] ?? '')]).toEqual(['35000.00', '15000.00', '0.00']);
+  });
+  it('dates an application by its receipt when the money came after the invoice’s date (RAD-278)', async () => {
+    const { id, bookings } = await billBooked(['20000'], { moreOn: '2026-11-16' });
+    await run((ctx) => postInvoiceNow(ctx, { id }));
+    const dates = await su.query<{ on: string }>(`select a.business_date::text as on from radcore.payment_allocations a
+      join radcore.payments p on p.id = a.payment_id where p.held_for_id = $1 order by 1`, [bookings[0]]);
+    expect(dates.rows.map((r) => r.on)).toEqual([DATE, '2026-11-16']);
+    expect(await paid(id)).toBe('21000.00');
+  });
+
+  it('refuses to cancel while the advance is applied; reversed, the next invoice takes it again (RAD-278)', async () => {
+    const boss = person([FULL, PART, 'invoices:cancel']);
+    const { id, bookings, draftAgain } = await billBooked(['20000']);
+    await run((ctx) => postInvoiceNow(ctx, { id }));
+    const cancel = () => run((ctx) => cancelInvoiceNow(ctx, { id, businessDate: DATE, reason: 'Test' }), boss);
+    expect(await failure(cancel())).toBe('still_applied');
+    const allocation = (await su.query<{ id: string }>('select id from radcore.payment_allocations where document_id = $1', [id])).rows[0]?.id ?? '';
+    await run((ctx) => reverseAllocation(ctx, { id: allocation, businessDate: DATE, reason: 'Test' }));
+    await cancel();
+    expect(await left(bookings[0] ?? '')).toBe('20000.00');
+    const again = { id: await draftAgain() };
+    await run((ctx) => postInvoiceNow(ctx, { id: again.id }));
+    expect([await paid(again.id), await left(bookings[0] ?? '')]).toEqual(['20000.00', '0.00']);
   });
 });
