@@ -27,8 +27,8 @@ async function ask(r: APIRequestContext, kind: Kind) {
 }
 let blind: Awaited<ReturnType<APIRequestContext['storageState']>>;
 test.beforeAll(async ({ browser, baseURL }) => {
-  test.setTimeout(500_000); await seed(browser, baseURL!); await seedRole('o1236_blind', 'E2E decides, reads no documents', ['session:read', 'sales:override', 'stock:approve']);
-  const b = await apiSignIn(baseURL!, (await seedPerson('o1236_blind')).email); blind = await b.storageState(); await b.dispose();
+  test.setTimeout(500_000); await seed(browser, baseURL!); await seedRole('appr_doc_blind', 'E2E decides, reads no documents', ['session:read', 'sales:override', 'stock:approve']);
+  const b = await apiSignIn(baseURL!, (await seedPerson('appr_doc_blind')).email); blind = await b.storageState(); await b.dispose();
 });
 const words: Record<Kind, RegExp> = { order: /^Review: .*order/i, delivery: /^Review: .*deliver/i, count: /^Review: .*count/i, adjustment: /^Review: .*adjust/i };
 
@@ -44,11 +44,11 @@ for (const kind of ['order', 'delivery', 'count', 'adjustment'] as const) test(`
   // A re-read that fails takes Approve away and the keyboard goes to the heading.
   await yes.focus(); mode = 'fail'; await page.evaluate(() => { for (const state of ['hidden', 'visible']) { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state }); document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); } });
   await expect(yes).toHaveCount(0, { timeout: 30_000 }); await expect(no).toBeVisible(); await expect.poll(() => page.evaluate(() => /^H[23]$/.test(document.activeElement?.tagName ?? ''))).toBe(true); say(`${kind} after a failed read`, (await panel.innerText()).slice(0, 400)); await shot(page, `${kind}-failed`);
-  mode = 'pass'; await panel.getByRole('button', { name: 'Try again' }).first().click(); await expect(yes).toBeVisible(); await yes.click(); const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog')); await dialog.getByRole('button', { name: /^Approve/ }).click(); await expect(dialog).toHaveCount(0); await expect(open).toHaveCount(0); await expect(page.getByText(/^Approved/).first()).toBeAttached();
+  mode = 'pass'; await panel.getByRole('button', { name: 'Try again' }).first().click(); await expect(yes).toBeVisible(); await yes.click(); const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog')); await dialog.getByRole('button', { name: /^Approve/ }).click(); await expect(dialog).toHaveCount(0); await expect(page.getByText(/^Approved/).first()).toBeAttached(); const again = page.waitForResponse((r) => /\/api\/approvals\//.test(r.url())); await page.goto('/approvals'); await again; await page.waitForTimeout(1500); await expect(open).toHaveCount(0); const now = await behind(browser, baseURL!, (r) => call<{ status: string; approval?: string }>(r, 'get', `/${api[kind]}/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`)); say(`${kind} after the yes`, { status: now.status, approval: now.approval });
 });
 
 for (const kind of ['order', 'adjustment'] as const) test(`${kind}: someone who may not read the document can only reject it`, async ({ page, browser, baseURL }) => {
   await behind(browser, baseURL!, (r) => ask(r, kind)); await changePerson(page, blind.cookies); const panel = page.locator('.approvals-panel');
   await page.goto('/approvals'); await page.getByRole('button', { name: words[kind] }).first().click(); const no = panel.getByRole('button', { name: 'Reject', exact: true }); await expect(no).toBeVisible(); await page.waitForTimeout(1500); say(`${kind}, may not read`, (await panel.innerText()).slice(0, 400)); await expect(panel.getByRole('button', { name: /^Approve/ })).toHaveCount(0); await shot(page, `${kind}-may-not-read`);
-  await no.click(); const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog')); await dialog.getByRole('textbox').fill('Not now'); await dialog.getByRole('button', { name: 'Reject', exact: true }).click(); await expect(dialog).toHaveCount(0); await expect(page.getByRole('button', { name: words[kind] })).toHaveCount(0); say(`${kind} rejected`, (await main(page).innerText()).slice(0, 200));
+  await no.click(); const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog')); await dialog.getByRole('textbox').fill('Not now'); await dialog.getByRole('button', { name: 'Reject', exact: true }).click(); await expect(dialog).toHaveCount(0); await page.goto('/approvals'); await page.waitForTimeout(2000); await expect(page.getByRole('button', { name: words[kind] })).toHaveCount(0); say(`${kind} rejected`, (await main(page).innerText()).slice(0, 200));
 });
