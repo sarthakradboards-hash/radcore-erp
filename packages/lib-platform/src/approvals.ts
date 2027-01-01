@@ -158,11 +158,6 @@ export async function rejectionOf<V extends ApprovalVersion>(ctx: Ctx, spec: App
   return latest?.status === 'rejected' && latest.decidedAt !== null ? { reason: latest.reason, at: latest.decidedAt.toISOString() } : null;
 }
 
-/** Which of these records a request of this kind was ever approved for (RAD-141). Sound only for a spec whose approved()
- * makes its record final; one that can be asked about again needs the latest request's status (backend on #367). */
-export const approvedFor = <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordIds: readonly string[]) =>
-  recordsWhere(ctx, spec.kind, eq(approvals.status, 'approved'), recordIds);
-
 /** A request with the record as it is now: `changed` when it no longer hashes to the version requested. */
 export async function showApproval<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, id: string) {
   spec.guard?.(ctx);

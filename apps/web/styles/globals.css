@@ -150,6 +150,8 @@ a.kit-button { display: inline-flex; align-items: center; justify-content: cente
 @media (max-width: 48rem) { #main { padding: var(--space-4); } .page-head h1 { font-size: var(--text-lg); } }
 /* On a phone the main button takes a row of its own, below the plain ones: it is last for Tab too. */
 @media (max-width: 48rem) { .page-head-actions > .kit-button-primary { flex: 1 1 100%; } }
+/* Beside a List/Board switch the main button keeps its own width (RAD-278). */
+.page-head-actions > .view-switch ~ .kit-button-primary { flex: none; }
 /* One left edge: the breadcrumb and a screen's content line up. */
 #main > .admin { padding-inline: 0; }
 #main:focus { outline: none; }
