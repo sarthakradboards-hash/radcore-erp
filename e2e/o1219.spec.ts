@@ -1,0 +1,98 @@
+// Test round only (#1219): the small leftovers, on real rows where there are any. Made-up data.
+import type { Page } from '@playwright/test';
+import { indiaDate } from '@radcore/lib-common';
+import { expect, test } from './fixtures.ts';
+import { add, approve, batchId, behind, CHASSIS, draftDelivery, from, ids, item, seed, STORE } from './o250.ts';
+import { as, btn, call, enc, main, sql } from './o3.ts';
+import { stateFor } from './people.ts';
+import { bothThemes, faults, LONG, r6, rows } from './rows.ts';
+test.use({ storageState: stateFor('admin'), actionTimeout: 15_000, expectedStatuses: [403, 422] });
+test.describe.configure({ timeout: 500_000 });
+const engine = () => test.info().project.name, say = (what: string, v: unknown) => console.log(`O1219 ${engine()} ${what} => ${JSON.stringify(v)}`), today = indiaDate(new Date());
+// WebKit's own picture-taking adds an inline style the page's rules refuse, which the fixture would count as the page's error.
+const shot = async (page: Page, name: string, fullPage = false) => { if (engine() !== 'webkit') await page.screenshot({ path: `e2e/shots/o1219-${name}-${engine()}.png`, fullPage }); };
+const look = async (page: Page, name: string, root = '#main', widths = [1366, 1280, 390, 320]) => { for (const width of widths) { await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(200); const f = await faults(page, root), side = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); say(`${name} ${width}`, { f, side }); expect.soft(f, `${name} ${width}`).toEqual([]); expect.soft(side, `${name} ${width}`).toBeLessThanOrEqual(0); await shot(page, `${name}-${width}`); } await page.setViewportSize({ width: 1366, height: 800 }); };
+let made: Awaited<ReturnType<typeof rows>>;
+test.beforeAll(async ({ browser, baseURL }) => { test.setTimeout(500_000); await seed(browser, baseURL!); made = await rows(baseURL!); });
+
+test('Apply a credit: the chosen bill is written whole under its box', async ({ page }) => {
+  const ID = '00000000-0000-4000-8000-000000001219', two = '00000000-0000-4000-8000-000000001220', money = '1234567.89';
+  const bill = (id: string, number: string) => ({ table: 'purchase_bills', id, entryNumber: 'JV/26-27/0000277', number, date: '2026-02-15', due: '2026-03-17', overdue: true, amount: money, paid: '0.00', open: money });
+  await page.route(`**/api/to-pay/${ID}`, (r) => r.fulfill({ json: { party: { id: ID, name: 'Made-up Ravi', creditDays: 30 }, outstanding: money, overdue: money, dueThisWeek: money, oldestDue: '2026-03-17', notOnABill: money, advances: money,
+    bills: [bill(ID, 'MAHARASHTRA-SUPPLIERS/2026-27/INV-0000277'), bill(two, 'BILL/26-27/0000278')], credits: [{ table: 'supplier_returns', id: ID, entryNumber: 'JV/26-27/0000278', number: 'DN/26-27/0000278', date: '2026-02-15', amount: money, left: money }], applied: [] } }));
+  await page.goto(`/accounts/to-pay/${ID}`); await main(page).getByRole('button', { name: /^Apply/ }).click(); const dialog = page.getByRole('dialog'), box = dialog.locator('select[name="bill"]'); await expect(box).toBeVisible();
+  const check = async () => { const words = await box.evaluate((e) => (e as HTMLSelectElement).selectedOptions[0]!.text), hint = dialog.getByText(words, { exact: true }).locator('visible=true').and(dialog.locator(':not(option)')); await expect(hint).toBeVisible(); const cut = await hint.evaluate((e) => e.scrollWidth - e.clientWidth); const told = await box.evaluate((e) => (e.getAttribute('aria-describedby') ?? '').split(' ').map((i) => document.getElementById(i)?.textContent).join(' ')); say('hint', { words, cut, told }); expect.soft(cut).toBeLessThanOrEqual(1); expect.soft(told).toContain(words); };
+  await check(); await look(page, 'apply', '[role="dialog"]'); await page.setViewportSize({ width: 320, height: 800 }); await box.selectOption({ index: 1 }); await check(); await page.keyboard.press('Tab'); say('after the box', await page.evaluate(() => document.activeElement?.getAttribute('name'))); await bothThemes(page);
+});
+
+test('a placed order all on an unchecked arrival: the main button checks the goods', async ({ page, browser, baseURL }) => {
+  let po = '', grn = ''; await behind(browser, baseURL!, async (r, o) => {
+    po = (await call<{ id: string }>(r, 'post', '/purchasing/orders', { supplierId: ids.supplier, businessDate: today, expectedBy: null, notes: null, lines: [{ itemId: item('bought').id, qty: '4', rate: '100' }] })).id;
+    const asked = await call<{ approvalId: string | null }>(r, 'post', `/purchasing/orders/${po}/place`, { id: po }); if (asked.approvalId !== null) await approve(o, 'purchase-order', po);
+  });
+  const mains = async (who: string) => { await page.goto(`/purchases/orders/${po}`); await expect(page.locator('.page-head')).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(1200); const got = await page.locator('.page-head .kit-button-primary').allInnerTexts(); say(`main button, ${who}`, got); return got; };
+  const arrive = async (qty: string) => behind(browser, baseURL!, async (r) => { const line = (await call<{ lines: { id: string }[] }>(r, 'get', `/purchasing/orders/${po}?input=${enc({ id: po })}`)).lines[0]!.id; return (await call<{ id: string }>(r, 'post', '/purchasing/receipts', { orderId: po, businessDate: today, locationId: ids.store, rejectsLocationId: ids.rejects, supplierRef: null, notes: null, lines: [{ orderLineId: line, received: qty }] })).id; });
+  expect(await mains('nothing arrived')).toEqual(['Receive products']); await arrive('1'); expect(await mains('one of four arrived')).toEqual(['Receive products']); grn = await arrive('3');
+  expect(await mains('all arrived, none checked')).toHaveLength(1); await look(page, 'po-unchecked'); const go = page.locator('.page-head .kit-button-primary'); say('goes to', await go.getAttribute('href')); await go.click(); await expect(page).toHaveURL(/\/purchases\/receipts\/[0-9a-f-]+\/qc$/); await expect(page.getByRole('heading', { level: 1 })).toBeVisible(); await expect(main(page).getByText(/Someone other than the person/)).toBeVisible(); say('second arrival', grn);
+  for (const role of ['stores', 'owner', 'accounts']) { await as(page, baseURL!, role); await mains(role); }
+});
+
+test('a delivery with an override waiting does not offer to ask again', async ({ page, browser, baseURL }) => {
+  const limit = (creditLimit: string) => behind(browser, baseURL!, (r) => call(r, 'put', `/parties/${ids.buyer}/credit`, { id: ids.buyer, creditDays: 30, creditLimit, reason: 'E2E: terms' }));
+  const dn = await behind(browser, baseURL!, async (r) => draftDelivery(r, [{ itemId: item('plain').id, qty: '2', batch: await batchId(item('plain').id, 'B1') }])); await limit('1.00');
+  try {
+    await page.goto(`/sales/deliveries/${dn}`); const open = () => page.locator('.page-head').getByRole('button', { name: 'Validate' }).click(), dialog = page.getByRole('dialog'); const post = () => dialog.getByRole('button', { name: 'Validate', exact: true }).click();
+    await open(); await post(); const ask = dialog.getByRole('button', { name: 'Ask for an override' }); await expect(ask).toBeVisible(); await ask.click(); await expect(dialog).toHaveCount(0);
+    for (const fresh of [false, true]) { if (fresh) await page.reload(); await open(); await post(); await expect(dialog.getByText(/^An override has been asked for/)).toBeVisible(); await expect(ask).toHaveCount(0); say(`waiting, ${fresh ? 'opened afresh' : 'same page'}`, await dialog.innerText()); if (fresh) { await look(page, 'override', '[role="dialog"]'); await bothThemes(page); } await dialog.getByRole('button', { name: 'Cancel' }).first().click(); await expect(dialog).toHaveCount(0); }
+  } finally { await limit('1000000.00'); }
+});
+
+test('a job with no checklist has no Save checklist; one with a checklist has', async ({ page, browser, baseURL }) => {
+  const job = (await sql('select id from radcore.jobs where number = $1', [made.jobs[0]!]))[0]!['id']; const save = main(page).getByRole('button', { name: 'Save checklist' });
+  const open = async () => { await page.goto(`/workshop/jobs/${String(job)}`); await main(page).getByRole('tab', { name: 'Checklist' }).click(); };
+  await open(); await expect(main(page).getByText('This product type has no checklist yet.')).toBeVisible(); await expect(save).toHaveCount(0); await look(page, 'checklist-empty');
+  const type = (await sql('select id from radcore.product_types where name = $1', [`Rows type ${r6}`]))[0]!['id']; const c = await browser.newContext({ storageState: stateFor('service_head'), baseURL: baseURL! }); try { await call(c.request, 'put', `/service/product-types/${String(type)}/checklist`, { id: type, items: ['Brakes', 'Lights'] }); } finally { await c.close(); }
+  await open(); await main(page).getByRole('group', { name: 'Brakes' }).getByRole('radio').first().check(); await save.click(); await expect(main(page).getByRole('group', { name: 'Brakes' }).getByRole('radio').first()).toBeChecked(); await expect(main(page).getByRole('alert')).toHaveCount(0);
+});
+
+const DAY = 86_400_000, CLOCKS = [['approaching', 123 * DAY + 22 * 3_600_000], ['normal', 45 * DAY + 23 * 3_600_000], ['at_risk', 12 * DAY + 11 * 3_600_000], ['overdue', -(128 * DAY + 23 * 3_600_000)]] as const;
+for (const [path, where] of [['/workshop/jobs/board', '.board-card'], ['/workshop/jobs', 'tbody tr']] as const) test(`a long time left stays inside on ${path}`, async ({ page }) => {
+  await page.route('**/api/jobs/queue*', async (r) => { const res = await r.fetch(), body = (await res.json()) as { jobs: { clock: unknown }[] }; body.jobs.forEach((j, n) => { const [state, leftMs] = CLOCKS[n % CLOCKS.length]!; j.clock = { kind: 'diagnosis', dueAt: new Date(Date.now() + leftMs).toISOString(), leftMs, allowedMs: 150 * DAY, state }; }); await r.fulfill({ response: res, json: body }); });
+  await page.goto(path); await expect(main(page).getByText('Approaching: 123 d 22 h left').first()).toBeVisible({ timeout: 30_000 });
+  for (const width of [1920, 1366, 1280, 1279, 1024, 768, 390, 320]) { await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(250);
+    const bad = await page.evaluate((card) => { const out = new Set<string>(); for (const c of document.querySelectorAll<HTMLElement>(`#main ${card}`)) { const q = c.getBoundingClientRect(), walk = document.createTreeWalker(c, NodeFilter.SHOW_TEXT); for (let n = walk.nextNode(); n; n = walk.nextNode()) { const e = n.parentElement!; if ((n.textContent ?? '').trim() === '' || !e.checkVisibility() || e.closest('.visually-hidden, option')) continue; const range = document.createRange(); range.selectNodeContents(n); for (const t of range.getClientRects()) if (t.width > 1 && (t.right > q.right + 1 || t.left < q.left - 1)) out.add(`${(n.textContent ?? '').slice(0, 34)} by ${Math.round(t.right - q.right)}`); } } return [...out].slice(0, 8); }, where);
+    const side = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth); say(`time left ${path} ${width}`, { bad, side }); expect.soft(bad, `${path} ${width}`).toEqual([]); expect.soft(side).toBeLessThanOrEqual(0); if ([1366, 1024, 320].includes(width)) await shot(page, `time-${where === '.board-card' ? 'board' : 'list'}-${width}`); }
+});
+
+test('the leads board has its switch by the title, and its cards still move by keyboard', async ({ page }) => {
+  await page.goto('/crm/board'); await expect(main(page).locator('.board-card').filter({ hasText: r6 }).first()).toBeVisible({ timeout: 30_000 }); await look(page, 'leads-board');
+  const at = await page.evaluate(() => { const q = (s: string) => document.querySelector(s)!.getBoundingClientRect(); return { level: Math.abs(q('#main h1').top + q('#main h1').height / 2 - q('.view-switch').top - q('.view-switch').height / 2), right: Math.round(q('.page-head').right - q('.view-switch').right), heads: document.querySelectorAll('h1').length }; }); say('switch', at); expect.soft(at.level).toBeLessThan(12); expect.soft(at.right).toBeLessThanOrEqual(1);
+  await main(page).locator('.view-switch').getByRole('link', { name: 'List' }).click(); await expect(page).toHaveURL(/\/crm\/leads/); await bothThemes(page);
+});
+
+test('dashboards, customer and item pages, and the payroll link', async ({ page, baseURL }) => {
+  for (const d of ['', '/sales', '/accounts', '/stores', '/hr']) { await page.goto(`/dashboard${d}`); await expect(page.getByRole('heading', { level: 1 })).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(600); const gap = await page.evaluate(() => { const h = document.querySelector('#main h1')!; const r = document.createRange(); r.selectNodeContents(h); return Math.round(r.getBoundingClientRect().top - (document.querySelector('.shell-crumbs') ?? document.querySelector('.shell-header')!).getBoundingClientRect().bottom); }); say(`dashboard${d} gap above the title`, gap); await look(page, `dashboard${d.replace('/', '-')}`, '#main', [1366, 320]); }
+  for (const [name, path, title] of [['customer', `/admin/parties/${ids.buyer}`, 'History'], ['item', `/admin/items/${item('plain').id}`, 'Pictures']] as const) { await page.goto(path); const h = main(page).getByRole('heading', { level: 2, name: title }); await expect(h).toBeAttached({ timeout: 30_000 }); expect.soft(await h.evaluate((e) => e.getBoundingClientRect().width)).toBeLessThan(3); await look(page, name, '#main', [1366, 320]); await bothThemes(page); }
+  await page.goto('/hr/payroll'); await expect(main(page).getByRole('link', { name: /Pay approvals/ })).toBeVisible(); await look(page, 'payroll', '#main', [1366, 320]);
+  for (const role of ['hr', 'accounts', 'owner']) { await as(page, baseURL!, role); await page.goto('/hr/payroll'); await page.waitForTimeout(1500); say(`payroll, ${role}`, { title: await page.getByRole('heading', { level: 1 }).allInnerTexts(), link: await main(page).getByRole('link', { name: /Pay approvals/ }).count() }); }
+});
+
+test('quick bill at 320 and 1366: names inside their cards, wrapped buttons whole', async ({ page }) => {
+  await page.goto(`/sales/quick-bill?party=${ids.buyer}`); await expect(btn(page, 'Use the Counter customer instead')).toBeVisible({ timeout: 30_000 }); await from(page); await add(page, 'plain'); await add(page, 'delivery');
+  const inside = async (name: string, card: string) => { const out = await page.evaluate((c) => { const bad: string[] = []; for (const f of document.querySelectorAll<HTMLElement>(c)) { const n = f.querySelector<HTMLElement>('.bill-name')!, q = f.getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(n); const t = r.getBoundingClientRect(), x = f.querySelector('.bill-x')?.getBoundingClientRect(); if (t.top < q.top || t.bottom > q.bottom || t.right > q.right + 1) bad.push(`out: ${n.textContent}`); if (x && Math.min(x.right, t.right) - Math.max(x.left, t.left) > 1 && Math.min(x.bottom, t.bottom) - Math.max(x.top, t.top) > 1) bad.push(`on the cross: ${n.textContent}`); }
+    for (const b of document.querySelectorAll<HTMLElement>('#main button, #main a.kit-button')) { if (!b.checkVisibility() || b.getBoundingClientRect().width < 3) continue; const r = document.createRange(); r.selectNodeContents(b); const t = r.getBoundingClientRect(), q = b.getBoundingClientRect(); if (t.height > 0 && b.matches('.kit-button') && (t.top < q.top - 1 || t.bottom > q.bottom + 1)) bad.push(`button text out: ${b.textContent}`); } return { bad, cards: document.querySelectorAll(c).length }; }, card); say(`${name}`, out); expect.soft(out.bad, name).toEqual([]); expect(out.cards).toBeGreaterThan(0); };
+  for (const width of [1366, 320]) { await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(250); await inside(`lines ${width}`, '.bill-line'); await shot(page, `quick-${width}`, true); } say('line names read', await page.locator('.bill-line').evaluateAll((l) => l.map((f) => f.querySelector('legend')?.textContent))); await expect(page.getByRole('group', { name: item('delivery').name })).toBeVisible();
+  await btn(page, 'Go to payment').click(); await btn(page, 'Add cash').click(); await btn(page, 'Add UPI').click().catch(() => say('no Add UPI', true)); for (const width of [1366, 320]) { await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(250); await inside(`payments ${width}`, '.bill-pay'); await shot(page, `payment-${width}`, true); } await expect(page.getByRole('group', { name: /^Payment 1: / })).toBeVisible(); await bothThemes(page);
+});
+
+test('booked units in two conditions: one condition starts ticked', async ({ page, browser, baseURL }) => {
+  const made2 = await behind(browser, baseURL!, async (r) => { const o = await call<{ id: string }>(r, 'post', '/sales/orders', { partyId: ids.buyer, businessDate: today, notes: null, lines: [{ itemId: item('scooter').id, qty: '3', rate: '100.00', discountPercent: '0' }] }); await call(r, 'post', `/sales/orders/${o.id}/confirm`, { id: o.id }); return { id: o.id, line: (await call<{ lines: { id: string }[] }>(r, 'get', `/sales/orders/${o.id}?input=${enc({ id: o.id })}`)).lines[0]!.id }; });
+  await sql('update radcore.units set promised_to = $1, condition = case when serial_no = $2 then \'demo\' else condition end where item_id = $3', [made2.line, `S${CHASSIS[1]!}`, item('scooter').id], true);
+  try { await page.goto(`/sales/deliveries/new?orderId=${made2.id}`); await page.getByLabel('Deliver from').selectOption({ label: STORE }).catch((e: unknown) => say('place', String(e).slice(0, 200))); const boxes = main(page).getByRole('checkbox', { name: new RegExp(`S${CHASSIS[0]!.slice(0, -1)}`) }); await expect(boxes.first()).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(800); const got = await boxes.evaluateAll((b) => b.map((e) => [(e.closest('label') ?? e.parentElement)?.textContent, (e as HTMLInputElement).checked, (e as HTMLInputElement).disabled])); say('units', got); expect(got.filter((g) => g[1])).toHaveLength(2); await look(page, 'units'); }
+  finally { await sql('update radcore.units set promised_to = null, condition = \'new\' where item_id = $1', [item('scooter').id], true); }
+});
+
+test('a very long name on the walk-in choice and in a notice does not push the screen', async ({ page, browser, baseURL }) => {
+  const long = `${LONG} ${'Kalyanasundaramvenkataraghavanenterprises'.repeat(2)} ${r6}`.slice(0, 190); const number = `98${String(Date.now()).slice(-8)}`, id = await behind(browser, baseURL!, async (r) => { let last = ''; for (const n of ['A', 'B']) last = (await call<{ id: string }>(r, 'post', '/parties', { name: `${n}${long}`, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: number, email: null, addressLine1: 'Road', addressLine2: null, city: 'Pune', pincode: '411001' })).id; return last; });
+  for (const [name, path] of [['long-party', `/admin/parties/${id}`], ['long-bill', `/sales/quick-bill?party=${id}`], ['long-walk-in', '/crm/walk-in']] as const) { await page.goto(path); await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(800); if (name === 'long-walk-in') { await main(page).locator('[name="phone"]').fill(number); await page.keyboard.press('Enter'); await expect(main(page).locator('.kit-radio').filter({ hasText: 'Kalyanasundaram' }).first()).toBeVisible(); await page.waitForTimeout(1500); say('walk-in', (await main(page).innerText()).slice(0, 400)); } await look(page, name, '#main', [390, 320]); }
+});
