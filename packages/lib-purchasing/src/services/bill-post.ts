@@ -14,7 +14,7 @@ import { getPartyById, holdParty, holdPeriod, reverseTds, JOURNAL_SERIES, lockPe
 import { dec, formatDate, roundMoney, roundQty, type Decimal, type In, type Out } from '@radcore/lib-common';
 import { AppError, holdSeries, nextNumber, principalId, requestApproval, today, wrongStatus, type ApprovalSpec, type Ctx, aboutEach, readableIds } from '@radcore/lib-platform';
 import { creditFrom, inputCredit, supplierKind } from '@radcore/lib-gst';
-import { holdStock, jobWorkLinesFor, postStock, quantitiesAt, revaluesOf, sellableOnHand, type StockRevalue } from '@radcore/lib-stock';
+import { holdStock, jobWorkLinesFor, postStock, quantitiesAt, revaluedUnits, revaluesOf, sellableOnHand, type StockRevalue } from '@radcore/lib-stock';
 import { eq, inArray } from 'drizzle-orm';
 import type { cancelPurchaseBill, postPurchaseBill } from '../contract.ts';
 import {
@@ -206,6 +206,8 @@ async function commit(ctx: Ctx, b: Row, lines: readonly Line[], j: Judged): Prom
     }
   }
   const moved = revalues.length === 0 ? [] : await postStock(ctx, { sourceTable: SOURCE, sourceId: b.id, businessDate: b.businessDate, revalues });
+  // A unit's cost stops at 0 (D-105): what a cheaper bill can't take off the units goes to Cost of Goods Sold.
+  cogs = cogs.plus(revalues.reduce((s, r) => s.plus(dec(r.value)), zero())).minus(moved.reduce((s, m) => s.plus(dec(m.value)), zero()));
   const t = j.amounts.totals;
   const entryLines: JournalLine[] = [
     ...signed({ system: 'grni' }, j.accruals.reduce((s, a) => (a.jobWork ? s : s.plus(a.value)), zero())),
@@ -321,7 +323,8 @@ export async function postBillNow(ctx: Ctx, { id }: In<typeof postPurchaseBill>)
  * A cancelled bill's price difference, taken back as things stand now (the architect on RAD-138, ADR-008 §7): its entry
  * is mirrored whole, so the Cost of Goods Sold part comes back from there; its stock part comes back by ADR-006 §4's
  * split, from the places still holding the item (the sellable ones, and a rejects place it revalued), by quantity, and
- * from Cost of Goods Sold for what's gone. No position at quantity 0 is revalued (0044). A `revaluation` entry moves the
+ * from Cost of Goods Sold for what's gone. A serialised item's comes back off the very units the bill changed, those
+ * still ours, each by its own amount (D-105). No position at quantity 0 is revalued (0044). A `revaluation` entry moves the
  * mirror's stock lines to where the value really comes back from, so each position's movements and lines still agree
  * (RA007).
  */
@@ -330,29 +333,47 @@ async function undoDifference<T>(ctx: Ctx, b: Row, lines: readonly Line[], busin
   if (original.length === 0) return mirror();
   const items = [...new Set(original.map((r) => r.itemId))];
   const seen = await sellableOnHand(ctx, items);
+  const changed = await revaluedUnits(ctx, SOURCE, b.id);
   const sellableAt = (itemId: string) => new Set((seen.get(itemId) ?? []).map((p) => p.locationId));
   // The rejects places it revalued count while they still hold the item.
   const others = original.filter((r) => !sellableAt(r.itemId).has(r.locationId)).map((r) => ({ itemId: r.itemId, locationId: r.locationId }));
-  await holdStock(ctx, [...items.flatMap((itemId) => (seen.get(itemId) ?? []).map((p) => ({ itemId, locationId: p.locationId }))), ...others]);
+  const positions = [...items.flatMap((itemId) => (seen.get(itemId) ?? []).map((p) => ({ itemId, locationId: p.locationId }))), ...others,
+    ...changed.flatMap((u) => (u.locationId === null ? [] : [{ itemId: u.itemId, locationId: u.locationId, serials: [u.serialNo] }]))];
+  await holdStock(ctx, positions);
+  const held = new Set(positions.map((p) => `${p.itemId} ${p.locationId}`));
   const mirrored = await mirror();
   const [on, there] = [await sellableOnHand(ctx, items), await quantitiesAt(ctx, others)];
   const revalues: StockRevalue[] = [];
-  let cogs = zero();
-  for (const itemId of items) {
+  // Read again under the locks: one that has gone, or moved to a place not held, counts as gone.
+  const now = changed.length === 0 ? [] : await revaluedUnits(ctx, SOURCE, b.id);
+  const byPlace = new Map<string, typeof now>();
+  for (const u of now) {
+    const key = `${u.itemId} ${u.locationId ?? ''}`;
+    if (held.has(key)) byPlace.set(key, [...(byPlace.get(key) ?? []), u]);
+  }
+  for (const own of byPlace.values()) {
+    const [first] = own;
+    if (first?.locationId == null) continue;
+    const units = own.map((u) => ({ serialNo: u.serialNo, value: roundMoney(dec(u.value).negated()) }));
+    revalues.push({ itemId: first.itemId, locationId: first.locationId, units,
+      value: roundMoney(units.reduce((t, u) => t.plus(dec(u.value)), zero())) });
+  }
+  for (const itemId of items.filter((i) => !changed.some((u) => u.itemId === i))) {
     const share = original.filter((r) => r.itemId === itemId).reduce((t, r) => t.plus(dec(r.value)), zero());
     const covered = lines.reduce((t, l) => (l.itemId === itemId ? t.plus(dec(l.revaluedQty ?? '0')) : t), zero());
-    const held = sellableAt(itemId);
-    const places = [...(on.get(itemId) ?? []).filter((p) => held.has(p.locationId)).map((p) => ({ locationId: p.locationId, qty: dec(p.qty) })),
+    const sellable = sellableAt(itemId);
+    const places = [...(on.get(itemId) ?? []).filter((p) => sellable.has(p.locationId)).map((p) => ({ locationId: p.locationId, qty: dec(p.qty) })),
       ...others.filter((o) => o.itemId === itemId).map((o) => ({ locationId: o.locationId, qty: dec(there.get(`${itemId} ${o.locationId}`) ?? '0') }))]
       .filter((p) => p.qty.gt(0));
-    const now = places.reduce((t, p) => t.plus(p.qty), zero());
-    const back = now.gte(covered) ? share : now.gt(0) ? dec(roundMoney(share.times(now).div(covered))) : zero();
-    cogs = cogs.plus(share.minus(back));
+    const total = places.reduce((t, p) => t.plus(p.qty), zero());
+    const back = total.gte(covered) ? share : total.gt(0) ? dec(roundMoney(share.times(total).div(covered))) : zero();
     for (const [i, part] of spread(back, places.map((p) => p.qty)).entries()) {
       if (!part.isZero()) revalues.push({ itemId, locationId: places[i]?.locationId ?? '', value: roundMoney(part.negated()) });
     }
   }
   const moved = revalues.length === 0 ? [] : await postStock(ctx, { sourceTable: SOURCE, sourceId: b.id, businessDate, revalues });
+  // What didn't come back from stock comes back from Cost of Goods Sold.
+  const cogs = [...original, ...moved].reduce((t, r) => t.plus(dec(r.value)), zero());
   // Per position: the mirror credited what posting debited, so put that back and take off what really came back.
   const net = new Map<string, { itemId: string; locationId: string; value: Decimal }>();
   const at = (itemId: string, locationId: string, v: Decimal) => {

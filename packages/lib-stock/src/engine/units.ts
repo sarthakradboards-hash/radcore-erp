@@ -7,7 +7,7 @@
 // many units as its quantity, batch by batch (RA007); this engine answers the plain mistakes first, by name.
 import { items, stockTx, unitEvents, units } from '@radcore/db/stock';
 import { holdPeriod } from '@radcore/lib-accounts';
-import { dec, type UnitCondition, type UnitEventKind } from '@radcore/lib-common';
+import { dec, type Money, type UnitCondition, type UnitEventKind } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, gt, inArray, isNotNull, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
@@ -42,7 +42,7 @@ export type UnitChange = {
 export type UnitEventRow = {
   itemId: string; serialNo: string; kind: UnitEventKind; outMovementId?: string; inMovementId?: string;
   locationId?: string; condition?: UnitCondition; promisedTo?: string; saleLineId?: string; batchId?: string | null;
-  chassisNo?: string;
+  chassisNo?: string; value?: Money | undefined; revalueMovementId?: string;
 };
 
 /** A serial as the database keys it (`serial_key`): upper case, without spaces (§5). A serial is printable ASCII

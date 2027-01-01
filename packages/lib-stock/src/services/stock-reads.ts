@@ -4,7 +4,7 @@
 import { after, batches, items, locations, searchWords, stockMovementBatches, stockMovements, stockTx, unitEvents, units } from '@radcore/db/stock';
 import { dec, type In, indiaDate, LOCATION_KIND_CODES, type Out, roundMoney, roundRate, UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS } from '@radcore/lib-common';
 import { type Ctx, cursorOf, found, pageRows } from '@radcore/lib-platform';
-import { and, asc, eq, inArray, isNull, like, lte, ne, or, sum as total, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, like, lte, ne, ne, or, sum as total, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getStockUnit, listStockOnHand, listStockUnits, stockValuationContract } from '../contract.ts';
 import { chassisKey, serialKey } from '../engine/units.ts';
@@ -149,7 +149,7 @@ export async function getUnitById(ctx: Ctx, { id }: In<typeof getStockUnit>): Pr
   const events = await stockTx(ctx).select({ id: unitEvents.id, kind: unitEvents.kind, businessDate: unitEvents.businessDate, postedAt: unitEvents.postedAt,
     locationId: unitEvents.locationId, locationName: locations.name, condition: unitEvents.condition, sourceTable: unitEvents.sourceTable,
     sourceId: unitEvents.sourceId }).from(unitEvents).leftJoin(locations, eq(locations.id, unitEvents.locationId))
-    .where(eq(unitEvents.unitId, id)).orderBy(asc(unitEvents.postedAt), asc(unitEvents.id));
+    .where(and(eq(unitEvents.unitId, id), ne(unitEvents.kind, 'revalued'))).orderBy(asc(unitEvents.postedAt), asc(unitEvents.id));
   return { ...unitOut(u), events: events.map((e) => ({ id: e.id, kind: eventKindOf.parse(e.kind), businessDate: e.businessDate,
     postedAt: e.postedAt.toISOString(), locationId: e.locationId, locationName: e.locationName,
     condition: e.condition === null ? null : conditionOf.parse(e.condition), source: { table: e.sourceTable, id: e.sourceId } })) };

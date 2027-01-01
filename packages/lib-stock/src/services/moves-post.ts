@@ -7,7 +7,8 @@ import { postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-acco
 import { dec, formatDate, quantityString, roundMoney, type Money, type Rate, type UnitCondition } from '@radcore/lib-common';
 import { AppError, principalId, type Ctx } from '@radcore/lib-platform';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
-import { postStock, purchasePriceOf, reverseStock, type PostedMovement, type StockIn, type StockOut } from '../engine/stock.ts';
+import { purchasePriceOf } from '../engine/issue.ts';
+import { postStock, reverseStock, type PostedMovement, type StockIn, type StockOut } from '../engine/stock.ts';
 import { averageCost } from './cost.ts';
 
 export type MoveOut = { lineId: string; itemId: string; qty: string; batches: { batchId: string | null; qty: string }[]; serials: string[] };
@@ -55,7 +56,7 @@ export async function postDifferences(ctx: Ctx, p: { sourceTable: string; source
     };
     const moves = outQty.eq(inQty) && i.units.length === 0;
     ins.push({ itemId: i.itemId, locationId: p.locationId, sourceLineId: i.lineId, qty: q(i.qty), rate: await gainRate(ctx, i.itemId, p.locationId),
-      ...(moves ? { value: share() } : {}),
+      ...(moves ? { value: share() } : {}), keptCost: true,
       batches: i.units.length > 0 || i.batches.length === 0 ? [{ batchNo: p.batchNo, qty: q(i.qty) }] : i.batches.map((b) => ({ batchId: b.batchId, qty: q(b.qty) })),
       units: i.units.map((u) => ({ serialNo: u.serialNo, batchNo: p.batchNo, ...(u.chassisNo === null ? {} : { chassisNo: u.chassisNo }),
         ...(u.condition === null ? {} : { condition: u.condition }) })), unitEvent: 'received' as const });
