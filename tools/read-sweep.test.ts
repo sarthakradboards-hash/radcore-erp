@@ -58,7 +58,7 @@ const q = (s: string) => quantityString().parse(s);
 const r = (s: string) => unitPriceString().parse(s);
 const m = (s: string) => moneyString().parse(s);
 // The keys that show a person's data unmasked, so a read with them logs a look another file may count (RC-040).
-const UNMASKING = new Set(['pii:read', 'pay:read', 'parties:contact', 'leads:contact']);
+const UNMASKING = new Set(['pii:read', 'pay:read', 'parties:contact', 'suppliers:contact', 'leads:contact']);
 const KEYS = PERMISSIONS.map((p) => p.key).filter((k) => !UNMASKING.has(k));
 
 /**
@@ -76,6 +76,8 @@ const NOT_REACHED: Readonly<Record<string, string>> = {
   'GET /payroll/employees/:id/payslip-address': 'its only key is pay:read, which this reader leaves out (RC-040); tools/payslip-email.test.ts reads it',
   'GET /payroll/months/:id/payslip-email-counts': 'a paid month must exist first; tools/payslip-email.test.ts reads it',
   'GET /payroll/payslips/:id/pdf': 'a payslip of a paid month must exist first; tools/payroll-payslips.test.ts and e2e/hr-payslips.spec.ts read it',
+  'GET /approvals/salary-change/:id': 'a pay change is opened only with pay:read, which this reader leaves out (RC-040); tools/payroll-pay.test.ts reads it',
+  'GET /approvals/bank-change/:id': 'a pay change is opened only with pay:read, which this reader leaves out (RC-040); tools/payroll-pay.test.ts reads it',
   'GET /payroll/bank-accounts/:id': 'its only key is pay:read, which this reader leaves out (RC-040); tools/payroll-pay.test.ts reads it',
 };
 
@@ -318,7 +320,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       add(['GET /approvals/purchase-order/:id'], waiting.placed.approvalId ?? undefined);
       const lineId = (await run((ctx) => getPurchaseOrder(ctx, { id: placed.id }))).lines[0]?.id ?? '';
       const arriveOn = (received: string) => run((ctx) => addGoodsReceipt(ctx, { orderId: placed.id, businessDate: DATE, locationId: base.stores,
-        rejectsLocationId: base.rejects, supplierRef: 'DC-1', notes: null, lines: [{ orderLineId: lineId, received: q(received) }] }));
+        rejectsLocationId: base.rejects, supplierRef: null, notes: null, lines: [{ orderLineId: lineId, received: q(received) }] }));
       const inspect = async (id: string, batches: { batchNo: string | null; accepted: string; rejected: string }[], reason: string | null) => {
         const line = (await run((ctx) => getReceiptById(ctx, { id }))).lines[0]?.id ?? '';
         await run((ctx) => postReceipt(checker(ctx), { id, lines: [{ lineId: line, batches: batches.map((b) => ({ batchNo: b.batchNo, accepted: q(b.accepted),
@@ -608,11 +610,12 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const person = (await run((ctx) => newApplicant(ctx, { openingId: opening, name: 'Sweep', phone: '9876512345' }))).id;
       add(['opening'], opening);
       const employeeId = (await run((ctx) => hire(ctx, { id: person, code: `SW-${tag()}`, joinedOn: DATE, designation: 'Sweep', workState: '27' }))).id;
-      add(['GET /hr/employees/:id', 'GET /payroll/employees/:id/pay'], employeeId);
-      // A salary and a bank account, each waiting for approval (RAD-213).
-      const salary = (await run((ctx) => newSalary(ctx, { employeeId, fromDate: DATE, basic: m('20000.00'),
+      add(['GET /hr/employees/:id', 'GET /hr/employees/:id/time-off', 'GET /payroll/employees/:id/pay'], employeeId);
+      // A salary and a bank account, each waiting for approval (RAD-213). Proposing pay needs pay:read (D-109).
+      const propose = runAs({ ...who, permissions: [...who.permissions, 'pay:read'] });
+      const salary = (await propose((ctx) => newSalary(ctx, { employeeId, fromDate: DATE, basic: m('20000.00'),
         hra: m('0.00'), otherAllowances: m('0.00'), pfOnFullBasic: false }))).id;
-      const bank = (await run((ctx) => newBank(ctx, { employeeId, fromDate: DATE, holder: 'Sweep', accountNumber: '123456789012', ifsc: 'SBIN0001234' }))).id;
+      const bank = (await propose((ctx) => newBank(ctx, { employeeId, fromDate: DATE, holder: 'Sweep', accountNumber: '123456789012', ifsc: 'SBIN0001234' }))).id;
       add(['GET /payroll/bank-accounts/:id'], bank);
       const asked = async (recordId: string) => (await su.query<{ id: string }>('select id from radcore.approvals where record_id = $1', [recordId])).rows[0]?.id;
       add(['GET /approvals/salary-change/:id'], await asked(salary));

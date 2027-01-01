@@ -229,6 +229,7 @@ export const masters = {
   'admin.parties.owesUs': 'Owes us',
   'admin.parties.inCredit': 'In advance or credit',
   'admin.parties.statement': 'Open statement',
+  'admin.parties.weOwe': 'What we owe them',
   'admin.parties.credit': 'Credit terms',
   'admin.parties.credit.hint': 'How long this party has to pay, and how much they may owe. Leave a box empty for none.',
   'admin.parties.creditDays': 'Credit days',

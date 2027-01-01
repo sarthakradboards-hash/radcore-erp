@@ -52,6 +52,15 @@ export function keepRoles(within: HTMLElement) {
     ['tbody th', 'rowheader'], ['td', 'cell']] as const) {
     for (const part of within.querySelectorAll(parts)) part.setAttribute('role', role);
   }
+  // A card hides some cells but keeps their headings, so a count of what is drawn pairs a value with the wrong one:
+  // number the columns, and each cell keeps its own.
+  for (const row of within.querySelectorAll('tr')) {
+    let column = 1;
+    for (const cell of row.cells) {
+      cell.setAttribute('aria-colindex', String(column));
+      column += cell.colSpan;
+    }
+  }
 }
 
 const align = (c: { numeric?: boolean }) => (c.numeric === true ? 'kit-numeric' : undefined);

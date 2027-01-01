@@ -242,9 +242,9 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
 
 /** Receives what the form starts with against the order, as many as `units` chassis numbers, then validates it. Answers the receipt's path. */
 async function receive(page: Page, browser: Browser, baseURL: string, o: { fills: string; units: string[]; first: boolean }, pageProblems?: string[]): Promise<string> {
-  // A second person checks the goods (D-029): the owner records the arrival, this person validates it.
-  const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL });
-  const k = await owner.newPage();
+  // A second person checks the goods (D-029): the stores person records the arrival, this person validates it.
+  const stores = await browser.newContext({ storageState: stateFor('stores'), baseURL });
+  const k = await stores.newPage();
   await k.goto(run.po);
   await k.getByRole('link', { name: 'Receive products' }).click();
   await expect(k).toHaveURL(/\/purchases\/receipts\/new\?orderId=/);
@@ -258,7 +258,7 @@ async function receive(page: Page, browser: Browser, baseURL: string, o: { fills
   await expect(bar(k)).toHaveText(['Waiting for QC (now)', 'Posted']);
   await expect(linked(k).getByRole('link', { name: /^Purchase order/ })).toBeVisible();
   await expectAccessible(k);
-  await owner.close();
+  await stores.close();
 
   // A draft arrival already holds these goods: the order offers only what no arrival holds, and nothing when that is none.
   await page.goto(run.po);
@@ -464,11 +464,11 @@ async function arrived(page: Page, browser: Browser, baseURL: string, order: { i
   const lineId = ((await (await page.request.get(`/api/purchasing/receipts/${id}`)).json()) as { lines: { id: string }[] }).lines[0]!.id;
   if (post) {
     // A second person checks the goods (D-029).
-    const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL });
+    const checker = await browser.newContext({ storageState: stateFor('stores'), baseURL });
     try {
-      await api(owner.request, `/purchasing/receipts/${id}/post`, { lines: [{ lineId, batches: [{ batchNo: null, accepted: `${received - rejected}.000`, rejected: `${rejected}.000` }],
+      await api(checker.request, `/purchasing/receipts/${id}/post`, { lines: [{ lineId, batches: [{ batchNo: null, accepted: `${received - rejected}.000`, rejected: `${rejected}.000` }],
         rejectReason: rejected === 0 ? null : 'E2E: cracked', serials: [] }] });
-    } finally { await owner.close(); }
+    } finally { await checker.close(); }
   }
   return id;
 }

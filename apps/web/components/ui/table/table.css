@@ -94,12 +94,16 @@
   .kit-table-cards tbody td:has(> :is(dl, details)) { flex-basis: 100%; }
   /* A long status wraps inside its card. */
   .kit-table-cards .kit-badge { white-space: normal; }
+  /* And a button that names its row is never wider than the card, so a name too long for it breaks inside it. Not
+     overflow-wrap: anywhere: that lets the cell shrink to half a card and breaks short words too. */
+  .kit-table-cards .kit-button { max-inline-size: 100%; }
   .kit-table-cards td[data-minor], .kit-table-cards tfoot td:empty { display: none; }
   .kit-table-cards td[colspan], .kit-table-cards .kit-group th { flex-basis: 100%; }
   /* Off the main list the cards have no heading to go by: every value but the first carries its column's name, totals too.
      A badge and a button say what they are. */
   .kit-table-cards:not(.kit-table-main) :is(tbody td:not(.kit-pick + td, :has(> :is(.kit-badge, button, a.kit-button, .kit-actions))), tfoot td)[data-label]:not([data-label=""], :empty)::before {
-    content: attr(data-label) " "; white-space: normal; color: var(--text-muted); font-size: var(--text-sm); }
+    /* Drawn for the eye only: a screen reader has the heading. The first line is for browsers without the "/". */
+    content: attr(data-label) " "; content: attr(data-label) " " / ""; white-space: normal; color: var(--text-muted); font-size: var(--text-sm); }
 }
 .kit-pick-all span { display: none; }
 @media (min-width: 22.5rem) and (max-width: 48rem) {
@@ -145,7 +149,7 @@
 .kit-table-carded tbody > tr > .kit-numeric { white-space: normal; overflow-wrap: normal; }
 /* A section's or a note's row has no numbers: no empty names under it. */
 .kit-table-carded tbody > tr > :empty { display: none; }
-.kit-table-carded tbody > tr > [data-label]::before { content: attr(data-label); white-space: normal; overflow-wrap: normal; color: var(--text-muted); font-size: var(--text-sm); }
+.kit-table-carded tbody > tr > [data-label]::before { content: attr(data-label); content: attr(data-label) / ""; white-space: normal; overflow-wrap: normal; color: var(--text-muted); font-size: var(--text-sm); }
 /* On a phone a zero a column calls quiet takes no line of its own (nothing delivered yet, no IGST). */
 @container (max-width: 39.99rem) {
   .kit-table-carded tbody > tr > [data-zero] { display: none; }

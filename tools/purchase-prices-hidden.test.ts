@@ -208,8 +208,9 @@ describe.skipIf(!url || !superUrl)('purchase prices are costs', { timeout: 30_00
     expect([await status(at.keeper), await status(at.buyer), await status(approver)]).toEqual([403, 403, 200]);
   });
 
-  it('keeps cost:read on every built-in role that holds a purchasing key', async () => {
-    const { rows } = await su.query<{ role: string }>(`select distinct role from radcore.role_grants g where permission like 'purchasing:%'
+  // Stores reads orders without prices (RAD-278); whoever raises or approves one must see them.
+  it('keeps cost:read on every built-in role that raises or approves purchase orders', async () => {
+    const { rows } = await su.query<{ role: string }>(`select distinct role from radcore.role_grants g where permission in ('purchasing:write', 'purchasing:approve')
       and role not like 't\\_%' and not exists (select 1 from radcore.role_grants c where c.role = g.role and c.permission = 'cost:read')`);
     expect(rows).toEqual([]);
   });

@@ -38,7 +38,7 @@ export default function EditOrderPage() {
     <MaySave by={updateOrder}>
       {back}
       <h1 id="edit-order">{t('sales.order.edit.title')}</h1>
-      <DocumentForm labelledBy="edit-order" quote={false} shipTo={order.shipTo} submit={t('sales.order.save')} messages={{ version_changed: t('sales.err.stale') }} party={{ id: order.partyId, name: order.partyName }}
+      <DocumentForm labelledBy="edit-order" quote={false} fixed={order.status === 'confirmed'} shipTo={order.shipTo} submit={t('sales.order.save')} messages={{ version_changed: t('sales.err.stale') }} party={{ id: order.partyId, name: order.partyName }}
         initial={{ partyId: order.partyId, businessDate: order.businessDate, validUntil: '', notes: order.notes ?? '',
           lines: rowsOf(order.lines.map((l) => ({ itemId: l.itemId, qty: asWritten(l.qty), rate: asPrice(l.rate), discountPercent: asWritten(l.discountPercent) })), order.texts) }}
         onSubmit={async ({ partyId, businessDate, notes, lines, texts, shipTo }) => {

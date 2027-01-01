@@ -41,6 +41,8 @@ type ColumnBase<T> = {
   minor?: boolean | ((row: T) => boolean);
   /** The cell wears a badge of this tone; the words stay the cell's, so the column can still group. */
   badge?: (row: T) => 'ok' | 'neutral';
+  /** Shown after the cell, outside its badge: a second badge stands beside the status, never inside it. */
+  beside?: (row: T) => ReactNode;
   /** The row's amount in this column: the foot and each group add them up. */
   total?: (row: T) => string | null | Masked;
 };
@@ -276,6 +278,7 @@ export function DataTable<T extends RowData, K extends string = string>(
                     {c.id === 'status' && statusOf(row.original) !== undefined
                       ? <span className="kit-badge" data-tone={toneOf(statusOf(row.original)!)}>{c.cell(row.original)}</span>
                       : c.badge !== undefined ? <span className="kit-badge" data-tone={c.badge(row.original)}>{c.cell(row.original)}</span> : keepWhole(c.cell(row.original))}
+                    {c.beside?.(row.original)}
                   </td>
                 ))}
               </tr>

@@ -22,6 +22,8 @@ const arrivalIn = z.object({
   rejectsLocationId: idString().optional(),
   /** The supplier's delivery challan or invoice number, as written on their paper, for finding it later. */
   supplierRef: z.string().trim().min(1).max(60).nullable(),
+  /** Said once told the number is on another of this supplier's receipts: it is a different delivery. */
+  sameRefOk: z.boolean().optional(),
   notes: z.string().trim().max(500).nullable(), lines: lines(arrivalLineIn),
 });
 
@@ -71,7 +73,7 @@ const ARRIVAL_ERRORS = ['date_in_future', 'year_not_open', 'period_locked', 'mon
   'qty_not_positive', 'over_ordered', 'wrong_status', 'use_job'] as const;
 // What QC and posting add: the split, the batches and serials (checked by name before the database's RA007 and RA008),
 // the stock engine's and the ledger's refusals, and the number.
-const POST_ERRORS = [...ARRIVAL_ERRORS, 'qc_mismatch', 'reject_reason_required', 'serials_mismatch', 'serial_twice', 'not_serialised',
+const POST_ERRORS = [...ARRIVAL_ERRORS, 'qc_mismatch', 'reject_reason_required', 'serials_mismatch', 'serial_twice', 'serial_written_differently', 'not_serialised',
   'serial_sold', 'serial_in_stock', 'rejects_place_required', 'chassis_required', 'chassis_not_allowed', 'chassis_taken', 'account_inactive', 'series_full',
   'same_person'] as const;
 
@@ -88,11 +90,11 @@ export const getGoodsReceipt = sessionContract('GET', '/purchasing/receipts/:id'
  * its PO line, counting every receipt of it posted or in draft (`over_ordered`: extra goods need a PO line of their
  * own, with no tolerance). */
 export const createGoodsReceipt = sessionContract('POST', '/purchasing/receipts', 'inward:write', {
-  input: arrivalIn, output: z.object({ id: idString() }), errors: [...ARRIVAL_ERRORS],
+  input: arrivalIn, output: z.object({ id: idString() }), errors: [...ARRIVAL_ERRORS, 'same_supplier_ref'],
 });
 /** A draft's arrival rewritten whole. */
 export const updateGoodsReceipt = sessionContract('PUT', '/purchasing/receipts/:id', 'inward:write', {
-  input: arrivalIn.omit({ orderId: true }).extend({ id: idString() }), output: z.object({}), errors: [...ARRIVAL_ERRORS],
+  input: arrivalIn.omit({ orderId: true }).extend({ id: idString() }), output: z.object({}), errors: [...ARRIVAL_ERRORS, 'same_supplier_ref'],
 });
 /** A draft thrown away: it never had a number. */
 export const deleteGoodsReceipt = sessionContract('DELETE', '/purchasing/receipts/:id', 'inward:write', {

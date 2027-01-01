@@ -1,6 +1,6 @@
 // Roles, the permission matrix, and a person's role (M1-18, RAD-36, RC-033, RC-095). Nobody gives themselves more
-// power: only an admin gives or takes the admin role; nobody gives or takes a role unless they hold all its keys (the
-// auditor on #139), nor grants or removes a key they don't hold; neither the admin role nor the caller's own is edited;
+// power: only an admin or the owner gives or takes the admin and owner roles; nobody but the owner (D-096) gives or takes a
+// role unless they hold all its keys (the auditor on #139); nobody grants or removes a key they don't hold; neither the admin role nor the caller's own is edited;
 // no role loses the signed-in basics; a key kept for named roles goes to no other (D-20: pay). Keys are read fresh on
 // each request and job (RAD-35); each change is audited by the roles, role_grants and users triggers (change-reasons.ts).
 import { platformTx, roleGrants, roles, roleTemplates, users } from '@radcore/db/platform';
@@ -17,6 +17,7 @@ import { endSessionsOf, notSelf, sha256 } from './sessions.ts';
 export type Tx = ReturnType<typeof platformTx>;
 
 export const ADMIN = 'admin';
+const OWNER = 'owner';
 export const CATALOG = new Map(PERMISSIONS.map((p) => [p.key, p]));
 
 /** The signed-in caller, with their role and keys read now, in this transaction, rather than taken from the
@@ -38,11 +39,13 @@ export async function keysByRole(tx: Tx): Promise<Map<string, string[]>> {
   return byRole;
 }
 
-/** Whether the caller may give this role to someone, or take it away: only an admin for admin, and only someone who
- * holds every key the role holds, so nobody passes on a key they don't have. */
+/** Whether the caller may give this role to someone, or take it away. The built-in owner role may, for every role
+ * (D-096). Anyone else needs every key the role holds, so nobody passes on a key they don't have, and only an admin
+ * does it for admin or owner. */
 export const mayGive = (caller: { role: string; permissions: readonly string[] }, role: string,
   keys: ReadonlyMap<string, readonly string[]>) =>
-  (role !== ADMIN || caller.role === ADMIN) && (keys.get(role) ?? []).every((k) => caller.permissions.includes(k));
+  caller.role === OWNER || ((caller.role === ADMIN || (role !== ADMIN && role !== OWNER))
+    && (keys.get(role) ?? []).every((k) => caller.permissions.includes(k)));
 
 /** The matrix's version: the SHA-256 of every grant. Any write changes it, so a stale editor is caught. */
 export async function matrixVersion(tx: Tx): Promise<string> {
@@ -147,10 +150,7 @@ export async function changeUserRole(ctx: Ctx, { id, role }: In<typeof setUserRo
   if (known === undefined) {
     throw new AppError('invalid_input', 'Choose a role from the list', [{ path: ['role'], code: 'unknown_role', message: 'Not a role' }]);
   }
-  if ((role === ADMIN || target.role === ADMIN) && caller.role !== ADMIN) {
-    throw new AppError('role_not_grantable', 'Only an admin gives or takes away the admin role');
-  }
-  // Both roles' keys must be the caller's own: giving a role passes its keys on, and taking one away removes them.
+  // Both roles are judged: giving a role passes its keys on, and taking one away removes them.
   const keys = await keysByRole(tx);
   if (!mayGive(caller, role, keys) || !mayGive(caller, target.role, keys)) {
     throw new AppError('role_not_grantable', 'You can only give or take away a role whose permissions you hold yourself');

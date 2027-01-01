@@ -128,7 +128,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       const poLineId = (await getOrderById(ctx, { id: orderId })).lines[0]?.id ?? '';
       const received = dec2(o.received.accepted, o.received.rejected);
       const { id: receiptId } = await addReceipt(ctx, { orderId, businessDate: DATE, locationId: places.stores, rejectsLocationId: places.rejected,
-        supplierRef: 'DC-1', notes: null, lines: [{ orderLineId: poLineId, received: q(received) }] });
+        supplierRef: null, notes: null, lines: [{ orderLineId: poLineId, received: q(received) }] });
       const receiptLineId = (await getReceiptById(ctx, { id: receiptId })).lines[0]?.id ?? '';
       await postReceipt(checker(ctx), { id: receiptId, lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: q(o.received.accepted),
         rejected: q(o.received.rejected) }], serials: [], rejectReason: o.received.rejected === '0' ? null : 'Dented panel' }] });
@@ -297,7 +297,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
   const offered = async (at: At) => (await run((ctx) => getOrderById(ctx, { id: at.orderId }), at.staff)).lines[0]!;
   const arrive = (at: At, received: string, post: boolean) => run(async (ctx) => {
     const { id } = await addReceipt(ctx, { orderId: at.orderId, businessDate: DATE, locationId: at.places.stores, rejectsLocationId: at.places.rejected,
-      supplierRef: 'DC-2', notes: null, lines: [{ orderLineId: at.poLineId, received: q(received) }] });
+      supplierRef: null, notes: null, lines: [{ orderLineId: at.poLineId, received: q(received) }] });
     if (post) {
       const lineId = (await getReceiptById(ctx, { id })).lines[0]?.id ?? '';
       await postReceipt(checker(ctx), { id, lines: [{ lineId, batches: [{ batchNo: null, accepted: q(received), rejected: q('0') }], serials: [], rejectReason: null }] });
