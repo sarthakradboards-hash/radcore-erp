@@ -108,7 +108,6 @@ export const creditNotes = {
   'sales.err.wrong_credit': 'That refund doesn’t belong to this credit note.',
   'sales.err.unknown_account': 'That account isn’t in the chart.',
   'sales.err.not_money_account': 'A counter refund is paid from a cash or bank account. Choose one.',
-  'sales.credit.err.forbidden': 'You don’t have permission to write credit notes.',
   'sales.credit.apps.title': 'Where it is applied',
   'sales.credit.apps.none': 'It is not applied to any invoice.',
   'sales.credit.apps.invoice': 'Invoice',
