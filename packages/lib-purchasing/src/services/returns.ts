@@ -346,7 +346,7 @@ export async function getReturnById(ctx: Ctx, { id }: In<typeof getSupplierRetur
     const worked = draft?.splits?.find((s) => s.lineId === l.id);
     const unbilledQty = l.unbilledQty ?? worked?.unbilledQty.toFixed(3) ?? l.qty;
     return { id: l.id, lineNo: l.lineNo, receiptLineId: l.receiptLineId, receiptId: src?.receiptId ?? null, receiptNumber: src?.receiptNumber ?? null,
-      orderLineId: src?.orderLineId ?? null, itemId: l.itemId, ...labelOf(labels.get(l.itemId)), qty: l.qty,
+      orderLineId: src?.orderLineId ?? null, itemId: l.itemId, ...labelOf(labels.get(l.itemId)), ...(l.itemName === null ? {} : { name: l.itemName }), qty: l.qty,
       batches: p.batches.map((b) => ({ batchId: b.batchId, batchNo: numbers.get(b.batchId)?.batchNo ?? '', qty: b.qty })), serials: p.serials,
       rate, unbilledQty, unbilledValue: (l.unbilledValue ?? worked?.unbilledValue ?? roundMoney(dec(unbilledQty).times(dec(rate)))) as Money,
       billed: billedOf(l.id) };
