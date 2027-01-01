@@ -23,13 +23,14 @@ const names = (list: string) => new Set(list.split(' '));
 const MONEY = names('accepted_value adjustment advance_recovered amount applied_amount approved_total balance base basic cess '
   + 'cess_ad_valorem cess_per_unit_amount cgst charge charges cost credit credit_cgst credit_igst credit_limit credit_sgst debit '
   + 'delivery_gst delivery_taxable employee_amount employer_amount encashment esic_employee esic_employer expected february_amount fee '
-  + 'gross_from gross_to grni_value gst hra igst jwcb_value line_total lost_value lwf_employee lwf_employer max_total net other_allowances '
+  + 'figure gross_from gross_to grni_value gst hra igst jwcb_value line_total lost_value lwf_employee lwf_employer max_total net other_allowances '
   + 'outstanding overdue override_after owed paid_online per_month pf_admin pf_edli pf_employee pf_epf pf_eps pt rcm_cgst rcm_igst '
   + 'rcm_sgst refund_amount rejected_value round_off sgst shop_total signed_amount single_limit stated_total tax taxable tds total '
   + 'unbilled_value used_value value wage_ceiling wage_limit yearly_limit');
 const PRICE = names('charge_rate list_rate purchase_price rate');
 const PERCENT = names('admin_rate discount_percent edli_rate employee_rate employer_eps_rate employer_epf_rate employer_rate '
   + 'gst_rate max_percent rate_no_pan');
+// An agent's `figure` is a percentage on that basis, but the trail holds it as [redacted], so it is never written.
 /** Where a name means something else than it does elsewhere. A setting's value is whatever the setting holds. */
 const PERCENT_IN = names('gst_rates.rate tds_deductions.rate tds_rates.rate');
 const PLAIN_IN = names('settings.value');
