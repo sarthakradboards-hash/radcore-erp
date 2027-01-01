@@ -25,7 +25,7 @@ export default function ShipmentPage() {
   const s = q.data;
   const [saves, setSaves] = useState(0);
   const back = <p><Link href="/purchases/shipments">{t('purchases.shipment.back')}</Link></p>;
-  if (q.error !== null) return <Missing back={back} text={t('purchases.shipment.missing')} error={q.error} retry={q.refetch} />;
+  if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('purchases.shipment.missing')} error={q.error} retry={q.refetch} />;
   if (s === undefined) return <p>{t('loading')}</p>;
   const share = (v: Parameters<typeof showCost>[0] | null) => (v === null ? '—' : showCost(v));
   return (
