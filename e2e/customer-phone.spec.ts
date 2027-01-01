@@ -38,6 +38,8 @@ test('Enter on a number nobody has saves nothing, and starts New party with it i
   const dialog = page.getByRole('dialog', { name: 'New party' });
   await expect(dialog.getByLabel('Phone', { exact: true })).toHaveValue(phone);
   await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('');
-  const found = await page.request.post('/api/parties/find', { headers: { origin: new URL(baseURL!).origin }, data: { filter: { phone }, limit: 5 } });
+  // A party saved by the fault would be named after the number.
+  const found = await page.request.post('/api/parties/find', { headers: { origin: new URL(baseURL!).origin }, data: { filter: { search: phone }, limit: 5 } });
+  expect(found.status(), await found.text()).toBe(200);
   expect(((await found.json()) as { items: unknown[] }).items).toEqual([]);
 });
