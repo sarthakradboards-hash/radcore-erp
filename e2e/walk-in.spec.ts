@@ -196,7 +196,8 @@ test.describe('as the admin', () => {
     await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
     // A new lead, so the refused press saved nothing.
     await expect(page.getByText('That number already has a lead')).toHaveCount(0);
-    expect(await leadOf(page)).toMatchObject({ followUpOn: null });
+    // Every new lead is due today; the hidden past day did not replace that.
+    expect(await leadOf(page)).toMatchObject({ followUpOn: indiaDate(new Date()) });
   });
 
   test.describe('an id that cannot be read', () => {
