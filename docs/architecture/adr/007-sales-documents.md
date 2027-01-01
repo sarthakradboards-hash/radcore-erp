@@ -468,6 +468,9 @@ one transaction, never a copy of it, so any refusal on the way rolls all of it b
   - **When the last live quotation is declined or expires,** and the lead has no live booking or order, the lead goes
     back to `interested` with a follow-up that day. It's judged as a cancelled booking's is: the quotation locked,
     then the lead, under that lock.
+  - **A lead quoted with no follow-up date gets one, due that day,** so a lost lead, or a booked or sold customer, who
+    is quoted again isn't forgotten. If that quotation is declined or expires while a booking keeps the lead
+    converted, the follow-up ends with it (the architect's reading).
   - **"Expires" means someone marks it expired** (the architect's reading). Nothing does so by itself, so a quotation
     past its valid-until date stays live, and keeps its reminders, until it's marked.
 - **Test rides** (`test_rides`) take one of our demo units (else `not_demo`) out for a lead the person may open.
