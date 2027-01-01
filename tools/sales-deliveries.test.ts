@@ -7,7 +7,7 @@
 // party, item and place, so the shuffled order doesn't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
-import { dec, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { dateString, dec, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -475,6 +475,24 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
   });
 
   // RAD-244 (ADR-005 §7b): the courier sits beside the delivery, so a posted one takes it with its own row unchanged.
+  it('marks a couriered delivery delivered on a day from its own to today, and the order dispatched until then (D-058)', async () => {
+    const at = await setup({ stock: '2', rate: '30', ordered: '1' });
+    const { id } = await deliver(at, '1');
+    const { orderId } = await run((ctx) => getDeliveryById(ctx, { id }));
+    const inTransit = async () => (await run((ctx) => getOrderById(ctx, { id: orderId }))).inTransit;
+    const save = (deliveredOn?: string | null) => run((ctx) => saveDeliveryCourier(ctx, { id, courier: { name: 'DTDC', trackingNumber: null,
+      ...(deliveredOn === undefined ? {} : { deliveredOn: deliveredOn === null ? null : dateString().parse(deliveredOn) }) } }));
+    expect(await inTransit()).toBe(false);
+    await save();
+    expect(await inTransit()).toBe(true);
+    await expect(save('2026-11-14')).rejects.toMatchObject({ code: 'date_before_source' });
+    await expect(save('2099-01-01')).rejects.toMatchObject({ code: 'date_in_future' });
+    await save(DATE);
+    // A later save without the date keeps it.
+    await save();
+    expect([await inTransit(), (await run((ctx) => getDeliveryById(ctx, { id }))).courier?.deliveredOn]).toEqual([false, DATE]);
+  });
+
   it('adds, changes and removes courier details after posting, each in the audit, the challan as before', async () => {
     const at = await setup({ stock: '2', rate: '30', ordered: '1' });
     const { id } = await deliver(at, '1');
@@ -484,8 +502,8 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const read = async () => [(await run((ctx) => getDeliveryById(ctx, { id }))).courier,
       (await run((ctx) => listDeliveriesPage(ctx, { limit: 50, filter: { partyId: at.partyId } }))).items[0]?.courier];
     const before = [await row(), await challan()];
-    const first = { name: 'Blue Dart', trackingNumber: null };
-    const second = { name: 'DTDC', trackingNumber: 'X123' };
+    const first = { name: 'Blue Dart', trackingNumber: null, deliveredOn: null };
+    const second = { name: 'DTDC', trackingNumber: 'X123', deliveredOn: null };
     await save(first);
     expect(await read()).toEqual([first, first]);
     await save(second);

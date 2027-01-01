@@ -107,6 +107,8 @@ export const sales = {
   'sales.order.delivered.none': 'Not delivered',
   'sales.order.delivered.part': 'Part delivered',
   'sales.order.delivered.all': 'Delivered',
+  'sales.order.dispatched.part': 'Part dispatched',
+  'sales.order.dispatched.all': 'Dispatched',
   'sales.order.invoiced.none': 'Not billed',
   'sales.order.invoiced.part': 'Part billed',
   'sales.order.invoiced.all': 'Billed',

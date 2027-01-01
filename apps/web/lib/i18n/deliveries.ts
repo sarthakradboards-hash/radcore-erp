@@ -28,6 +28,8 @@ export const deliveries = {
   'sales.courier.name': 'Courier',
   'sales.courier.tracking': 'Tracking number (if you have it)',
   'sales.courier.save': 'Save',
+  'sales.courier.deliveredOn': 'Delivered on (once it has arrived)',
+  'sales.courier.deliveredOn.text': '{courier}. Delivered on {date}',
   'sales.courier.saved': 'Courier details saved.',
   'sales.courier.tracking.long': 'A tracking number can be up to 60 characters.',
   'sales.courier.wa.title': 'Send the tracking number by WhatsApp',

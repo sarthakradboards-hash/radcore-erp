@@ -32,7 +32,7 @@ const columns: Column<OrderRow>[] = [
   { id: 'date', header: t('sales.date'), cell: (o) => formatDate(o.businessDate) },
   { id: 'total', header: t('sales.col.total'), numeric: true, total: (o) => o.total, cell: (o) => (o.total === null ? '' : formatMoney(o.total)) },
   orderStatus,
-  { id: 'delivered', header: t('sales.order.delivery.filter'), cell: (o) => <ProgressBadge of="delivered" value={o.delivered} /> },
+  { id: 'delivered', header: t('sales.order.delivery.filter'), cell: (o) => <ProgressBadge of="delivered" value={o.delivered} inTransit={o.inTransit} /> },
   { id: 'invoiced', header: t('sales.order.billing.filter'), cell: (o) => <ProgressBadge of="invoiced" value={o.invoiced} /> },
   { id: 'stock', header: t('sales.order.stock'), cell: (o) => <StockBadge value={o.stock} /> },
 ];
