@@ -8,6 +8,8 @@
 .admin-choices { justify-content: flex-start; }
 .admin-choices [aria-pressed="true"] { background-color: var(--surface-selected); font-weight: 600; }
 .admin-filters { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); align-items: end; }
+/* Its button is always on a row of its own, so it takes no label's line above it (form.css, RAD-277). */
+.kit-filter:has(.admin-filters) .kit-form-foot > .kit-button { margin-block-start: 0; }
 .admin-changes { display: grid; gap: var(--space-1); margin: 0; font-size: var(--text-sm); }
 .admin-changes dt { font-weight: 600; }
 .admin-changes dd { margin: 0; overflow-wrap: anywhere; }

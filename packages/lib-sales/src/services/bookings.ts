@@ -21,6 +21,7 @@ import { z } from 'zod';
 import type {
   addBookingAdvance, BOOKING_STATUSES, cancelBooking, createBooking, getBooking, listBookings, refundBooking, saveBookingChecklist,
 } from '../contract.ts';
+import { BOOKINGS_TABLE as TABLE } from './booking-advance.ts';
 import { otherLiveBooking } from './booking-holds.ts';
 import { bookable } from './booking-rules.ts';
 import { checkDate } from './document-rules.ts';
@@ -32,7 +33,6 @@ type Status = (typeof BOOKING_STATUSES)[number];
 /** Bookings' numbers: BK/26-27/00001, drawn when one is made. */
 export const BOOKING_SERIES = defineSeries('sales.booking', 'BK', { digits: 5, label: 'Vehicle bookings' });
 
-const TABLE = 'vehicle_bookings';
 const heldFor = (id: string) => ({ table: TABLE, id });
 const own = { id: vehicleBookings.id, number: vehicleBookings.number, orderId: vehicleBookings.orderId,
   orderLineId: vehicleBookings.orderLineId, itemId: vehicleBookings.itemId, serialNo: vehicleBookings.serialNo,
