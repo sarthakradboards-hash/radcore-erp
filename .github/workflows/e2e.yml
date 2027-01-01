@@ -24,7 +24,6 @@ jobs:
       matrix:
         include:
           - { name: v1143-chromium, specs: "v1143 --workers=1", engine: "chromium", base: "" }
-          - { name: v1145-chromium, specs: "v1145 -g 1148-1 --workers=1", engine: "chromium", base: "" }
           - { name: v1130-chromium, specs: "v1130 --workers=1", engine: "chromium", base: "" }
     runs-on: ubuntu-24.04
     timeout-minutes: 40

@@ -12,7 +12,7 @@ export const earlier = indiaDate(new Date(Date.now() - 10 * 86_400_000));
 export const enc = (o: unknown) => encodeURIComponent(JSON.stringify(o));
 export async function call<T>(r: APIRequestContext, method: 'get' | 'post' | 'put' | 'delete', path: string, data?: unknown): Promise<T> {
   const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT']}`;
-  const res = method === 'get' ? await r.get(`/api${path}`) : await r[method](`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin } });
+  const res = method === 'get' ? await r.get(`/api${path}`, { headers: { 'sec-fetch-site': 'same-origin' } }) : await r[method](`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin, 'sec-fetch-site': 'same-origin' } });
   expect(res.status(), `${method} ${path}: ${await res.text()}`).toBe(200);
   return (await res.json()) as T;
 }
