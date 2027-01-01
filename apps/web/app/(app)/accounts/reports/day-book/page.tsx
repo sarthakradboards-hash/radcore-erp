@@ -39,7 +39,7 @@ function DayBook() {
           <dt>{t('reports.ledger.credits')}</dt><dd>{formatMoney(totals.credit)}</dd>
         </dl>
       )}
-      <DataTable cards={false} caption={t('reports.day.caption')} columns={columns} rowKey={(r) => r.key}
+      <DataTable caption={t('reports.day.caption')} columns={columns} rowKey={(r) => r.key}
         list={{ ...list, items: dayRows(list.items) }} count={list.items.length} empty={t('reports.none')} />
     </>
   );

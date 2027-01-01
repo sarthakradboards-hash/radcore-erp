@@ -6,7 +6,7 @@ import type { getGstr1 } from '@radcore/lib-gst/contract';
 import { useId, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
-import '../../../../../components/ui/table/table.css';
+import { StackBox } from '../../../../../components/ui/table/table.tsx';
 import { asWritten } from '../../../admin/decimal.ts';
 import { byRate } from './gstr1-rows.ts';
 
@@ -32,7 +32,7 @@ export function ReturnTable({ caption, cols, rows, rowHeader = false }: {
 }) {
   const id = useId();
   return (
-    <div className="kit-table">
+    <StackBox stack>
       <div className="kit-table-scroll" role="region" aria-labelledby={id} tabIndex={0}>
         <table>
           <caption id={id}>{t(caption)}</caption>
@@ -42,12 +42,12 @@ export function ReturnTable({ caption, cols, rows, rowHeader = false }: {
           <tbody>
             {rows.length === 0 ? <tr><td colSpan={cols.length}>{t('gst.r1.none')}</td></tr> : rows.map((r) => (
               <tr key={r.key}>{r.cells.map((c, i) => (rowHeader && i === 0 ? <th key={i} scope="row">{c}</th>
-                : <td key={i} className={cols[i]?.numeric ? 'kit-numeric' : undefined}>{c}</td>))}</tr>
+                : <td key={i} className={cols[i]?.numeric ? 'kit-numeric' : undefined} data-label={cols[i] === undefined ? undefined : t(cols[i].label)}>{c}</td>))}</tr>
             ))}
           </tbody>
         </table>
       </div>
-    </div>
+    </StackBox>
   );
 }
 

@@ -135,6 +135,25 @@ test('a Vyapar document and a party statement show their rows as named cards at 
   }
 });
 
+// The reports are read on a phone too: cards, as the lists are, never a table to swipe.
+const REPORTS = ['trial-balance', 'profit-and-loss', 'balance-sheet', 'hsn-summary', 'stock-valuation', 'day-book', 'profit', 'ageing']
+  .map((name) => `/accounts/reports/${name}`).concat('/accounts/gst/gstr1', '/accounts/gst/gstr3b');
+
+test('no report swipes sideways at 320 px', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 320, height: 800 });
+  const wrong: string[] = [];
+  for (const path of REPORTS) {
+    await page.goto(path);
+    await page.locator('h1').first().waitFor();
+    await page.waitForLoadState('networkidle');
+    await loaded(page, path);
+    await expect(page.locator('#main .kit-table-scroll').first(), `${path} shows no table`).toBeVisible();
+    wrong.push(...(await page.evaluate(faults)).map((f) => `${path}: ${f}`));
+  }
+  expect(wrong).toEqual([]);
+});
+
 // The longest values a real book would hold: every amount the server sends on these lists becomes twelve lakh.
 const longest = (value: unknown): unknown =>
   typeof value === 'string' ? value.replace(/^(-?)\d+\.\d{2}$/, '$11234567.89')

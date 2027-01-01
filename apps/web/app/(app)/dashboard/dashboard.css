@@ -7,11 +7,12 @@
 .dash-kpis, .dash-charts {
   display: grid;
   gap: var(--space-4);
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  /* auto-fit: a dashboard with few cards still takes the whole width. */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
 }
 /* Six tiles go three and three, not five and one. */
 @media (min-width: 64rem) { .dash-kpis:has(> :nth-child(6):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-.dash-charts { grid-template-columns: repeat(auto-fill, minmax(min(100%, 22rem), 1fr)); grid-auto-flow: dense; }
+.dash-charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); grid-auto-flow: dense; }
 
 .dash-card {
   margin: 0;
