@@ -5,7 +5,7 @@
 import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { z } from 'zod';
-import { Dialog } from '../../../components/ui/dialog/dialog.tsx';
+import { CloseButton, Dialog } from '../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../components/ui/dialog/form-dialog.tsx';
 import { Form } from '../../../components/ui/form/form.tsx';
 import { later } from '../../../components/ui/live-region.tsx';
@@ -14,6 +14,8 @@ import { t } from '../../../lib/i18n/index.ts';
 import { SALES_MESSAGES } from './shared.tsx';
 
 const nothing = z.object({});
+/** The pressed button has gone: the keyboard goes to the one that took its place. */
+const take = (el: HTMLButtonElement | null) => el?.focus();
 
 export function OverrideConfirm({ open, onOpenChange, title, body, action, overrideBody, overrideAction, onConfirm, onAskOverride,
   messages = SALES_MESSAGES, customerHref, note, waiting = false }: {
@@ -64,15 +66,23 @@ export function OverrideConfirm({ open, onOpenChange, title, body, action, overr
             throw e;
           }
         }}>
-        <FormActions cancel={t('sales.cancel')} submit={action} />
+        {needsOverride ? null : <FormActions cancel={t('sales.cancel')} submit={action} />}
       </Form>
       {!noAddress || customerHref === undefined ? null : customerHref === null ? <p>{t('sales.invoice.err.customerAsk')}</p>
         : <p><Link href={customerHref}>{t('sales.invoice.err.customerLink')}</Link></p>}
-      {needsOverride && waiting ? <p>{t('sales.order.override.pending')}</p> : needsOverride ? (
+      {needsOverride && waiting ? (
+        <>
+          <p>{t('sales.order.override.pending')}</p>
+          <div className="kit-actions"><CloseButton>{t('sales.cancel')}</CloseButton></div>
+        </>
+      ) : needsOverride ? (
         <div>
           <p>{overrideBody}</p>
           {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
-          <button type="button" className="kit-button" onClick={() => void ask()}>{overrideAction}</button>
+          <div className="kit-actions">
+            <CloseButton>{t('sales.cancel')}</CloseButton>
+            <button ref={take} type="button" className="kit-button kit-button-primary" onClick={() => void ask()}>{overrideAction}</button>
+          </div>
         </div>
       ) : null}
     </Dialog>

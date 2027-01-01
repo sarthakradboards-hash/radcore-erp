@@ -143,7 +143,7 @@ export function ReturnForm({ labelledBy, initial, supplier, onSubmit }: {
 }) {
   const { permissions } = useMe();
   return (
-    <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
+    <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={RETURN_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
       {supplier === undefined
         ? <PickedField name="supplierId" label={t('purchases.order.supplier')} initial={null} useSearch={useSuppliers} optionLabel={(p) => p.name} />
         : <p>{t('purchases.return.supplier', { name: supplier.name })}</p>}

@@ -87,7 +87,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
   };
 
   type Setup = { stock?: Record<string, string>; ordered: string; received: { accepted: string; rejected: string };
-    supplier?: 'composition' | 'unregistered' };
+    supplier?: 'composition' | 'unregistered'; serials?: string[] };
   /** F2's start, by default: SCOOTER at Stores 2 at 60,000.00 each, a PO for 3 at 62,000.00, and a receipt of 3 into Stores
    * of which QC accepts 2 and rejects 1 into Rejected. `stock` puts other opening stock at the named places instead. */
   async function setup(o: Setup = { ordered: '3', received: { accepted: '2', rejected: '1' } }, as?: Principal) {
@@ -106,7 +106,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
         .catch(() => undefined);
       await putGstRate(ctx, { hsn: '9965', effectiveFrom: '2026-04-01', rate: percentString().parse('18'), source: 'Test', note: null, reason: 'Test' })
         .catch(() => undefined);
-      const { id: itemId } = await addItem(ctx, { sku: `F-${tag()}`, name: 'Scooter', categoryId, hsn, unit: 'NOS', barcode: null, serialised: false,
+      const { id: itemId } = await addItem(ctx, { sku: `F-${tag()}`, name: 'Scooter', categoryId, hsn, unit: 'NOS', barcode: null, serialised: o.serials !== undefined,
         hasChassis: false, purchasePrice: unitPriceString().parse('62000') });
       const place = async (kind: string) => (await addPlace(ctx, { code: `${kind.slice(0, 2).toUpperCase()}${tag()}`, name: `${kind} ${tag()}`,
         kind: kind as 'stores' })).id;
@@ -129,8 +129,9 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       const { id: receiptId } = await addReceipt(ctx, { orderId, businessDate: DATE, locationId: places.stores, rejectsLocationId: places.rejected,
         supplierRef: null, notes: null, lines: [{ orderLineId: poLineId, received: q(received) }] });
       const receiptLineId = (await getReceiptById(ctx, { id: receiptId })).lines[0]?.id ?? '';
-      await postReceipt(ctx, { id: receiptId, lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: q(o.received.accepted),
-        rejected: q(o.received.rejected) }], serials: [], rejectReason: o.received.rejected === '0' ? null : 'Dented panel' }] });
+      await postReceipt(ctx, { id: receiptId, lines: [{ lineId: receiptLineId, batches: [{ batchNo: o.serials === undefined ? null : 'L1', accepted: q(o.received.accepted),
+        rejected: q(o.received.rejected) }],
+        serials: (o.serials ?? []).map((serialNo, n) => ({ serialNo, chassisNo: null, batchNo: 'L1', rejected: n >= Number(o.received.accepted) })), rejectReason: o.received.rejected === '0' ? null : 'Dented panel' }] });
       return { orderId, poLineId, receiptId, receiptLineId };
     }, staff);
     return { ...made, ...bought, staff };
@@ -760,6 +761,21 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       await holder.query('commit');
       holder.release();
     }
+  });
+
+  // D-105: a unit gone since the bill keeps its cost, its share back from Cost of Goods Sold; the other goes back to the
+  // receipt's rate, and the receipt can't be cancelled with a unit gone.
+  it('cancels a bill with one of its units gone, and then refuses to cancel its receipt', async () => {
+    const serials = [1, 2].map((n) => `SB-${n}-${tag()}`);
+    const at = await setup({ stock: {}, ordered: '2', received: { accepted: '2', rejected: '0' }, serials });
+    const { id } = await draft(at, { lines: [goods(at, '2', '63000')], total: '132300' });
+    await post(at, id);
+    const batchId = await receivedBatch(at);
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, outs: [{ itemId: at.itemId,
+      locationId: at.places.stores, qty: q('1'), batches: [{ batchId, qty: q('1') }], units: [{ serialNo: serials[0] ?? '' }], unitEvent: 'scrapped' }] }), at.staff);
+    await run((ctx) => cancelBillNow(ctx, { id, businessDate: DATE, reason: 'Test' }), at.staff);
+    expect(await position(at.itemId, at.places.stores)).toEqual({ qty: '1', value: '62000.00' });
+    expect(await code(run((ctx) => cancelReceiptNow(ctx, { id: at.receiptId, businessDate: DATE, reason: 'Test' }), at.staff))).toBe('receipt_in_use');
   });
 
   it('keeps a billed receipt (receipt_in_use), and cancels a bill back, its price difference and entry mirrored, its number reusable', async () => {
