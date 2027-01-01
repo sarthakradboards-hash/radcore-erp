@@ -1,0 +1,29 @@
+// Test round only, never merged (radcore-erp#1143): suppliers' contact details have a key of their own (D-110). Made-up data.
+import { randomUUID } from 'node:crypto';
+import type { APIRequestContext } from '@playwright/test';
+import { expect, test } from './fixtures.ts';
+import { btn, call, enc, main, narrow, sql } from './o3.ts';
+import { apiSignIn, builtInRoles, changePerson, seedPerson, seedRole } from './people.ts';
+
+test.use({ actionTimeout: 15_000, storageState: { cookies: [], origins: [] }, expectedStatuses: [400, 403, 409, 422] });
+test.describe.configure({ timeout: 300_000 });
+const u = randomUUID().slice(0, 5).toUpperCase(), say = (what: string, v: unknown) => console.log(`O1143 ${what} => ${JSON.stringify(v)}`);
+
+test('1143 a supplier’s phone shows to who buys, a customer’s to who sells, and one who is both to either', async ({ page, baseURL }) => {
+  const admin = await apiSignIn(baseURL!, (await seedPerson('admin', { name: `U admin ${u}` })).email), n = String(Date.now()).slice(-7), phones = { customer: `981${n}`, supplier: `982${n}`, both: `983${n}`, dealer: `984${n}`, franchisee: `985${n}` } as const, ids: Record<string, string> = {}; type K = keyof typeof phones; const KS = Object.keys(phones) as K[];
+  for (const k of KS) ids[k] = (await call<{ id: string }>(admin, 'post', '/parties', { name: `U ${k} ${u}`, kinds: k === 'both' ? ['customer', 'supplier'] : [k], gstin: null, pan: null, composition: false, stateCode: '27', phone: phones[k], email: `${k}.${u.toLowerCase()}@example.test`, addressLine1: `${k} Lane ${u}`, addressLine2: null, city: 'Pune', pincode: '411001' })).id;
+  const sees = async (r: APIRequestContext) => { const out: string[] = []; for (const k of KS) { const res = await r.get(`/api/parties/${ids[k]!}?input=${enc({ id: ids[k]! })}`); if (res.status() !== 200) return `no: ${res.status()}`; const t = await res.text(), whole = t.includes(phones[k]); expect([t.includes(`@example.test`), t.includes(`${k} Lane`)], 'the email and address go with the phone').toEqual([whole, whole]); if (whole) out.push(k); } return out.join(' '); };
+  const finds = async (r: APIRequestContext) => { const out: string[] = []; for (const k of KS) { const res = await r.post('/api/parties/find', { data: { filter: { phone: phones[k] }, limit: 5 }, headers: { 'idempotency-key': randomUUID() } }); if (res.status() !== 200) return `no: ${res.status()}`; if ((await res.text()).includes(ids[k]!)) out.push(k); } return out.join(' '); };
+  const all = 'customer supplier both dealer franchisee', buying = 'supplier both', selling = 'customer both dealer franchisee', got: Record<string, string[]> = {};
+  await seedRole('only_sells', 'E2E only sells', ['session:read', 'parties:read', 'parties:write', 'parties:contact']); await seedRole('only_buys', 'E2E only buys', ['session:read', 'parties:read', 'parties:write', 'suppliers:contact']); await seedRole('sees_none', 'E2E sees none', ['session:read', 'parties:read', 'parties:write']);
+  const api: Record<string, APIRequestContext> = {}; for (const k of [...(await builtInRoles()).map((x) => x.key).filter((x) => x !== 'admin'), 'only_sells', 'only_buys', 'sees_none']) { api[k] ??= await apiSignIn(baseURL!, (await seedPerson(k, { name: `U ${k.replaceAll('_', '-')} ${u}` })).email); got[k] = [await sees(api[k]!), await finds(api[k]!)]; }
+  say('who sees, and finds by phone', got); expect(got).toMatchObject({ owner: [all, all], sales: [all, all], counter: [all, all], accounts: [buying, buying], only_sells: [selling, selling], only_buys: [buying, buying] }); expect(got['sees_none']![0]).toBe(''); expect(got['sees_none']![1]).toMatch(/^no: /); expect(got['stores']![0]).not.toMatch(/customer|supplier/);
+  // Adding a type doesn't open the contacts to the one who adds it; nothing else is refused.
+  const change = async (r: APIRequestContext, k: K, data: object) => { const res = await r.patch(`/api/parties/${ids[k]!}`, { data: { id: ids[k]!, ...data }, headers: { 'idempotency-key': randomUUID() } }), t = await res.text(); return res.status() === 200 ? 'ok' : /"code":"([a-z_]+)"/.exec(t)?.[1]; };
+  expect([await change(api['only_buys']!, 'customer', { kinds: ['customer', 'supplier'] }), await change(api['only_sells']!, 'supplier', { kinds: ['customer', 'supplier'] }), await change(api['only_buys']!, 'both', { kinds: ['supplier'] }), await change(admin, 'both', { kinds: ['customer', 'supplier'] })]).toEqual(['contacts_hidden', 'contacts_hidden', 'ok', 'ok']);
+  const enter = async (r: APIRequestContext) => changePerson(page, (await r.storageState()).cookies); await enter(api['only_buys']!); await page.goto(`/admin/parties/${ids['customer']!}`); await expect(main(page)).toContainText(`U customer ${u}`); await expect(main(page)).not.toContainText(phones.customer.slice(0, 5)); await narrow(page);
+  await page.getByRole('button', { name: /^Edit/ }).first().click(); const d = page.getByRole('dialog'); await d.getByLabel('Supplier', { exact: true }).check(); await d.getByRole('button', { name: /Save/ }).click(); await expect(d).toContainText('You can’t see this party’s contact details, so you can’t add this type.'); await narrow(page);
+  await enter(api['accounts']!); await page.goto(`/admin/parties/${ids['supplier']!}`); await expect(main(page)).toContainText(new RegExp(`${phones.supplier.slice(0, 5)}\\s?${phones.supplier.slice(5)}`)); await narrow(page);
+  await enter(admin); await page.goto('/admin/roles/accounts'); for (const label of ['See suppliers’ contact details', 'See customers’, dealers’ and franchisees’ contact details']) await expect(main(page)).toContainText(label); void btn;
+  const grants = (await sql(`select role, permission from radcore.role_grants where permission in ('parties:contact', 'suppliers:contact')`)).map((x) => `${String(x['permission'])} ${String(x['role'])}`).toSorted(); say('who holds the keys', grants); for (const r of [admin, ...Object.values(api)]) await r.dispose();
+});
