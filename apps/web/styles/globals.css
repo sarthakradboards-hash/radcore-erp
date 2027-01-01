@@ -43,6 +43,8 @@ html { scroll-padding-top: calc(env(safe-area-inset-top) + var(--shell-header-no
 h1 { font-size: var(--text-xl); line-height: 1.25; }
 @media (max-width: 48rem) { h1 { font-size: var(--text-lg); } }
 .page-head-title, .page-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-inline-size: 0; }
+/* A sentence among the actions takes its own line, never sharing one with a button. */
+.page-head-actions > p { flex-basis: 100%; }
 .page-intro { margin: var(--space-1) 0 var(--space-4); max-inline-size: 70ch; color: var(--text-muted); font-size: var(--text-sm); }
 /* In a screen's grid the gap spaces the blocks, so margins would add to it; the intro sits close under its title. */
 .admin > p { margin-block: 0; }
@@ -128,10 +130,10 @@ h1 { font-size: var(--text-xl); line-height: 1.25; }
 @media (max-width: 64rem) {
   .shell-app-menus, .shell-company { display: none; }
   .shell-menu-button { display: block; }
-  /* A long name gives way, not the buttons: without this it slid over Find on a tablet (RAD-277). */
-  .shell-nav { flex: 1 0 auto; }
-  .shell-user { flex-shrink: 1; min-inline-size: 0; }
-  .shell-user-name { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* The words give way, not the buttons or the one row (D-022): the person's name and the bell's word are a screen reader's,
+     and a long app's name is cut short. */
+  .shell-app { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
+  .shell-user-name, .bell-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 @media (max-width: 48rem) { .shell-header { padding-inline: var(--space-2); gap: var(--space-2); } }
 /* Hidden means hidden: no display rule, however specific, may show it (folded rows drawn as cards did). */
@@ -140,12 +142,9 @@ h1 { font-size: var(--text-xl); line-height: 1.25; }
 a.kit-button { display: inline-flex; align-items: center; justify-content: center; }
 @media (max-width: 30rem) {
   .shell-app { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .shell-user-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* One gap between all the top bar's buttons, and narrower ones so that Menu keeps clear of Find at 320. */
   .shell-user { gap: var(--space-2); }
   .shell-header .kit-button { padding-inline: var(--space-2); }
-  /* The bell is its icon and count here: with the word, a two-digit count pushed Find off the row (target-size at 320 px). */
-  .bell-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 #main { display: block; flex: 1; inline-size: 100%; min-inline-size: 0; max-inline-size: var(--content-w); margin-inline: auto; padding: var(--space-2) var(--space-6) var(--space-7); }
 @media (max-width: 48rem) { #main { padding: var(--space-4); } .page-head h1 { font-size: var(--text-lg); } }
@@ -376,3 +375,6 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.1
 /* A section's heading, smaller than the page's title (RAD-277). */
 .kit-card-title { margin: 0; font-size: var(--text-md); font-weight: 700; }
 .kit-date { white-space: nowrap; }
+/* A short cell kept on one line where the table has the room. */
+@media (min-width: 75rem) { .kit-nowrap { white-space: nowrap; } }
+.jobs-blocked { margin-block-start: var(--space-3); }

@@ -11,6 +11,7 @@ export { listChannelItemsNow, mapChannelItemNow, noteChannelVariants } from './s
 export { channelStockStatusNow, markStockDirty, SHOPIFY_LOCATION, SHOPIFY_PLACES } from './services/channel-marks.ts';
 export { SHOPIFY_ADMIN_TOKEN, shopifyPushJob, SHOPIFY_PUSH, type ShopifyPushDeps } from './services/channel-stock.ts';
 export { revaluesOf } from './services/revalues.ts';
+export { revaluedUnits } from './engine/unit-cost.ts';
 export { getUnitById, listPositions, listUnitsPage, stockValuation } from './services/stock-reads.ts';
 export { stockReportExports } from './services/report-exports.ts';
 export { checkSheetItems, writeSheetItems, type SheetItem } from './services/item-import.ts';
@@ -28,7 +29,8 @@ export { addPlace, checkPlace, isServiceBay, listPlaces, updatePlace } from './s
 export { placeNames } from './services/moves-lines.ts';
 export { stockSheets } from './sheets.ts';
 export {
-  chassisNumbers, postUnitEvents, releasePromises, serialKey, soldCondition, soldUnits, unitFor, unitsChangedAfter, unitOwners, type InUnitEvent, type MoveUnitEvent, type OutUnitEvent,
+  chassisNumbers, postUnitEvents, releasePromises, serialKey, soldCondition, soldUnits, unitFor, unitsChangedAfter, unitOwners,
+  chassisKey, otherSpellings, spelledOtherwise, type InUnitEvent, type MoveUnitEvent, type OutUnitEvent,
   type UnitChange, type UnitOnLine,
 } from './engine/units.ts';
 export {

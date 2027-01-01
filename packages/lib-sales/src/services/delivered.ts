@@ -52,9 +52,10 @@ export async function orderDelivered(ctx: Ctx, orderId: string): Promise<{ any: 
   return { any: gone.some(([n]) => n.gt(0)), all: lines.length > 0 && gone.every(([n, q]) => n.gte(q)) };
 }
 
-/** Whether an order has any delivery, draft or posted: its lines are then fixed, since a delivery names them. */
+/** Whether an order has a delivery, draft or posted: its lines are then fixed. A cancelled one only names them. */
 export async function hasDeliveries(ctx: Ctx, orderId: string): Promise<boolean> {
-  const [row] = await salesTx(ctx).select({ id: deliveries.id }).from(deliveries).where(eq(deliveries.orderId, orderId)).limit(1);
+  const [row] = await salesTx(ctx).select({ id: deliveries.id }).from(deliveries)
+    .where(and(eq(deliveries.orderId, orderId), ne(deliveries.status, 'cancelled'))).limit(1);
   return row !== undefined;
 }
 

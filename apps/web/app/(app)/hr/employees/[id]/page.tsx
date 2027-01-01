@@ -23,6 +23,7 @@ import { HR_MESSAGES } from '../../shared.ts';
 import { EmployeeForm } from '../employee-form.tsx';
 import { Leaving } from './leaving.tsx';
 import { PaySection } from './pay.tsx';
+import { TimeOffSection } from './time-off.tsx';
 
 const signInSchema = z.object({ email: giveSignIn.input.shape.email, role: z.string().min(1, t('hr.signIn.role.pick')) });
 
@@ -98,6 +99,7 @@ export default function EmployeePage() {
         {!e.signIn && permissions.includes('users:write') && permissions.includes('roles:read') ? <SignIn id={e.id} /> : null}
         <Leaving e={e} />
       </div>
+      <TimeOffSection id={e.id} name={e.name} />
       <PaySection id={e.id} name={e.name} />
     </>
   );

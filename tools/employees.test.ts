@@ -183,7 +183,7 @@ describe.skipIf(!url || !superUrl)('the employee master', () => {
       where permission in ('employees:read', 'employees:write', 'cost:read')
         and role in (select role from radcore.role_templates) order by permission, role`);
     expect(rows.map((r) => r.grant)).toEqual([
-      ...['accounts', 'admin', 'owner', 'stores'].map((r) => `cost:read ${r}`),
+      ...['accounts', 'admin', 'owner'].map((r) => `cost:read ${r}`),
       ...['admin', 'hr', 'owner'].map((r) => `employees:read ${r}`),
       ...['admin', 'hr'].map((r) => `employees:write ${r}`)]);
   });
