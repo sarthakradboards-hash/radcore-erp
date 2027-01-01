@@ -9,7 +9,8 @@ import { bothThemes, faults, LONG, r6 } from './rows.ts';
 test.use({ actionTimeout: 15_000, expectedStatuses: [403, 404, 409, 422] });
 test.describe.configure({ timeout: 300_000 });
 const say = (what: string, v: unknown) => console.log(`O1193 ${test.info().project.name} ${what} => ${JSON.stringify(v)}`);
-const shot = (page: Page, name: string, fullPage = true) => page.screenshot({ path: `e2e/shots/o1193-${name}-${test.info().project.name}.png`, fullPage });
+// WebKit's own picture-taking adds an inline style the page's rules refuse, which the fixture would count as the page's error.
+const shot = async (page: Page, name: string, fullPage = true) => { if (test.info().project.name !== 'webkit') await page.screenshot({ path: `e2e/shots/o1193-${name}-${test.info().project.name}.png`, fullPage }); };
 const WIDTHS = [1366, 1280, 390, 320];
 let s: Awaited<ReturnType<typeof seedSales>>, longParty = '', longItem = '';
 test.beforeAll(async ({ browser, baseURL }) => {
