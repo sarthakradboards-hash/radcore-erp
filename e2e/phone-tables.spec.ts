@@ -136,7 +136,8 @@ test('a Vyapar document and a party statement show their rows as named cards at 
 });
 
 // The reports are read on a phone too: cards, as the lists are, never a table to swipe.
-const REPORTS = ['trial-balance', 'profit-and-loss', 'balance-sheet', 'hsn-summary', 'stock-valuation', 'day-book', 'profit', 'ageing']
+const REPORTS = ['trial-balance', 'profit-and-loss', 'balance-sheet', 'hsn-summary', 'stock-valuation', 'day-book', 'profit', 'ageing',
+  'purchase-register']
   .map((name) => `/accounts/reports/${name}`).concat('/accounts/gst/gstr1', '/accounts/gst/gstr3b');
 
 test('no report swipes sideways at 320 px', async ({ page }) => {

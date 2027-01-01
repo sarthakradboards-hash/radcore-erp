@@ -1,7 +1,7 @@
 'use client';
 // The purchase register over two dates (D-108; ADR-009 §13), under reports:read: posted bills, supplier notes as minus
 // rows, and the totals. Every amount is a cost, masked without cost:read, and the server's.
-import { dateString, financialYear, formatDate, indiaDate } from '@radcore/lib-common';
+import { dateString, formatDate, indiaDate } from '@radcore/lib-common';
 import { purchaseRegisterContract, purchaseRegisterExport } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { z } from 'zod';
@@ -25,7 +25,7 @@ function PurchaseRegister() {
   const dates = useAskedDates(asked, { from: `${today.slice(0, 7)}-01`, to: today });
   const q = useApiQuery(purchaseRegisterContract, dates);
   const mayOpen = useMe().permissions.includes('purchasing:read');
-  const cols = [{ label: t('reports.register.number') }, { label: t('reports.date') }, { label: t('reports.register.supplier') },
+  const cols = [{ label: t('reports.register.number') }, { label: t('reports.kind') }, { label: t('reports.date') }, { label: t('reports.register.supplier') },
     { label: t('reports.register.gstin') }, { label: t('reports.register.theirNumber') }, { label: t('reports.register.theirDate') },
     ...AMOUNTS.map((k) => ({ label: t(`reports.register.${k}`), numeric: true }))];
   const number = (x: Register['rows'][number]) => {
@@ -40,9 +40,9 @@ function PurchaseRegister() {
         <>
           <ExportButton contract={purchaseRegisterExport} filter={dates} />
           <ReportTable caption={t('reports.register.title')} cols={cols}
-            rows={r.rows.map((x) => ({ key: `${x.kind}:${x.id}`, cells: [number(x), formatDate(x.date), x.supplierName, x.supplierGstin ?? '',
+            rows={r.rows.map((x) => ({ key: `${x.kind}:${x.id}`, cells: [number(x), t(`reports.register.${x.kind}`), formatDate(x.date), x.supplierName, x.supplierGstin ?? '',
               x.supplierNumber ?? '', x.supplierDate === null ? '' : formatDate(x.supplierDate), ...amountCells(x)] }))}
-            foot={[t('reports.total'), '', '', '', '', '', ...amountCells(r.totals)]} />
+            foot={[t('reports.total'), '', '', '', '', '', '', ...amountCells(r.totals)]} />
         </>
       )}</Loaded>
     </>
