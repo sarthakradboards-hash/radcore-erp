@@ -22,7 +22,7 @@ export const getServiceUnit = sessionContract('GET', '/service/units/:id', 'stoc
     warranty: z.object({
       status: z.enum(['warranty', 'out_of_warranty', 'none']),
       // The last day covered.
-      until: dateString().nullable(), why: z.enum(['not_sold', 'not_invoiced', 'no_months']).nullable(),
+      until: dateString().nullable(), why: z.enum(['not_sold', 'not_invoiced', 'no_months', 'no_start']).nullable(),
     }),
     jobs: z.array(jobRow).nullable(),
     // Sold to a franchise and billed, so a rider can be recorded.
