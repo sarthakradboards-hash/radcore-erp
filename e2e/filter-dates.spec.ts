@@ -48,6 +48,8 @@ test('the job register refuses a half-typed date and keeps its list', async ({ p
   await first;
   const from = page.getByLabel('In from');
   await expect(page.getByRole('table', { name: 'Job register' })).toBeVisible();
+  // On a phone the filters are behind the list's Filters button.
+  await page.getByRole('button', { name: 'Filters' }).click();
   let asked = 0;
   page.on('request', (r) => { if (r.url().includes('/api/jobs/register')) asked += 1; });
   await from.pressSequentially('12/');
