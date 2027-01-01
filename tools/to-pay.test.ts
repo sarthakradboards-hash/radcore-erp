@@ -28,10 +28,10 @@ const NOW = new Date('2026-11-30T20:00:00Z');
 const m = (s: string) => moneyString().parse(s);
 const CLERK: Principal = { kind: 'user', userId: randomUUID(), ownScope: [], permissions: ['reports:read', 'cost:read', 'expenses:read',
   'expenses:write', 'accounts:write', 'parties:write', 'payments:write'] };
-type Row = { partyId: string; name: string; outstanding: string; overdue: string; dueThisWeek: string; oldestDue: string | null; notOnABill: string };
-type Party = { outstanding: string; overdue: string; notOnABill: string; bills: Bill[]; credits: { left: unknown }[];
+type Row = { partyId: string; name: string; outstanding: string; overdue: string; dueThisWeek: string; oldestDue: string | null; notOnABill: string; advances: string };
+type Party = { outstanding: string; overdue: string; notOnABill: string; advances: string; bills: Bill[]; credits: { left: unknown }[];
   applied: { amount: unknown }[] };
-type List = { items: Row[]; next: string | null; totals: Omit<Row, 'partyId' | 'name'> & { advances: string } };
+type List = { items: Row[]; next: string | null; totals: Omit<Row, 'partyId' | 'name'> };
 type Bill = { table: string; id: string; entryNumber: string; number: string | null; due: string; overdue: boolean; open: unknown };
 
 it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
