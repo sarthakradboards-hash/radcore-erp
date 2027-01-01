@@ -54,7 +54,7 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
     try {
       await c.query('begin');
       await c.query("select set_config('app.principal', 'system:test', true)");
-      await c.query("insert into radcore.roles (key, name, description, second_factor_required) values ($1, $1, 'Test', false)", [key]);
+      await c.query("insert into radcore.roles (key, name, description, checkingfactor_required) values ($1, $1, 'Test', false)", [key]);
       await c.query("insert into radcore.purchase_order_limits (role, max_total) values ($1, '100000000')", [key]);
       await c.query('commit');
     } finally {
@@ -183,9 +183,11 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
   it('refuses the check by whoever recorded or last changed the arrival (same_person)', async () => {
     const at = await setup({ rate: '200', ordered: '2' });
     const { id } = await arrive(at, '2');
-    const lineId = (await run((ctx) => getReceiptById(ctx, { id }), at.staff)).lines[0]?.id ?? '';
-    const post = (as: Principal) => code(run((ctx) => postReceipt(ctx, { id, lines: [{ lineId,
-      batches: [{ batchNo: null, accepted: q('2'), rejected: q('0') }], rejectReason: null, serials: [] }] }), as));
+    // The line is read as it stands: a change rewrites it.
+    const post = (as: Principal) => code(run(async (ctx) => {
+      const lineId = (await getReceiptById(ctx, { id })).lines[0]?.id ?? '';
+      return postReceipt(ctx, { id, lines: [{ lineId, batches: [{ batchNo: null, accepted: q('2'), rejected: q('0') }], rejectReason: null, serials: [] }] });
+    }, as));
     const other = (): Principal => ({ ...(at.staff as Extract<Principal, { kind: 'user' }>), userId: randomUUID() });
     const changer = other();
     expect(await post(at.staff)).toBe('same_person');
@@ -273,7 +275,9 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
     const second = await arrive(at, '1');
     const lineId = (await run((ctx) => getReceiptById(ctx, { id: second.id }), at.staff)).lines[0]?.id ?? '';
     const cfg = loadConfig(testSettings(), 'api');
-    const server = await listen(createApp(cfg, { info: vi.fn(), error: vi.fn() }, { db, authenticate: async () => at.staff, routes: purchasingRoutes }),
+    // Someone other than the recorder checks it (D-029).
+    const checking = { ...(at.staff as Extract<Principal, { kind: 'user' }>), userId: randomUUID() };
+    const server = await listen(createApp(cfg, { info: vi.fn(), error: vi.fn() }, { db, authenticate: async () => checking, routes: purchasingRoutes }),
       0, '127.0.0.1');
     try {
       const sent = requestFor(postGoodsReceipt, { id: second.id, lines: [{ lineId, batches: [{ batchNo: null, accepted: q('1'), rejected: q('0') }],
