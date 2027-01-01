@@ -350,7 +350,8 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       await hold('reserved');
       expect(await failure(ask(a, b))).toBe('swap_unit_unavailable');
       await hold('released');
-      const chassis = (on: boolean) => su.query('update radcore.items set has_chassis = $2 where id = $1', [at.itemId, on]);
+      const chassis = (on: boolean) => su.query(`with p as (select set_config('app.principal', 'system:test', true))
+        update radcore.items set has_chassis = $2 from p where id = $1`, [at.itemId, on]);
       await chassis(true);
       expect(await failure(ask(a, b))).toBe('chassis_required');
       await chassis(false);
