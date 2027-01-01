@@ -99,6 +99,7 @@ export const inward = {
   'inward.cancelled': 'Goods receipt cancelled',
 
   'inward.qc.title': 'QC for the arrival',
+  'inward.qc.who': 'Someone other than the person who recorded or last changed this arrival has to check it.',
   'inward.qc.titleNumber': 'QC and posting',
   'inward.qc.intro': 'Split what was received on each line into accepted and rejected, by the supplier’s batch. Validating posts the receipt: the accepted goods go into stock at the order’s rates and the rejects into the rejects place. Every line has to be inspected in this one save.',
   'inward.qc.line': 'Line {n}: {item}',
@@ -141,6 +142,7 @@ export const inward = {
   'inward.err.rejects_place_required': 'Say where the rejected goods go.',
   'inward.qc.err.rejects': 'Say where the rejected goods go.',
   'inward.err.not_a_rejects_place': 'Rejected goods go to a place of the rejects kind. Choose one.',
+  'inward.err.same_person': 'You recorded or last changed this arrival, so someone else has to check the goods.',
   'inward.err.over_ordered': 'That is more than is left to come on the order. Extra goods need a line of their own on the order.',
   'inward.err.qc_mismatch': 'On a line, accepted and rejected must add up to what was received, and every line has to be inspected.',
   'inward.err.reject_reason_required': 'Say why it was rejected.',

@@ -7,8 +7,8 @@ import {
   goodsReceiptLines, goodsReceipts, purchaseBillLines, purchaseBills, purchaseOrderLines, purchaseOrders, purchasingTx, supplierReturnDebits,
   supplierReturnLines, supplierReturns,
 } from '@radcore/db/purchasing';
-import { dec, type Decimal } from '@radcore/lib-common';
-import type { Ctx } from '@radcore/lib-platform';
+import { dec, formatDate, type Decimal } from '@radcore/lib-common';
+import { AppError, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, inArray, ne, sum } from 'drizzle-orm';
 
 /** Each PO line's received quantity: its posted receipts', and its drafts' too when `drafts` (a draft's own lines left
@@ -138,4 +138,21 @@ export async function settleOrder(ctx: Ctx, order: { id: string; status: string;
   const all = lines.every((l) => (got.get(l.id) ?? dec('0')).gte(dec(l.qty)));
   const status = all ? 'closed' : 'placed';
   if (status !== order.status) await tx.update(purchaseOrders).set({ status }).where(eq(purchaseOrders.id, order.id));
+}
+
+/** One delivery entered twice doubles stock and what is owed (RAD-278 D-098). Suppliers do reuse numbers, so it asks, not
+ * forbids: the same number, capitals and spaces aside, on another of their receipts that isn't cancelled. */
+export async function checkSupplierRef(ctx: Ctx, partyId: string, a: { supplierRef: string | null; sameRefOk?: boolean | undefined }, except?: string): Promise<void> {
+  if (a.supplierRef === null || a.sameRefOk === true) return;
+  const squeeze = (ref: string | null) => ref?.replace(/\s/g, '').toLowerCase();
+  const theirs = await purchasingTx(ctx).select({ ref: goodsReceipts.supplierRef, number: goodsReceipts.number, date: goodsReceipts.businessDate,
+    owner: goodsReceipts.createdBy }).from(goodsReceipts)
+    .where(and(eq(goodsReceipts.partyId, partyId), ne(goodsReceipts.status, 'cancelled'), except === undefined ? undefined : ne(goodsReceipts.id, except)));
+  const other = theirs.find((r) => squeeze(r.ref) === squeeze(a.supplierRef));
+  if (other === undefined) return;
+  // Every receipt counts, but one the person may not read isn't named.
+  const which = ctx.can('purchasing:read', { owner: other.owner }) || ctx.can('inward:write', { owner: other.owner })
+    ? other.number ?? `a receipt draft dated ${formatDate(other.date)}` : 'another receipt';
+  const message = `This number is already on ${which}. If this is a different delivery, save again`;
+  throw new AppError('same_supplier_ref', message, [{ path: ['supplierRef'], code: 'same_supplier_ref', message }]);
 }

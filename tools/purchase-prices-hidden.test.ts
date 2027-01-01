@@ -18,6 +18,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import purchasingRoutes from '../apps/api/src/routes/purchasing.ts';
 import { listAuditTrailPage } from '../packages/lib-platform/src/audit-trail.ts';
+import { checker } from './second-person.ts';
 
 // A GSTIN belongs to one party and the test database is shared, so the letters are random too: no counter (RC-222).
 const letters = (n: number) => [...randomBytes(n)].map((b) => String.fromCharCode(65 + (b % 26))).join('');
@@ -137,7 +138,7 @@ describe.skipIf(!url || !superUrl)('purchase prices are costs', { timeout: 30_00
     const { id } = await run((ctx) => addReceipt(ctx, { orderId: at.id, businessDate: DATE, locationId: at.stores, rejectsLocationId: at.rejects,
       supplierRef: 'DC-2', notes: null, lines: [{ orderLineId: lineId, received: q('2') }] }), at.keeper);
     const rl = (await run((ctx) => getReceiptById(ctx, { id }), at.keeper)).lines[0]?.id ?? '';
-    const posted = await run((ctx) => postReceipt(ctx, { id, lines: [{ lineId: rl, batches: [{ batchNo: null, accepted: q('2'), rejected: q('0') }],
+    const posted = await run((ctx) => postReceipt(checker(ctx), { id, lines: [{ lineId: rl, batches: [{ batchNo: null, accepted: q('2'), rejected: q('0') }],
       rejectReason: null, serials: [] }] }), at.keeper);
     expect(posted.number).toMatch(/^GRN\//);
     // The books still hold the real value: the buyer reads it.
