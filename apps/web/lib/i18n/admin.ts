@@ -84,6 +84,7 @@ export const admin = {
   'admin.users.role.done': '{name} now has the {role} role',
   'admin.users.deactivate': 'Deactivate',
   'admin.users.deactivate.title': 'Deactivate {name}',
+  'admin.users.deactivate.leads': 'Open leads they hold: {n}. Hand them on in Leads first, or nobody follows them up.',
   'admin.users.deactivate.done': '{name} is deactivated and signed out everywhere',
   'admin.users.reactivate': 'Reactivate',
   'admin.users.reactivate.title': 'Reactivate {name}',
