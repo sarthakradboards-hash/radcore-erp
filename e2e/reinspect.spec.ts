@@ -89,7 +89,7 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
   // For sale again: a new order's delivery from the store offers the same chassis.
   const next = await order();
   await page.goto(`/sales/orders/${next}`);
-  await page.getByRole('navigation', { name: 'Related records' }).getByRole('link', { name: 'Delivery', exact: true }).click();
+  await page.getByRole('main').getByRole('link', { name: 'Delivery', exact: true }).click();
   await page.getByLabel('Deliver from').selectOption({ label: STORE });
   await expect(page.getByRole('checkbox', { name: new RegExp(CHASSIS) })).toBeVisible();
 });
