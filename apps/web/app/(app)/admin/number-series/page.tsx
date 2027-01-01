@@ -54,12 +54,12 @@ export default function NumberSeriesPage() {
         { header: t('admin.series.col.nextYear', { year: nextYear.label }), cell: (s) => s.prefixNextYear },
         { header: t('admin.series.col.next'), cell: (s) => s.next },
         mayWrite && { header: t('admin.users.col.actions'), cell: (s) => (
-          <>
+          <div className="kit-actions">
             {s.yearly && <button type="button" className="kit-button" onClick={() => setChanging(s)}
               aria-label={t('admin.series.changeFor', { name: s.label })}>{t('admin.series.change')}</button>}
             {s.settable && <button type="button" className="kit-button" onClick={() => setMoving(s)}
               aria-label={t('admin.series.nextFor', { name: s.label })}>{t('admin.series.next')}</button>}
-          </>
+          </div>
         ) },
       ]} />
 
