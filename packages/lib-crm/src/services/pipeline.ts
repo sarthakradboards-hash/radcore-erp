@@ -198,19 +198,20 @@ export async function heldLeads(ctx: Ctx, { owner }: In<typeof getHeldLeads>): P
 /** POST /leads/held/:owner (leads:write at `all`): all of them to one person, or back to no one. */
 export async function handOver(ctx: Ctx, { owner, to }: In<typeof handOverLeads>): Promise<Out<typeof handOverLeads>> {
   if (!ctx.can('leads:write', { owner: '' })) throw new AppError('forbidden', 'Only someone who works every lead may hand one on');
-  if (to !== null) await mayOwn(ctx, to);
+  if (to === owner) return {};
+  if (to !== null) await mayOwn(ctx, to, 'to');
   await crmTx(ctx).update(leads).set({ owner: to === null ? null : `user:${to}`, followUpToldOn: null }).where(openLeadsOf(owner));
   return {};
 }
 
 /** Refuses a new owner who doesn't exist or can't see leads. */
-async function mayOwn(ctx: Ctx, owner: string): Promise<void> {
+async function mayOwn(ctx: Ctx, owner: string, field = 'owner'): Promise<void> {
   if (await roleOf(ctx, `user:${owner}`) === undefined) {
-    throw new AppError('unknown_person', 'There is no such person', [{ path: ['owner'], code: 'unknown', message: 'Choose a person' }]);
+    throw new AppError('unknown_person', 'There is no such person', [{ path: [field], code: 'unknown', message: 'Choose a person' }]);
   }
   // A lead handed to someone who can't see leads would be lost to them and to their bell (the architect on #262).
   if (await holdsKey(ctx, owner, 'leads:read') !== true) {
-    throw new AppError('owner_cannot_see_leads', 'That person can’t see leads', [{ path: ['owner'], code: 'owner_cannot_see_leads',
+    throw new AppError('owner_cannot_see_leads', 'That person can’t see leads', [{ path: [field], code: 'owner_cannot_see_leads',
       message: 'Choose someone whose account is active and whose role sees leads' }]);
   }
 }

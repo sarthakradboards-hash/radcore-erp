@@ -348,8 +348,17 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     expect([await heldBy(raviId), await listedFor(raviId)]).toEqual([{ open: 1 }, [id]]);
     await expect(as(taker(ashaId), (ctx) => heldLeads(ctx, { owner: raviId }))).rejects.toMatchObject({ code: 'forbidden' });
     await expect(as(manager(bossId), (ctx) => handOver(ctx, { owner: raviId, to: clerk?.id ?? '' }))).rejects.toMatchObject({ code: 'owner_cannot_see_leads' });
-    await as(manager(bossId), (ctx) => handOver(ctx, { owner: raviId, to: null }));
-    expect([await heldBy(raviId), await listedFor(raviId)]).toEqual([{ open: 0 }, []]);
+    await expect(as(taker(ashaId), (ctx) => handOver(ctx, { owner: raviId, to: null }))).rejects.toMatchObject({ code: 'forbidden' });
+    // To another person: the open lead arrives, the lost one stays with whoever had it.
+    const [mira] = await owner<{ id: string }>("insert into radcore.users (email, display_name, role, status, password_hash) values ($1, 'Mira', 'sales', 'active', 'test') returning id",
+      [`${letters()}@example.test`]);
+    const lost = await newLead(sales(raviId));
+    const lostReasonId = (await as(SETUP, (ctx) => addLostReason(ctx, { label: `Held ${letters()}` }))).id;
+    await as(sales(raviId), (ctx) => moveLeadStage(ctx, { id: lost, stage: 'lost', lostReasonId }));
+    await as(manager(bossId), (ctx) => handOver(ctx, { owner: raviId, to: mira?.id ?? '' }));
+    expect([await listedFor(mira?.id ?? ''), await listedFor(raviId)]).toEqual([[id], [lost]]);
+    await as(manager(bossId), (ctx) => handOver(ctx, { owner: mira?.id ?? '', to: null }));
+    expect([await heldBy(raviId), await listedFor(raviId)]).toEqual([{ open: 0 }, [lost]]);
     await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: raviId }));
     // The owner picker offers exactly whom the hand-on accepts, only to someone who may hand leads on (RAD-109).
     const holders = (await as(manager(bossId), (ctx) => leadHolders(ctx))).items.map((p) => p.id);
