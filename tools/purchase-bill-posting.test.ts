@@ -294,6 +294,12 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     expect(await month('2026-12-01', '2026-12-31')).toEqual([['2026-12-10', true, '-130200.00']]);
   });
 
+  // Everyone's bills: the purchase key, even for one's own, doesn't open the register.
+  it('refuses the purchase register without reports:read', async () => {
+    const own = await person(['purchasing:read'], ['purchasing:read']);
+    expect(await code(run((ctx) => purchaseRegister(ctx, { from: DATE, to: DATE }), own))).toBe('forbidden');
+  });
+
   // D-105 (ADR-006 §4): a serialised line's difference lands on the units of its own receipt, not on the item by quantity.
   it('puts a bill’s price difference on its receipt’s own units, and takes it back on cancel', async () => {
     const serials = [1, 2, 3].map((n) => `SB-${n}-${tag()}`);

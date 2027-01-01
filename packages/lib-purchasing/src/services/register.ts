@@ -7,18 +7,17 @@ import { purchaseBills, purchasingTx, supplierCredits, supplierReturnDebits, sup
 import { entryDates, partyNames } from '@radcore/lib-accounts';
 import { dec, roundMoney } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
-import { and, between, eq, gte, isNotNull, lte, or, sql, type AnyColumn } from 'drizzle-orm';
+import { and, asc, between, eq, gte, isNotNull, lte, or } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { purchaseRegisterContract } from '../contract.ts';
 
-const amount = (x: AnyColumn) => sql<string>`${x}::numeric(18,2)::text`;
 const AMOUNTS = ['taxable', 'cgst', 'sgst', 'igst', 'roundOff', 'total', 'tds'] as const;
-type Amounts = Record<(typeof AMOUNTS)[number], string>;
+type Amounts = Record<(typeof AMOUNTS)[number], string | null>;
 type Doc = Amounts & { id: string; kind: 'bill' | 'debit_note' | 'credit_note'; partyId: string; gstin: string | null; supplierNumber: string | null;
   supplierDate: string | null; number: string | null; date: string; cancelEntryId: string | null };
 
 const amounts = (x: Amounts, sign: 1 | -1) =>
-  Object.fromEntries(AMOUNTS.map((k) => [k, roundMoney(dec(x[k]).times(sign))])) as Record<keyof Amounts, ReturnType<typeof roundMoney>>;
+  Object.fromEntries(AMOUNTS.map((k) => [k, roundMoney(dec(x[k] ?? '0').times(sign))])) as Record<keyof Amounts, ReturnType<typeof roundMoney>>;
 
 export async function purchaseRegister(ctx: Ctx, { from, to }: z.output<(typeof purchaseRegisterContract)['input']>):
   Promise<z.input<(typeof purchaseRegisterContract)['output']>> {
@@ -29,25 +28,27 @@ export async function purchaseRegister(ctx: Ctx, { from, to }: z.output<(typeof 
   // Dated in the range, or cancelled, whose cancellation may be. A document cancelled with no entry was never posted.
   const bills = await tx.select({ id: purchaseBills.id, partyId: purchaseBills.partyId, gstin: purchaseBills.supplierGstin,
     supplierNumber: purchaseBills.supplierInvoiceNumber, supplierDate: purchaseBills.supplierInvoiceDate, number: purchaseBills.number,
-    date: purchaseBills.businessDate, cancelEntryId: purchaseBills.cancelEntryId, taxable: amount(purchaseBills.taxable), cgst: amount(purchaseBills.cgst),
-    sgst: amount(purchaseBills.sgst), igst: amount(purchaseBills.igst), roundOff: amount(purchaseBills.roundOff), total: amount(purchaseBills.total),
-    tds: amount(purchaseBills.tds) }).from(purchaseBills)
+    date: purchaseBills.businessDate, cancelEntryId: purchaseBills.cancelEntryId, taxable: purchaseBills.taxable, cgst: purchaseBills.cgst,
+    sgst: purchaseBills.sgst, igst: purchaseBills.igst, roundOff: purchaseBills.roundOff, total: purchaseBills.total,
+    tds: purchaseBills.tds }).from(purchaseBills)
     .where(and(lte(purchaseBills.businessDate, to), or(isNotNull(purchaseBills.cancelEntryId),
       and(eq(purchaseBills.status, 'posted'), gte(purchaseBills.businessDate, from)))));
-  // A return's debit note: the GSTIN its bills printed. Its number and date are ours.
-  const debits = await tx.select({ id: supplierReturns.id, partyId: supplierReturns.partyId, gstin: sql<string | null>`min(${purchaseBills.supplierGstin})`,
+  // A return's debit note, once for each bill it debits: the GSTIN that bill printed. Its number and date are ours.
+  const debited = await tx.select({ id: supplierReturns.id, partyId: supplierReturns.partyId, gstin: purchaseBills.supplierGstin,
     number: supplierReturns.debitNoteNumber, date: supplierReturns.businessDate, cancelEntryId: supplierReturns.cancelEntryId,
-    taxable: amount(supplierReturns.taxable), cgst: amount(supplierReturns.cgst), sgst: amount(supplierReturns.sgst), igst: amount(supplierReturns.igst),
-    roundOff: amount(supplierReturns.roundOff), total: amount(supplierReturns.total) }).from(supplierReturns)
+    taxable: supplierReturns.taxable, cgst: supplierReturns.cgst, sgst: supplierReturns.sgst, igst: supplierReturns.igst,
+    roundOff: supplierReturns.roundOff, total: supplierReturns.total }).from(supplierReturns)
     .innerJoin(supplierReturnDebits, eq(supplierReturnDebits.returnId, supplierReturns.id))
     .innerJoin(purchaseBills, eq(purchaseBills.id, supplierReturnDebits.billId))
     .where(and(isNotNull(supplierReturns.total), lte(supplierReturns.businessDate, to), or(isNotNull(supplierReturns.cancelEntryId),
       and(eq(supplierReturns.status, 'posted'), gte(supplierReturns.businessDate, from)))))
-    .groupBy(supplierReturns.id);
+    .orderBy(asc(purchaseBills.supplierGstin));
+  // Each return once, with the first GSTIN printed.
+  const debits = [...new Map(debited.reverse().map((x) => [x.id, x])).values()];
   const credits = await tx.select({ id: supplierCredits.id, partyId: supplierCredits.partyId, gstin: supplierCredits.supplierGstin,
     supplierNumber: supplierCredits.noteNumber, supplierDate: supplierCredits.noteDate, date: supplierCredits.businessDate,
-    taxable: amount(supplierCredits.taxable), cgst: amount(supplierCredits.cgst), sgst: amount(supplierCredits.sgst), igst: amount(supplierCredits.igst),
-    roundOff: amount(supplierCredits.roundOff), total: amount(supplierCredits.total) }).from(supplierCredits)
+    taxable: supplierCredits.taxable, cgst: supplierCredits.cgst, sgst: supplierCredits.sgst, igst: supplierCredits.igst,
+    roundOff: supplierCredits.roundOff, total: supplierCredits.total }).from(supplierCredits)
     .where(between(supplierCredits.businessDate, from, to));
   const docs: Doc[] = [
     ...bills.map((x) => ({ ...x, kind: 'bill' as const })),
