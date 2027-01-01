@@ -20,7 +20,9 @@ export const captureLead = sessionContract('POST', '/leads', 'leads:write', {
   input: z.object({ phone: phoneString(), name: z.string().trim().min(1).max(120).optional(), email: emailString().optional(),
     source: z.enum(['manual', 'walk_in']),
     // A source leads:setup added for this channel, picked at capture (M3-06); else the channel's own.
-    sourceId: idString().optional() }),
+    sourceId: idString().optional(),
+    /** The model or product they want (D-010). */
+    modelWanted: z.string().trim().min(1).max(120).optional() }),
   output: z.object({ id: idString().optional(), repeat: z.boolean() }), errors: ['unknown_source'],
 });
 
@@ -40,7 +42,7 @@ export const getLead = sessionContract('GET', '/leads/:id', 'leads:read', {
   input: z.object({ id: idString() }),
   output: piiRecord('leads', z.object({
     id: idString(), name: z.string().nullable(), phone: pii(z.string(), 'last4'), email: pii(z.string().nullable()),
-    owner: principalOut.nullable(), followUpOn: dateString().nullable(), notes: z.string().nullable(), stage,
+    owner: principalOut.nullable(), followUpOn: dateString().nullable(), notes: z.string().nullable(), modelWanted: z.string().nullable(), stage,
     lostReasonId: idString().nullable(), value: moneyString().nullable(), score: score.nullable(), planId: idString().nullable(),
     // The party in Masters it became when it was quoted (RAD-229).
     partyId: idString().nullable(),
@@ -48,8 +50,8 @@ export const getLead = sessionContract('GET', '/leads/:id', 'leads:read', {
     // When the customer opted out of WhatsApp (RAD-198), if they have; a quick reply is then refused.
     optedOutAt: momentString().nullable(),
     enquiries: z.array(z.object({ source: z.enum(LEAD_SOURCES), message: z.string().nullable(), receivedAt: momentString() })),
-    activities: z.array(z.object({ kind: z.enum(['follow_up', 'quick_reply', 'stage']), stage: stage.nullable(),
-      note: z.string().nullable(), at: momentString(), by: principalOut })),
+    activities: z.array(z.object({ kind: z.enum(['follow_up', 'quick_reply', 'stage', 'owner']), stage: stage.nullable(),
+      note: z.string().nullable(), subject: z.string().nullable(), at: momentString(), by: principalOut })),
   }), { seenWith: 'leads:contact' }),
 });
 
@@ -82,6 +84,8 @@ export const getLeadLists = sessionContract('GET', '/lead-lists', 'leads:read', 
     lostReasons: z.array(lostReason.extend({ id: idString(), active })),
     plans: z.array(plan.extend({ id: idString(), active, steps: z.array(planStep.extend({ step: z.number().int() })) })),
     quickReplies: z.array(reply.extend({ id: idString(), active })),
+    // The sources leads:setup added, switched on, for the capture screens' picker (D-010).
+    sources: z.array(z.object({ id: idString(), name: z.string(), channel: z.enum(['manual', 'walk_in']) })),
   }),
 });
 
@@ -114,7 +118,8 @@ export const updateQuickReply = sessionContract('PUT', '/lead-lists/quick-replie
 export const updateLead = sessionContract('PATCH', '/leads/:id', 'leads:write', {
   input: z.object({ id: idString(), name: z.string().trim().min(1).max(120).nullable().optional(),
     email: emailString().nullable().optional(), value: moneyString().nullable().optional(), score: score.nullable().optional(),
-    notes: z.string().trim().min(1).max(2000).nullable().optional(), followUpOn: dateString().nullable().optional() }),
+    notes: z.string().trim().min(1).max(2000).nullable().optional(), followUpOn: dateString().nullable().optional(),
+    modelWanted: z.string().trim().min(1).max(120).nullable().optional() }),
   output: z.object({}), errors: ['lead_taken', 'past_follow_up'],
 });
 

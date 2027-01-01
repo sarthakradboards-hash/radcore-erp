@@ -1,5 +1,5 @@
 // The period lock and year close (M5-09, RAD-157; ADR-009 §6, §9), re-exported by ./contract. Under books:lock, with a
-// move back or a reopen approved by someone else holding books:unlock (D-06). Like every contract file it imports only
+// reopen approved by someone else holding books:unlock (D-06; a month's lock moves either way alone, D-104). Like every contract file it imports only
 // zod and lib-common (D5).
 import { dateString, idString, momentString, principalOut, reason, sessionContract } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
@@ -22,12 +22,12 @@ export const getPeriodContract = sessionContract('GET', '/books/period', 'books:
   }),
 });
 
-/** POST /books/period/lock (books:lock): moves the lock forward to `through`, a day before today. It waits for the
- * postings in flight (RC-163). A move back is a request (POST /books/period/unlock-requests). */
+/** POST /books/period/lock (books:lock): moves the lock to `through`, a day before today, forward or back (D-104). It
+ * waits for the postings in flight (RC-163), and refuses `lock_moved` unless `was`, the lock the person saw, still stands. A closed year is reopened by request (POST /books/period/unlock-requests). */
 export const lockPeriodContract = sessionContract('POST', '/books/period/lock', 'books:lock', {
-  input: z.object({ through: dateString(), reason: reason() }),
+  input: z.object({ through: dateString(), was: dateString().nullable(), reason: reason() }),
   output: z.object({ lockedThrough: dateString() }),
-  errors: ['lock_in_future', 'lock_not_forward'],
+  errors: ['lock_in_future', 'lock_not_forward', 'lock_moved', ...UNLOCK],
 });
 
 /** POST /books/period/unlock-requests (books:lock): asks to move the lock back to `through` (`move_back`), or to reopen
