@@ -84,6 +84,7 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/period', label: 'books.nav.period', perm: 'books:lock', menu: 'menu.config' },
   { href: '/accounts/period/approvals', label: 'books.nav.unlocks', perm: 'books:unlock', menu: 'menu.approvals' },
   { href: '/accounts/expense-categories', label: 'books.nav.expenseCategories', perm: 'journal:read', also: 'expenses:read', menu: 'menu.config' },
+  { href: '/accounts/agents', label: 'books.nav.agents', perm: 'agents:read', menu: 'menu.config' },
   { href: '/accounts/vyapar', label: 'books.nav.vyapar', perm: 'migration:write', also: 'import_files:write', menu: 'menu.config' },
   { href: '/accounts/vyapar/opening', label: 'books.nav.opening', perm: 'reports:read', menu: 'menu.config' },
   { href: '/accounts/vyapar/documents', label: 'books.nav.openDocuments', perm: 'reports:read', menu: 'menu.config' },
