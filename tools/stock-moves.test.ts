@@ -3,16 +3,18 @@
 // then its documents, each in a committed transaction, as the routes run them. Counts and adjustments are approved by
 // someone else, whose account is made before the test's requests (approver_too_new).
 import { randomBytes, randomUUID } from 'node:crypto';
+import { locations, stockTransfers, stockTx } from '@radcore/db/stock';
 import { addParty, JOURNAL_SERIES, journalEntryById, journalPage, openFinancialYear } from '@radcore/lib-accounts';
 import { quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
-import { AppError, approvedFor, decideApproval, loadConfig, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, loadConfig, requestApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addAdjustment, addCategory, addCount, addItem, addPlace, addTransfer, ADJUSTMENT_SERIES, adjustmentApprovalSpec, askAdjustmentApproval, askCountApproval,
-  cancelAdjustmentNow, cancelTransferNow, dropTransfer, requalifyTransfer, countApprovalSpec, getAdjustmentById, getCountById, getTransferById, transferApprovalSpec,
+  cancelAdjustmentNow, cancelTransferNow, dropTransfer, requalifyTransfer, countApprovalSpec, getAdjustmentById, getCountById, getTransferById,
 } from '@radcore/lib-stock';
 import { getStockAdjustment, getStockCount, getStockTransfer } from '@radcore/lib-stock/contract';
 import { testSettings } from '@radcore/test-helpers';
+import { eq } from 'drizzle-orm';
 import pg from 'pg';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
@@ -39,8 +41,7 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     await su.end();
   });
   const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
-  const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = staff, settings?: Settings) =>
-    runInTransaction(db, WRITE, as, randomUUID(), (ctx) => fn(settings === undefined ? ctx : { ...ctx, settings }));
+  const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = staff) => runInTransaction(db, WRITE, as, randomUUID(), fn);
   /** A person who approves, committed before any request they decide. */
   const approver = async (): Promise<Principal> => {
     const { rows } = await pool.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
@@ -63,7 +64,11 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
         // A job work place is a job worker's own (ADR-008 §11, RAD-142).
         const partyId = kind !== 'job_work' ? null : (await addParty(ctx, { name: `Job worker ${tag()}`, kinds: ['supplier'], gstin: null, pan: null,
           composition: false, stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id;
-        places.push((await addPlace(ctx, { code: `L${tag()}`, name: `${kind} ${tag()}`, kind, partyId })).id);
+        // A franchisee place can no longer be made (D-053): an old one is stood in for by changing a store's kind.
+        const old = kind === 'franchisee';
+        const { id } = await addPlace(ctx, { code: `L${tag()}`, name: `${kind} ${tag()}`, kind: old ? 'store' : kind, partyId });
+        if (old) await stockTx(ctx).update(locations).set({ kind }).where(eq(locations.id, id));
+        places.push(id);
       }
       await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId, locationId: places[0] ?? '',
         qty: q(o.stock), rate: unitPriceString().parse(o.rate), batches: (o.batches ?? [{ batchNo: 'B1', qty: o.stock }]).map((b) => ({ batchNo: b.batchNo, qty: q(b.qty) })),
@@ -99,7 +104,7 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
       lines: [line(at.itemId, '1', at.batchId, [serials[3] ?? ''])] }));
     const unit = (await pool.query<{ location_id: string; condition: string; ownership: string }>(
       'select location_id, condition, ownership from radcore.units where item_id = $1 and serial_no = $2', [at.itemId, serials[3]])).rows[0];
-    expect([t.number?.startsWith('ST/'), t.approval]).toEqual([true, null]);
+    expect(t.number?.startsWith('ST/')).toBe(true);
     expect(await entryOf(t.id, 'stock_transfer')).toEqual(['Stock in Hand 0.00 61250.00', 'Stock in Hand 61250.00 0.00']);
     expect([unit, await onHand(at.itemId, stores), await onHand(at.itemId, demo)]).toEqual([{ location_id: demo, condition: 'demo', ownership: 'ours' },
       { qty: '3', value: '183750.00' }, { qty: '1', value: '61250.00' }]);
@@ -194,6 +199,25 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
       .toEqual([{ ownership: 'ours', chassis_no: `CH-${serial}` }]);
   });
 
+  // A unit found again is worth what it cost, before approval and after, not the place's average (D-105).
+  it('previews and posts a found unit at its own last cost', async () => {
+    const boss = await approver();
+    const [serial, other] = [`S-${tag()}`, `S-${tag()}`];
+    const at = await setup(['store'], { stock: '1', rate: '61250', serials: [serial] });
+    const [store] = at.places as [string];
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: at.itemId,
+      locationId: store, qty: q('1'), rate: unitPriceString().parse('40000'), batches: [{ batchNo: 'B2', qty: q('1') }], units: [{ serialNo: other }] }] }));
+    const drafted = async (direction: 'in' | 'out') => (await run((ctx) => addAdjustment(ctx, { locationId: store, businessDate: DATE, reason: 'Test',
+      lines: [{ itemId: at.itemId, direction, qty: q('1'), condition: direction === 'in' ? 'new' : null,
+        batches: direction === 'in' ? [] : [{ batchId: at.batchId, qty: q('1') }], serials: [{ serialNo: serial, chassisNo: null }] }] }))).id;
+    const approve = async (id: string) => decide(adjustmentApprovalSpec, boss, await run((ctx) => askAdjustmentApproval(ctx, { id })));
+    await approve(await drafted('out'));
+    const found = await drafted('in');
+    expect((await run((ctx) => getAdjustmentById(ctx, { id: found }), boss)).lines[0]?.value).toBe('61250.00');
+    await approve(found);
+    expect(await onHand(at.itemId, store)).toEqual({ qty: '2', value: '101250.00' });
+  });
+
   // auditor-2 on #339: a serialised adjustment names a serial for each unit, and a found one its condition, as a draft.
   it('refuses a draft adjustment short of serials (serials_mismatch) or a found unit with no condition (condition_required)', async () => {
     const at = await setup(['store'], { stock: '2', rate: '61250', serials: [`S-${tag()}`, `S-${tag()}`] });
@@ -216,24 +240,6 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, outs: [{ itemId: hy.itemId,
       locationId: hy.places[0] as string, qty: q('1'), sourceLineId: randomUUID(), batches: [{ batchId: hy.batchId, qty: q('1') }], units: [{ serialNo: held }] }] }));
     expect([inStock, await found(held)]).toEqual(['serial_elsewhere', 'serial_sold']);
-  });
-
-  // backend's owner read on #367: approvedFor answers only records with an approved request, not one pending, refused
-  // or superseded (its draft thrown away), and nothing for no ids.
-  it('names only the approved transfers (approvedFor)', async () => {
-    const boss = await approver();
-    const at = await setup(['stores', 'franchisee'], { stock: '4', rate: '100' });
-    const [stores, franchisee] = at.places as [string, string];
-    const on = new Settings([{ key: 'stock.franchisee_transfer_approval', value: true }]);
-    const send = () => run((ctx) => addTransfer(ctx, { fromId: stores, toId: franchisee, businessDate: DATE, reason: 'Test',
-      lines: [line(at.itemId, '1', at.batchId)] }), staff, on);
-    const [approved, pending, refused, dropped] = [await send(), await send(), await send(), await send()];
-    await decide(transferApprovalSpec, boss, approved.approval ?? { id: '', versionHash: '' });
-    await run((ctx) => decideApproval(ctx, transferApprovalSpec, refused.approval?.id ?? '', { decision: 'reject', reason: 'Not this week' }), boss);
-    await run((ctx) => dropTransfer(ctx, { id: dropped.id }));
-    const named = await run((ctx) => approvedFor(ctx, transferApprovalSpec, [approved.id, pending.id, refused.id, dropped.id]));
-    const none = await run((ctx) => approvedFor(ctx, transferApprovalSpec, []));
-    expect([[...named], none.size]).toEqual([[approved.id], 0]);
   });
 
   // The architect on RAD-144: a found unit of an item that has never come in anywhere is valued at its purchase price,
@@ -284,14 +290,14 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
       reason: 'Inspected again: only the packaging was damaged', condition: 'used', lines: [line(at.itemId, '1', at.batchId, [serial])] }), qc);
     const unitOf = async () => (await pool.query<{ location_id: string; condition: string }>(
       'select location_id, condition from radcore.units where item_id = $1 and serial_no = $2', [at.itemId, serial])).rows[0];
-    // Into a franchisee's store it's refused: QC first into our own, then a plain transfer with its approval (#372).
+    // Into a franchisee's store it's refused: stock for a franchise is sold (D-053).
     const refused = [await code(requalify(store, demo)), await code(requalify(rejects, demo)), await code(requalify(rejects, franchisee)),
       await code(run((ctx) => addTransfer(ctx, { fromId: rejects, toId: store, businessDate: DATE, reason: 'Back to selling',
         lines: [line(at.itemId, '1', at.batchId, [serial])] })))];
     const done = await requalify(rejects, store);
     const passed = [await unitOf(), (await run((ctx) => getTransferById(ctx, { id: done.id }))).requalified, await onHand(at.itemId, store)];
     await run((ctx) => cancelTransferNow(ctx, { id: done.id, businessDate: DATE, reason: 'Passed in error' }));
-    expect(refused).toEqual(['not_a_rejects_place', 'place_not_sellable', 'requalify_to_own_place', 'needs_qc']);
+    expect(refused).toEqual(['not_a_rejects_place', 'place_not_sellable', 'sell_to_franchise', 'needs_qc']);
     expect(done.number).toMatch(/^ST\//);
     expect(passed).toEqual([{ location_id: store, condition: 'used' }, 'used', { qty: '1', value: '61250.00' }]);
     expect([await unitOf(), await onHand(at.itemId, rejects)]).toEqual([{ location_id: rejects, condition: 'new' }, { qty: '1', value: '61250.00' }]);
@@ -327,28 +333,29 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     }
   });
 
-  // Sarthak's setting: into a franchisee's store, off posts at once; on, it waits for someone else's approval.
-  it('waits for approval into a franchisee only while stock.franchisee_transfer_approval is on', async () => {
-    const boss = await approver();
-    const at = await setup(['stores', 'franchisee'], { stock: '3', rate: '100' });
-    const [stores, franchisee] = at.places as [string, string];
-    const send = (on: boolean) => run((ctx) => addTransfer(ctx, { fromId: stores, toId: franchisee, businessDate: DATE, reason: 'To the franchisee',
-      lines: [line(at.itemId, '1', at.batchId)] }), staff, new Settings([{ key: 'stock.franchisee_transfer_approval', value: on }]));
-    const off = await send(false);
-    const waiting = await send(true);
-    // With the setting on, a transfer to any other place still posts at once (§15).
-    const [, , other] = (await setup(['stores', 'franchisee', 'store'], { stock: '1', rate: '100' })).places;
-    const plain = await run((ctx) => addTransfer(ctx, { fromId: stores, toId: other ?? '', businessDate: DATE, reason: 'To the floor',
-      lines: [line(at.itemId, '1', at.batchId)] }), staff, new Settings([{ key: 'stock.franchisee_transfer_approval', value: true }]));
-    const before = await onHand(at.itemId, franchisee);
-    const own = await code(decide(transferApprovalSpec, staff, waiting.approval ?? { id: '', versionHash: '' }));
-    await decide(transferApprovalSpec, boss, waiting.approval ?? { id: '', versionHash: '' });
-    const after = await run((ctx) => getTransferById(ctx, { id: waiting.id }));
-    // A posted transfer shows the approval it was posted by; one posted at once shows none (auditor-2 on #339).
-    const shown = [(await run((ctx) => getTransferById(ctx, { id: off.id }))).approval, after.approval];
-    expect([off.number?.startsWith('ST/'), off.approval, waiting.number, before, own, after.status, after.number?.startsWith('ST/'),
-      plain.number?.startsWith('ST/'), plain.approval, shown]).toEqual([true, null, null, { qty: '1', value: '100.00' }, 'own_request', 'posted', true,
-      true, null, ['none', 'approved']]);
+  // D-053: stock for a franchise is sold. Nothing goes into such a place; what's there can still come out.
+  it('refuses a transfer into a franchisee’s place (sell_to_franchise), and posts one out of it', async () => {
+    const at = await setup(['franchisee', 'store'], { stock: '3', rate: '100' });
+    const [franchisee, store] = at.places as [string, string];
+    const send = (fromId: string, toId: string) => run((ctx) => addTransfer(ctx, { fromId, toId, businessDate: DATE, reason: 'Moved back',
+      lines: [line(at.itemId, '1', at.batchId)] }));
+    const out = await send(franchisee, store);
+    expect([out.number.startsWith('ST/'), await code(send(store, franchisee)), await onHand(at.itemId, franchisee)])
+      .toEqual([true, 'sell_to_franchise', { qty: '2', value: '200.00' }]);
+  });
+
+  // A draft left from when a franchisee transfer waited for approval: deleting it closes its request.
+  it('closes the waiting request of an old draft as it is deleted', async () => {
+    const [from, to] = (await setup(['stores', 'franchisee'], { stock: '1', rate: '100' })).places as [string, string];
+    const old = { kind: 'stock-transfer', table: 'stock_transfers', version: async () => ({}), approved: async () => {} };
+    const id = await run(async (ctx) => {
+      const [row] = await stockTx(ctx).insert(stockTransfers).values({ fromId: from, toId: to, businessDate: DATE, reason: 'Old' })
+        .returning({ id: stockTransfers.id });
+      await requestApproval(ctx, old, row?.id ?? '');
+      return row?.id ?? '';
+    });
+    await run((ctx) => dropTransfer(ctx, { id }));
+    expect((await pool.query('select status from radcore.approvals where record_id = $1', [id])).rows).toEqual([{ status: 'superseded' }]);
   });
 
   // F14, RC-123: a count lists the pads twice (two shelves); they're one line; nothing posts until someone else approves.

@@ -60,7 +60,7 @@ function JobQueue() {
         show={show} onShow={(s) => chooseInUrl({ stage: s })} all={t('jobs.queue.all')} statuses={OPEN_JOB_STATUSES} name={status}
         counts={q.data === undefined ? undefined : Object.fromEntries(q.data.counts.map((c) => [c.status, c.n]))}
         add={{ may: 'jobs:intake', href: '/workshop/jobs/new', label: t('jobs.new') }}
-        actions={<ViewSwitch on="list" list="/workshop/jobs" board="/workshop/jobs/board" />} columns={columns} empty={t('jobs.queue.empty')}
+        views={<ViewSwitch on="list" list="/workshop/jobs" board="/workshop/jobs/board" />} columns={columns} empty={t('jobs.queue.empty')}
         list={wholeList(q, (d) => d.jobs.filter((j) => show === 'all' || j.status === show))}
         narrowed={overdueOnly} onUnnarrow={() => chooseInUrl({ show: undefined })}
         tools={<span className="admin-choices"><button type="button" className="kit-button" aria-pressed={overdueOnly}

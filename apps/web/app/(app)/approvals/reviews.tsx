@@ -17,7 +17,7 @@ import { KINDS as STOCK, Review as StockReview } from '../stock/approvals/review
 import type { Row } from './about.tsx';
 
 const [order, delivery, invoice, credit] = SALES;
-const [count, adjustment, transfer] = STOCK;
+const [count, adjustment] = STOCK;
 
 const REVIEWS: Partial<Record<string, (request: Row) => ReactNode>> = {
   overrideOrder: (r) => <SalesReview kind={order} request={r} />,
@@ -26,7 +26,6 @@ const REVIEWS: Partial<Record<string, (request: Row) => ReactNode>> = {
   creditNote: (r) => <SalesReview kind={credit} request={r} />,
   purchaseOrder: (r) => <PurchaseReview request={r} />,
   purchaseBill: (r) => <BillReview request={r} />,
-  stockTransfer: (r) => <StockReview kind={transfer} request={r} />,
   stockCount: (r) => <StockReview kind={count} request={r} />,
   stockAdjustment: (r) => <StockReview kind={adjustment} request={r} />,
   expenseCash: (r) => <ExpenseReview request={r} />,
@@ -42,7 +41,7 @@ const REVIEWS: Partial<Record<string, (request: Row) => ReactNode>> = {
 /** Where the record itself is, for the kinds that have a page of their own. */
 const RECORDS: Partial<Record<string, (id: string) => string>> = {
   overrideOrder: order.href, overrideDelivery: delivery.href, overrideInvoice: invoice.href, creditNote: credit.href,
-  stockTransfer: transfer.href, stockCount: count.href, stockAdjustment: adjustment.href,
+  stockCount: count.href, stockAdjustment: adjustment.href,
   purchaseOrder: (id) => `/purchases/orders/${id}`, purchaseBill: (id) => `/purchases/bills/${id}`,
   expenseCash: (id) => `/accounts/expenses/${id}`, cashLimit: (id) => `/accounts/payments/${id}`,
   supplierPayment: (id) => `/accounts/payments/${id}`,

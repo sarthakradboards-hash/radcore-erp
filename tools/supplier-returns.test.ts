@@ -15,9 +15,11 @@ import {
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { getSupplierReturn } from '@radcore/lib-purchasing/contract';
 import pg from 'pg';
+import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { renameItem } from './rename-item.ts';
+import { checker } from './second-person.ts';
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -88,7 +90,7 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
       const { id } = await run((ctx) => addReceipt(ctx, { orderId: made.poId, businessDate: DATE, locationId: made.stores,
         rejectsLocationId: made.rejects, supplierRef: null, notes: null, lines: [{ orderLineId: made.poLineId, received: q(qty) }] }), staff);
       const lineId = (await run((ctx) => getReceiptById(ctx, { id }), staff)).lines[0]?.id ?? '';
-      await run((ctx) => postReceipt(ctx, { id, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q(String(accepted.length)),
+      await run((ctx) => postReceipt(checker(ctx), { id, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q(String(accepted.length)),
         rejected: q(String(rejected.length)) }], rejectReason: rejected.length > 0 ? 'Dented panel' : null,
         serials: [...accepted.map((s) => ({ serialNo: s, chassisNo: plate(s), batchNo: 'L1', rejected: false })),
           ...rejected.map((s) => ({ serialNo: s, chassisNo: plate(s), batchNo: 'L1', rejected: true }))] }] }), staff);
@@ -157,7 +159,7 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
       const { id } = await addReceipt(ctx, { orderId: poId, businessDate: DATE, locationId: at.stores, rejectsLocationId: at.rejects,
         supplierRef: null, notes: null, lines: [{ orderLineId, received: q('1') }] });
       const lineId = (await getReceiptById(ctx, { id })).lines[0]?.id ?? '';
-      await postReceipt(ctx, { id, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q('0'), rejected: q('1') }], rejectReason: 'Scratched',
+      await postReceipt(checker(ctx), { id, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q('0'), rejected: q('1') }], rejectReason: 'Scratched',
         serials: [{ serialNo: sB, chassisNo: null, batchNo: 'L1', rejected: true }] }] });
       return { lineId };
     }, at.staff);
@@ -234,6 +236,24 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
     await run((ctx) => postReturn(ctx, { id: again }), at.staff);
     const o = await order(at);
     expect([o.status, o.closedReason]).toEqual(['closed', 'No replacement coming']);
+  });
+
+  // D-036: accepted on arrival, sold, then brought back by the customer into Rejected: it may go back to its supplier, once.
+  it('sends back a unit the customer returned, and not a second time', async () => {
+    const at = await received();
+    const serialNo = at.serials[0];
+    const moved = { itemId: at.itemId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], units: [{ serialNo }] };
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+      outs: [{ ...moved, locationId: at.stores, sourceLineId: randomUUID() }] }), at.staff);
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+      ins: [{ ...moved, locationId: at.rejects, rate: unitPriceString().parse('62000'), unitEvent: 'returned' }] }), at.staff);
+    const send = async () => {
+      const { id } = await draft(at, { serials: [serialNo] });
+      await run((ctx) => postReturn(ctx, { id }), at.staff);
+    };
+    expect(await code(send())).toBe('ok');
+    expect(await unit(serialNo)).toMatchObject({ ownership: 'gone', location_id: null });
+    expect(await code(send())).not.toBe('ok');
   });
 
   // §8: each line is its own receipt line's, its supplier's, from a rejects place, never more than came in on it less what

@@ -88,7 +88,7 @@ describe.skipIf(!url)('revaluations and sellable stock', () => {
   });
 
   it('answers where an item is on hand at sellable places only, leaving out rejects, demo and places at nothing', async () => {
-    const at = await setup({ stores: '2', store: '1', rejected: '1', demo: '1', franchisee: '0' });
+    const at = await setup({ stores: '2', store: '1', rejected: '1', demo: '1' });
     // The store's one goes out again, from its batch, so it holds nothing.
     const batchId = (await pool.query<{ id: string }>('select id from radcore.batches where item_id = $1 limit 1', [at.itemId])).rows[0]?.id ?? null;
     await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
