@@ -341,9 +341,9 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     const { id } = await book(line.orderLineId, booked, '10000');
     await run((ctx) => cancelBookingNow(ctx, { id, businessDate: DATE, reason: 'Customer changed mind' }));
     await run((ctx) => changeOrder(ctx, { id: line.orderId, partyId: at.partyId, businessDate: DATE, notes: null,
-      lines: [{ itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('69000'), discountPercent: percentString({ max: '100' }).parse('0') }] }));
+      lines: [{ itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('71000'), discountPercent: percentString({ max: '100' }).parse('0') }] }));
     const [kept] = (await su.query<{ id: string; rate: string }>('select id, rate from radcore.sales_order_lines where order_id = $1', [line.orderId])).rows;
-    expect([kept?.id, Number(kept?.rate)]).toEqual([line.orderLineId, 69000]);
+    expect([kept?.id, Number(kept?.rate)]).toEqual([line.orderLineId, 71000]);
   });
 
   it('cancels with a reason: the unit is free, the lead is interested and due today, unless it has another live booking (RC-127)', async () => {
