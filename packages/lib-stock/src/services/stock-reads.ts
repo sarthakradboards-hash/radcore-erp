@@ -4,7 +4,7 @@
 import { after, batches, items, locations, searchWords, stockMovementBatches, stockMovements, stockTx, unitEvents, units } from '@radcore/db/stock';
 import { dec, type In, indiaDate, LOCATION_KIND_CODES, type Out, roundMoney, roundRate, UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS } from '@radcore/lib-common';
 import { type Ctx, cursorOf, found, pageRows } from '@radcore/lib-platform';
-import { and, asc, eq, inArray, isNull, like, lte, ne, ne, or, sum as total, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, like, lte, ne, or, sum as total, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getStockUnit, listStockOnHand, listStockUnits, stockValuationContract } from '../contract.ts';
 import { chassisKey, serialKey } from '../engine/units.ts';

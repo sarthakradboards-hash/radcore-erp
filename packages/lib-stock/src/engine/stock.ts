@@ -16,7 +16,7 @@
 import {
   batches, stockMovementBatches, stockMovements, stockPositions, stockTx, unitEvents,
 } from '@radcore/db/stock';
-import { holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
+import { holdPeriod, postEntry } from '@radcore/lib-accounts';
 import { dec, roundMoney, roundQty, roundRate, type Money, type Quantity, type Rate } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
 import {
@@ -252,7 +252,7 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
     await write({ itemId: i.itemId, locationId: i.locationId, sourceLineId: i.sourceLineId, direction: 'in', qty: i.qty,
       value, rate: roundRate(values === null ? i.rate : dec(value).div(dec(i.qty))) }, rows);
     for (const [n, u] of (i.units ?? []).entries()) events.push({ ...unitIn(i, u, lastId(), rows), value: values?.[n] });
-    const change = values === null ? revaluation(before, i.qty, i.rate, value) : '0';
+    const change = values === null ? revaluation(before, i.qty, i.rate, value) : roundMoney('0');
     if (!dec(change).isZero()) {
       await write({ itemId: i.itemId, locationId: i.locationId, sourceLineId: i.sourceLineId, direction: 'revalue', qty: NO_UNITS, value: change }, []);
     }
