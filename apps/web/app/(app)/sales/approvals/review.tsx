@@ -121,8 +121,10 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   const words = kind.key === 'credit' ? 'credit' : kind.key === 'swap' ? 'swap' : 'override';
   const headingId = useId();
   // Nothing is approved unseen: Approve waits for the document whose lines and figures show here, and one that can't be
-  // opened can still be rejected. Each kind's first refresh is that read.
-  const unread = !onScreen(useApiQuery(kind.refresh[0], { id: request.recordId }));
+  // opened can still be rejected. Each kind's first refresh is that read; a swap shows what came with the request, and its
+  // record is the request itself, so there is no document to read.
+  const doc = useApiQuery(kind.refresh[0], { id: request.recordId }, { enabled: kind.key !== 'swap' });
+  const unread = kind.key !== 'swap' && !onScreen(doc);
   useFocusWhenGone(a !== undefined && !a.changed && a.blocked === null && !unread, heading);
   if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
@@ -133,7 +135,8 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
       {a.changed ? <p role="alert" className="kit-form-alert">{t('sales.approvals.changed')}</p> : null}
       {a.blocked === null ? null : <p role="alert" className="kit-form-alert">{a.blocked}</p>}
       {credit ? <><p>{t('sales.approvals.credit.note')}</p><CreditFigures id={a.recordId} /><CreditLines id={a.recordId} /></>
-        : swap === undefined ? <Override kind={kind.key as 'order' | 'delivery' | 'invoice'} id={a.recordId} version={a.version} changed={a.changed} blocked={a.blocked !== null} /> : (
+        : kind.key !== 'swap' ? <Override kind={kind.key as 'order' | 'delivery' | 'invoice'} id={a.recordId} version={a.version} changed={a.changed} blocked={a.blocked !== null} />
+        : swap == null ? null : (
           <dl className="admin-facts">
             <dt>{t('sales.approvals.swap.wrong')}</dt><dd>{swap.serialOut}</dd>
             <dt>{t('sales.approvals.swap.right')}</dt><dd>{swap.serialIn}</dd>
