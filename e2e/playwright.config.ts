@@ -59,7 +59,7 @@ const WEBKIT = [
   'new-document',
   'table-fit',
 ];
-const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${specs.join('|')})\\.spec\\.ts$`);
+const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${[...specs, 'o[0-9]+'].join('|')})\\.spec\\.ts$`);
 
 export default defineConfig({
   testDir: '.',
