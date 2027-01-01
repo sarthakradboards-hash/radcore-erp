@@ -346,41 +346,32 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     const [clerk] = await owner<{ id: string }>("insert into radcore.users (email, display_name, role, status, password_hash) values ($1, 'Clerk', 'accounts', 'active', 'test') returning id", [`${letters()}@example.test`]);
     const [gone] = await owner<{ id: string }>("insert into radcore.users (email, display_name, role, status, password_hash) values ($1, 'Gone', 'sales', 'disabled', 'test') returning id", [`${letters()}@example.test`]);
     for (const to of [clerk?.id ?? '', gone?.id ?? '']) { await expect(as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: to }))).rejects.toMatchObject({ code: 'owner_cannot_see_leads' }); }
-    await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: raviId }));
-    expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: `user:${raviId}` }]);
+    await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: raviId })); expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: `user:${raviId}` }]);
     // Counted and handed over by owner, whatever their role is today, and listed by person (RAD-278, D-080).
-    const heldBy = (p: string) => as(manager(bossId), (ctx) => heldLeads(ctx, { owner: p }));
-    const listedFor = async (p: string) => (await as(manager(bossId), (ctx) => listLeadsPage(ctx, { limit: 200, filter: { owner: p } }))).items.map((l) => l.id);
+    const heldBy = (p: string) => as(manager(bossId), (ctx) => heldLeads(ctx, { owner: p })); const listedFor = async (p: string) => (await as(manager(bossId), (ctx) => listLeadsPage(ctx, { limit: 200, filter: { owner: p } }))).items.map((l) => l.id);
     expect([await heldBy(raviId), await listedFor(raviId)]).toEqual([{ open: 1 }, [id]]);
     await expect(as(taker(ashaId), (ctx) => heldLeads(ctx, { owner: raviId }))).rejects.toMatchObject({ code: 'forbidden' });
-    await expect(as(manager(bossId), (ctx) => handOver(ctx, { owner: raviId, to: clerk?.id ?? '' }))).rejects.toMatchObject({ code: 'owner_cannot_see_leads' });
-    await expect(as(taker(ashaId), (ctx) => handOver(ctx, { owner: raviId, to: null }))).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(as(manager(bossId), (ctx) => handOver(ctx, { owner: raviId, to: clerk?.id ?? '' }))).rejects.toMatchObject({ code: 'owner_cannot_see_leads' }); await expect(as(taker(ashaId), (ctx) => handOver(ctx, { owner: raviId, to: null }))).rejects.toMatchObject({ code: 'forbidden' });
     const [mira] = await owner<{ id: string }>("insert into radcore.users (email, display_name, role, status, password_hash) values ($1, 'Mira', 'sales', 'active', 'test') returning id", [`${letters()}@example.test`]);
     const lost = await newLead(sales(raviId)); const lostReasonId = (await as(SETUP, (ctx) => addLostReason(ctx, { label: `Held ${letters()}` }))).id; await as(sales(raviId), (ctx) => moveLeadStage(ctx, { id: lost, stage: 'lost', lostReasonId }));
-    await as(manager(bossId), (ctx) => handOver(ctx, { owner: raviId, to: mira?.id ?? '' })); await as(manager(bossId), (ctx) => handOver(ctx, { owner: mira?.id ?? '', to: mira?.id ?? '' }));
-    expect([await listedFor(mira?.id ?? ''), await listedFor(raviId)]).toEqual([[id], [lost]]);
-    await as(manager(bossId), (ctx) => handOver(ctx, { owner: mira?.id ?? '', to: null }));
-    expect([await heldBy(raviId), await listedFor(raviId)]).toEqual([{ open: 0 }, [lost]]);
+    await as(manager(bossId), (ctx) => handOver(ctx, { owner: raviId, to: mira?.id ?? '' })); await as(manager(bossId), (ctx) => handOver(ctx, { owner: mira?.id ?? '', to: mira?.id ?? '' })); expect([await listedFor(mira?.id ?? ''), await listedFor(raviId)]).toEqual([[id], [lost]]);
+    await as(manager(bossId), (ctx) => handOver(ctx, { owner: mira?.id ?? '', to: null })); expect([await heldBy(raviId), await listedFor(raviId)]).toEqual([{ open: 0 }, [lost]]);
     await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: raviId }));
     // The owner picker offers exactly whom the hand-on accepts, only to someone who may hand leads on (RAD-109).
-    const holders = (await as(manager(bossId), (ctx) => leadHolders(ctx))).items.map((p) => p.id);
-    expect([raviId, clerk?.id ?? '', gone?.id ?? '', bossId].map((p) => holders.includes(p))).toEqual([true, false, false, false]);
+    const holders = (await as(manager(bossId), (ctx) => leadHolders(ctx))).items.map((p) => p.id); expect([raviId, clerk?.id ?? '', gone?.id ?? '', bossId].map((p) => holders.includes(p))).toEqual([true, false, false, false]);
     await expect(as(taker(ashaId), (ctx) => leadHolders(ctx))).rejects.toMatchObject({ code: 'forbidden' });
     // And a lead answers its owner as a person, by name, in the list and on its page.
     const [ravi] = await owner<{ display_name: string }>('select display_name from radcore.users where id = $1', [raviId]); const shown = { kind: 'user', id: raviId, displayName: ravi?.display_name };
     expect((await as(manager(bossId), (ctx) => leadById(ctx, { id }))).owner).toEqual(shown);
     expect((await as(manager(bossId), (ctx) => listLeadsPage(ctx, { limit: 200, filter: {} }))).items.find((l) => l.id === id)?.owner) .toEqual(shown);
-    await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: null }));
-    expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: null }]);
+    await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: null })); expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: null }]);
     // Each hand-over is on the timeline by name; handing to whoever already has it adds nothing (D-079); a bulk one writes the same, on the leads it moved only (D-080).
     await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: null }));
     expect((await timeline(id)).map((a) => [a.kind, a.subject])).toEqual([['owner', ravi?.display_name], ['owner', 'Mira'], ['owner', null], ['owner', ravi?.display_name], ['owner', null]]);
     expect((await timeline(lost)).filter((a) => a.kind === 'owner')).toEqual([]);
     // A manager's note on an unowned lead is triage and doesn't take it; a salesperson's note does (the architect).
-    await as(manager(bossId), (ctx) => updateLeadDetails(ctx, { id, notes: 'Wants the blue one' }));
-    expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: null }]);
-    await as(taker(raviId), (ctx) => updateLeadDetails(ctx, { id, notes: 'Calling today' }));
-    expect(await owner('select owner, notes from radcore.leads where id = $1', [id])).toEqual([{ owner: `user:${raviId}`, notes: 'Calling today' }]);
+    await as(manager(bossId), (ctx) => updateLeadDetails(ctx, { id, notes: 'Wants the blue one' })); expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: null }]);
+    await as(taker(raviId), (ctx) => updateLeadDetails(ctx, { id, notes: 'Calling today' })); expect(await owner('select owner, notes from radcore.leads where id = $1', [id])).toEqual([{ owner: `user:${raviId}`, notes: 'Calling today' }]);
   });
 
   it('refuses details saved from an earlier read, and counts taking an unowned lead as no change (D-086)', async () => {
