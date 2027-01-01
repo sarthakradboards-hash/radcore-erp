@@ -9,6 +9,7 @@
 // step's state for the next.
 import { randomUUID } from 'node:crypto';
 import { closeOpeningContract } from '@radcore/lib-accounts/contract';
+import { quantityString, unitPriceString } from '@radcore/lib-common';
 import { openFinancialYear } from '@radcore/lib-accounts';
 import { addCategory, addItem, addPlace, closeOpeningImport, openingApprovalSpec, openingBalanceById, openingBalanceLinesPage, vyaparOpeningBalances, vyaparOpeningStock } from '@radcore/lib-stock';
 import { decideApproval, defineImport, defineRoute, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -20,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rawOf } from '../packages/db/src/tx.ts';
 import { freshDatabase } from './test-database.ts';
 import { importRunner } from './import-runner.ts';
+import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -67,6 +69,8 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
         serialised: false, hasChassis: false })).id);
       ids.set('bike', (await addItem(ctx, { sku: 'MU-BIKE', name: 'Made-up bike', categoryId, hsn: '9991', unit: 'NOS', barcode: null,
         serialised: true, hasChassis: true })).id);
+      ids.set('spare', (await addItem(ctx, { sku: 'MU-SPARE', name: 'Made-up spare', categoryId, hsn: '9991', unit: 'NOS', barcode: null,
+        serialised: true, hasChassis: false })).id);
       ids.set('a', (await addPlace(ctx, { code: 'MU-A', name: 'Made-up floor', kind: 'store' })).id);
       ids.set('b', (await addPlace(ctx, { code: 'MU-B', name: 'Made-up room', kind: 'stores' })).id);
     });
@@ -145,6 +149,13 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
     const importer = who('importer');
     // No cut-over date: refused before anything runs, a dry run too.
     expect(await code(start(importer, await upload(HEADER), false, new Settings([])))).toBe('cut_over_not_set');
+
+    // A serial a unit already holds, typed exactly, is a problem of its row, not the database's to refuse (D-065).
+    await as(system, (ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: '2026-11-30', ins: [{ itemId: id('spare'),
+      locationId: id('a'), qty: quantityString().parse('1'), rate: unitPriceString().parse('1'), batches: [{ batchNo: 'SP', qty: quantityString().parse('1') }],
+      units: [{ serialNo: 'HELD-1' }] }] }));
+    expect((await run(importer, await upload([HEADER, 'MU-SPARE,MU-B,1,1,HELD-1,'].join('\n')), false)).problems)
+      .toEqual([{ row: 2, column: 'Serials', message: 'A unit of this item already has serial HELD-1' }]);
 
     // Every problem by row and column, and nothing written. A title line above the header, as an export has.
     const bad = await upload(['Made-up stock export', HEADER,

@@ -124,7 +124,7 @@ export default function QuotePage() {
         body={t('sales.quote.delete.body')} action={t('sales.delete')} keep done={t('sales.quote.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/sales/quotes'); }} />
 
-      <OverrideConfirm open={dialog === 'confirm'} onOpenChange={shut} title={t('sales.order.confirm.title')} body={expired ? `${t('sales.quote.expired.warn')} ${t('sales.order.confirm.body')}` : t('sales.order.confirm.body')}
+      <OverrideConfirm waiting={order?.override === 'pending'} open={dialog === 'confirm'} onOpenChange={shut} title={t('sales.order.confirm.title')} body={expired ? `${t('sales.quote.expired.warn')} ${t('sales.order.confirm.body')}` : t('sales.order.confirm.body')}
         action={t('sales.order.confirm')} overrideBody={t('sales.order.override.body')} overrideAction={t('sales.order.override')}
         onConfirm={async () => t('sales.order.confirmed', { number: (await confirm.submit({ id: await orderId() })).number })}
         onAskOverride={async () => { await override.submit({ id: await orderId() }); return t('sales.order.overridden'); }} />

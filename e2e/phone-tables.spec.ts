@@ -10,6 +10,7 @@ const LISTS = [
   '/accounts/bank', '/accounts/bank/reconciliation', '/accounts/collect', '/accounts/to-pay', '/accounts/expense-categories', '/approvals', '/accounts/expenses', '/accounts/gst/filings',
   '/accounts/gst/payments', '/accounts/journal', '/accounts/payments', '/accounts/payments/approvals', '/accounts/expenses/approvals', '/accounts/period/approvals', '/accounts/transfers',
   '/accounts/vyapar/documents', '/accounts/vyapar/opening', '/admin/locations', '/admin/price-approvals', '/admin/price-lists',
+  '/admin/discount-limits', '/admin/number-series', '/admin/po-limits', '/admin/settings',
   '/admin/users', '/crm/leads', '/crm/lists', '/crm/sources', '/hr/hiring', '/hr/leave', '/hr/payroll', '/hr/payroll-payments',
   '/purchases/approvals', '/purchases/bills', '/purchases/bills/approvals', '/purchases/receipts', '/sales/approvals',
   '/sales/online-orders', '/sales/quick-bill', '/sales/test-rides', '/service/my-jobs', '/service/technicians',
@@ -163,7 +164,7 @@ for (const width of [320, 360]) {
 
 // The supplier's page draws its own cards (to-pay.css): made-up bills of twelve lakh, faked in the browser.
 const money = '1234567.89';
-const supplier = { party: { id: ID, name: 'Made-up Ravi', creditDays: 30 }, outstanding: money, overdue: money, dueThisWeek: money, oldestDue: '2026-03-17', notOnABill: money,
+const supplier = { party: { id: ID, name: 'Made-up Ravi', creditDays: 30 }, outstanding: money, overdue: money, dueThisWeek: money, oldestDue: '2026-03-17', notOnABill: money, advances: money,
   bills: [{ table: 'purchase_bills', id: ID, entryNumber: 'JV/26-27/0000277', number: 'BILL/26-27/0000277', date: '2026-02-15', due: '2026-03-17', overdue: true,
     amount: money, paid: money, open: money }], credits: [], applied: [] };
 
@@ -184,7 +185,7 @@ for (const width of [320, 360]) {
 // A tablet: the table is narrow enough for cards while the screen is not a phone, so the line must still say what is overdue.
 test('the To pay list still says what is overdue at 800 px', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 900 });
-  const figures = { outstanding: '1234567.89', overdue: '7654321.09', dueThisWeek: '1.00', oldestDue: '2026-03-17', notOnABill: '0.00' };
+  const figures = { outstanding: '1234567.89', overdue: '7654321.09', dueThisWeek: '1.00', oldestDue: '2026-03-17', notOnABill: '0.00', advances: '0.00' };
   await page.route(/\/api\/to-pay(\?|$)/, (r) => r.fulfill({ json: { items: [{ partyId: ID, name: 'Made-up Ravi', ...figures }], next: null, totals: figures } }));
   await page.goto('/accounts/to-pay');
   await expect(page.locator('.to-pay tbody tr').getByText('76,54,321.09').filter({ visible: true }).first()).toBeVisible();
@@ -194,4 +195,27 @@ test('a list drawn as cards still says it is a table', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/admin/users');
   await expect(page.locator('.kit-table-cards [role="table"] [role="row"] [role="cell"]').nth(1)).toBeVisible();
+});
+
+/** Every drawn cell of a card is paired, by its column number, with the heading of the same name. */
+async function headingsMatch(page: Page, value: string) {
+  const cells = page.locator('tbody [role="cell"][data-label]:visible');
+  await expect(cells.filter({ hasText: value }).first()).toBeVisible();
+  for (const cell of await cells.all()) {
+    const column = await cell.getAttribute('aria-colindex');
+    await expect(page.locator(`thead [role="columnheader"][aria-colindex="${column}"]`)).toContainText((await cell.getAttribute('data-label'))!);
+  }
+}
+
+test('a card’s values keep their own headings, on an invoice list and a line table', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  // Made-up rows: a posted invoice hides its date and status in the card, which is where a count of cells went wrong.
+  const row = { id: ID, number: 'INV/26-27/0000277', partyId: ID, partyName: 'Made-up Ravi', businessDate: '2026-02-15', dueDate: null,
+    status: 'posted', notes: null, total: '1180.00', paymentStatus: null };
+  await page.route(/\/api\/sales\/invoices(\?|$)/, (r) => r.fulfill({ json: { items: [row], next: null } }));
+  await page.goto('/sales/invoices');
+  await headingsMatch(page, '1,180.00');
+  await page.route(`**/api/opening/documents/invoice/${ID}`, (r) => r.fulfill({ json: openDoc }));
+  await page.goto(`/accounts/vyapar/documents/invoice/${ID}`);
+  await headingsMatch(page, '1,000.00');
 });

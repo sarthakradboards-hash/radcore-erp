@@ -29,6 +29,9 @@ it('needs an order, a place and at least one line', () => {
 it('carries the serials picked', () => {
   const out = deliverySchema.parse({ ...base, lines: [line({ qty: '2', serials: ['SN-1', 'SN-2'] })] });
   expect(out.lines[0]?.serials).toEqual(['SN-1', 'SN-2']);
+  // One unit ticked for two pieces is said on the quantity, before it is saved.
+  const short = deliverySchema.safeParse({ ...base, lines: [line({ qty: '2', serials: ['SN-1'] })] });
+  expect(short.error?.issues.map((i) => i.path.join('.'))).toEqual(['lines.0.qty']);
 });
 
 it('finds the batch quantities a line still holds that the place doesn’t list, so each gets a box to clear (auditor-3 on #291)', () => {

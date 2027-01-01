@@ -155,7 +155,7 @@ export const quickReply = sessionContract('POST', '/leads/:id/quick-reply', 'lea
  * a sales manager without users:read can still choose. */
 export const listLeadHolders = sessionContract('GET', '/leads/holders', 'leads:write', {
   input: z.object({}),
-  output: z.object({ items: z.array(z.object({ id: idString(), displayName: z.string() })) }),
+  output: z.object({ items: z.array(z.object({ id: idString(), displayName: z.string(), openLeads: z.number().int() })) }),
 });
 
 /** Hands a lead to a person, or (null) back to no one: only for someone who holds leads:write at `all` (D-11). A person

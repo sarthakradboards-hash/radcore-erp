@@ -95,6 +95,20 @@ test('shows the balance, the statement link and each list in its tab, read only 
   await expect(page).toHaveURL(new RegExp(`/accounts/collect/${partyId}$`));
 });
 
+test('a quote and an order in the history say what the lists say', async ({ page }) => {
+  // The real rows, with the fields that make the lists add their words.
+  await page.route(/\/api\/sales\/(quotes|orders)\?/, async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { items: object[]; next: string | null };
+    const more = route.request().url().includes('/quotes') ? { status: 'sent', validUntil: '2020-01-01' } : { waitingApproval: true };
+    await route.fulfill({ response: res, json: { ...body, items: body.items.map((i) => ({ ...i, ...more })) } });
+  });
+  await page.goto(`/admin/parties/${partyId}`);
+  await expect(rows(page, 'Quotes')).toContainText('Past its date');
+  await main(page).getByRole('tab', { name: 'Orders' }).click();
+  await expect(rows(page, 'Orders')).toContainText('Waiting for approval');
+});
+
 test('a supplier has its purchase history too', async ({ page }) => {
   const seen = reads(page);
   await page.goto(`/admin/parties/${supplierId}`);

@@ -123,7 +123,9 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense', 
   await expect(box2('55\\.00')).toBeVisible();
 
   await page.goto(`/accounts/to-pay/${supplierId}`);
-  await expect(card(page, 'Owed')).toHaveText('₹40.00');
+  // Owed is what's open on the bills: the ₹15.00 still unapplied is shown beside it, never taken off (D-048).
+  await expect(card(page, 'Owed')).toHaveText('₹55.00');
+  await expect(card(page, 'Advances with suppliers')).toHaveText('₹15.00');
   await expect(bill(page, second)).toContainText('₹55.00');
   // At a desk and on the narrowest phone, with a picture of each for the reviewers (e2e.yml keeps e2e/pictures).
   for (const width of [1366, 320]) {

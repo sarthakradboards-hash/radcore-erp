@@ -7,7 +7,8 @@ import { and, asc, desc, eq, gt, gte, inArray, isNull, lte, or } from 'drizzle-o
 import type { z } from 'zod';
 import type { addHoliday, attendanceDays as daysContract, attendanceMonth, clock, correctDay, listHolidays, myClock } from '../contract-attendance.ts';
 import { refuseIfClosed } from './month-locks.ts';
-import { CLOCK_CLOSE_HOURS, HALF_DAY_BELOW, LATE_AFTER, LATES_PER_HALF_DAY, MISSING_OUT, SHIFT_START, WEEKLY_OFF, weekdayOf } from '../settings.ts';
+import { weeklyOffs } from './time-off.ts';
+import { CLOCK_CLOSE_HOURS, HALF_DAY_BELOW, LATE_AFTER, LATES_PER_HALF_DAY, MISSING_OUT, SHIFT_START, WEEKLY_OFF } from '../settings.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
@@ -68,16 +69,15 @@ type Row = typeof attendanceDays.$inferSelect;
 type Day = { day: string; status: Status; source: 'clock' | 'hr' | 'rule'; late: boolean; row: Row | undefined };
 
 /** A month's days up to today: the stored row, else a holiday, the weekly off, or absent. */
-function daysOf(ctx: Ctx, month: string, rows: readonly Row[], holidayDays: ReadonlySet<string>, joinedOn: string | null, exitOn: string | null = null): Day[] {
+function daysOf(month: string, rows: readonly Row[], holidayDays: ReadonlySet<string>, joinedOn: string | null, exitOn: string | null, isOff: (day: string) => boolean): Day[] {
   const { start, end } = period(`${month}-01`);
   const byDay = new Map(rows.map((r) => [r.day, r]));
-  const off = ctx.settings.get(WEEKLY_OFF);
   const out: Day[] = [];
   for (let d = start; d <= end && d <= today() && (exitOn === null || d <= exitOn); d = addDays(d, 1)) {
     if (joinedOn !== null && d < joinedOn) continue;
     const row = byDay.get(d);
     out.push(row !== undefined ? { day: d, status: row.status as Status, source: row.source as 'clock' | 'hr', late: row.late, row }
-      : { day: d, status: holidayDays.has(d) ? 'holiday' : weekdayOf(d) === off ? 'weekly_off' : 'absent', source: 'rule', late: false, row });
+      : { day: d, status: holidayDays.has(d) ? 'holiday' : isOff(d) ? 'weekly_off' : 'absent', source: 'rule', late: false, row });
   }
   return out;
 }
@@ -112,8 +112,9 @@ export async function monthTotals(ctx: Ctx, { month, after }: In<typeof attendan
     .where(and(inArray(attendanceDays.employeeId, people.map((p) => p.id)), gte(attendanceDays.day, start), lte(attendanceDays.day, end)));
   const hol = await holidaySet(ctx, start, end);
   const per = ctx.settings.get(LATES_PER_HALF_DAY);
+  const isOff = await weeklyOffs(ctx, ctx.settings.get(WEEKLY_OFF), people.map((p) => p.id));
   return { items: people.map((p) => {
-    const ds = daysOf(ctx, month, rows.filter((r) => r.employeeId === p.id), hol, p.joinedOn, p.exitOn);
+    const ds = daysOf(month, rows.filter((r) => r.employeeId === p.id), hol, p.joinedOn, p.exitOn, (d) => isOff(p.id, d));
     const n = (s: Status) => ds.filter((d) => d.status === s).length;
     const late = ds.filter((d) => d.late).length;
     return { id: p.id, code: p.code, name: p.name, present: n('present'), halfDay: n('half_day'), absent: n('absent'), late,
@@ -136,8 +137,9 @@ export async function dayList(ctx: Ctx, { employeeId, month }: In<typeof daysCon
   const fixes = rows.length === 0 ? [] : await tx.select().from(attendanceCorrections).where(inArray(attendanceCorrections.dayId, rows.map((r) => r.id)))
     .orderBy(asc(attendanceCorrections.createdAt), asc(attendanceCorrections.id));
   const who = await principalsOf(ctx, fixes.map((f) => f.createdBy));
+  const isOff = await weeklyOffs(ctx, ctx.settings.get(WEEKLY_OFF), [employeeId]);
   return { name: person.name, mayCorrect: await mayCorrect(ctx, person.managerId),
-    days: daysOf(ctx, month, rows, await holidaySet(ctx, start, end), person.joinedOn, person.exitOn).map((d) => ({
+    days: daysOf(month, rows, await holidaySet(ctx, start, end), person.joinedOn, person.exitOn, (d) => isOff(employeeId, d)).map((d) => ({
       day: d.day, status: d.status, source: d.source, late: d.late, clockIn: d.row?.clockIn?.toISOString() ?? null, clockOut: d.row?.clockOut?.toISOString() ?? null,
       corrections: fixes.filter((f) => f.dayId === d.row?.id).map((f) => ({ before: f.before, after: f.after, beforeLate: f.beforeLate, afterLate: f.afterLate, reason: f.reason, by: who(f.createdBy), at: f.createdAt.toISOString() })),
     })) };

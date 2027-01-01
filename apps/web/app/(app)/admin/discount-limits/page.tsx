@@ -59,7 +59,7 @@ export default function DiscountLimitsPage() {
           <button type="button" className="kit-button kit-button-primary" onClick={() => setAdding(true)}>{t('admin.discounts.add')}</button>
         </div>
       ) : null}
-      <Table caption={t('admin.discounts.title')} rows={rows} rowKey={(r) => r.role ?? ''} columns={[
+      <Table stack caption={t('admin.discounts.title')} rows={rows} rowKey={(r) => r.role ?? ''} columns={[
         { header: t('admin.discounts.role'), cell: (r) => r.name },
         { header: t('admin.discounts.max'), numeric: true, cell: (r) => percent(r.current) },
         mayApprove && { header: t('admin.users.col.actions'), cell: (r) => (
