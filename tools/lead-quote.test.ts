@@ -4,7 +4,7 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCompanyProfile } from '@radcore/lib-accounts';
 import { gstinCheckChar, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { captureEnquiry } from '@radcore/lib-crm';
+import { captureEnquiry, followUpDone, leadById, leadConverted, moveLeadStage } from '@radcore/lib-crm';
 import { putGstRate } from '@radcore/lib-gst';
 import { loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -85,13 +85,13 @@ describe.skipIf(!url || !superUrl)('quoting a lead', { timeout: 60_000 }, () => 
     `${path}?input=${encodeURIComponent(JSON.stringify({ filter: { leadId }, limit: 10 }))}`)).body as unknown as { items: { id: string }[] };
   const made = (leadId: string) => listed('/sales/quotes', leadId);
   /** A quote sent and declined, without the company's profile that sending needs. */
-  const decline = async (quoteId: string) => {
+  const decline = async (quoteId: string, status = 'declined') => {
     const c = await su.connect();
     try {
       await c.query('begin');
       await c.query("set local app.principal = 'system:test'");
-      await c.query(`update radcore.sales_quotes set status = 'declined', number = $2, place_of_supply = '27', taxable = 70000,
-        cgst = 1750, sgst = 1750, igst = 0, round_off = 0, total = 73500 where id = $1`, [quoteId, `QT/T/${tag()}`]);
+      await c.query(`update radcore.sales_quotes set status = $3, number = $2, place_of_supply = '27', taxable = 70000,
+        cgst = 1750, sgst = 1750, igst = 0, round_off = 0, total = 73500 where id = $1`, [quoteId, `QT/T/${tag()}`, status]);
       await c.query('commit');
     } finally {
       c.release();
@@ -111,8 +111,38 @@ describe.skipIf(!url || !superUrl)('quoting a lead', { timeout: 60_000 }, () => 
     expect(await partiesOn(l.phone)).toBe('1');
   });
 
-  it('lists the order the quote becomes under the lead', async () => {
+  it('keeps the follow-up when quoted, and brings the lead back due today when the quote is declined or expires', async () => {
+    for (const outcome of ['declined', 'expired'] as const) {
+      const l = await lead();
+      await run((ctx) => followUpDone(ctx, { id: l.id, nextOn: '2099-01-01' }));
+      const { quoteId } = (await quote(l.id)).body as unknown as { quoteId: string };
+      const now = () => su.query<{ stage: string; on: string | null; due: boolean }>("select stage, follow_up_on::text as on, follow_up_on = (updated_at at time zone 'Asia/Kolkata')::date as due from radcore.leads where id = $1", [l.id]).then((r) => r.rows[0]);
+      expect(await now()).toEqual({ stage: 'converted', on: '2099-01-01', due: false });
+      // Marked sent without the company's profile, as decline() does.
+      await decline(quoteId, 'sent');
+      expect((await http('POST', `/sales/quotes/${quoteId}/close`, { outcome })).status).toBe(200);
+      // Due the day it was closed.
+      expect(await now()).toMatchObject({ stage: 'interested', due: true });
+    }
+    // A booking, unlike a quote, ends the follow-up even after one.
     const l = await lead();
+    await run((ctx) => followUpDone(ctx, { id: l.id, nextOn: '2099-01-01' }));
+    await quote(l.id);
+    await run((ctx) => leadConverted(ctx, l.id, 'Booked'));
+    // A lost lead quoted again is due the day it was quoted.
+    const gone = await lead();
+    const reason = (await su.query<{ id: string }>("select id from radcore.lead_lost_reasons where label = 'Price'")).rows[0]?.id ?? '';
+    await run((ctx) => moveLeadStage(ctx, { id: gone.id, stage: 'lost', lostReasonId: reason }));
+    await quote(gone.id);
+    expect((await su.query<{ due: boolean }>("select follow_up_on = (updated_at at time zone 'Asia/Kolkata')::date as due from radcore.leads where id = $1", [gone.id])).rows[0]?.due).toBe(true);
+    // Enquiring again once booked brings no reminder.
+    await run((ctx) => captureEnquiry(ctx, { phone: l.phone, source: 'manual' }));
+    expect((await http('GET', `/leads/${l.id}`)).body).toMatchObject({ stage: 'converted', followUpOn: null });
+  });
+
+  it('lists the order the quote becomes under the lead, and stops its reminders', async () => {
+    const l = await lead();
+    await run((ctx) => followUpDone(ctx, { id: l.id, nextOn: '2099-01-01' }));
     const { quoteId } = (await quote(l.id)).body as unknown as { quoteId: string };
     // Sending needs the company's profile, one row every test file shares, so this rolls back.
     const rolledBack = new Error('rolled back');
@@ -126,6 +156,7 @@ describe.skipIf(!url || !superUrl)('quoting a lead', { timeout: 60_000 }, () => 
       await sendQuoteNow(ctx, { id: quoteId });
       const { orderId } = await acceptQuoteNow(ctx, { id: quoteId, businessDate: DATE });
       expect((await page()).items.map((o) => o.id)).toEqual([orderId]);
+      expect((await leadById(ctx, { id: l.id })).followUpOn).toBeNull();
       throw rolledBack;
     }, person([...KEYS, 'company:manage', 'gst:write']))).rejects.toBe(rolledBack);
   });

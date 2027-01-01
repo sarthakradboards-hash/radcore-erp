@@ -19,7 +19,7 @@ type Receipt = z.output<typeof getGoodsReceipt.output>;
 export type ReceiptLine = Receipt['lines'][number];
 
 const OWN = ['unknown_order', 'order_not_placed', 'unknown_order_line', 'not_a_rejects_place', 'rejects_place_required', 'over_ordered', 'qc_mismatch',
-  'reject_reason_required', 'serials_mismatch', 'serial_sold', 'serial_in_stock', 'chassis_required', 'chassis_not_allowed', 'chassis_taken',
+  'reject_reason_required', 'same_person', 'serials_mismatch', 'serial_sold', 'serial_in_stock', 'chassis_required', 'chassis_not_allowed', 'chassis_taken',
   'series_full', 'receipt_in_use', 'not_enough_stock', 'date_before_source'] as const;
 /** The receipt contracts' refusals in the screen's words, for Form's and ConfirmDialog's `messages`: the sales area's for the shared
  * codes (a date, a place, a serial), these screens' own for the rest. */

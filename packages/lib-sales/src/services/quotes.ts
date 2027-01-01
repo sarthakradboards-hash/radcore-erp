@@ -4,8 +4,10 @@
 import { after, salesOrderLines, salesOrders, salesOrderTexts, salesQuoteLines, salesQuotes, salesQuoteTexts, salesTx } from '@radcore/db/sales';
 import { listFilterOf, holdPeriod } from '@radcore/lib-accounts';
 import type { In, Out, SalesQuoteStatus } from '@radcore/lib-common';
+import { backToInterested, endFollowUps, holdLead } from '@radcore/lib-crm';
 import { type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, principalsOf, resolvedTexts, rowOf, today } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { otherLiveBooking } from './booking-holds.ts';
 import { partyShipTo, priced } from './orders.ts';
 import { datedPage, partyName } from './party-names.ts';
 import type {
@@ -108,6 +110,11 @@ export async function dropQuote(ctx: Ctx, { id }: In<typeof deleteQuote>): Promi
   const now = await quoteOf(ctx, id, 'sales:write', true);
   mayEdit('quote', now.status);
   await salesTx(ctx).delete(salesQuotes).where(eq(salesQuotes.id, id));
+  // With a booking standing, nothing is left to chase; without one the lead keeps its follow-up (ADR-007 §12).
+  if (now.leadId !== null) {
+    await holdLead(ctx, now.leadId);
+    if (await otherLiveBooking(ctx, now.leadId)) await endFollowUps(ctx, now.leadId);
+  }
   return {};
 }
 
@@ -142,6 +149,7 @@ export async function acceptQuoteNow(ctx: Ctx, { id, businessDate }: In<typeof a
     rate: salesQuoteLines.rate, discountPercent: salesQuoteLines.discountPercent }).from(salesQuoteLines)
     .where(eq(salesQuoteLines.quoteId, id)).orderBy(asc(salesQuoteLines.lineNo));
   await tx.update(salesQuotes).set({ status: 'accepted' }).where(eq(salesQuotes.id, id));
+  if (now.leadId !== null) await endFollowUps(ctx, now.leadId);
   // The order is priced as one made directly (auditor-2 on #254): its party's list, and each line's rate in it on the
   // order's date, filled here, never from the quote (the architect on RAD-113).
   const { priceListId, lines: listed } = await priced(ctx, now.partyId, businessDate, lines);
@@ -161,6 +169,12 @@ export async function closeQuoteNow(ctx: Ctx, { id, outcome }: In<typeof closeQu
   const now = await quoteOf(ctx, id, 'sales:write', true);
   mayMove('quote', now.status, outcome);
   await salesTx(ctx).update(salesQuotes).set({ status: outcome }).where(eq(salesQuotes.id, id));
+  // A lead has one live quotation at most, and this was it, so only a live booking still keeps it converted (D-013).
+  if (now.leadId !== null) {
+    await holdLead(ctx, now.leadId);
+    if (await otherLiveBooking(ctx, now.leadId)) await endFollowUps(ctx, now.leadId);
+    else await backToInterested(ctx, now.leadId, `Quotation ${now.number ?? ''} ${outcome}`, today(), true);
+  }
   return {};
 }
 

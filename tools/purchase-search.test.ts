@@ -14,6 +14,7 @@ import {
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { checker } from './second-person.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -74,7 +75,7 @@ describe.skipIf(!url || !superUrl)('searching the purchase lists', { timeout: 12
     const { id: receiptId } = await run((ctx) => addReceipt(ctx, { orderId: made.orderId, businessDate: DATE, locationId: made.stores,
       rejectsLocationId: made.rejects, supplierRef: null, notes: null, lines: [{ orderLineId: made.poLineId, received: q('2') }] }), staff);
     const lineId = (await run((ctx) => getReceiptById(ctx, { id: receiptId }), staff)).lines[0]?.id ?? '';
-    await run((ctx) => postReceipt(ctx, { id: receiptId, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q('1'), rejected: q('1') }],
+    await run((ctx) => postReceipt(checker(ctx), { id: receiptId, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q('1'), rejected: q('1') }],
       rejectReason: 'Dented', serials: [] }] }), staff);
     const batchId = (await pool.query<{ id: string }>('select id from radcore.batches where item_id = $1', [made.itemId])).rows[0]?.id ?? '';
     const { id: returnId } = await run((ctx) => addReturn(ctx, { supplierId: made.supplierId, businessDate: DATE, locationId: made.rejects,

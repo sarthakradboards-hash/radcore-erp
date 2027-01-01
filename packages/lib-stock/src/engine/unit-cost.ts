@@ -1,10 +1,10 @@
 // A serialised item is costed unit by unit (ADR-006 §4, D-105): `units.cost` is what a unit is worth now, and
 // `unit_events.value` what it moved at. The stock engine reads and shares those figures here; only the events' trigger
 // writes a unit's cost, and the commit check holds each place's stock value to the cost of the units there (RA007).
-import { stockTx, unitEvents, units } from '@radcore/db/stock';
+import { stockMovements, stockTx, unitEvents, units } from '@radcore/db/stock';
 import { dec, roundMoney, type Money } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import { serialKey } from './units.ts';
 
 type Named = { readonly itemId: string; readonly serialNo: string };
@@ -41,6 +41,21 @@ export async function unitsAt(ctx: Ctx, itemId: string, locationId: string): Pro
   return rows.map((r) => ({ itemId, serialNo: r.serialNo }));
 }
 
+/** The units each receipt line brought in, in serial order: the place each came into, where it is now if it's still ours,
+ * and whether it's gone (a bill's difference on a serialised line goes to its own receipt line's units, §4). */
+export async function receivedUnits(ctx: Ctx, lines: readonly { receiptId: string; lineId: string }[]):
+  Promise<{ receiptLineId: string; itemId: string; serialNo: string; into: string; locationId: string | null; gone: boolean }[]> {
+  if (lines.length === 0) return [];
+  const rows = await stockTx(ctx).select({ receiptLineId: stockMovements.sourceLineId, itemId: unitEvents.itemId, serialNo: unitEvents.serialNo,
+    into: stockMovements.locationId, ownership: units.ownership, locationId: units.locationId }).from(unitEvents)
+    .innerJoin(stockMovements, eq(stockMovements.id, unitEvents.inMovementId)).innerJoin(units, eq(units.id, unitEvents.unitId))
+    .where(and(inArray(stockMovements.sourceTable, ['goods_receipts', 'job_work_receipts']),
+      inArray(stockMovements.sourceId, lines.map((l) => l.receiptId)), inArray(stockMovements.sourceLineId, lines.map((l) => l.lineId)),
+      eq(unitEvents.kind, 'received'))).orderBy(asc(units.serialKey));
+  return rows.map((r) => ({ receiptLineId: r.receiptLineId ?? '', itemId: r.itemId, serialNo: r.serialNo, into: r.into,
+    locationId: r.ownership === 'ours' ? r.locationId : null, gone: r.ownership === 'gone' }));
+}
+
 /** A difference on units, never taking a cost below 0: what each takes of it. The caller puts the rest to Cost of Goods
  * Sold. */
 export const taken = (amount: Money | string, cost: Money | undefined): Money =>
@@ -54,4 +69,11 @@ export async function revaluedUnits(ctx: Ctx, sourceTable: string, sourceId: str
     ownership: units.ownership, locationId: units.locationId }).from(unitEvents).innerJoin(units, eq(units.id, unitEvents.unitId))
     .where(and(eq(unitEvents.sourceTable, sourceTable), eq(unitEvents.sourceId, sourceId), eq(unitEvents.kind, 'revalued')));
   return rows.map((r) => ({ itemId: r.itemId, serialNo: r.serialNo, value: r.value ?? '0', locationId: r.ownership === 'ours' ? r.locationId : null }));
+}
+
+/** What a sale naming these units is judged against (§4, D-105): the dearest of their costs, so no unit on the line goes
+ * below its own unwarned; null when none has a cost, and the item's average stands. */
+export async function dearestCost(ctx: Ctx, itemId: string, serials: readonly string[]): Promise<string | null> {
+  const costs = [...(await unitCosts(ctx, serials.map((serialNo) => ({ itemId, serialNo })))).values()];
+  return costs.reduce<string | null>((top, c) => (top === null || dec(c).gt(dec(top)) ? c : top), null);
 }

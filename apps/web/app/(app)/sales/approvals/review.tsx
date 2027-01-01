@@ -32,7 +32,7 @@ export const KINDS = [
 export type Kind = (typeof KINDS)[number];
 export type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
 
-const CODES = ['own_request', 'approver_too_new', 'version_changed', 'not_pending', 'credit_not_posted'] as const;
+const CODES = ['own_request', 'approver_too_new', 'version_changed', 'not_pending', 'credit_not_posted', 'not_a_rejects_place'] as const;
 const MESSAGES = { ...SALES_MESSAGES, ...Object.fromEntries(CODES.map((c) => [c, t(`sales.approvals.err.${c}`)])) };
 /** Who sent it, by name; never the raw id. */
 export const who = (p: Pending['requestedBy']) => p.displayName ?? t('admin.audit.unknown');

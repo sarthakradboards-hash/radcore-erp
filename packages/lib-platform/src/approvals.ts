@@ -101,7 +101,7 @@ export async function requestApproval<V extends ApprovalVersion>(ctx: Ctx, spec:
  * Closes the record's pending request as superseded: a new request replaces it, or its maker throws the draft away
  * (the architect on RAD-114). Its decision then answers not_pending. The caller holds the record's lock.
  */
-export async function withdrawPending<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string): Promise<void> {
+export async function withdrawPending(ctx: Ctx, spec: Pick<ApprovalSpec, 'kind'>, recordId: string): Promise<void> {
   await platformTx(ctx).update(approvals).set({ status: 'superseded', decidedAt: new Date() })
     .where(and(eq(approvals.kind, spec.kind), eq(approvals.recordId, recordId), isNull(approvals.decidedAt)));
 }

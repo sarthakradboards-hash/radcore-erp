@@ -1,6 +1,6 @@
-// PO limits (ADR-008 §5, RAD-136): the most a PO's total with GST may be for its placer to place it without someone
-// else's approval, by the placer's role. A role with no limit of its own takes purchasing.order_limit_default: 0, so
-// every PO is approved until an admin sets one (Sarthak, 22 Nov). Set as sales' discount limits are.
+// PO limits (ADR-008 §5, RAD-136): from what total with GST a PO needs someone else's approval, by its placer's role:
+// that amount or more waits. A role with no limit of its own takes purchasing.order_limit_default: 5,000.00
+// (Sarthak, 1 Jan). At 0 every PO is approved. Set as sales' discount limits are.
 import { purchaseOrderLimits, purchasingTx } from '@radcore/db/purchasing';
 import { moneyString, type Money } from '@radcore/lib-common';
 import { AppError, defineSetting, saveSetting, type Ctx } from '@radcore/lib-platform';
@@ -11,11 +11,11 @@ import type { listPurchaseOrderLimits, setPurchaseOrderLimit } from '../contract
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 
-/** The limit for a role with none of its own: 0 (Sarthak, 22 Nov: "0 — every PO approved"). */
-export const ORDER_LIMIT_DEFAULT = defineSetting<string>('purchasing.order_limit_default', moneyString(), '0.00', {
+/** The limit for a role with none of its own. */
+export const ORDER_LIMIT_DEFAULT = defineSetting<string>('purchasing.order_limit_default', moneyString(), '5000.00', {
   label: 'Purchase order limit',
-  description: 'The most a purchase order’s total with GST may be for a person whose role has no limit of its own to place it '
-    + 'without approval. 0 sends every purchase order for approval.',
+  description: 'From this total with GST, a purchase order placed by a person whose role has no limit of its own needs '
+    + 'approval. 0 sends every purchase order for approval.',
   input: { kind: 'money' },
 });
 
@@ -36,7 +36,7 @@ export async function listOrderLimits(ctx: Ctx): Promise<Out<typeof listPurchase
 }
 
 /** PUT /purchasing/order-limits (purchasing:approve): a role's limit set or cleared, or the default (null resets it to
- * 0). The reason was kept by the handler. */
+ * 5,000.00). The reason was kept by the handler. */
 export async function setOrderLimit(ctx: Ctx, { role, maxTotal }: In<typeof setPurchaseOrderLimit>): Promise<Out<typeof setPurchaseOrderLimit>> {
   if (role === null) {
     await saveSetting(ctx, ORDER_LIMIT_DEFAULT, maxTotal);

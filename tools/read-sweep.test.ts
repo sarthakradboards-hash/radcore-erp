@@ -45,6 +45,7 @@ import { apiRoutes } from '../apps/api/src/routes.ts';
 import { postedDelivery } from './delivered-fixture.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { checker } from './second-person.ts';
 
 const supplierGstin = `27QRSTA0001A1Z${gstinCheckChar('27QRSTA0001A1Z')}`; // made up, under letters of this file's own
 const url = process.env['TEST_DATABASE_URL'];
@@ -57,7 +58,7 @@ const q = (s: string) => quantityString().parse(s);
 const r = (s: string) => unitPriceString().parse(s);
 const m = (s: string) => moneyString().parse(s);
 // The keys that show a person's data unmasked, so a read with them logs a look another file may count (RC-040).
-const UNMASKING = new Set(['pii:read', 'pay:read', 'parties:contact', 'suppliers:contact', 'leads:contact']);
+const UNMASKING = new Set(['pii:read', 'pay:read', 'parties:contact', 'suppliers:contact', 'leads:contact', 'units:register']);
 const KEYS = PERMISSIONS.map((p) => p.key).filter((k) => !UNMASKING.has(k));
 
 /**
@@ -319,7 +320,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         rejectsLocationId: base.rejects, supplierRef: null, notes: null, lines: [{ orderLineId: lineId, received: q(received) }] }));
       const inspect = async (id: string, batches: { batchNo: string | null; accepted: string; rejected: string }[], reason: string | null) => {
         const line = (await run((ctx) => getReceiptById(ctx, { id }))).lines[0]?.id ?? '';
-        await run((ctx) => postReceipt(ctx, { id, lines: [{ lineId: line, batches: batches.map((b) => ({ batchNo: b.batchNo, accepted: q(b.accepted),
+        await run((ctx) => postReceipt(checker(ctx), { id, lines: [{ lineId: line, batches: batches.map((b) => ({ batchNo: b.batchNo, accepted: q(b.accepted),
           rejected: q(b.rejected) })), serials: [], rejectReason: reason }] }));
       };
       const posted = await arriveOn('3');
@@ -663,7 +664,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
 
   it('answers every GET route without a 5xx, on one of each kind of document', async () => {
     const who = await person('100000000');
-    const buyer = await person();
+    const buyer = await person('0');
     const seedFailures: string[] = [];
     const ids = await seed(who, buyer, seedFailures);
     const routes = (await apiList()).filter((x) => x.contract.method === 'GET');

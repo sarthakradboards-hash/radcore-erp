@@ -118,7 +118,7 @@ export function PlanDialog({ lead, lists, open, onOpenChange }: { lead: Lead; li
   const plan = useApiMutation(planLead, { invalidates: refresh });
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={t('crm.planDialog.title')} description={t('crm.planDialog.body')}>
-      <Form schema={planSchema} saved={false} messages={LEAD_MESSAGES} defaultValues={{ planId: lead.planId ?? '' }}
+      <Form schema={planSchema} saved={false} messages={{ ...LEAD_MESSAGES, wrong_stage: t('crm.planDialog.ended') }} defaultValues={{ planId: lead.planId ?? '' }}
         onSubmit={async (v) => {
           const { followUpOn } = await plan.submit({ id: lead.id, ...v });
           onOpenChange(false);
@@ -181,6 +181,7 @@ const editSchema = z.object({
   score: z.string().trim().regex(/^(100|\d{1,2})?$/, t('crm.score.hint')).transform((s) => (s === '' ? null : Number(s)))
     .pipe(editShape.score.unwrap()),
   notes: emptyIsNull(editShape.notes.unwrap()),
+  modelWanted: emptyIsNull(editShape.modelWanted.unwrap()),
   followUpOn: emptyIsNull(editShape.followUpOn.unwrap()),
 });
 
@@ -193,7 +194,7 @@ export function EditDialog({ lead, open, onOpenChange }: { lead: Lead } & Open) 
     <Dialog open={open} onOpenChange={onOpenChange} title={t('crm.edit.title')}>
       <Form schema={editSchema} saved={false} messages={LEAD_MESSAGES}
         defaultValues={{ name: lead.name ?? '', email: lead.email ?? '', value: lead.value ?? '',
-          score: lead.score === null ? '' : String(lead.score), notes: lead.notes ?? '', followUpOn: lead.followUpOn ?? '',
+          score: lead.score === null ? '' : String(lead.score), notes: lead.notes ?? '', modelWanted: lead.modelWanted ?? '', followUpOn: lead.followUpOn ?? '',
           // A masked email holds the server's { masked }, which MaskedField shows and the form never sends (as the party form).
         } as unknown as z.input<typeof editSchema>}
         onSubmit={async (v) => {
@@ -207,6 +208,7 @@ export function EditDialog({ lead, open, onOpenChange }: { lead: Lead } & Open) 
         <TextField name="value" label={t('crm.value')} inputMode="decimal" autoComplete="off" />
         <TextField name="score" label={t('crm.score')} hint={t('crm.score.hint')} inputMode="numeric" autoComplete="off" />
         <TextField name="followUpOn" label={t('crm.followUpOn')} type="date" min={indiaDate(new Date())} />
+        <TextField name="modelWanted" label={t('crm.modelWanted')} autoComplete="off" />
         <TextAreaField name="notes" label={t('crm.notes')} />
         <Actions save={t('crm.edit.save')} />
       </Form>

@@ -14,7 +14,7 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import {
   addAdvance, addBooking, addDelivery, addInvoice, addOrder, cancelBookingNow, cancelDeliveryNow, cancelInvoiceNow, cancelOrderNow, changeOrder, closeOrderNow,
   confirmOrderNow, getBookingById, getDeliveryById, getOrderById, listBookingsPage, listTestRidesPage, postDeliveryNow, postInvoiceNow,
-  recordRide, refundBookingNow, saveChecklist, scheduleRide,
+  closeQuoteNow, dropQuote, quoteFromLead, recordRide, refundBookingNow, saveChecklist, scheduleRide, sendQuoteNow,
 } from '@radcore/lib-sales';
 import { addBookingAdvance } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace, postUnitEvents } from '@radcore/lib-stock';
@@ -222,6 +222,28 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
 
   const stageOf = async (leadId: string) => (await su.query<{ stage: string; follow_up_on: string | null }>(
     'select stage, follow_up_on::text from radcore.leads where id = $1', [leadId])).rows[0];
+
+  it('chases a booked customer quoted again, and stops once the quotation is declined or deleted (ADR-007 §12)', async () => {
+    const serial = `Q-${tag()}`;
+    const at = await setup({ serials: [serial] });
+    const lead = await leadOf(staff);
+    await book(at.lines[0]?.orderLineId ?? '', serial, '1000', { leadId: lead });
+    const quote = () => run((ctx) => quoteFromLead(ctx, { id: lead, partyId: at.partyId, businessDate: DATE, validUntil: null, notes: null,
+      lines: [{ itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('70000'), discountPercent: percentString({ max: '100' }).parse('0') }] }));
+    const due = async () => (await su.query<{ due: boolean }>(
+      "select follow_up_on = (updated_at at time zone 'Asia/Kolkata')::date as due from radcore.leads where id = $1", [lead])).rows[0]?.due;
+
+    const { quoteId } = await quote();
+    expect(await due()).toBe(true);
+    await run((ctx) => sendQuoteNow(ctx, { id: quoteId }));
+    await run((ctx) => closeQuoteNow(ctx, { id: quoteId, outcome: 'declined' }));
+    expect(await stageOf(lead)).toEqual({ stage: 'converted', follow_up_on: null });
+
+    const again = await quote();
+    expect(await due()).toBe(true);
+    await run((ctx) => dropQuote(ctx, { id: again.quoteId }));
+    expect(await stageOf(lead)).toEqual({ stage: 'converted', follow_up_on: null });
+  });
 
   it('books a unit on a line of 1, holds it for the line and takes the advance; refuses what isn’t bookable', async () => {
     const s = [`S-${tag()}`, `S-${tag()}`];

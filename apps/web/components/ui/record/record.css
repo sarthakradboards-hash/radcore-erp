@@ -78,6 +78,9 @@
   .record-line .kit-picker [cmdk-label] { position: absolute !important; inline-size: 1px !important; block-size: 1px !important;
     overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important; }
 }
+/* What follows the facts, such as a balance, stands clear of them. */
+.record-fields { display: grid; gap: var(--space-3); min-inline-size: 0; }
+.record-sheet [role="tabpanel"][data-state="inactive"] { display: none; }
 @media (min-width: 64rem) {
   .record-fields > dl { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
   .record-lines fieldset { grid-template-columns: minmax(14rem, 3fr) repeat(auto-fit, minmax(7rem, 1fr)); }
