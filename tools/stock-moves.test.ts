@@ -357,7 +357,7 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     const { id } = await run((ctx) => addAdjustment(ctx, { locationId: demo, businessDate: DATE, reason: 'Found', lines: [found, { ...found, qty: q('1') }] }));
     await decide(adjustmentApprovalSpec, boss, await run((ctx) => askAdjustmentApproval(ctx, { id })));
     const number = (await run((ctx) => getAdjustmentById(ctx, { id }))).number;
-    const batches = (await pool.query<{ n: string }>(`select distinct b.batch_no as n from radcore.stock_movements m join radcore.batches b on b.id = m.batch_id
+    const batches = (await pool.query<{ n: string }>(`select distinct b.batch_no as n from radcore.stock_movements m join radcore.stock_movement_batches mb on mb.movement_id = m.id join radcore.batches b on b.id = mb.batch_id
       where m.item_id = $1 and m.location_id = $2`, [at.itemId, demo])).rows.map((r) => r.n);
     expect([await onHand(at.itemId, demo), batches]).toEqual([{ qty: '4', value: '800.00' }, [number]]);
   });
