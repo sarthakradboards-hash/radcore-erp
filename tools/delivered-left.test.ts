@@ -76,9 +76,9 @@ describe.skipIf(!adminUrl)('deliveries still to invoice', { timeout: 120_000 }, 
         for (const [n, l] of lines.entries()) {
           const lineId = randomUUID();
           ids.push(lineId);
-          await c.query(`insert into radcore.delivery_lines (id, delivery_id, line_no, order_line_id, item_id, qty, picks, taxable, gst, value)
-            values ($1, $2, $3, gen_random_uuid(), gen_random_uuid(), 1, '{"batches":[],"serials":[]}', $4, $5, $6)`,
-          [lineId, id, n + 1, l?.[0] ?? null, l?.[1] ?? null, l === null ? null : '1']);
+          await c.query(`insert into radcore.delivery_lines (id, delivery_id, line_no, order_line_id, item_id, qty, picks, taxable, gst, value, item_name)
+            values ($1, $2, $3, gen_random_uuid(), gen_random_uuid(), 1, '{"batches":[],"serials":[]}', $4, $5, $6, $7)`,
+          [lineId, id, n + 1, l?.[0] ?? null, l?.[1] ?? null, l === null ? null : '1', l === null ? null : 'Scooter']);
         }
         return { id, lines: ids };
       };
@@ -90,8 +90,8 @@ describe.skipIf(!adminUrl)('deliveries still to invoice', { timeout: 120_000 }, 
             case when $2 = 'cancelled' then gen_random_uuid() end)`, [id, status, partyId]);
         for (const [n, [deliveryLineId, taxable, gst]] of lines.entries()) {
           await c.query(`insert into radcore.invoice_lines (invoice_id, line_no, delivery_line_id, item_id, qty, rate, hsn, gst_rate, gst_rate_source,
-              supply_kind, taxable, cgst, sgst, igst, line_total, cost, delivery_taxable, delivery_gst)
-            values ($1, $2, $3, gen_random_uuid(), 1, 1, '87116020', 5, 'Test', 'taxable', 0, 0, 0, 0, 0, 0, $4, $5)`, [id, n + 1, deliveryLineId, taxable, gst]);
+              supply_kind, taxable, cgst, sgst, igst, line_total, cost, delivery_taxable, delivery_gst, item_name)
+            values ($1, $2, $3, gen_random_uuid(), 1, 1, '87116020', 5, 'Test', 'taxable', 0, 0, 0, 0, 0, 0, $4, $5, 'Scooter')`, [id, n + 1, deliveryLineId, taxable, gst]);
         }
       };
       const back = async (partyId: string, status: string, deliveryId: string, lines: readonly (readonly [string, string, string])[]) => {

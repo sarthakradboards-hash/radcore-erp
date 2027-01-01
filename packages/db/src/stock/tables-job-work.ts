@@ -46,7 +46,10 @@ export const jobWorkChallanLines = radcoreTable('job_work_challan_lines', {
   qty: qty({ line: true }).notNull(),
   picks: json().notNull(),
   value: money(),
+  // The item's name as the line posted (D-066), stamped by stamp_item_name with the posted figures.
+  itemName: text(),
 }, (t) => [
+  check('ck_job_work_challan_lines_item_name', sql`(${t.itemName} is null) = (${t.value} is null)`),
   uniqueIndex('ux_job_work_challan_lines_line').on(t.challanId, t.lineNo),
   index('ix_job_work_challan_lines_item').on(t.itemId),
 ]);
