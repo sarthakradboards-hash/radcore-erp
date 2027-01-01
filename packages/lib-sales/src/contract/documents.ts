@@ -47,8 +47,13 @@ const quote = z.object({
   emailedAt: momentString().nullable(), emailedBy: principalOut.nullable(),
 });
 const quoteIn = z.object({ partyId: idString(), businessDate: dateString(), validUntil: dateString().nullable(), notes: notes(), lines: lines(), texts: texts() });
+/** A quote cannot run out before it is made (the database holds the same rule). */
+const inDate: [(q: { businessDate: string; validUntil: string | null }) => boolean, { path: string[]; message: string }] = [
+  (q) => q.validUntil === null || q.validUntil >= q.businessDate,
+  { path: ['validUntil'], message: 'Valid until cannot be before the quote’s date' }];
 // A list shows the total stored when a quote was sent or an order confirmed; a draft's isn't worked out for a list.
-const quoteRow = quote.omit({ lines: true, texts: true, amounts: true, emailedAt: true, emailedBy: true }).extend({ total: moneyString().nullable() });
+/** `orderWaiting`: accepted, but the order it made is still a draft. */
+const quoteRow = quote.omit({ lines: true, texts: true, amounts: true, emailedAt: true, emailedBy: true }).extend({ total: moneyString().nullable(), orderWaiting: z.boolean() });
 
 /** Quotes, newest first, a page at a time. */
 export const listQuotes = sessionContract('GET', '/sales/quotes', 'sales:read', {
@@ -68,7 +73,7 @@ export const getQuote = sessionContract('GET', '/sales/quotes/:id', 'sales:read'
 });
 /** A new draft quote. */
 export const createQuote = sessionContract('POST', '/sales/quotes', 'sales:write', {
-  input: quoteIn, output: z.object({ id: idString() }), errors: [...DOCUMENT_ERRORS, 'counter_customer_only'],
+  input: quoteIn.refine(...inDate), output: z.object({ id: idString() }), errors: [...DOCUMENT_ERRORS, 'counter_customer_only'],
 });
 /**
  * A quotation from a lead (BRD AC-04, RAD-229; leads:write too, and parties:write when a party is made). The party is
@@ -81,7 +86,7 @@ export const quoteLead = sessionContract('POST', '/sales/leads/:id/quote', 'sale
   input: quoteIn.omit({ partyId: true }).extend({ id: idString(), partyId: idString().optional(), gstin: gstinString().optional(),
     stateCode: stateCodeString().optional(), name: z.string().trim().min(1).max(200).optional(),
     // A new customer's address (Rule 46), by the party's own rules (lib-common); an existing party's is never touched.
-    addressLine1: addressLineString().min(1).optional(), city: cityString().min(1).optional(), pincode: pincodeString().optional() }),
+    addressLine1: addressLineString().min(1).optional(), city: cityString().min(1).optional(), pincode: pincodeString().optional() }).refine(...inDate),
   output: z.object({ quoteId: idString(), partyId: idString(), partyCreated: z.boolean(), existing: z.boolean() }),
   errors: [...DOCUMENT_ERRORS, 'counter_customer_only', 'choose_party', 'gstin_taken', 'lead_taken', 'company_profile_incomplete',
     'buyer_details_required'],
@@ -93,7 +98,7 @@ export const getB2cLimit = sessionContract('GET', '/sales/b2c-limit', 'sales:rea
 });
 /** A draft quote, rewritten whole. */
 export const updateQuote = sessionContract('PUT', '/sales/quotes/:id', 'sales:write', {
-  input: quoteIn.extend({ id: idString() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'counter_customer_only'],
+  input: quoteIn.extend({ id: idString() }).refine(...inDate), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'counter_customer_only'],
 });
 /** A draft quote, thrown away: it never had a number, so it leaves no gap. */
 export const deleteQuote = sessionContract('DELETE', '/sales/quotes/:id', 'sales:write', {
@@ -145,7 +150,8 @@ const orderIn = z.object({ partyId: idString(), businessDate: dateString(), note
   shipTo: shipToIn.nullable().optional() });
 /** As answered: the address is personal data, as on the party (RAD-40). An online order may have only a state. */
 export const shipToOut = z.object({ name: z.string().nullable(), address: pii(z.string().nullable()), stateCode: z.string() }).nullable();
-const orderRow = order.omit({ lines: true, texts: true, amounts: true, override: true, fromJob: true }).extend({ total: moneyString().nullable() });
+/** `waitingApproval`: a draft whose override is asked for and not yet decided. */
+const orderRow = order.omit({ lines: true, texts: true, amounts: true, override: true, fromJob: true }).extend({ total: moneyString().nullable(), waitingApproval: z.boolean() });
 
 /** Orders, newest first, a page at a time. `quoteId` is the orders a quote became (RAD-125's link from a quote). */
 export const listOrders = sessionContract('GET', '/sales/orders', 'sales:read', {

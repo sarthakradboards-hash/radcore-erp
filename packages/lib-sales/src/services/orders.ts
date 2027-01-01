@@ -105,7 +105,8 @@ export async function listOrdersPage(ctx: Ctx, input: In<typeof listOrders>): Pr
     after([salesOrders.businessDate, salesOrders.createdAt, salesOrders.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(salesOrders.businessDate), desc(salesOrders.createdAt), desc(salesOrders.id)).limit(input.limit + 1);
   const { items, next } = await datedPage(ctx, rows, input.limit);
-  return { items: await withProgress(ctx, items.map((r) => ({ ...r, status: r.status as SalesOrderStatus }))), next };
+  const asked = await awaitingApproval(ctx, orderOverride, items.filter((r) => r.status === 'draft').map((r) => r.id));
+  return { items: await withProgress(ctx, items.map((r) => ({ ...r, status: r.status as SalesOrderStatus, waitingApproval: asked.has(r.id) }))), next };
 }
 
 /** GET /sales/orders/:id (sales:read). */
