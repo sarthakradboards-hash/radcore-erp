@@ -3,14 +3,14 @@
 // then its documents, each in a committed transaction, as the routes run them. Counts and adjustments are approved by
 // someone else, whose account is made before the test's requests (approver_too_new).
 import { randomBytes, randomUUID } from 'node:crypto';
-import { locations, stockTx } from '@radcore/db/stock';
+import { locations, stockTransfers, stockTx } from '@radcore/db/stock';
 import { addParty, JOURNAL_SERIES, journalEntryById, journalPage, openFinancialYear } from '@radcore/lib-accounts';
 import { quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
-import { AppError, decideApproval, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, loadConfig, requestApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addAdjustment, addCategory, addCount, addItem, addPlace, addTransfer, ADJUSTMENT_SERIES, adjustmentApprovalSpec, askAdjustmentApproval, askCountApproval,
-  cancelAdjustmentNow, cancelTransferNow, requalifyTransfer, countApprovalSpec, getAdjustmentById, getCountById, getTransferById,
+  cancelAdjustmentNow, cancelTransferNow, dropTransfer, requalifyTransfer, countApprovalSpec, getAdjustmentById, getCountById, getTransferById,
 } from '@radcore/lib-stock';
 import { getStockAdjustment, getStockCount, getStockTransfer } from '@radcore/lib-stock/contract';
 import { testSettings } from '@radcore/test-helpers';
@@ -298,6 +298,20 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     const out = await send(franchisee, store);
     expect([out.number.startsWith('ST/'), await code(send(store, franchisee)), await onHand(at.itemId, franchisee)])
       .toEqual([true, 'sell_to_franchise', { qty: '2', value: '200.00' }]);
+  });
+
+  // A draft left from when a franchisee transfer waited for approval: deleting it closes its request.
+  it('closes the waiting request of an old draft as it is deleted', async () => {
+    const [from, to] = (await setup(['stores', 'franchisee'], { stock: '1', rate: '100' })).places as [string, string];
+    const old = { kind: 'stock-transfer', table: 'stock_transfers', version: async () => ({}), approved: async () => {} };
+    const id = await run(async (ctx) => {
+      const [row] = await stockTx(ctx).insert(stockTransfers).values({ fromId: from, toId: to, businessDate: DATE, reason: 'Old' })
+        .returning({ id: stockTransfers.id });
+      await requestApproval(ctx, old, row?.id ?? '');
+      return row?.id ?? '';
+    });
+    await run((ctx) => dropTransfer(ctx, { id }));
+    expect((await pool.query('select status from radcore.approvals where record_id = $1', [id])).rows).toEqual([{ status: 'superseded' }]);
   });
 
   // F14, RC-123: a count lists the pads twice (two shelves); they're one line; nothing posts until someone else approves.

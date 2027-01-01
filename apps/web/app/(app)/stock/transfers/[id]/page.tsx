@@ -57,7 +57,7 @@ export default function StockTransferPage() {
         </div>
       ) : null}
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={STOCK_MESSAGES} title={t('stock.delete.title')}
-        body={t('stock.transfer.delete.body')} action={t('stock.delete')} keep done={t('stock.deleted')}
+        body={t('stock.delete.body')} action={t('stock.delete')} keep done={t('stock.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/stock/transfers'); }} />
       <CancelDocDialog open={dialog === 'cancel'} onOpenChange={shut} onCancel={(v) => cancel.submit({ id, ...v })} />
     </>

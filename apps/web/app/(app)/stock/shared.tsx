@@ -46,9 +46,14 @@ export function usePlaces(current: string) {
 }
 
 const useActivePlaces = (query: string) => useApiSearch(listLocations, query, { params: { filter: { status: 'active' } } });
+// Where stock may be sent: never a franchisee's place, as a franchise buys its stock (D-053).
+const useDestinations = (query: string) => {
+  const found = useActivePlaces(query);
+  return { ...found, items: found.items.filter((l) => l.kind !== 'franchisee') };
+};
 /** A place chosen by typing its name, on the transfer, count and adjustment forms (RAD-260); `initial` is an edit's. */
-export function PlaceField({ name, label, initial = null }: { name: string; label: string; initial?: { id: string; name: string; code?: string } | null }) {
-  return <PickedField name={name} label={label} hint={t('stock.place.hint')} initial={initial} useSearch={useActivePlaces} optionLabel={(l) => l.name}
+export function PlaceField({ name, label, initial = null, destination = false }: { name: string; label: string; initial?: { id: string; name: string; code?: string } | null; destination?: boolean }) {
+  return <PickedField name={name} label={label} hint={t('stock.place.hint')} initial={initial} useSearch={destination ? useDestinations : useActivePlaces} optionLabel={(l) => l.name}
     optionDetail={(l) => l.code ?? null} />;
 }
 

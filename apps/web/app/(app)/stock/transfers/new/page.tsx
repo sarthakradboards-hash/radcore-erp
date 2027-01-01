@@ -90,7 +90,7 @@ function Places({ rejects }: { rejects: readonly { value: string; label: string 
     <>
       {rejects === null ? <PlaceField name="locationId" label={t('stock.transfer.from')} />
         : <SelectField name="locationId" label={t('stock.transfer.from')} placeholder={t('stock.reinspect.from.pick')} options={rejects} />}
-      <PlaceField name="toId" label={t('stock.transfer.to')} />
+      <PlaceField name="toId" label={t('stock.transfer.to')} destination />
     </>
   );
 }
