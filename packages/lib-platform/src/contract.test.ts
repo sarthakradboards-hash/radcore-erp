@@ -6,7 +6,7 @@ import { z } from 'zod';
 import * as contracts from './contract.ts';
 import {
   acceptInvite, ANSWER_NOT_STORED_ROUTES, AUDIT_RANGE_MAX_DAYS, changePassword, confirmSecondFactorEnrolment, deactivateUser, endMySession,
-  endSession, endUserSessions, getMe, getPermissionMatrix, inviteUser, KEY_EXEMPT_ROUTES, listAuditedTables,
+  endSession, endUserSessions, getMe, getPermissionMatrix, inviteUser, resendInvite, KEY_EXEMPT_ROUTES, listAuditedTables,
   listAuditTrail, listMySessions, listRoles, listSecurityEvents, listSessions, listUsers, reactivateUser,
   removeSecondFactor, resetPassword, requestPasswordReset, SECURITY_EVENT_ROUTES, securityEvent, setRolePermissions, setUserRole, signIn,
   startSecondFactorEnrolment, verifySecondFactor, importFiles, itemPictureFiles, photoFiles, resumeFiles, statementFiles,
@@ -171,6 +171,7 @@ describe('the admin contracts', () => {
 
   it('name the self-escalation refusals the screens word (M1-18)', () => {
     expect(inviteUser.errors).toEqual(['email_taken', 'role_not_grantable']);
+    expect(resendInvite.errors).toEqual(['not_invited', 'role_not_grantable']);
     expect(setUserRole.errors).toEqual(['own_account', 'role_not_grantable', 'last_admin']);
     expect(deactivateUser.errors).toEqual(['own_account', 'last_admin', 'already_disabled', 'role_not_grantable']);
     expect(reactivateUser.errors).toEqual(['not_disabled', 'role_not_grantable']); // only an admin reactivates an admin

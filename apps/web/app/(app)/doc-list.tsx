@@ -11,7 +11,7 @@ import { ListFilter, type ListFilterValue } from '../../components/ui/table/list
 import { ChoiceButtons } from './admin/shared.tsx';
 
 export function DocList<T extends { id: string }, V extends string, S extends V>({ title, intro, children, label, show, onShow, all, statuses,
-  name, more = [], tools, add, actions, list, columns, empty, counts, onFilter, searchLabel, dates, narrowed = false, onUnnarrow, heading }: {
+  name, more = [], tools, add, actions, list, columns, empty, counts, onFilter, searchLabel, dates, narrowed = false, onUnnarrow, heading, views }: {
   title: string; intro: string; children?: ReactNode; label: string;
   show: V | 'all'; onShow: (show: V | 'all') => void; all: string; statuses: readonly S[]; name: (s: S) => string;
   more?: readonly { value: V; label: string }[]; tools?: ReactNode;
@@ -30,6 +30,8 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
   searchLabel?: string;
   /** The date range the page filters by, from its address (RAD-262). */
   dates?: ListFilterValue['dates'];
+  /** A List/Board switch: by the title at every width, where `actions` drop under the list on a phone. */
+  views?: ReactNode;
   /** For a page that moves focus to its heading. */
   heading?: Ref<HTMLHeadingElement>;
 }) {
@@ -47,7 +49,7 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
   return (
     <>
       <PageHead title={title} intro={intro} heading={heading}
-        actions={<>{actions === undefined ? null : <span className="kit-wide-only">{actions}</span>}{addLink}</>} />
+        actions={<>{views}{actions === undefined ? null : <div className="kit-wide-only">{actions}</div>}{addLink}</>} />
       {children}
       <ChoiceButtons<V | 'all'> label={label} value={show} onChange={onShow}
           options={[
@@ -66,7 +68,7 @@ export function DocList<T extends { id: string }, V extends string, S extends V>
           {tools}
         </>} />
       {/* On a phone the header keeps to the title and the main button; the rest sit under the list. */}
-      {actions === undefined ? null : <p className="kit-narrow-only">{actions}</p>}
+      {actions === undefined ? null : <div className="kit-narrow-only">{actions}</div>}
     </>
   );
 }

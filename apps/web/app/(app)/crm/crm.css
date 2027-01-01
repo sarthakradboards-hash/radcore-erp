@@ -4,3 +4,4 @@
 .crm-list > li { padding: var(--space-2) 0; border-bottom: 1px solid var(--border-subtle); }
 .crm-list-head { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .crm-message, .crm-reply-text { margin: 0.25rem 0 0; white-space: pre-wrap; overflow-wrap: anywhere; display: block; }
+.crm-reply-text { margin-block-end: var(--space-3); }

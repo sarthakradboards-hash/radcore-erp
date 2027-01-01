@@ -7,8 +7,8 @@
 // receipts closed opens again and the replacement comes in on the same PO (Sarthak, 23 Nov); a PO closed short stays
 // closed. Cancelling reverses its debit note's applications, then mirrors it.
 // Lock order (§12): period → its POs → its receipts → the return → its bills → stock → the JV, SR and DBN turns → numbers.
-import { after, purchaseOrderLines, purchasingTx, supplierReturnLines, supplierReturns } from '@radcore/db/purchasing';
-import { listFilterOf, creditApplicationsOf, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
+import { after, purchaseBills, purchaseOrderLines, purchasingTx, supplierReturnLines, supplierReturns } from '@radcore/db/purchasing';
+import { listFilterOf, creditApplicationsOf, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, supplierNumbers, type JournalLine } from '@radcore/lib-accounts';
 import { dec, formatDate, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
 import {
   AppError, cursorOf, DATED_PAGE_KEY, defineSeries, holdSeries, insertOne, listScope, nextNumber, pageRows, principalId, rowOf, today, wrongStatus,
@@ -182,7 +182,7 @@ export async function postReturn(ctx: Ctx, { id }: In<typeof postSupplierReturn>
   const receipt = await checkDraft(ctx, draft, { except: id, posting: true });
   for (const [n, l] of lines.entries()) {
     const came = receipt.get(l.receiptLineId)?.receiptDate ?? r.businessDate;
-    if (r.businessDate < came) throw refuse('date_before_source', `Those goods came in on ${came}`, ['lines', n, 'receiptLineId']);
+    if (r.businessDate < came) throw refuse('date_before_source', `Those goods came in on ${formatDate(came)}`, ['lines', n, 'receiptLineId']);
   }
   // Each line split, unbilled first, then against its bills latest first, which are locked here, after the return (§12).
   const splits = await splitLines(ctx, lines, receivedBy(receipt), { forUpdate: true });
@@ -204,10 +204,10 @@ export async function postReturn(ctx: Ctx, { id }: In<typeof postSupplierReturn>
     units: picks(l).serials.map((serialNo) => ({ serialNo })), unitEvent: 'returned_to_supplier' }));
   const moved = (await postStock(ctx, { sourceTable: SOURCE, sourceId: id, businessDate: r.businessDate, outs }))
     .filter((m) => m.direction === 'out');
-  // The architect on RAD-140: the goods leave at the rejects place's average (the stock side), while the supplier's side
-  // stays at the documents' values: Goods Received Not Billed gets back what it accrued, the receipt line's rate × the
-  // unbilled quantity (F4), and the debit note is at its bills' rates. Any difference goes to Cost of Goods Sold, as a
-  // bill's price difference on goods no longer on hand does (ADR-006 §4).
+  // The architect on RAD-140: the goods leave at the rejects place's average, a serialised unit at its own cost (D-105),
+  // the stock side, while the supplier's side stays at the documents' values: Goods Received Not Billed gets back what it
+  // accrued, the receipt line's rate × the unbilled quantity (F4), and the debit note is at its bills' rates. Any difference
+  // goes to Cost of Goods Sold, as a bill's price difference on goods no longer on hand does (ADR-006 §4).
   const rateOf = (l: Line) => receipt.get(l.receiptLineId)?.rate ?? '0';
   const accrued = lines.map((_, i) => splits[i]?.unbilledValue ?? ('0.00' as Money));
   const value = roundMoney(sumOf(accrued));
@@ -358,8 +358,18 @@ export async function getReturnById(ctx: Ctx, { id }: In<typeof getSupplierRetur
     : (r.debitNoteNumber === null ? null : { number: r.debitNoteNumber, placeOfSupply: r.placeOfSupply, taxable: r.taxable as Money,
       cgst: r.cgst as Money, sgst: r.sgst as Money, igst: r.igst as Money, roundOff: r.roundOff ?? '0.00', total: r.total as Money });
   const billNumbers = new Map(stored.map((d) => [d.billId, d.billNumber]));
-  const applications = (await creditApplicationsOf(ctx, SOURCE, id)).map((a) => ({ id: a.id, documentId: a.documentId,
-    documentNumber: billNumbers.get(a.documentId) ?? null, amount: a.amount, businessDate: a.businessDate, reversed: a.reversed }));
+  const applied = await creditApplicationsOf(ctx, SOURCE, id);
+  // What a person applied elsewhere (RAD-275) is named too, so they know where to undo it: a bill by our number, an
+  // expense or an opening bill by the supplier's.
+  const elsewhere = applied.filter((a) => !billNumbers.has(a.documentId));
+  const billIds = elsewhere.filter((a) => a.documentTable === 'purchase_bills').map((a) => a.documentId);
+  for (const b of billIds.length === 0 ? [] : await purchasingTx(ctx).select({ id: purchaseBills.id, number: purchaseBills.number, owner: purchaseBills.createdBy })
+    .from(purchaseBills).where(inArray(purchaseBills.id, billIds))) {
+    if (ctx.can('purchasing:read', { owner: b.owner })) billNumbers.set(b.id, b.number ?? '');
+  }
+  const theirs = await supplierNumbers(ctx, elsewhere.filter((a) => a.documentTable !== 'purchase_bills').map((a) => a.documentId));
+  const applications = applied.map((a) => ({ id: a.id, documentTable: a.documentTable, documentId: a.documentId,
+    documentNumber: billNumbers.get(a.documentId) || theirs(a.documentTable, a.documentId), amount: a.amount, businessDate: a.businessDate, reversed: a.reversed }));
   return { ...(shown as NonNullable<typeof shown>), reason: r.reason, notes: r.notes, lines: out,
     unbilledValue: (r.unbilledValue ?? roundMoney(sumOf(out.map((l) => l.unbilledValue)))) as Money,
     debitNote, amountsNote: draft?.note ?? null, applications, cancelReason: r.cancelReason };

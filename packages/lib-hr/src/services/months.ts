@@ -4,7 +4,7 @@ import { addDays, period } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, gt, gte, isNull, lte, or } from 'drizzle-orm';
 import { holidaySet } from './attendance.ts';
-import { weekdayOf } from '../settings.ts';
+import { weeklyOffs } from './time-off.ts';
 
 /** The rules a month's paid days follow, copied onto the payroll month when it's first prepared (RC-013). */
 export type DayRules = Readonly<{ weeklyOff: string; latesPerHalfDay: number; weeklyOffNeedsPresence: boolean }>;
@@ -25,6 +25,7 @@ export async function paidDaysOf(ctx: Ctx, month: string, rules: DayRules, only?
     .where(only === undefined ? or(and(eq(employees.active, true), or(isNull(employees.exitOn), gte(employees.exitOn, start))), gt(employees.exitOn, end)) : eq(employees.id, only.employeeId)).orderBy(asc(employees.code));
   const rows = await tx.select().from(attendanceDays).where(and(gte(attendanceDays.day, addDays(start, -6)), lte(attendanceDays.day, end)));
   const off = await holidaySet(ctx, start, end);
+  const isOff = await weeklyOffs(ctx, rules.weeklyOff, people.map((p) => p.id));
   const out: PaidDays[] = [];
   for (const p of people) {
     if (p.joinedOn !== null && p.joinedOn > end) continue;
@@ -38,7 +39,7 @@ export async function paidDaysOf(ctx: Ctx, month: string, rules: DayRules, only?
       const row = mine.get(d);
       // A half day of leave beside a worked half has no late mark (ADR-014 §4).
       if (row?.late === true && row.leaveHalves === 0) lates += 1;
-      const status = row?.status ?? (off.has(d) ? 'holiday' : weekdayOf(d) === rules.weeklyOff ? 'weekly_off' : 'absent');
+      const status = row?.status ?? (off.has(d) ? 'holiday' : isOff(p.id, d) ? 'weekly_off' : 'absent');
       // Half a day of leave pays its own half if it's paid, and the worked half pays 1 when present or a half day, 0 when absent.
       const worth = row?.leaveHalves === 1 ? 1 - row.unpaidHalves + (status === 'present' || status === 'half_day' ? 1 : 0)
         : status === 'present' || status === 'holiday' ? 2 : status === 'half_day' ? 1

@@ -16,8 +16,8 @@ const posting = () => ({
   ...postingColumns(() => journalEntries.id, { cancelled: 'cancelledAt' }),
 });
 
-/** A transfer between locations (§9, F13): posted at once, or kept a draft for someone else's approval (stock:approve)
- * into a franchisee's place while `stock.franchisee_transfer_approval` is on. One Stock in Hand line per location. */
+/** A transfer between locations (§9, F13): posted at once. A draft is one left from when a franchisee
+ * transfer waited for approval. One Stock in Hand line per location. */
 export const stockTransfers = radcoreTable('stock_transfers', {
   id: id(), createdAt: createdMoment(),
   fromId: uuid().notNull().references(() => locations.id, { onDelete: 'restrict' }),

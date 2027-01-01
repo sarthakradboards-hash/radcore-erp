@@ -41,6 +41,8 @@ type ColumnBase<T> = {
   minor?: boolean | ((row: T) => boolean);
   /** The cell wears a badge of this tone; the words stay the cell's, so the column can still group. */
   badge?: (row: T) => 'ok' | 'neutral';
+  /** Shown after the cell, outside its badge: a second badge stands beside the status, never inside it. */
+  beside?: (row: T) => ReactNode;
   /** The row's amount in this column: the foot and each group add them up. */
   total?: (row: T) => string | null | Masked;
 };
@@ -88,8 +90,6 @@ type Props<T, K extends string> = {
   inAll?: number | undefined;
   /** The list is what the page is about: the page's heading names it (no caption shown). */
   main?: boolean;
-  /** A phone shows rows as cards, so no amount, status or button hides off the side. False for a report or ledger, which scrolls. */
-  cards?: boolean;
   /** A filter is on: the phone's Filters button says so, as the filters themselves are folded away there. */
   filtersOn?: boolean;
   /** Drawn in place of the table (the items as picture cards), under the same tools, which so keep what was typed and focus. */
@@ -102,7 +102,7 @@ type Props<T, K extends string> = {
 };
 
 export function DataTable<T extends RowData, K extends string = string>(
-  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, inAll, main = false, cards = true, filtersOn = false, instead, view, withTicked }: Props<T, K>,
+  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, inAll, main = false, filtersOn = false, instead, view, withTicked }: Props<T, K>,
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
@@ -207,11 +207,11 @@ export function DataTable<T extends RowData, K extends string = string>(
       </div>
   );
   // After every draw, as rows arrive.
-  useLayoutEffect(() => { if (cards && region.current !== null) keepRoles(region.current); });
+  useLayoutEffect(() => { if (region.current !== null) keepRoles(region.current); });
   if (instead !== undefined) return <div className="kit-table">{bar}{instead}</div>;
 
   return (
-    <div className={['kit-table', main && 'kit-table-main', cards && 'kit-table-cards'].filter(Boolean).join(' ')}>
+    <div className={['kit-table', main && 'kit-table-main', 'kit-table-cards'].filter(Boolean).join(' ')}>
       {bar}
       {filtering && list.items.length > 0 && shown.length === 0 ? <p role="status">{t('find.table.noMatch')}</p> : null}
       {/* Scrolls sideways on a narrow screen; focusable so a keyboard can scroll it too. */}
@@ -276,6 +276,7 @@ export function DataTable<T extends RowData, K extends string = string>(
                     {c.id === 'status' && statusOf(row.original) !== undefined
                       ? <span className="kit-badge" data-tone={toneOf(statusOf(row.original)!)}>{c.cell(row.original)}</span>
                       : c.badge !== undefined ? <span className="kit-badge" data-tone={c.badge(row.original)}>{c.cell(row.original)}</span> : keepWhole(c.cell(row.original))}
+                    {c.beside?.(row.original)}
                   </td>
                 ))}
               </tr>

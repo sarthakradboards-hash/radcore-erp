@@ -10,6 +10,7 @@ import { useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { customerMasters, supplierMasters } from '../../masters-create.tsx';
@@ -19,7 +20,7 @@ import { JOURNAL_MESSAGES } from '../shared.tsx';
 import { PAYMENT_KINDS, paymentSchema, sectionLabel, type PaymentInput, type PaymentValues } from './payment-values.ts';
 
 const OWN = ['invalid_tds', 'exceeds_receipt', 'refund_through_owner', 'not_money_account', 'account_inactive', 'series_full', 'looks_like_card_number',
-  'exceeds_payment', 'exceeds_document', 'party_mismatch', 'side_mismatch', 'document_not_posted', 'document_missing', 'not_allocatable', 'not_posted',
+  'exceeds_payment', 'exceeds_document', 'exceeds_credit', 'party_mismatch', 'side_mismatch', 'document_not_posted', 'document_missing', 'not_allocatable', 'not_posted',
   'date_before_source', 'date_in_future', 'forbidden', 'has_refunds', 'has_allocations', 'refund_needs_receipt', 'receipt_not_posted', 'refund_other_party', 'not_draft',
   'already_reversed', 'amount_not_positive',
   // A payment's TDS (RAD-158). tds_mismatch is left to the server's words, which give the figure it works out.
@@ -80,13 +81,31 @@ function TdsFields() {
   );
 }
 
-export function PaymentForm({ labelledBy, initial, onSubmit }: { labelledBy: string; initial: PaymentInput; onSubmit: (values: PaymentValues) => Promise<unknown> }) {
+/** Told once that the reference is on another of the account's receipts or payments, saving again with it says it is
+ * different money (RAD-278, D-084). */
+export function useSameReference() {
+  const warned = useRef<string | null>(null);
+  return async <T,>(v: { kind?: string; accountId: string; reference?: string | undefined }, submit: (ok: { sameRefOk?: true }) => Promise<T>): Promise<T> => {
+    const key = `${v.kind ?? ''} ${v.accountId} ${v.reference ?? ''}`;
+    try {
+      return await submit(warned.current === key ? { sameRefOk: true } : {});
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'same_reference') warned.current = key;
+      throw e;
+    }
+  };
+}
+
+export function PaymentForm({ labelledBy, initial, onSubmit }: {
+  labelledBy: string; initial: PaymentInput; onSubmit: (values: PaymentValues & { sameRefOk?: true }) => Promise<unknown>;
+}) {
+  const send = useSameReference();
   const accounts = useMoneyAccounts();
   const fault = useMoneyAccountsFault();
   if (fault !== null) return <FailedNote {...fault} />;
   if (accounts === 'hidden') return <p role="alert" className="kit-form-alert">{t('books.pay.account.hidden')}</p>;
   return (
-    <Form aria-labelledby={labelledBy} schema={paymentSchema} saved={false} messages={PAYMENT_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
+    <Form aria-labelledby={labelledBy} schema={paymentSchema} saved={false} messages={PAYMENT_MESSAGES} defaultValues={initial} onSubmit={(v) => send(v, (ok) => onSubmit({ ...v, ...ok }))}>
       <RadioField name="kind" label={t('books.pay.kind')} options={PAYMENT_KINDS.map((k) => ({ value: k, label: t(`books.pay.kind.${k}`) }))} />
       <PartyBox />
       <TextField name="businessDate" label={t('books.pay.date')} type="date" />

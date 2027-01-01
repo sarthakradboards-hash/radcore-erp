@@ -84,8 +84,9 @@ async function postNote(ctx: Ctx, id: string): Promise<void> {
   // positions (step 4), as a delivery to the same party takes them (auditor-2 on #273); the refund then re-takes it.
   if (note.refundAmount !== null) await holdParty(ctx, note.partyId);
   checkDate(note.businessDate, today(), source.from);
-  if (note.locationId !== null) await checkPlace(ctx, note.locationId);
   const figures = await source.figures(note.kind as Kind, await draftedLines(ctx, id));
+  // A returned vehicle is held for inspection: with any serialised line, the place is a rejects one (D-036).
+  if (note.locationId !== null) await checkPlace(ctx, note.locationId, { rejects: figures.some((f) => (f.line.serials ?? []).length > 0) });
   // ADR-006 §1 for a save that posts several documents (the architect on RAD-115): the note and its refund draw CN and
   // PV, so their turns are taken here in seriesOrder, after the goods' stock, never CN and then PV as they're drawn.
   if (note.refundAmount !== null) {
@@ -106,7 +107,9 @@ async function postNote(ctx: Ctx, id: string): Promise<void> {
   // The lines' figures first: once the note is posted, its lines are fixed (guard_document_line).
   for (const f of figures) {
     await tx.update(creditNoteLines).set({ taxable: f.taxable, gstRate: f.gstRate, gstRateSource: f.gstRateSource, supplyKind: f.supplyKind, hsn: f.hsn,
-      cgst: f.cgst, sgst: f.sgst, igst: f.igst, lineTotal: f.lineTotal, cost: f.cost })
+      cgst: f.cgst, sgst: f.sgst, igst: f.igst, lineTotal: f.lineTotal,
+      // What the goods came back at is their movement's (D-105); a value credit moves none.
+      cost: moved.find((m) => m.direction === 'in' && m.sourceLineId === lineIds.get(f.lineNo))?.value ?? f.cost })
       .where(and(eq(creditNoteLines.creditNoteId, id), eq(creditNoteLines.lineNo, f.lineNo)));
   }
   const entry = await postEntry(ctx, { kind: 'credit_note', businessDate: note.businessDate, source: { table: 'credit_notes', id },
