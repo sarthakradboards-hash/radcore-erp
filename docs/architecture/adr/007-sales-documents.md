@@ -155,6 +155,13 @@ removal, so a delivery for a sale is invoiced the same day by default:
   due on an advance. CA-09 is to confirm. It prints as a **receipt voucher** (Rule 50), numbered in `accounts.receipt`.
 - **At the invoice, the advance is applied by an allocation** (ADR-005 §7a), with no new entry: both sides are
   already on the party's Debtors account. Figure F23.
+  - **A booking's advance is applied as the invoice posts** (RAD-278): for each delivered booking on the lines it
+    bills, the smaller of what's left on its receipts and what's left to pay. A cancelled booking's leftover, and any
+    other receipt, is applied by hand.
+  - **Lock order:** the period, then the held receipts by id, then the invoice, and on as ADR-006 §1. Cancelling a
+    receipt locks it before the journal's series, so the invoice can't take it after its own entry.
+  - **Cancelling the invoice** is refused while the advance is applied (`still_applied`), as for any receipt. Once
+    that's reversed the advance is held for the booking again, and its next invoice takes it.
 - **An advance for services** (M6 job cards) owes GST when it's received. It isn't taken until CA-09 is answered, and
   M6 adds its row.
 - **A refunded advance** is a payment out to the customer: Dr Debtors, Cr Bank or Cash. The refund names the receipt
@@ -440,6 +447,15 @@ one transaction, never a copy of it, so any refusal on the way rolls all of it b
 - **The lead.** A booking converts its lead. A cancellation sends it back to `interested`, with a follow-up on the
   cancellation's date, only when it has no other live booking; the lead is locked right after the booking and
   judged under that lock.
+- **A quotation converts its lead too, and keeps its follow-up** (Sarthak, 31 Dec, RAD-278): the follow-up date, the
+  plan and the reminders go on while the quotation is live, so the converted lead isn't forgotten.
+  - **They stop at a booking,** which ends them as before, **or when the quotation is accepted,** since it's an order
+    then (the architect's reading).
+  - **When the last live quotation is declined or expires,** and the lead has no live booking or order, the lead goes
+    back to `interested` with a follow-up that day. It's judged as a cancelled booking's is: the quotation locked,
+    then the lead, under that lock.
+  - **"Expires" means someone marks it expired** (the architect's reading). Nothing does so by itself, so a quotation
+    past its valid-until date stays live, and keeps its reminders, until it's marked.
 - **Test rides** (`test_rides`) take one of our demo units (else `not_demo`) out for a lead the person may open.
   They're records, not locks, so a unit's several rides in a day all stand. Each records its outcome once (`liked`,
   `not_interested`, `wants_another`, `no_show` or `cancelled`), and before its time only `cancelled`.

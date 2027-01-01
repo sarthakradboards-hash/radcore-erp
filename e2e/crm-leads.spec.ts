@@ -163,7 +163,7 @@ test('a phone two customers share asks which; a card moves by keyboard; lost tak
 
   await page.goto(leadPath);
   await expect(bar(page)).toHaveText(['Lost (now)']);
-  await btn(page, 'Mark as won').press('Enter');
+  await btn(page, 'Mark as converted').press('Enter');
   await expect(bar(page).last()).toHaveText('Converted (now)');
   await expect(page.getByRole('heading', { level: 1, name })).toBeFocused();
   await inMore(page, 'Mark as lost');

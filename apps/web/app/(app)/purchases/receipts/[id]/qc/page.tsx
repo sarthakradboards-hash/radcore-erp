@@ -5,7 +5,8 @@ import { PageState } from '../../../../../../components/ui/page-state.tsx';
 import { Missing } from '../../../../../../components/ui/record/record.tsx';
 import { getGoodsReceipt, listGoodsReceipts, postGoodsReceipt } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '../../../../../../components/ui/page-router.ts';
 import { useMe } from '../../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
@@ -31,7 +32,7 @@ export default function QcPage() {
     <>
       {back}
       <h1 id="qc-title">{t('inward.qc.title')}</h1>
-      <QcForm labelledBy="qc-title" initial={qcStart(receipt.lines, receipt.rejectsLocationId)}
+      <QcForm labelledBy="qc-title" initial={qcStart(receipt.lines, receipt.rejectsLocationId)} rejectsName={receipt.rejectsLocationName}
         onSubmit={async (v) => {
           const { number } = await post.submit({ id, ...v });
           later(t('inward.qc.posted', { number }));

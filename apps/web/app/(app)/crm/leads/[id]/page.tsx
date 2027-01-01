@@ -90,7 +90,6 @@ export default function LeadPage() {
           </>
         ) : null}
         more={mayWrite ? [
-          lead.stage === 'lost' ? null : { label: t('crm.action.lost'), onSelect: open('lost') },
           { label: t('crm.action.stage'), onSelect: open('move') },
           { label: t('crm.action.plan'), onSelect: open('plan') },
           lead.optedOutAt === null ? { label: t('crm.action.reply'), onSelect: open('reply') } : null,

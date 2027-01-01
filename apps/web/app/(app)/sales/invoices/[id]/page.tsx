@@ -7,7 +7,8 @@
 import { dateString, formatDate, formatMoment, formatMoney, indiaDate, isMasked, stateName, type Masked, formatRate } from '@radcore/lib-common';
 import { cancelInvoice, deleteInvoice, getInvoice, listInvoices, postInvoice, printInvoice, requestInvoiceOverride } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { Fragment, type ReactNode, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';

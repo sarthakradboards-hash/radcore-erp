@@ -82,6 +82,8 @@ export const inward = {
   'inward.line.units.n': '{n} unit(s)',
   'inward.line.units.none': 'None',
   'inward.place.unknown': 'A place',
+  'inward.place.off': '{name} (switched off)',
+  'inward.qc.places.hidden': 'You can’t see the places, so rejected goods can’t be recorded by you: ask an administrator for access to them.',
   'inward.edit': 'Change the arrival',
   'inward.qc': 'Validate…',
   'inward.delete': 'Delete',

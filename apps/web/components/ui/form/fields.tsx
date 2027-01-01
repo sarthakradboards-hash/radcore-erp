@@ -2,20 +2,20 @@
 // Every field has a visible <label> tied to its control, and its hint and error are read with it (M1-43, from M1-41).
 import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { isMasked } from '@radcore/lib-common';
-import { useFormContext, type FieldError } from 'react-hook-form';
+import { useFormContext, type FieldError, type RegisterOptions } from 'react-hook-form';
 import { t } from '../../../lib/i18n/index.ts';
 import { Pii } from '../masked.tsx';
 import { useFieldName, useRequired } from './form.tsx';
 
 type Common = { name: string; label: string; hint?: ReactNode };
 
-function useField(name: string) {
+function useField(name: string, options?: RegisterOptions) {
   useFieldName(name);
   const required = useRequired(name);
   const { register, getFieldState, formState } = useFormContext();
   const id = useId();
   const error: FieldError | undefined = getFieldState(name, formState).error;
-  return { id, error, required, control: register(name) };
+  return { id, error, required, control: register(name, options) };
 }
 
 function Frame({ id, label, hint, error, required, children }: { id: string; label: string; hint?: ReactNode; error?: FieldError | undefined; required: boolean; children: ReactNode }) {
@@ -34,9 +34,17 @@ const described = (id: string, hint: unknown, error: FieldError | undefined) =>
 
 type Native<T> = Omit<T, 'name' | 'id' | 'children' | 'value' | 'defaultValue' | 'onChange' | 'onBlur'>;
 
+/** An amount typed or pasted as the screens write it ("₹ 1,00,000.50") without its commas. Only commas that group digits,
+ * the Indian way or in threes, are taken out: "1,50" is left for the form to refuse, never read as 150 (RAD-278 D-093). */
+export function plainAmount(typed: string): string {
+  const bare = typed.replace(/^\s*₹?\s*|\s+$/g, '');
+  return /^-?(\d{1,2}(,\d{2})*,\d{3}|\d{1,3}(,\d{3})+)(\.\d*)?$/.test(bare) ? bare.replaceAll(',', '') : bare;
+}
+const AMOUNT: RegisterOptions = { setValueAs: (v: unknown) => (typeof v === 'string' ? plainAmount(v) : v) };
+
 /** A one-line field. Amounts and quantities stay strings: use inputMode="decimal", never type="number" (ADR-001 §7a). */
 export function TextField({ name, label, hint, ...native }: Common & Native<InputHTMLAttributes<HTMLInputElement>>) {
-  const { id, error, required, control } = useField(name);
+  const { id, error, required, control } = useField(name, native.inputMode === 'decimal' ? AMOUNT : undefined);
   return (
     <Frame id={id} label={label} hint={hint} error={error} required={required}>
       <input id={id} aria-required={required || undefined} {...native} {...control} aria-invalid={error !== undefined} aria-describedby={described(id, hint, error)} />
@@ -56,12 +64,15 @@ export function TextAreaField({ name, label, hint, ...native }: Common & Native<
 /** One choice from a list too long for radio buttons (a category, a unit), as the browser's own select: keyboard,
  * screen reader and phone pickers all work as people expect. Picking one only fills the form (RC-148). A list to
  * search across the server uses the Picker instead. */
-export function SelectField({ name, label, hint, options, placeholder }: Common & {
+export function SelectField({ name, label, hint, options, placeholder, required: always }: Common & {
+  /** Marked required where the schema can't say so: a box shown only when it is needed. */
+  required?: boolean;
   options: readonly { value: string; label: string }[];
   /** Shown first while nothing is chosen, as an option with the empty value. */
   placeholder?: string;
 }) {
-  const { id, error, required, control } = useField(name);
+  const { id, error, required: bySchema, control } = useField(name);
+  const required = always === true || bySchema;
   return (
     <Frame id={id} label={label} hint={hint} error={error} required={required}>
       <select id={id} aria-required={required || undefined} {...control} aria-invalid={error !== undefined} aria-describedby={described(id, hint, error)}>

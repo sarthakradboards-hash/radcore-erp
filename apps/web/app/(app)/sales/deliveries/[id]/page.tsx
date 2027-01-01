@@ -9,7 +9,8 @@ import {
   cancelDelivery, countDeliveryReturns, deleteDelivery, getDelivery, getOrder, listDeliveries, listInvoices, listToInvoice, listDeliveryReturns, postDelivery, printChallan, requestDeliveryOverride,
 } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';

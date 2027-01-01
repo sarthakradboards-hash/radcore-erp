@@ -57,7 +57,7 @@ function ByBill({ dates }: { dates: Dates }) {
     <>
       {list.pages[0] === undefined ? null : <ExportButton contract={profitByBillExport} filter={dates} />}
       <Totals x={(list.pages[0] as Bills | undefined)?.totals} />
-      <DataTable caption={t('reports.profit.byBill')} columns={columns} rowKey={(r) => `${r.source.table}:${r.source.id}`} list={list}
+      <DataTable cards={false} caption={t('reports.profit.byBill')} columns={columns} rowKey={(r) => `${r.source.table}:${r.source.id}`} list={list}
         empty={t('reports.none')} />
     </>
   );
@@ -73,7 +73,7 @@ function ByCustomer({ dates }: { dates: Dates }) {
     <>
       {list.pages[0] === undefined ? null : <ExportButton contract={profitByCustomerExport} filter={dates} />}
       <Totals x={(list.pages[0] as Customers | undefined)?.totals} />
-      <DataTable caption={t('reports.profit.byCustomer')} columns={columns} rowKey={(r) => r.partyId} list={list} empty={t('reports.none')} />
+      <DataTable cards={false} caption={t('reports.profit.byCustomer')} columns={columns} rowKey={(r) => r.partyId} list={list} empty={t('reports.none')} />
     </>
   );
 }

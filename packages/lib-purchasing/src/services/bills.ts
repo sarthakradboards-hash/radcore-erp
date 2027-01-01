@@ -5,23 +5,23 @@
 // Posting, the three-way match against receipts and the approval join with M4-02's goods receipts (RAD-138 PR 3).
 import { after, purchaseBillLines, purchaseBillTexts, purchaseBills, purchaseOrderLines, purchasingTx, searchWords } from '@radcore/db/purchasing';
 import { vDocumentPaid } from '@radcore/db/views';
-import { listFilterOf, getPartyById, paidOf, paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
+import { categoryPairs, defaultTdsSection, listFilterOf, getPartyById, paidOf, paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
 import { dec, roundMoney, type In, type Money, type Out } from '@radcore/lib-common';
 import {
-  awaitingApproval, cursorOf, DATED_PAGE_KEY, insertOne, listScope, pageRows, withdrawPending, wrongStatus, type Ctx,
+  AppError, awaitingApproval, cursorOf, DATED_PAGE_KEY, insertOne, listScope, pageRows, withdrawPending, wrongStatus, type Ctx,
   resolvedTexts,
 } from '@radcore/lib-platform';
 import { itemLabels, jobWorkLinesFor } from '@radcore/lib-stock';
 import { and, asc, desc, eq, exists, gt, isNull, or } from 'drizzle-orm';
 import { FREE_ITEM } from '../contract/bills.ts';
-import type { createPurchaseBill, deletePurchaseBill, getPurchaseBill, listPurchaseBills, updatePurchaseBill } from '../contract.ts';
+import type { createPurchaseBill, deletePurchaseBill, getPurchaseBill, listPurchaseBills, previewPurchaseBill, updatePurchaseBill } from '../contract.ts';
 import {
-  amountsOf, BILL_TOLERANCE, billOf, chargesPast, checkDraft, holdJobWork, holdOrders, jobWorkLineIdsOf, linesOf, overPoRate, pastTolerance,
+  amountsOf, BILL_TOLERANCE, billOf, chargesPast, checkDraft, checkStated, holdJobWork, holdOrders, jobWorkLineIdsOf, linesOf, overPoRate, pastTolerance,
   poLineIdsOf, poLinesOf, type BillIn, type BillOut, type LineAmounts, type LineIn, type Status,
 } from './bill-checks.ts';
 import { billApproval } from './bill-post.ts';
 import { labelOf, needCost, pageKey, sumOf, taxOrNote } from './shared.ts';
-import { supplierNames } from './suppliers.ts';
+import { buyingFrom, supplierNames } from './suppliers.ts';
 
 /** Writes a draft's lines afresh, numbered from 1 in the order sent; a goods line takes its PO line's item, a job
  * worker's charge its receipt line's made item. */
@@ -147,6 +147,67 @@ export async function listBillsPage(ctx: Ctx, input: In<typeof listPurchaseBills
   };
 }
 
+/** A draft's tax, worked out now from its lines; where it can't be, the taxable values alone and why. */
+async function draftAmounts(ctx: Ctx, supplier: Parameters<typeof amountsOf>[1], on: string, lines: Parameters<typeof amountsOf>[3]) {
+  const none = { cgst: null, sgst: null, igst: null };
+  const worked = await taxOrNote(amountsOf(ctx, supplier, on, lines));
+  if ('note' in worked) {
+    const taxable = lines.map((l) => (l.kind !== 'charge' ? roundMoney(dec(l.qty ?? '0').times(dec(l.rate ?? '0'))) : roundMoney(l.amount ?? '0')));
+    const amounts: BillOut['amounts'] = { placeOfSupply: null, taxable: roundMoney(sumOf(taxable)), ...none, roundOff: null, total: null, note: worked.note, reverseCharge: null };
+    const lineAmounts: LineAmounts[] = taxable.map((t) => ({ gstRate: null, gstRateSource: null, taxable: t, ...none, lineTotal: null, reverseCharge: null }));
+    return { amounts, lineAmounts };
+  }
+  const t = worked.totals;
+  const amounts: BillOut['amounts'] = { placeOfSupply: worked.placeOfSupply, taxable: t.taxable, cgst: t.cgst, sgst: t.sgst, igst: t.igst, roundOff: t.roundOff,
+    total: t.total, note: null, reverseCharge: null };
+  const lineAmounts: LineAmounts[] = worked.lines.map((l) => ({ gstRate: l.gstRate, gstRateSource: l.gstRateSource, taxable: l.taxable, cgst: l.cgst, sgst: l.sgst,
+    igst: l.igst, lineTotal: l.lineTotal, reverseCharge: l.reverseCharge }));
+  return { amounts, lineAmounts };
+}
+
+/** What the bill owes under reverse charge (ADR-010 §4), its charges' summed, for the bill page (the coordinator, 27 Nov). */
+function withReverseCharge(amounts: BillOut['amounts'], lines: readonly LineAmounts[]): BillOut['amounts'] {
+  const owed = lines.flatMap((a) => (a.reverseCharge === null ? [] : [a.reverseCharge]));
+  if (owed.length === 0) return amounts;
+  const sum = (head: 'cgst' | 'sgst' | 'igst') => roundMoney(owed.reduce((s, r) => s.plus(dec(r[head])), dec('0')));
+  return { ...amounts, reverseCharge: { cgst: sum('cgst'), sgst: sum('sgst'), igst: sum('igst') } };
+}
+
+/** POST /purchasing/bills/preview (bills:write): the unsaved form's lines, worked out as a saved draft's would be. */
+export async function previewBill(ctx: Ctx, input: In<typeof previewPurchaseBill>): Promise<Out<typeof previewPurchaseBill>> {
+  needCost(ctx, 'work out a supplier bill');
+  const supplier = await buyingFrom(ctx, input.supplierId);
+  const po = await poLinesOf(ctx, input.lines.flatMap((l) => (l.kind === 'goods' ? [l.poLineId] : [])));
+  const rows = input.lines.map((l, n) => {
+    const at = { kind: l.kind, itemId: null, qty: null, rate: null, hsn: null, amount: null };
+    if (l.kind === 'charge') return { ...at, hsn: l.hsn, amount: l.amount };
+    if (l.kind === 'job_work') return { ...at, qty: l.qty, rate: l.rate, hsn: l.hsn };
+    const line = po.get(l.poLineId);
+    if (line === undefined) throw new AppError('unknown_po_line', 'There is no such purchase order line', [{ path: ['lines', n, 'poLineId'], code: 'unknown_po_line', message: 'There is no such purchase order line' }]);
+    return { ...at, itemId: line.itemId, qty: l.qty, rate: l.rate };
+  });
+  const { amounts, lineAmounts } = await draftAmounts(ctx, supplier, input.supplierInvoiceDate, rows);
+  let mismatch: string | null = null;
+  if (input.statedTotal !== undefined && amounts.total !== null) {
+    try {
+      checkStated({ totals: { total: amounts.total as Money }, lines: lineAmounts }, input.statedTotal);
+    } catch (e) {
+      if (!(e instanceof AppError)) throw e;
+      mismatch = e.message;
+    }
+  }
+  return { amounts: withReverseCharge(amounts, lineAmounts), lines: lineAmounts, mismatch, beforeTds: await mayHoldTds(ctx, input) };
+}
+
+/** Whether a service line would get a TDS section by default (ADR-009 §4): the supplier's, else its category's. */
+async function mayHoldTds(ctx: Ctx, { supplierId, lines }: In<typeof previewPurchaseBill>): Promise<boolean> {
+  if (lines.every((l) => l.kind === 'goods')) return false;
+  if (await defaultTdsSection(ctx, supplierId) !== null) return true;
+  const named = lines.flatMap((l) => (l.kind === 'charge' && l.expenseCategoryId != null && l.expenseAccountId != null
+    ? [{ categoryId: l.expenseCategoryId, accountId: l.expenseAccountId }] : []));
+  return [...(await categoryPairs(ctx, named)).values()].some((p) => p.defaultTds !== null);
+}
+
 /** GET /purchasing/bills/:id (purchasing:read): with its lines, how each goods line stands against its PO rate, and its
  * amounts, worked out now while a draft, as stored once posted. */
 export async function getBillById(ctx: Ctx, { id }: In<typeof getPurchaseBill>): Promise<BillOut> {
@@ -162,18 +223,7 @@ export async function getBillById(ctx: Ctx, { id }: In<typeof getPurchaseBill>):
   let amounts: BillOut['amounts'];
   let lineAmounts: LineAmounts[];
   if (b.status === 'draft') {
-    const worked = await taxOrNote(amountsOf(ctx, supplier, b.supplierInvoiceDate, lines));
-    if ('note' in worked) {
-      const taxable = lines.map((l) => (l.kind !== 'charge' ? roundMoney(dec(l.qty ?? '0').times(dec(l.rate ?? '0'))) : roundMoney(l.amount ?? '0')));
-      amounts = { placeOfSupply: null, taxable: roundMoney(sumOf(taxable)), ...none, roundOff: null, total: null, note: worked.note, reverseCharge: null };
-      lineAmounts = taxable.map((t) => ({ gstRate: null, gstRateSource: null, taxable: t, ...none, lineTotal: null, reverseCharge: null }));
-    } else {
-      const t = worked.totals;
-      amounts = { placeOfSupply: worked.placeOfSupply, taxable: t.taxable, cgst: t.cgst, sgst: t.sgst, igst: t.igst, roundOff: t.roundOff,
-        total: t.total, note: null, reverseCharge: null };
-      lineAmounts = worked.lines.map((l) => ({ gstRate: l.gstRate, gstRateSource: l.gstRateSource, taxable: l.taxable, cgst: l.cgst, sgst: l.sgst,
-        igst: l.igst, lineTotal: l.lineTotal, reverseCharge: l.reverseCharge }));
-    }
+    ({ amounts, lineAmounts } = await draftAmounts(ctx, supplier, b.supplierInvoiceDate, lines));
   } else {
     amounts = { placeOfSupply: b.placeOfSupply, taxable: b.taxable ?? '0.00', cgst: b.cgst, sgst: b.sgst, igst: b.igst, roundOff: b.roundOff,
       total: b.total, note: null, reverseCharge: null };
@@ -181,12 +231,7 @@ export async function getBillById(ctx: Ctx, { id }: In<typeof getPurchaseBill>):
       igst: l.igst, lineTotal: l.lineTotal,
       reverseCharge: l.rcmCgst === null ? null : { cgst: l.rcmCgst, sgst: l.rcmSgst ?? '0.00', igst: l.rcmIgst ?? '0.00' } }));
   }
-  // What the bill owes under reverse charge (ADR-010 §4), its charges' summed, for the bill page (the coordinator, 27 Nov).
-  const owed = lineAmounts.flatMap((a) => (a.reverseCharge === null ? [] : [a.reverseCharge]));
-  if (owed.length > 0) {
-    const sum = (head: 'cgst' | 'sgst' | 'igst') => roundMoney(owed.reduce((s, r) => s.plus(dec(r[head])), dec('0')));
-    amounts = { ...amounts, reverseCharge: { cgst: sum('cgst'), sgst: sum('sgst'), igst: sum('igst') } };
-  }
+  amounts = withReverseCharge(amounts, lineAmounts);
   // The charges as a share of the goods' taxable value: past the tolerance, the bill needs approval (ADR-008 §7).
   const chargesOverTolerance = chargesPast(lines, (i) => lineAmounts[i]?.taxable ?? '0', tolerance);
   const empty = { gstRate: null, gstRateSource: null, taxable: '0.00', ...none, lineTotal: null, reverseCharge: null };

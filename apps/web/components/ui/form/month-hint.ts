@@ -9,6 +9,10 @@ const isPlain = () => {
   return box.type === 'text';
 };
 
+// False in the server's HTML and while it hydrates: a month typed then is never seen by the screen, so a box of its own
+// (not in a kit Form, which does this itself) stays disabled until then.
+export const useReady = (): boolean => useSyncExternalStore(never, () => true, () => false);
+
 export function useMonthHint(hint: string): string | undefined {
   return useSyncExternalStore(never, isPlain, () => false) ? hint : undefined;
 }
