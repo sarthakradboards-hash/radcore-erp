@@ -1,5 +1,5 @@
 // The buying journey (RAD-145, M4), in a real browser: stores drafts a purchase order, and placing it asks for approval (the placing limit starts
-// at 0, so every order does); an admin, a different person, approves it from the approvals screen, which places it; stores records the arrival
+// at 5,000, and this order is over it); an admin, a different person, approves it from the approvals screen, which places it; stores records the arrival
 // against it, and QC splits it into accepted and rejected, which posts the receipt and moves the goods: the accepted into the sellable place,
 // the rejects into the rejects place. One person per step, each signed in as their built-in role, and every test ends with the books check (RAD-95).
 // Then the supplier's bills: the match view, one posted at once within the tolerance, one past it approved by someone else. Last, the rejects go
