@@ -83,11 +83,11 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'journal:read', module: 'Journal', label: 'See the chart of accounts and the journal' },
   { key: 'journal:post', module: 'Journal', label: 'Post a manual journal', secondFactor: true },
   { key: 'journal:reverse', module: 'Journal', label: 'Reverse a journal entry', secondFactor: true },
-  // The period lock and year close (M5-09, ADR-009 §6, §9): company rows, not owned records, so all-only. Moving the lock
-  // back or reopening a year needs a second person's books:unlock (D-06), which has the second factor.
-  { key: 'books:lock', module: 'Journal', label: 'Move the period lock forward, close a year, and ask to move the lock back or reopen a year',
-    allOnly: true },
-  { key: 'books:unlock', module: 'Journal', label: 'Approve moving the period lock back and reopening a year', allOnly: true,
+  // The period lock and year close (M5-09, ADR-009 §6, §9): company rows, not owned records, so all-only. The lock moves
+  // either way alone (D-104); reopening a year needs a second person's books:unlock (D-06). Both have the second factor.
+  { key: 'books:lock', module: 'Journal', label: 'Lock and unlock a month, close a year, and ask to reopen a year',
+    allOnly: true, secondFactor: true },
+  { key: 'books:unlock', module: 'Journal', label: 'Approve reopening a closed year', allOnly: true,
     secondFactor: true },
   // Bank statements (M5-11, ADR-009 §9, §11): company rows, not owned records, so all-only. Importing needs
   // statement_files:write too, for the upload itself; reconciling posts bank charges (M5-13), so the second factor.
