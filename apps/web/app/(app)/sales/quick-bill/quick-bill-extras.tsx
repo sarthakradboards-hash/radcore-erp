@@ -131,7 +131,7 @@ export function HoldChoice({ figures, refused }: { figures: Figures | null; refu
 export function PhoneMatch({ phone, onUse }: { phone: string; onUse?: () => void }) {
   const { setValue } = useFormContext<QuickBillInput>();
   const may = useMe().permissions.includes('parties:contact');
-  const found = useApiList(findParties, { filter: { phone } }, { enabled: may && phone.replaceAll(/\D/g, '').length >= 10 });
+  const found = useApiList(findParties, { filter: { phone, sellsTo: true, active: true } }, { enabled: may && phone.replaceAll(/\D/g, '').length >= 10 });
   const id = useId();
   if (!may) return null;
   return found.items.map((party) => (
