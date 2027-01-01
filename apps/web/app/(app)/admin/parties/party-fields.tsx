@@ -6,13 +6,16 @@
 // An overseas supplier (RAD-169 on RAD-153, ADR-010 §4) has no GSTIN, PAN or composition and is in state 96: ticking it
 // clears and hides those boxes and sets the state; the contract's own rules still say what's wrong, in place.
 import { GST_STATES, isMasked, stateName } from '@radcore/lib-common';
-import { createParty, PARTY_KINDS, partyTaxIssues } from '@radcore/lib-accounts/contract';
-import { useEffect, useRef } from 'react';
-import { useFormContext } from 'react-hook-form';
+import { createParty, findParties, PARTY_KINDS, partyTaxIssues } from '@radcore/lib-accounts/contract';
+import Link from 'next/link';
+import { useEffect, useId, useRef } from 'react';
+import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import {
   CheckboxField, CheckboxesField, MaskedField, SelectField, TextField,
 } from '../../../../components/ui/form/fields.tsx';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { MESSAGES } from '../shared.tsx';
 import { OTHER_COUNTRY, overseasChange, type TaxBoxes } from './overseas.ts';
@@ -61,7 +64,45 @@ function ShipState() {
     : <SelectField name="shipStateCode" label={t('admin.parties.ship.state')} options={[{ value: '', label: t('admin.parties.ship.same') }, ...STATES]} />;
 }
 
-export function PartyFields() {
+/** On a new party's form: the filter its box may choose from, and how to choose one of them instead. */
+type PhoneTaken = { filter?: { sellsTo?: true; buysFrom?: true; active?: true }; onUse?: (party: { id: string; name: string }) => void };
+
+/** Who already has the number typed (D-071). A warning, never a refusal: phones may be shared. */
+function TakenPhone({ filter = {}, onUse }: PhoneTaken) {
+  const phone = String(useWatch({ name: 'phone' }) ?? '').trim();
+  const may = useMe().permissions.includes('parties:contact');
+  const enough = may && phone.length <= 20 && phone.replaceAll(/\D/g, '').length >= 10;
+  const found = useApiList(findParties, { filter: { ...filter, phone } }, { enabled: enough });
+  const id = useId();
+  // The region stands before anything is in it, so what arrives is read out.
+  return (
+    <div role="status">
+      {!enough || found.items.length === 0 ? null : (
+        <>
+          <p>{t('admin.parties.phoneTaken')}</p>
+          <ul>
+            {found.items.map((p) => {
+              const about = [p.name, isMasked(p.city) ? null : p.city, p.gstin].filter(Boolean).join(', ');
+              return (
+                <li key={p.id}>
+                  {onUse === undefined ? <Link href={`/admin/parties/${p.id}`} target="_blank">{about}</Link> : (
+                    <>
+                      <span id={`${id}-${p.id}`}>{about}</span>{' '}
+                      <button type="button" className="kit-button" aria-describedby={`${id}-${p.id}`}
+                        onClick={() => onUse({ id: p.id, name: p.name })}>{t('admin.parties.phoneUse')}</button>
+                    </>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function PartyFields({ phoneTaken }: { phoneTaken?: PhoneTaken }) {
   const { watch, setValue } = useFormContext();
   const kept = useRef<TaxBoxes | null>(null);
   const kinds = watch('kinds') as readonly string[] | undefined;
@@ -96,6 +137,7 @@ export function PartyFields() {
       )}
       <h3 className="kit-form-head">{t('admin.parties.head.contact')}</h3>
       <Contact name="phone" label={t('admin.parties.phone')} type="tel" autoComplete="off" />
+      {phoneTaken === undefined ? null : <TakenPhone {...phoneTaken} />}
       <Contact name="email" label={t('admin.parties.email')} type="email" autoComplete="off" />
       <Contact name="addressLine1" label={t('admin.parties.address1')} autoComplete="off" />
       <Contact name="addressLine2" label={t('admin.parties.address2')} autoComplete="off" />
