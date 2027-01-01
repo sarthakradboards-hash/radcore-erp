@@ -1323,7 +1323,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /stock/location-kinds': STOCK,
   'GET /stock/on-hand': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'GET /stock/positions': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
-  'GET /stock/movements': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'],
+  'GET /stock/movements': ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'],
   'GET /stock/units': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'GET /stock/units/:id': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
   'GET /stock/job-work/challans': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-stock'],
