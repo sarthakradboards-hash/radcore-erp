@@ -26,7 +26,8 @@ jobs:
       matrix:
         include:
           # The verdict on the journeys: the whole suite as dev's e2e.yml runs it, on a server no page visit shares.
-          - { name: journeys, browser: chromium, sweep: "none", shard: "1/1" }
+          - { name: journeys-1, browser: chromium, sweep: "none", shard: "1/2" }
+          - { name: journeys-2, browser: chromium, sweep: "none", shard: "2/2" }
           - { name: chromium-pages-1, browser: chromium, sweep: "pages", shard: "1/2" }
           - { name: chromium-pages-2, browser: chromium, sweep: "pages", shard: "2/2" }
           - { name: chromium-dialogs-1, browser: chromium, sweep: "dialogs lines", shard: "1/2" }
@@ -91,14 +92,14 @@ jobs:
         env:
           MIGRATION_DATABASE_URL: postgres://radcore_owner@postgres:5432/radcore_e2e
       - name: The journeys, as dev's e2e.yml runs them
-        if: matrix.name == 'journeys'
-        run: npm run e2e -- --grep-invert '(sweep(-more)?|o[0-9]+)\.spec'
+        if: matrix.sweep == 'none'
+        run: npm run e2e -- --grep-invert '(sweep(-more)?|o[0-9]+)\.spec' --shard=${{ matrix.shard }}
         env:
           E2E_DATABASE_URL: postgres://radcore_app@postgres:5432/radcore_e2e
           E2E_SEED_DATABASE_URL: postgres://radcore@postgres:5432/radcore_e2e
       # For the sweep the journeys only leave records to visit: their result is the journeys job's to say.
       - name: The apps run as the runtime login
-        if: matrix.name != 'journeys'
+        if: matrix.sweep != 'none'
         run: |
           if [ -n "$FILES" ]; then npm run e2e -- $FILES --workers=1 --retries=0 --project=${{ matrix.browser }}; exit; fi
           npm run e2e -- flow-02 flow-03 flow-04 flow-07 flow-09 purchase-flow sales-flow invoice-new crm-leads walk-in workshop-intake workshop-claims workshop-counter workshop-setup workshop-diagnosis service-flow flow-m7-online-order flow-m7-shopify-orders hr- vyapar- tasks-board flow-ops- technicians settlement-imports masters-journey approvals register-payment quick-bill --project=chromium --workers=2 --retries=1 > journeys.log 2>&1 || echo 'some journeys failed'

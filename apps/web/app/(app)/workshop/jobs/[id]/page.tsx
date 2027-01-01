@@ -7,7 +7,7 @@ import { formatDate, formatMoment } from '@radcore/lib-common';
 import { getJob, getJobWork, printJobReceipt } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
@@ -23,14 +23,14 @@ import { useJobSteps } from './steps.tsx';
 import { HandBack, isHeld, type Mark } from './hand-back.tsx';
 import { useTrackingLink } from './tracking-link.tsx';
 import { ChecklistTab, DiagnosisTab, PartsTab } from './work-tabs.tsx';
+import '../../../admin/admin.css';
+import { ApiError } from '../../../../../lib/api-client.ts';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 type Job = z.output<typeof getJob.output>;
 
 function Overview({ job, holder }: { job: Job; holder: string | undefined }) {
   const pairs: [string, ReactNode][] = [
-    // The bar shows the stages on the way; this names the one the job is in, which includes those off it (waiting for parts, returned).
-    [t('jobs.queue.col.status'), t(`jobs.status.${job.status}` as MessageKey)],
     [t('jobs.card.customer'), job.customer ?? '—'],
     ...(holder === undefined ? [] : [[t('jobs.register.col.technician'), holder] as [string, ReactNode]]),
     [t('jobs.card.model'), job.model],
@@ -49,18 +49,21 @@ function Overview({ job, holder }: { job: Job; holder: string | undefined }) {
       receiver: t(job.signatureIds.receiver === null ? 'jobs.card.no' : 'jobs.card.yes') })],
   ];
   return (
-    <>
-      <dl>
-        {pairs.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-      </dl>
-      <h2>{t('jobs.card.history')}</h2>
-      <ol>
-        {job.events.map((e, i) => (
-          <li key={i}>{t('jobs.card.history.row', { at: formatMoment(e.at), to: t(`jobs.status.${e.to}` as MessageKey), by: e.by.displayName ?? e.by.id })}
-            {e.reason === null ? '' : ` — ${e.reason}`}</li>
-        ))}
-      </ol>
-    </>
+    <dl className="admin-facts">
+      {pairs.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
+    </dl>
+  );
+}
+
+/** Its own tab, so the checklist is on the first screen. */
+function History({ job }: { job: Job }) {
+  return (
+    <ol>
+      {job.events.map((e, i) => (
+        <li key={i}>{t('jobs.card.history.row', { at: formatMoment(e.at), to: t(`jobs.status.${e.to}` as MessageKey), by: e.by.displayName ?? e.by.id })}
+          {e.reason === null ? '' : ` — ${e.reason}`}</li>
+      ))}
+    </ol>
   );
 }
 
@@ -72,6 +75,7 @@ const TABS: readonly { key: string; label: MessageKey; perm: string; render: (jo
   { key: 'diagnosis', label: 'service.tab.diagnosis', perm: 'jobs:read', render: (job) => <DiagnosisTab id={job.id} status={job.status} /> },
   // W5 (RAD-184): prices are seen under estimates:read and worked under estimates:write.
   { key: 'estimate', label: 'service.tab.estimate', perm: 'estimates:read', render: (job) => <EstimateTab id={job.id} status={job.status} /> },
+  { key: 'history', label: 'jobs.card.history', perm: 'jobs:read', render: (job) => <History job={job} /> },
 ];
 
 const STEPS = ['at_counter', 'diagnosis', 'quote', 'approval', 'repair', 'ready', 'handed_back'] as const;
@@ -93,7 +97,8 @@ export default function JobCardPage() {
   const [mark, setMark] = useState<Mark>(null);
   const q = useApiQuery(getJob, { id }, { enabled: may, refetchInterval: 60_000 });
   const work = useApiQuery(getJobWork, { id }, { enabled: may && q.data?.status === 'ready' });
-  useCrumb(q.data?.number ?? null);
+  // A job that can't be opened is only "Job" in the trail: nothing of it, its number included, is shown.
+  useCrumb(q.data?.number ?? (q.error === null ? null : t('jobs.card.crumb')));
   const hidden = q.data !== undefined && ((mark?.kind === 'billed' && q.data.status === 'ready') || (q.data.status === 'ready' && isHeld(mark, work.data)));
   const steps = useJobSteps({ id, status: q.data?.status ?? '', hidden, toHeading });
   const track = useTrackingLink(id);
@@ -103,6 +108,15 @@ export default function JobCardPage() {
   if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   // A failed background refresh keeps the job drawn, so what was typed in a tab and the steps already taken stay.
   if (q.data === undefined && q.error !== null) {
+    // Not there, or not theirs: trying again can never help, so the way out is the main button.
+    if (q.error instanceof ApiError && q.error.status === 404) {
+      const mine = permissions.includes('jobs:work');
+      return (
+        <PageState title={t('state.failed')} action={<Link className="kit-button kit-button-primary" href={mine ? '/service/my-jobs' : '/workshop/jobs'}>{t(mine ? 'tech.nav.jobs' : 'jobs.nav.queue')}</Link>}>
+          <p role="alert">{t('jobs.card.notFound')}</p>
+        </PageState>
+      );
+    }
     return <Missing back={<Link href="/workshop/jobs">{t('jobs.nav.queue')}</Link>} text={t('jobs.card.notFound')} error={q.error} retry={q.refetch} />;
   }
   if (q.data === undefined) return <p role="status">{t('loading')}</p>;
