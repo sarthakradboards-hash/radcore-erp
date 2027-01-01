@@ -18,6 +18,7 @@ import type { Ctx } from '@radcore/lib-platform';
 import { serialKey, unitsChangedAfter } from '@radcore/lib-stock';
 import { and, asc, eq, inArray, isNotNull, isNull, ne, sum } from 'drizzle-orm';
 import { toRupee } from './invoice-rules.ts';
+import { swapped } from './swapped.ts';
 
 const QTY_PLACES = 3; // a line's quantity column, numeric(18, 3)
 const asQty = (d: Decimal): Quantity => roundQty(d, QTY_PLACES);
@@ -121,8 +122,8 @@ export async function returnedOf(ctx: Ctx, lines: readonly { id: string; picks: 
 export async function billableSerials(ctx: Ctx, deliveryLineIds: readonly string[], until: Date | null): Promise<Map<string, string[]>> {
   if (deliveryLineIds.length === 0) return new Map();
   const tx = salesTx(ctx);
-  const sent = await tx.select({ id: deliveryLines.id, picks: deliveryLines.picks }).from(deliveryLines)
-    .where(inArray(deliveryLines.id, [...deliveryLineIds]));
+  const sent = await swapped(ctx, await tx.select({ id: deliveryLines.id, picks: deliveryLines.picks }).from(deliveryLines)
+    .where(inArray(deliveryLines.id, [...deliveryLineIds])));
   const rows = await tx.select({ line: deliveryReturnLines.deliveryLineId, picks: deliveryReturnLines.picks, returnId: deliveryReturns.id }).from(deliveryReturnLines)
     .innerJoin(deliveryReturns, and(eq(deliveryReturns.id, deliveryReturnLines.returnId), eq(deliveryReturns.status, 'posted')))
     .where(inArray(deliveryReturnLines.deliveryLineId, [...deliveryLineIds]));

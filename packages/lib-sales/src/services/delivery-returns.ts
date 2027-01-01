@@ -17,6 +17,7 @@ import type {
   createDeliveryReturn, deleteDeliveryReturn, getDeliveryReturn, listDeliveryReturns, postDeliveryReturn, updateDeliveryReturn,
 } from '../contract.ts';
 import { orderDelivered, picksOf, returnedOf } from './delivered.ts';
+import { swapped } from './swapped.ts';
 import { checkDate, shareOf } from './document-rules.ts';
 import { atPath, checkStillOut, labelled, numberedBatches } from './document-lines.ts';
 
@@ -63,9 +64,9 @@ async function deliveryFor(ctx: Ctx, deliveryId: string, forUpdate = false) {
  * it went out at and what earlier returns took, for its share.
  */
 async function checkedLines(ctx: Ctx, deliveryId: string, lines: readonly LineIn[]) {
-  const sent = new Map((await salesTx(ctx).select({ id: deliveryLines.id, itemId: deliveryLines.itemId, qty: deliveryLines.qty,
-    picks: deliveryLines.picks, value: deliveryLines.value, taxable: deliveryLines.taxable, gst: deliveryLines.gst }).from(deliveryLines)
-    .where(eq(deliveryLines.deliveryId, deliveryId))).map((l) => [l.id, l]));
+  const sent = new Map((await swapped(ctx, await salesTx(ctx).select({ id: deliveryLines.id, itemId: deliveryLines.itemId,
+    qty: deliveryLines.qty, picks: deliveryLines.picks, value: deliveryLines.value, taxable: deliveryLines.taxable, gst: deliveryLines.gst })
+    .from(deliveryLines).where(eq(deliveryLines.deliveryId, deliveryId)))).map((l) => [l.id, l]));
   const back = await returnedOf(ctx, [...sent.values()]);
   const seen = new Set<string>();
   const rows = [];

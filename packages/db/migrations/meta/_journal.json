@@ -1576,6 +1576,13 @@
       "when": 1798841963465,
       "tag": "0227_item_min_qty",
       "breakpoints": true
+    },
+    {
+      "idx": 225,
+      "version": "7",
+      "when": 1798843548210,
+      "tag": "0228_unit_swaps",
+      "breakpoints": true
     }
   ]
 }

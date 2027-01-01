@@ -23,6 +23,7 @@ export { vPurchaseBillNumbers } from './purchase-bill-numbers.ts';
 export { vSalesDocumentRefs } from './sales-document-refs.ts';
 export { vStockDaily } from './stock-daily.ts';
 export { vUnitSales } from './unit-sales.ts';
+export { vUnitSwapBills } from './unit-swap-bills.ts';
 export { vAuditColumns } from './schema-audit-columns.ts';
 export { vEnums } from './schema-enums.ts';
 export { vFkWithoutIndex } from './schema-fk-without-index.ts';

@@ -19,6 +19,7 @@ import type {
   updateDelivery,
 } from '../contract.ts';
 import { netDelivered, orderDelivered, picksOf, returnedOf } from './delivered.ts';
+import { swapped } from './swapped.ts';
 import { stillToInvoice } from './document-counts.ts';
 import { INVOICE_LAG_DAYS } from './invoice-post.ts';
 import { bookingsDelivered, linesDone, lockLiveBookings } from './booking-holds.ts';
@@ -131,7 +132,7 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
   const shipTo = ship?.stateCode == null ? null : { name: ship.name, address: ship.address, stateCode: ship.stateCode };
   return { ...d, shipTo, invoiceSameDay: ctx.settings.get(INVOICE_LAG_DAYS) === 0, status: d.status as Status, courier: (await couriersOf(ctx, [id])).get(id) ?? null, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
     waitingApproval: d.status === 'draft' && await awaitingAsIs(ctx, deliveryOverride, id),
-    lines: await numberedBatches(ctx, (await labelled(ctx, lines)).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks),
+    lines: await numberedBatches(ctx, (await labelled(ctx, await swapped(ctx, lines))).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks),
       qtyToInvoice: left.get(l.id) ?? '0' }))) };
 }
 
@@ -297,11 +298,11 @@ export async function listToInvoicePage(ctx: Ctx, input: In<typeof listToInvoice
     after([deliveries.businessDate, deliveries.id], key && [key.date, key.id], 'asc'),
   )).orderBy(asc(deliveries.businessDate), asc(deliveries.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.businessDate, id: r.id }));
-  const lines = page.length === 0 ? [] : await salesTx(ctx).select({ id: deliveryLines.id, deliveryId: deliveryLines.deliveryId,
+  const lines = page.length === 0 ? [] : await swapped(ctx, await salesTx(ctx).select({ id: deliveryLines.id, deliveryId: deliveryLines.deliveryId,
     lineNo: deliveryLines.lineNo, itemId: deliveryLines.itemId, qty: deliveryLines.qty, taxable: deliveryLines.taxable,
     gst: deliveryLines.gst, picks: deliveryLines.picks, orderLineNo: salesOrderLines.lineNo }).from(deliveryLines)
     .innerJoin(salesOrderLines, eq(salesOrderLines.id, deliveryLines.orderLineId))
-    .where(inArray(deliveryLines.deliveryId, page.map((p) => p.id))).orderBy(asc(deliveryLines.lineNo));
+    .where(inArray(deliveryLines.deliveryId, page.map((p) => p.id))).orderBy(asc(deliveryLines.lineNo)));
   const back = await returnedOf(ctx, lines);
   const left = new Map<string, ReturnType<typeof dec>>();
   for (const l of lines) {
