@@ -53,12 +53,12 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
 
   /** An item (serialised with `serials`) and places of these kinds, with `stock` of it in the first at `rate`, in batch B1. */
   async function setup(kinds: ('stores' | 'store' | 'demo' | 'rejected' | 'franchisee' | 'job_work' | 'in_transit')[],
-    o: { stock: string; rate: string; serials?: string[]; batches?: { batchNo: string; qty: string }[] }) {
+    o: { stock: string; rate: string; serials?: string[]; chassis?: boolean; batches?: { batchNo: string; qty: string }[] }) {
     const made = await run(async (ctx) => {
       await openFinancialYear(ctx, DATE);
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
       const { id: itemId } = await addItem(ctx, { sku: `M-${tag()}`, name: 'Scooter', categoryId, hsn: '8711', unit: 'NOS', barcode: null,
-        serialised: o.serials !== undefined, hasChassis: false, purchasePrice: unitPriceString().parse('1') });
+        serialised: o.serials !== undefined, hasChassis: o.chassis === true, purchasePrice: unitPriceString().parse('1') });
       const places: string[] = [];
       for (const kind of kinds) {
         // A job work place is a job worker's own (ADR-008 §11, RAD-142).
@@ -72,7 +72,7 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
       }
       await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId, locationId: places[0] ?? '',
         qty: q(o.stock), rate: unitPriceString().parse(o.rate), batches: (o.batches ?? [{ batchNo: 'B1', qty: o.stock }]).map((b) => ({ batchNo: b.batchNo, qty: q(b.qty) })),
-        ...(o.serials === undefined ? {} : { units: o.serials.map((serialNo) => ({ serialNo })) }) }] });
+        ...(o.serials === undefined ? {} : { units: o.serials.map((serialNo) => ({ serialNo, ...(o.chassis === true ? { chassisNo: `CH-${serialNo}` } : {}) })) }) }] });
       return { itemId, places };
     });
     // Its batch, read once the setup has committed.
@@ -183,6 +183,20 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     const of = (s: string) => units.find((u) => u.serial_no === s);
     expect([states, of(found)?.ownership, of(serials[0] ?? ''), await onHand(at.itemId, store)]).toEqual([['ok', 'ok'], 'gone',
       { serial_no: serials[0], ownership: 'ours', batch_id: at.batchId, condition: 'new' }, { qty: '2', value: '122500.00' }]);
+  });
+
+  // A unit written off comes back as it left: an item with a chassis number isn't received without it (RAD-278).
+  it('cancels the write-off of a unit with a chassis number, which comes back with it', async () => {
+    const boss = await approver();
+    const serial = `S-${tag()}`;
+    const at = await setup(['store'], { stock: '1', rate: '61250', serials: [serial], chassis: true });
+    const [store] = at.places as [string];
+    const { id } = await run((ctx) => addAdjustment(ctx, { locationId: store, businessDate: DATE, reason: 'Burnt', lines: [{ itemId: at.itemId,
+      direction: 'out', qty: q('1'), condition: null, batches: [{ batchId: at.batchId, qty: q('1') }], serials: [{ serialNo: serial, chassisNo: null }] }] }));
+    await decide(adjustmentApprovalSpec, boss, await run((ctx) => askAdjustmentApproval(ctx, { id })));
+    expect(await code(run((ctx) => cancelAdjustmentNow(ctx, { id, businessDate: DATE, reason: 'Found again' }), boss))).toBe('ok');
+    expect((await pool.query('select ownership, chassis_no from radcore.units where item_id = $1', [at.itemId])).rows)
+      .toEqual([{ ownership: 'ours', chassis_no: `CH-${serial}` }]);
   });
 
   // auditor-2 on #339: a serialised adjustment names a serial for each unit, and a found one its condition, as a draft.

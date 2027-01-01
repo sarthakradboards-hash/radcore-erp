@@ -5,7 +5,10 @@
 import { formatMoney, isMasked, type Masked } from '@radcore/lib-common';
 import type { getDelivery, listDeliveries, listDeliveryReturns } from '@radcore/lib-sales/contract';
 import { listLocationKinds, listLocations } from '@radcore/lib-stock/contract';
+import { useEffect } from 'react';
+import { useFormContext, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
+import { SelectField } from '../../../../components/ui/form/fields.tsx';
 import { Pii } from '../../../../components/ui/masked.tsx';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
@@ -32,14 +35,30 @@ export function PlaceName({ id }: { id: string }) {
 /** The places goods can be delivered from: active places of a kind that sells. A person who can't read the kinds (or the
  * places) is offered what they can, and the server refuses a place that isn't one. `also`: one more kind to offer, for a screen that looks at units where they
  * sit (a test ride's demo units are in a demo place, which never sells). */
-export function usePlaces(current: string, also?: string) {
+export function usePlaces(current: string, also?: string, only?: string) {
   const kinds = useApiQuery(listLocationKinds, {});
   const places = useApiList(listLocations, { filter: { status: 'active' } }, { limit: 200 });
   const sells = new Set(kinds.data?.kinds.filter((k) => k.sellable).map((k) => k.kind));
-  const options = places.items.filter((l) => kinds.data === undefined || sells.has(l.kind) || l.kind === also).map((l) => ({ value: l.id, label: l.name }));
+  const options = places.items.filter((l) => (only === undefined ? kinds.data === undefined || sells.has(l.kind) || l.kind === also : l.kind === only)).map((l) => ({ value: l.id, label: l.name }));
   // A draft's place is offered even if it can't be listed now (switched off, or hidden from this person), so it isn't lost.
-  if (current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: t('sales.delivery.place.unknown') });
+  if (only === undefined && current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: t('sales.delivery.place.unknown') });
   return { options, ready: !places.isPending && !kinds.isPending };
+}
+
+/** Where returned goods go. With a serialised unit ticked, only rejects places: a returned vehicle is held there until it
+ * is re-inspected (D-036), and a place chosen before that is cleared. */
+export function ReturnPlaceField({ current, label, placeholder }: { current: string; label: string; placeholder: string }) {
+  const { control, getValues, setValue } = useFormContext<{ locationId: string; lines: { serials: string[] }[] }>();
+  const held = useWatch({ control, name: 'lines' }).some((l) => l.serials.length > 0);
+  // Rejects are offered for anything, so a damaged one needn't go back where it sells.
+  const any = usePlaces(current, 'rejected');
+  const rejects = usePlaces('', undefined, 'rejected');
+  useEffect(() => {
+    const now = getValues('locationId');
+    if (held && rejects.ready && now !== '' && !rejects.options.some((o) => o.value === now)) setValue('locationId', '');
+  });
+  const hint = !held ? undefined : t(rejects.ready && rejects.options.length === 0 ? 'sales.return.place.none' : 'sales.return.place.held');
+  return <SelectField name="locationId" label={label} placeholder={placeholder} options={held ? rejects.options : any.options} hint={hint} />;
 }
 
 /** A money figure from posting: empty on a draft, a mask when the person may not see a cost. */
@@ -49,7 +68,7 @@ function Money({ x }: { x: string | null | Masked }) {
 }
 
 const batchesText = (l: Line) => (l.batches.some((b) => b.batchId === null)
-  ? t('sales.delivery.batchUnknown') : t('sales.delivery.batches', { n: String(l.batches.length) }));
+  ? t('sales.delivery.batchUnknown') : t(l.batches.length === 1 ? 'sales.delivery.batches.one' : 'sales.delivery.batches', { n: String(l.batches.length) }));
 
 /** The lines: item, quantity, where from, serials, and what posting wrote. */
 export function DocumentLines({ caption, lines }: { caption: string; lines: readonly Line[] }) {
@@ -73,6 +92,6 @@ export const DELIVERY_MESSAGES = { ...own(t('sales.delivery.err.date_before_sour
   not_on_source: t('sales.delivery.err.not_on_source') };
 export const DELIVERY_CANCEL_MESSAGES = own(t('sales.delivery.err.cancel_date'));
 // A return's own words for the two refusals that read as an invoice's in the shared ones (e2e-2 on #293).
-export const RETURN_MESSAGES = { ...own(t('sales.return.err.date_before_source')), over_quantity: t('sales.return.err.over_quantity'),
+export const RETURN_MESSAGES = { ...own(t('sales.return.err.date_before_source')), not_a_rejects_place: t('sales.return.place.held'), over_quantity: t('sales.return.err.over_quantity'),
   not_on_source: t('sales.return.err.not_on_source') };
 export const RETURN_CANCEL_MESSAGES = own(t('sales.return.err.cancel_date'));
