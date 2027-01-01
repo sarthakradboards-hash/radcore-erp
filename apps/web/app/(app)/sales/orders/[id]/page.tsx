@@ -104,7 +104,7 @@ export default function OrderPage() {
           mayWrite && order.status === 'confirmed' ? { label: t('sales.order.close'), onSelect: open('close') } : null,
           mayWrite && order.status === 'confirmed' ? { label: t('sales.order.cancel'), onSelect: open('cancel') } : null,
         ].filter((x) => x !== null)}
-        badge={t(`sales.order.status.${order.status}` as MessageKey)}
+        badge={order.status === 'draft' && order.override === 'pending' ? `${t('sales.order.status.draft')} · ${t('sales.order.waitingApproval')}` : t(`sales.order.status.${order.status}` as MessageKey)}
         status={<StatusBar label={t('sales.status.step')} steps={orderSteps(order.status)}
           current={order.status === 'draft' && order.quoteId !== null ? 'sent' : order.status} />}
         linked={linked.length === 0 ? undefined : <RelatedRecords label={t('sales.related')} links={linked} />}
