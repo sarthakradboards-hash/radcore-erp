@@ -9,7 +9,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addOrder, addReceipt, addShipment, cancelOrder, changeOrder, closeOrder, dropOrder, getOrderById, getReceiptById, getShipmentById, shareOut, listOrderLimits, listOrdersPage, orderApproval, placeOrder,
+  addOrder, addReceipt, addShipment, cancelOrder, changeShipment, changeOrder, closeOrder, dropOrder, getOrderById, getReceiptById, getShipmentById, shareOut, listOrderLimits, listOrdersPage, orderApproval, placeOrder,
   postReceipt, purchaseOrderPrint, purchasingCounts, setOrderLimit,
 } from '@radcore/lib-purchasing';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
@@ -166,6 +166,10 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect(split.lines).toMatchObject([{ value: '8350.00', others: '50.00', freight: null, each: null }]);
     expect(split.withoutWeight).toHaveLength(1);
     expect(await code(run((ctx) => addShipment(ctx, shipment), buyer))).toBe('receipt_in_shipment');
+    // With no freight, the missing weight holds nothing back.
+    await run((ctx) => changeShipment(ctx, { ...shipment, id: shipmentId, costs: shipment.costs.slice(1) }), buyer);
+    expect(await run((ctx) => getShipmentById(ctx, { id: shipmentId }), buyer))
+      .toMatchObject({ lines: [{ freight: '0.00', others: '50.00', each: '4200.00' }], withoutWeight: [] });
     // The party keeps its country and currency, and loses them when unticked as overseas.
     const where = async () => { const p = await run((ctx) => getPartyById(ctx, { id: abroad })); return [p.country, p.currency]; };
     expect(await where()).toEqual(['China', 'USD']);

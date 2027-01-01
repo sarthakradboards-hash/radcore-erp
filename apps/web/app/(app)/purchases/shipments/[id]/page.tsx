@@ -5,6 +5,7 @@ import { formatDate } from '@radcore/lib-common';
 import { getImportShipment, listImportShipments, updateImportShipment } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
+import { useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
@@ -22,6 +23,7 @@ export default function ShipmentPage() {
   const q = useApiQuery(getImportShipment, { id });
   const save = useApiMutation(updateImportShipment, { invalidates: [getImportShipment, listImportShipments] });
   const s = q.data;
+  const [saves, setSaves] = useState(0);
   const back = <p><Link href="/purchases/shipments">{t('purchases.shipment.back')}</Link></p>;
   if (q.error !== null) return <Missing back={back} text={t('purchases.shipment.missing')} error={q.error} retry={q.refetch} />;
   if (s === undefined) return <p>{t('loading')}</p>;
@@ -55,12 +57,12 @@ export default function ShipmentPage() {
       {may ? (
         <>
           <h2 id="change-shipment">{t('purchases.shipment.change')}</h2>
-          {/* Keyed by what was read, so a save shows what the server kept. */}
-          <ShipmentForm key={q.dataUpdatedAt} labelledBy="change-shipment" initial={{
+          {/* Keyed by saves, so a save shows what the server kept and a background re-read leaves the typing alone. */}
+          <ShipmentForm key={saves} labelledBy="change-shipment" initial={{
             businessDate: s.businessDate, reference: s.reference, notes: s.notes ?? '',
             receipts: s.receipts.map((r) => ({ receiptId: r.id, label: r.number ?? '' })),
             costs: s.costs.map((c) => ({ kind: c.kind, amount: typeof c.amount === 'string' ? c.amount : '', note: c.note ?? '' })),
-          }} onSubmit={async (v) => { await save.submit({ id, ...v }); later(t('purchases.shipment.saved')); }} />
+          }} onSubmit={async (v) => { await save.submit({ id, ...v }); setSaves((n) => n + 1); later(t('purchases.shipment.saved')); }} />
         </>
       ) : null}
     </>

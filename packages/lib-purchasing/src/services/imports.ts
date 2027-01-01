@@ -59,8 +59,8 @@ async function check(ctx: Ctx, input: Input, except?: string): Promise<void> {
     if (seen.has(id)) throw refuse('receipt_twice', 'That goods receipt is named twice', path);
     seen.add(id);
     if (r.status !== 'posted') throw refuse('receipt_not_posted', 'Post that goods receipt first', path);
-    if (orders.find((o) => o.id === r.orderId)?.currency == null) throw refuse('not_imported', 'Its order is in rupees, so it wasn’t imported', path);
-    if (taken.has(id)) throw refuse('receipt_in_shipment', 'That goods receipt is already in another shipment', path);
+    if (orders.find((o) => o.id === r.orderId)?.currency == null) throw refuse('not_imported', `${r.number}: its order is in rupees, so it wasn’t imported`, path);
+    if (taken.has(id)) throw refuse('receipt_in_shipment', `${r.number} is already in another shipment`, path);
   }
 }
 
@@ -125,7 +125,9 @@ export async function getShipmentById(ctx: Ctx, { id }: In<typeof getImportShipm
   const totalOf = (freight: boolean) => sumOf(costs.filter((c) => (c.kind === 'freight') === freight).map((c) => c.amount));
   const values = lines.map((l) => dec(l.acceptedValue ?? '0'));
   // No share where there is nothing to share by: a missing weight, or goods with no value.
-  const freight = withoutWeight.length === 0 ? shareOut(totalOf(true), weights.map((w) => w ?? zero())) : null;
+  // With no freight to share, a missing weight holds nothing back.
+  const unweighed = totalOf(true).isZero() ? [] : withoutWeight;
+  const freight = unweighed.length === 0 ? shareOut(totalOf(true), weights.map((w) => w ?? zero())) : null;
   const others = totalOf(false).isZero() || values.some((v) => v.gt(0)) ? shareOut(totalOf(false), values) : null;
   const names = await supplierNames(ctx, receipts.map((r) => r.partyId));
   const numbers = new Map(receipts.map((r) => [r.id, r.number]));
@@ -142,6 +144,6 @@ export async function getShipmentById(ctx: Ctx, { id }: In<typeof getImportShipm
         each: f === null || o === null ? null : roundMoney(value.plus(f).plus(o).div(dec(l.accepted ?? '1'))),
       };
     }),
-    withoutWeight,
+    withoutWeight: unweighed,
   };
 }

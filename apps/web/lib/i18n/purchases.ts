@@ -266,8 +266,6 @@ export const purchases = {
   'purchases.shipment.col.others': 'Duty and other share',
   'purchases.shipment.col.each': 'Landed cost of one',
   'purchases.err.unknown_receipt': 'A goods receipt named here isn’t in RadCore any more.',
-  'purchases.err.not_imported': 'That receipt’s order is in rupees, so it wasn’t imported.',
-  'purchases.err.receipt_in_shipment': 'That goods receipt is already in another shipment.',
   'purchases.err.receipt_twice': 'That goods receipt is named twice.',
   'purchases.err.amount_not_positive': 'Enter an amount above 0.',
   'purchases.nav.returns': 'Returns',
