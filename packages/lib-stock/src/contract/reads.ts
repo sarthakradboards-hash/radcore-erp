@@ -72,3 +72,20 @@ export const getStockUnit = sessionContract('GET', '/stock/units/:id', 'stock:re
  * the date, then the total value; the rate and values written as the mask without cost:read, as on the screen. */
 export const stockValuationExport = exportContract('stock.stock-valuation', 'reports:read', valuationFilter,
   ['SKU', 'Item', 'Place', 'Unit', 'Quantity', 'Rate', 'Value'], { Rate: 'cost', Value: 'cost' });
+
+/**
+ * GET /stock/movements (stock:read; D-034): an item's movements in and out, newest first, each with the quantity on hand
+ * after it: at the place asked for, else in all. A revaluation moves no quantity and isn't listed. `number` is the
+ * document's own, null where it has none. Values are `cost()`, masked without cost:read.
+ */
+export const listStockMovements = sessionContract('GET', '/stock/movements', 'stock:read', {
+  tx: { readOnly: true, isolation: 'repeatable read' },
+  input: listInput(z.object({ itemId: idString(), locationId: idString().optional() })),
+  output: listOf(z.object({
+    id: idString(), businessDate: dateString(), direction: z.enum(['in', 'out']), qty: quantityString(),
+    balance: quantityString({ signed: true }), value: cost(moneyString()), locationName: z.string(),
+    source: z.object({ table: z.string(), id: idString() }), number: z.string().nullable(),
+    // The undoing of an earlier movement, by a cancellation.
+    reversal: z.boolean(), batches: z.array(z.object({ batchNo: z.string().nullable(), qty: quantityString() })),
+  })),
+});
