@@ -23,6 +23,7 @@ import { createApp, listen } from '../apps/api/src/app.ts';
 import purchasingRoutes from '../apps/api/src/routes/purchasing.ts';
 import { listAuditTrailPage } from '../packages/lib-platform/src/audit-trail.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { checker } from './second-person.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -129,7 +130,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       const { id: receiptId } = await addReceipt(ctx, { orderId, businessDate: DATE, locationId: places.stores, rejectsLocationId: places.rejected,
         supplierRef: 'DC-1', notes: null, lines: [{ orderLineId: poLineId, received: q(received) }] });
       const receiptLineId = (await getReceiptById(ctx, { id: receiptId })).lines[0]?.id ?? '';
-      await postReceipt(ctx, { id: receiptId, lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: q(o.received.accepted),
+      await postReceipt(checker(ctx), { id: receiptId, lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: q(o.received.accepted),
         rejected: q(o.received.rejected) }], serials: [], rejectReason: o.received.rejected === '0' ? null : 'Dented panel' }] });
       return { orderId, poLineId, receiptId, receiptLineId };
     }, staff);
@@ -299,7 +300,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       supplierRef: 'DC-2', notes: null, lines: [{ orderLineId: at.poLineId, received: q(received) }] });
     if (post) {
       const lineId = (await getReceiptById(ctx, { id })).lines[0]?.id ?? '';
-      await postReceipt(ctx, { id, lines: [{ lineId, batches: [{ batchNo: null, accepted: q(received), rejected: q('0') }], serials: [], rejectReason: null }] });
+      await postReceipt(checker(ctx), { id, lines: [{ lineId, batches: [{ batchNo: null, accepted: q(received), rejected: q('0') }], serials: [], rejectReason: null }] });
     }
     return id;
   }, at.staff);
