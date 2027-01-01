@@ -40,14 +40,12 @@ export default function EmployeesPage() {
         <h1>{t('hr.employees.title')}</h1>
         {permissions.includes('employees:write') ? <button type="button" className="kit-button kit-button-primary" onClick={() => setAdding(true)}>{t('hr.employees.add')}</button> : null}
       </div>
-      <div className="admin-toolbar">
-        <ChoiceButtons<'active' | 'inactive'> label={t('hr.employees.status')} value={status} onChange={(v) => chooseInUrl({ status: v === 'active' ? undefined : v })}
-          options={[{ value: 'active', label: t('hr.employees.active') }, { value: 'inactive', label: t('hr.employees.left') }]} />
-        <SearchBox label={t('hr.employees.search')} action={t('admin.audit.apply')} onSearch={setSearch} />
-      </div>
+      <ChoiceButtons<'active' | 'inactive'> label={t('hr.employees.status')} value={status} onChange={(v) => chooseInUrl({ status: v === 'active' ? undefined : v })}
+        options={[{ value: 'active', label: t('hr.employees.active') }, { value: 'inactive', label: t('hr.employees.left') }]} />
       {/* Said aloud when nothing is found: the empty state alone is silent. */}
       <p role="status" className="visually-hidden">{!list.isPending && list.items.length === 0 ? empty : ''}</p>
-      <DataTable caption={t('hr.employees.title')} columns={columns} rowKey={(e) => e.id} list={list} empty={empty} rowFilter={false} />
+      <DataTable main caption={t('hr.employees.title')} columns={columns} rowKey={(e) => e.id} list={list} empty={empty} rowFilter={false}
+        tools={<SearchBox compact label={t('hr.employees.search')} action={t('admin.audit.apply')} onSearch={setSearch} />} />
 
       {adding ? <EmployeeForm onClose={() => setAdding(false)} /> : null}
     </>

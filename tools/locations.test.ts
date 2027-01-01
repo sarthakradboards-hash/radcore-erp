@@ -38,6 +38,12 @@ describe.skipIf(!url || !superUrl)('locations', () => {
       .toBe('code_taken');
   });
 
+  it('makes no franchisee place, nor changes a place into one (sell_to_franchise)', async () => {
+    const { id } = await write((ctx) => addPlace(ctx, { code: `F-${tag()}`, name: 'Floor', kind: 'store' }));
+    expect([await failure((ctx) => addPlace(ctx, { code: `F-${tag()}`, name: 'Theirs', kind: 'franchisee' })),
+      await failure((ctx) => updatePlace(ctx, { id, kind: 'franchisee' }))]).toEqual(['sell_to_franchise', 'sell_to_franchise']);
+  });
+
   it('lists by code a page at a time, filtered by kind, status and search, never skipping or repeating', async () => {
     const prefix = `P${tag()}`;
     for (const [n, kind] of [['3', 'demo'], ['1', 'store'], ['2', 'store']] as const) {

@@ -18,6 +18,7 @@ import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { renameItem } from './rename-item.ts';
+import { checker } from './second-person.ts';
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -88,7 +89,7 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
       const { id } = await run((ctx) => addReceipt(ctx, { orderId: made.poId, businessDate: DATE, locationId: made.stores,
         rejectsLocationId: made.rejects, supplierRef: null, notes: null, lines: [{ orderLineId: made.poLineId, received: q(qty) }] }), staff);
       const lineId = (await run((ctx) => getReceiptById(ctx, { id }), staff)).lines[0]?.id ?? '';
-      await run((ctx) => postReceipt(ctx, { id, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q(String(accepted.length)),
+      await run((ctx) => postReceipt(checker(ctx), { id, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q(String(accepted.length)),
         rejected: q(String(rejected.length)) }], rejectReason: rejected.length > 0 ? 'Dented panel' : null,
         serials: [...accepted.map((s) => ({ serialNo: s, chassisNo: plate(s), batchNo: 'L1', rejected: false })),
           ...rejected.map((s) => ({ serialNo: s, chassisNo: plate(s), batchNo: 'L1', rejected: true }))] }] }), staff);
@@ -157,7 +158,7 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
       const { id } = await addReceipt(ctx, { orderId: poId, businessDate: DATE, locationId: at.stores, rejectsLocationId: at.rejects,
         supplierRef: null, notes: null, lines: [{ orderLineId, received: q('1') }] });
       const lineId = (await getReceiptById(ctx, { id })).lines[0]?.id ?? '';
-      await postReceipt(ctx, { id, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q('0'), rejected: q('1') }], rejectReason: 'Scratched',
+      await postReceipt(checker(ctx), { id, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q('0'), rejected: q('1') }], rejectReason: 'Scratched',
         serials: [{ serialNo: sB, chassisNo: null, batchNo: 'L1', rejected: true }] }] });
       return { lineId };
     }, at.staff);

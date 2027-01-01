@@ -18,6 +18,7 @@ import { getSupplierReturn } from '@radcore/lib-purchasing/contract';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { checker } from './second-person.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -106,7 +107,7 @@ describe.skipIf(!url || !superUrl)('debit notes', { timeout: 60_000 }, () => {
       const { id: receiptId } = await addReceipt(ctx, { orderId, businessDate: DATE, locationId: made.stores, rejectsLocationId: made.rejects,
         supplierRef: null, notes: null, lines: [{ orderLineId: poLineId, received: q(total) }] });
       const receiptLineId = (await getReceiptById(ctx, { id: receiptId })).lines[0]?.id ?? '';
-      await postReceipt(ctx, { id: receiptId, lines: [{ lineId: receiptLineId, batches: [{ batchNo: 'L1', accepted: q(accepted), rejected: q(rejected) }],
+      await postReceipt(checker(ctx), { id: receiptId, lines: [{ lineId: receiptLineId, batches: [{ batchNo: 'L1', accepted: q(accepted), rejected: q(rejected) }],
         serials: [], rejectReason: 'Dented panel' }] });
       return { poLineId, receiptId, receiptLineId };
     }, staff);
