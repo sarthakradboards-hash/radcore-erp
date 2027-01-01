@@ -102,9 +102,11 @@ export const unitSwapSpec: ApprovalSpec<{ deliveryId: string; number: string | n
     if (found === undefined) return null;
     const [delivery] = await salesTx(ctx).select({ number: deliveries.number, owner: deliveries.owner }).from(deliveries)
       .where(eq(deliveries.id, found.deliveryId));
-    if (delivery === undefined || !ctx.can('stock:approve', { owner: delivery.owner })) return null;
+    // Whoever may ask for a correction or decide it: asking reads the version too.
+    if (delivery === undefined || (!ctx.can('deliveries:write', { owner: delivery.owner }) && !ctx.can('stock:approve', { owner: delivery.owner }))) return null;
+    const as = ctx.can('stock:approve', { owner: delivery.owner }) ? 'stock:approve' : 'deliveries:write';
     // The delivery before the swap, as every writer of the delivery takes its lock.
-    if (forUpdate) await deliveryOf(ctx, found.deliveryId, 'stock:approve', true);
+    if (forUpdate) await deliveryOf(ctx, found.deliveryId, as, true);
     const { serialOut, serialIn, reason } = found.s;
     return { deliveryId: found.deliveryId, number: delivery.number, serialOut, serialIn, reason };
   },

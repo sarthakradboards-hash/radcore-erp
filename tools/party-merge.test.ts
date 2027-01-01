@@ -60,8 +60,8 @@ describe.skipIf(!url || !superUrl)('merging two records of one customer', { time
     await owners(su, AS);
     await run(async (ctx) => {
       await openFinancialYear(ctx, DAY);
-      await setCompanyProfile(ctx, { legalName: 'Radboards Test Private Limited', gstin: '27AAPFU0939F1ZV', addressLine1: '1 Test Road',
-        addressLine2: null, city: 'Pune', pincode: '411001', reason: 'A test' });
+      await setCompanyProfile(ctx, { legalName: 'Radboards Pvt Ltd', gstin: '27AAPFU0939F1ZV', addressLine1: 'Plot 4, Bhosari MIDC',
+        addressLine2: null, city: 'Pune', pincode: '411019', reason: 'A test' });
     });
   });
 
