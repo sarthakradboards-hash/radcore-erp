@@ -19,17 +19,20 @@ export function ViewSwitch({ on, list, board }: { on: 'list' | 'board'; list: st
 
 export const Board = ({ children }: { children: ReactNode }) => <div className="board">{children}</div>;
 
-export function BoardColumn({ stage, title, failed, pending, count, empty, more, head, over, section, children }: {
+export function BoardColumn({ stage, title, failed, pending, count, empty, more, head, over, section, tally = false, children }: {
   stage: string; title: string; failed: unknown; pending: boolean; count: number; empty: string;
   /** "Show more" for a column with a next page. */
   more?: { label: string; busy: boolean; onClick: () => void } | undefined;
   /** Under the heading, such as a quick add. */
-  head?: ReactNode; over?: boolean; section?: HTMLAttributes<HTMLElement>; children: ReactNode;
+  head?: ReactNode; over?: boolean; /** The count beside the heading, where every card of the stage is here. */ tally?: boolean; section?: HTMLAttributes<HTMLElement>; children: ReactNode;
 }) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="board-column" data-stage={stage} data-over={over || undefined} {...section}>
-      <h2 id={headingId} tabIndex={-1}>{title}</h2>
+      <div className="board-head">
+        <h2 id={headingId} tabIndex={-1}>{title}</h2>
+        {tally && failed === null && !pending ? <span className="kit-tab-n">{count}</span> : null}
+      </div>
       {head}
       {failed !== null ? <FailedNote error={failed} />
         : pending ? <p>{t('loading')}</p>

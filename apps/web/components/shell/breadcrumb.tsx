@@ -21,7 +21,7 @@ export function Breadcrumb() {
     { text: t(area.label) },
     // A module of one page (the Dashboard) is named once.
     ...(entry === undefined || entry.label === area.label ? [] : [deeper === undefined ? { text: t(entry.label) } : { text: t(entry.label), href: entry.href }]),
-    ...(deeper === undefined ? [] : [{ text: deeper === 'new' ? t('crumb.new') : record ?? t('crumb.detail') }]),
+    ...(deeper === undefined ? [] : [{ text: deeper === 'new' ? t('crumb.new') : deeper === 'board' ? t('crm.view.board') : record ?? t('crumb.detail') }]),
     ...(deeper !== undefined && deeper !== 'new' && rest[1] === 'edit' ? [{ text: t('crumb.edit') }] : []),
   ];
   return (
