@@ -11,7 +11,8 @@ export const emptyIsLeftOut = <T extends z.ZodType<unknown, string | undefined>>
 export type Stage = (typeof LEAD_STAGES)[number];
 
 const CODES = ['unknown_source', 'lead_taken', 'opted_out', 'unknown_reason', 'wrong_stage', 'unknown_plan', 'unknown_reply', 'unknown_person',
-  'owner_cannot_see_leads', 'forbidden', 'name_taken', 'source_not_ignorable', 'campaign_ended', 'unknown_campaign'] as const;
+  'owner_cannot_see_leads', 'forbidden', 'name_taken', 'source_not_ignorable', 'campaign_ended', 'unknown_campaign',
+  'past_follow_up'] as const;
 /** The CRM contracts' refusals in the screen's words, for Form's `messages`. */
 export const CRM_MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`crm.err.${c}`)]));
 

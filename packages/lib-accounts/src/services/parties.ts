@@ -51,7 +51,7 @@ const gstinOnce = <T>(write: Promise<T>): Promise<T> => write.catch((e: unknown)
 
 /** What a search finds, the likeliest first, so Enter in a picker takes the right one (RAD-278 D-049): the name or GSTIN typed
  * exactly, then names that start with it, then the rest. */
-function searchTiers(search: string | undefined) {
+export function searchTiers(search: string | undefined) {
   const text = (search ?? '').trim();
   if (text === '') return [undefined];
   const gstin = text.toUpperCase();
