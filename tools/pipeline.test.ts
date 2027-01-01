@@ -79,6 +79,8 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
   const newEnquiry = () => seeded('follow_up_plans', 'name', 'New enquiry');
   const timeline = async (id: string) => (await owner<{ kind: string; stage: string | null; note: string | null; subject: string | null }>(
     'select kind, stage, note, subject from radcore.lead_activities where lead_id = $1 order by created_at, kind', [id]));
+  const nameOf = async (userId: string) =>
+    (await owner<{ display_name: string }>('select display_name from radcore.users where id = $1', [userId]))[0]?.display_name ?? '';
   const inbox = (p: Principal) => as(p, (ctx) => myNotificationsPage(ctx, { limit: 50, filter: {} })).then((n) => n.items.map((i) => i.text));
 
   // e2e-2 on dev: GET /leads answered 500 once a lead existed, since the list passed the column's PostgreSQL text
@@ -300,6 +302,8 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     const [mine, theirs] = await Promise.allSettled([asha, ravi]);
     expect([mine.status, theirs.status === 'fulfilled' ? theirs.value : theirs.reason]).toEqual(['fulfilled', 'lead_taken']);
     expect(await owner('select owner, stage from radcore.leads where id = $1', [id])).toEqual([{ owner: `user:${ashaId}`, stage: 'contacted' }]);
+    // The take is on the timeline by name, once (D-079).
+    expect((await timeline(id)).filter((a) => a.kind === 'owner').map((a) => a.subject)).toEqual([await nameOf(ashaId)]);
   });
 
   it('takes an unowned lead on a repeat enquiry only for a holder of leads:unassigned', async () => {
@@ -309,6 +313,8 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     expect(await as(sales(raviId), (ctx) => captureEnquiry(ctx, { phone, source: 'walk_in' }))).toEqual({ repeat: true });
     expect(await as(taker(ashaId), (ctx) => captureEnquiry(ctx, { phone, source: 'walk_in' }))).toEqual({ id, repeat: true });
     expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: `user:${ashaId}` }]);
+    // Only the enquiry that took it is a hand-over.
+    expect((await timeline(id)).map((a) => [a.kind, a.subject])).toEqual([['owner', await nameOf(ashaId)]]);
   });
 
   it('hands a lead on only at all scope, to a person who exists, or back to no one', async () => {
