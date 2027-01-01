@@ -11,6 +11,7 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { Value } from '../../../stock/shared.tsx';
 import { ExportButton } from '../export-button.tsx';
 import { DatesForm, Loaded, ReportPage, ReportTable, useAskedDates } from '../report-frame.tsx';
+import './register.css';
 
 const asked = z.object({ from: dateString(), to: dateString() })
   .refine((r) => r.from <= r.to, { error: t('reports.err.range'), path: ['to'] });
@@ -25,25 +26,34 @@ function PurchaseRegister() {
   const dates = useAskedDates(asked, { from: `${today.slice(0, 7)}-01`, to: today });
   const q = useApiQuery(purchaseRegisterContract, dates);
   const mayOpen = useMe().permissions.includes('purchasing:read');
-  const cols = [{ label: t('reports.register.number') }, { label: t('reports.kind') }, { label: t('reports.date') }, { label: t('reports.register.supplier') },
-    { label: t('reports.register.gstin') }, { label: t('reports.register.theirNumber') }, { label: t('reports.register.theirDate') },
-    ...AMOUNTS.map((k) => ({ label: t(`reports.register.${k}`), numeric: true }))];
+  const cols = [{ label: t('reports.register.number') }, { label: t('reports.date') }, { label: t('reports.register.supplier') },
+    { label: t('reports.register.theirNumber') }, ...AMOUNTS.map((k) => ({ label: t(`reports.register.${k}`), numeric: true }))];
   const number = (x: Register['rows'][number]) => {
     const path = PATHS[x.kind];
     const text = x.number ?? t(`reports.register.${x.kind}`);
     return mayOpen && path !== null ? <Link href={`${path}/${x.id}`}>{text}</Link> : text;
   };
+  const kindOf = (x: Register['rows'][number]) => (x.reversed
+    ? `${t(`reports.register.${x.kind}`)}, ${t('reports.register.reversed')}` : t(`reports.register.${x.kind}`));
+  // A note of ours with no number is already named by its kind.
+  const under = (text: string) => <span className="purchase-register-under">{text}</span>;
+  const cells = (x: Register['rows'][number]) => [
+    <>{number(x)}{x.number === null && !x.reversed ? null : under(kindOf(x))}</>,
+    formatDate(x.date),
+    <><span className="purchase-register-name" title={x.supplierName}>{x.supplierName}</span>{x.supplierGstin === null ? null : under(x.supplierGstin)}</>,
+    <>{x.supplierNumber ?? ''}{x.supplierDate === null ? null : under(formatDate(x.supplierDate))}</>,
+    ...amountCells(x)];
   return (
     <>
       <DatesForm schema={asked} values={dates} fields={[{ name: 'from', label: t('reports.from') }, { name: 'to', label: t('reports.to') }]} />
       <Loaded q={q}>{(r) => (
         <>
           <ExportButton contract={purchaseRegisterExport} filter={dates} />
-          <ReportTable caption={t('reports.register.title')} cols={cols}
-            rows={r.rows.map((x) => ({ key: `${x.kind}:${x.id}:${x.reversed}`, cells: [number(x),
-              x.reversed ? `${t(`reports.register.${x.kind}`)}, ${t('reports.register.reversed')}` : t(`reports.register.${x.kind}`), formatDate(x.date), x.supplierName, x.supplierGstin ?? '',
-              x.supplierNumber ?? '', x.supplierDate === null ? '' : formatDate(x.supplierDate), ...amountCells(x)] }))}
-            foot={[t('reports.total'), '', '', '', '', '', '', ...amountCells(r.totals)]} />
+          <div className="purchase-register">
+            <ReportTable caption={t('reports.register.title')} cols={cols}
+              rows={r.rows.map((x) => ({ key: `${x.kind}:${x.id}:${x.reversed}`, cells: cells(x) }))}
+              foot={[t('reports.total'), '', '', '', ...amountCells(r.totals)]} />
+          </div>
         </>
       )}</Loaded>
     </>
