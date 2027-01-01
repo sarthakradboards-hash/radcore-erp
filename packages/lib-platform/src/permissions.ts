@@ -6,7 +6,7 @@ export type Permission = {
   readonly key: string;
   readonly module: string;
   readonly label: string;
-  /** Only these roles may hold it, whatever the matrix says (D-20: only admin and owner see pay). */
+  /** Only these roles may hold it, whatever the matrix says (D-20, D-109: only admin, owner and HR see pay). */
   readonly onlyRoles?: readonly string[];
   /** A role holding it needs the second sign-in factor, whatever its own setting (D-19, RAD-83): keys that move money
    * or reach payroll, HR or user administration. Each such module's keys join with it. */
@@ -166,9 +166,9 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'bookings:refund_full', module: 'Bookings', label: 'Refund all of what’s left of a cancelled booking’s advance', secondFactor: true },
   { key: 'bookings:refund_part', module: 'Bookings', label: 'Refund part of what’s left of a cancelled booking’s advance', secondFactor: true },
   { key: 'pii:read', module: 'Personal data', label: 'See personal details unmasked' },
-  { key: 'pay:read', module: 'Personal data', label: 'See salaries and bank details', onlyRoles: ['admin', 'owner'], secondFactor: true },
-  { key: 'pay:write', module: 'Personal data', label: 'Propose or approve salary and bank changes, and prepare a payroll month', onlyRoles: ['admin', 'owner'], secondFactor: true },
-  { key: 'payroll:approve', module: 'Personal data', label: 'Approve or reopen a payroll month', onlyRoles: ['admin', 'owner'], secondFactor: true },
+  { key: 'pay:read', module: 'Personal data', label: 'See salaries and bank details', onlyRoles: ['admin', 'owner', 'hr'], secondFactor: true },
+  { key: 'pay:write', module: 'Personal data', label: 'Propose salary and bank changes, and prepare a payroll month', onlyRoles: ['admin', 'owner', 'hr'], secondFactor: true },
+  { key: 'payroll:approve', module: 'Personal data', label: 'Approve salary and bank changes, and approve or reopen a payroll month', onlyRoles: ['admin', 'owner'], secondFactor: true },
   { key: 'payroll:setup', module: 'Personal data', label: 'Change and confirm the PF, ESIC, professional tax and LWF rates', onlyRoles: ['admin'], secondFactor: true },
   { key: 'payroll:pay', module: 'Personal data', label: 'Record payroll payments and give advances', onlyRoles: ['admin', 'accounts'], secondFactor: true },
   { key: 'photo_files:read', module: 'Files', label: 'See job photos' },
