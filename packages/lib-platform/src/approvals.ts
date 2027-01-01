@@ -2,12 +2,14 @@
 // each kind supplies its ApprovalSpec, saying what version of the record is approved and what a decision does.
 //   request ─► the record's version, hashed ─► a pending row (an older pending request for it is superseded)
 //   decide  ─► the record, locked and within the approver's scope (else not_found) ─► lock the request ─► still pending
-//           ─► not the requester, and no change by them to the record or its parts since its last approval (audit log)
+//           ─► not the requester, and no change by them to the record or its parts since its last approval (audit log),
+//              unless they are the built-in Owner and the kind isn't alwaysTwo (D-041)
 //           ─► the approver's account predates the request
 //           ─► approve only: the record still hashes to the requested version, and the approver's screen saw it
 //           ─► the module's approved() or rejected() ─► record the decision (only while still pending), same transaction
 import { createHash } from 'node:crypto';
 import { approvals, auditLog, platformTx, users } from '@radcore/db/platform';
+import { indiaDate } from '@radcore/lib-common';
 import { and, asc, desc, eq, gt, inArray, isNull, like, or, type SQL } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { ApprovalAbout, approvalContracts } from './approval-contracts.ts';
@@ -52,6 +54,8 @@ export type ApprovalSpec<V extends ApprovalVersion = ApprovalVersion> = {
   about?(ctx: Ctx, rows: readonly { recordId: string; version: V }[]): Promise<ReadonlyMap<string, ApprovalAbout>>;
   /** Refuses a viewer or decider who can't see what's approved (RAD-232: a PO's amounts need `cost:read`); runs before the view and the decision. */
   guard?(ctx: Ctx): void;
+  /** Two people even from the Owner (D-041): pay and closed books. */
+  readonly alwaysTwo?: boolean;
   /** What this viewer is sent of a version, where part of it needs a permission of its own. The stored version and its
    * hash stay the whole one, the same for every viewer (ADR-007 §9). */
   shown?(ctx: Ctx, version: V): ApprovalVersion;
@@ -108,16 +112,19 @@ export async function withdrawPending(ctx: Ctx, spec: Pick<ApprovalSpec, 'kind'>
 
 type Status = 'pending' | 'approved' | 'rejected' | 'superseded';
 
-/** A record's version, or why its GST can't be worked out now (no rate, no company state). Such a request stays queued and
- * can only be rejected; a read never fails on it. A spec raises these only after its scope check. */
+/** A record's version, or why it can't be worked out now (no GST rate, its delivery already invoiced, say). Such a request
+ * stays queued and can only be rejected; a read never fails on it. A spec raises these only after its scope check. */
 async function versionOrWhy<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string, forUpdate = false): Promise<V | null | AppError> {
   try {
     return await spec.version(ctx, recordId, { forUpdate });
   } catch (e) {
-    if (e instanceof AppError && (e.code === 'no_gst_rate' || e.code === 'company_profile_incomplete')) return e;
+    if (e instanceof AppError) return e;
     throw e;
   }
 }
+
+/** What the queue and the request's page say of one that can't be worked out. */
+const blockedWords = (e: AppError) => (e.code === 'no_gst_rate' || e.code === 'company_profile_incomplete' ? `GST can’t be worked out: ${e.message}` : e.message);
 
 /** The oldest pending requests of a kind whose records are within the principal's scope (version() isn't null). */
 async function pendingInScope<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, limit?: number) {
@@ -143,7 +150,7 @@ export async function listPendingApprovals<V extends ApprovalVersion>(ctx: Ctx, 
   const worked = inScope.flatMap((r) => (r.version instanceof AppError ? [] : [{ ...r, version: r.version }]));
   const about = worked.length === 0 ? undefined : await spec.about?.(ctx, worked);
   return { items: inScope.map((r) => ({ id: r.id, recordId: r.recordId, requestedBy: principal(r.requestedBy), requestedAt: r.requestedAt.toISOString(),
-    about: about?.get(r.recordId) ?? null, blocked: r.version instanceof AppError ? r.version.message : null })), next: null };
+    about: about?.get(r.recordId) ?? null, blocked: r.version instanceof AppError ? blockedWords(r.version) : null })), next: null };
 }
 
 /** How many requests the queue holds in the principal's scope: listPending's rows, all of them (RAD-194).
@@ -181,6 +188,13 @@ export async function rejectionOf<V extends ApprovalVersion>(ctx: Ctx, spec: App
   return latest?.status === 'rejected' && latest.decidedAt !== null ? { reason: latest.reason, at: latest.decidedAt.toISOString() } : null;
 }
 
+/** The day, in India, a record's latest request of this kind was made, if that one was approved: null otherwise. */
+export async function approvedAskedOn<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string): Promise<string | null> {
+  const [latest] = await platformTx(ctx).select({ status: approvals.status, createdAt: approvals.createdAt }).from(approvals)
+    .where(and(eq(approvals.kind, spec.kind), eq(approvals.recordId, recordId))).orderBy(desc(approvals.createdAt)).limit(1);
+  return latest?.status === 'approved' ? indiaDate(latest.createdAt) : null;
+}
+
 /** A request with the record as it is now: `changed` when it no longer hashes to the version requested. */
 export async function showApproval<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, id: string) {
   spec.guard?.(ctx);
@@ -191,7 +205,7 @@ export async function showApproval<V extends ApprovalVersion>(ctx: Ctx, spec: Ap
   if (request === undefined) throw notFound();
   const read = await versionOrWhy(ctx, spec, request.recordId);
   if (read === null) throw notFound();
-  const blocked = read instanceof AppError ? read.message : null;
+  const blocked = read instanceof AppError ? blockedWords(read) : null;
   const version = read instanceof AppError ? null : read;
   const current = versionHash(version);
   const principal = await principalsOf(ctx, [request.requestedBy, request.decidedBy ?? '']);
@@ -222,7 +236,7 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
   // lockFirst (the period: ADR-006 §1), the record, then the request: requestApproval locks record and request in the
   // same order, so a request and a decision at once never deadlock (auditor).
   await spec.lockFirst?.(ctx, found.recordId);
-  // With its GST not to be worked out, the record is still locked, and the request can only be rejected.
+  // Where it can't be worked out, the record is still locked, and the request can only be rejected.
   const version = await versionOrWhy(ctx, spec, found.recordId, true);
   if (version instanceof AppError && input.decision === 'approve') throw version;
   // A request closed with its record (a draft thrown away, withdrawPending) is not pending, not missing.
@@ -233,10 +247,14 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
     .from(approvals).where(eq(approvals.id, id)).for('update');
   if (request === undefined) throw notFound();
   if (request.decidedAt !== null) throw notPending();
+  const [account] = await tx.select({ createdAt: users.createdAt, role: users.role, roleSince: users.roleSince })
+    .from(users).where(eq(users.id, ctx.principal.userId));
   if (request.requestedBy === me || (await makersSinceApproval(ctx, spec, request.recordId)).includes(me)) {
-    throw new AppError('own_request', 'You asked for this or changed it, so someone else must decide it');
+    // D-041: the built-in Owner may decide their own, having held the role since before it was asked. A role, not a
+    // permission: an admin holds every permission.
+    const owner = account?.role === 'owner' && (account.roleSince ?? account.createdAt) < request.requestedAt;
+    if (!owner || spec.alwaysTwo === true) throw new AppError('own_request', 'You asked for this or changed it, so someone else must decide it');
   }
-  const [account] = await tx.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, ctx.principal.userId));
   if (account === undefined || account.createdAt >= request.requestedAt) {
     throw new AppError('approver_too_new', 'Your account was made after this request, so you can\'t decide it');
   }

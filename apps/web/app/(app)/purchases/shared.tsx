@@ -15,7 +15,7 @@ import { onLine, textCell, withTexts } from '../sales/text-rows.tsx';
 
 type Order = z.output<typeof getPurchaseOrder.output>;
 
-const CODES = ['cost_read_needed', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'unknown_party', 'not_a_supplier', 'overseas_services_only', 'rcm_bill_has_tax', 'unknown_item', 'item_inactive',
+const CODES = ['cost_read_needed', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'unknown_party', 'not_a_supplier', 'currency_needed', 'currency_not_taken', 'rate_too_large', 'overseas_services_only', 'rcm_bill_has_tax', 'unknown_item', 'item_inactive',
   'quantity_too_precise', 'wrong_status', 'company_profile_incomplete', 'version_changed', 'series_full',
   'over_approved', 'fixed_once_placed', 'po_received', 'own_request', 'approver_too_new', 'not_pending',
   'supplier_date_after_bill', 'gstin_mismatch', 'unknown_po_line', 'po_not_placed', 'other_supplier', 'unknown_receipt_line', 'receipt_not_posted', 'not_this_po_line', 'wrong_file_kind', 'not_ready', 'upload_refused', 'duplicate_bill', 'date_before_source', 'bill_file_required', 'goods_not_received', 'over_received', 'total_mismatch', 'nothing_to_revalue', 'account_inactive', 'charge_needs_category', 'not_in_category', 'category_inactive', 'still_applied', 'bill_returned',
@@ -73,14 +73,17 @@ export const showCosts = (xs: readonly (string | null | Masked)[], how: (v: stri
 
 /** The lines: item, quantity, how much has come in, rate before GST, and the amounts the server worked out. While a draft's
  * tax can't be worked out the tax columns are empty; the PO's note says why. */
-export function OrderLines({ number, lines, texts }: { number: string | null; lines: Order['lines']; texts: Order['texts'] }) {
+export function OrderLines({ number, lines, texts, currency = null }: {
+  number: string | null; lines: Order['lines']; texts: Order['texts']; currency?: string | null;
+}) {
   type L = Order['lines'][number];
   return (
     <Table caption={number === null ? t('purchases.lines') : t('purchases.lines.of', { number })} rows={withTexts(lines, texts)} rowKey={(e) => e.id} stack columns={[
       { header: t('purchases.line.item'), cell: (e) => (e.line === undefined ? textCell(e.text) : <>{e.line.name} ({e.line.sku})</>) },
       { header: t('purchases.line.qty'), numeric: true, cell: onLine<L>((l) => <>{asWritten(l.qty)} {l.unit}</>) },
       { header: t('purchases.line.received'), numeric: true, cell: onLine<L>((l) => asWritten(l.received)) },
-      { header: t('purchases.line.rate'), numeric: true, cell: onLine<L>((l) => showCost(l.rate, formatRate)) },
+      { header: t('purchases.line.rate'), numeric: true, cell: onLine<L>((l) => (currency === null || l.foreignRate === null ? showCost(l.rate, formatRate)
+        : <>{showCost(l.rate, formatRate)} ({currency} {showCost(l.foreignRate, asWritten)})</>)) },
       { header: t('sales.amounts.taxable'), numeric: true, cell: onLine<L>((l) => money(l.amounts.taxable)) },
       { header: t('sales.amounts.cgst'), numeric: true, cell: onLine<L>((l) => money(l.amounts.cgst)) },
       { header: t('sales.amounts.sgst'), numeric: true, cell: onLine<L>((l) => money(l.amounts.sgst)) },

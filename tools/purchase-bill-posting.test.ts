@@ -13,6 +13,7 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import {
   addBill, addOrder, addReceipt, addReturn, BILL_SERIES, grniByReceiptLine, billApproval, cancelBillNow, cancelReceiptNow, getBillById, getOrderById, getReceiptById, placeOrder, postBillNow,
   listBillsPage, postReceipt, postReturn,
+  purchaseRegister,
 } from '@radcore/lib-purchasing';
 import { addCategory, addItem, addPlace, requalifyTransfer } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
@@ -32,7 +33,7 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const DATE = '2026-11-15';
 const KEYS = ['purchasing:read', 'purchasing:write', 'inward:write', 'inward:qc', 'bills:write', 'parties:write', 'parties:manage', 'items:write',
   'locations:write', 'cost:read', 'gst:write', 'journal:read', 'stock:read',
-  'supplier_returns:write', 'payments:read', 'payments:write', 'accounts:write'];
+  'supplier_returns:write', 'payments:read', 'payments:write', 'accounts:write', 'reports:read'];
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 const letters = (n: number) => [...randomBytes(n)].map((b) => String.fromCharCode(65 + (b % 26))).join('');
@@ -260,6 +261,43 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     // Stores holds the 2 accepted (in at 124,000.00) and Store 3 (at 180,000.00): 4,000 split 2:3 of 5 is 400.00 and 600.00.
     expect([(await position(spread.itemId, spread.places.stores))?.value, (await position(spread.itemId, spread.places.store))?.value])
       .toEqual(['124400.00', '180600.00']);
+  });
+
+  // D-108: the posted bill as a register row, and its return's debit note as a minus row, under the range's totals.
+  it('lists a bill and its return’s debit note in the purchase register', async () => {
+    const at = await setup({ stock: {}, ordered: '2', received: { accepted: '1', rejected: '1' } });
+    const number = `REG/${tag()}`;
+    const { id } = await draft(at, { lines: [goods(at, '2', '62000')], total: '130200', number });
+    await post(at, id);
+    const batchId = await receivedBatch(at);
+    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.rejected,
+      reason: 'Dented', notes: null, lines: [{ receiptLineId: at.receiptLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] }), at.staff);
+    await run((ctx) => postReturn(ctx, { id: back }), at.staff);
+    const r = await run((ctx) => purchaseRegister(ctx, { from: DATE, to: DATE }), at.staff);
+    const mine = r.rows.filter((x) => x.id === id || x.id === back).sort((a, b) => a.kind.localeCompare(b.kind));
+    expect(mine.map((x) => [x.kind, x.supplierGstin, x.taxable, x.total])).toEqual([['bill', at.supplierGstin, '124000.00', '130200.00'],
+      ['debit_note', at.supplierGstin, '-62000.00', '-65100.00']]);
+    expect([mine[0]?.supplierNumber, mine[0]?.supplierDate]).toEqual([number, DATE]);
+    const paise = (v: unknown) => BigInt(String(v).replace('.', ''));
+    expect(paise(r.totals.total)).toBe(r.rows.reduce((t, x) => t + paise(x.total), 0n));
+  });
+
+  // A cancelled bill stays in its month, reversed in the month it was cancelled: the two add to nothing.
+  it('keeps a cancelled bill in its month of the purchase register, and reverses it in the month of the cancellation', async () => {
+    const at = await setup({ stock: {}, ordered: '2', received: { accepted: '2', rejected: '0' } });
+    const { id } = await draft(at, { lines: [goods(at, '2', '62000')], total: '130200' });
+    await post(at, id);
+    await run((ctx) => cancelBillNow(ctx, { id, businessDate: '2026-12-10', reason: 'Test' }), at.staff);
+    const month = async (from: string, to: string) => (await run((ctx) => purchaseRegister(ctx, { from, to }), at.staff)).rows
+      .filter((x) => x.id === id).map((x) => [x.date, x.reversed, x.total]);
+    expect(await month('2026-11-01', '2026-11-30')).toEqual([[DATE, false, '130200.00']]);
+    expect(await month('2026-12-01', '2026-12-31')).toEqual([['2026-12-10', true, '-130200.00']]);
+  });
+
+  // Everyone's bills: the purchase key, even for one's own, doesn't open the register.
+  it('refuses the purchase register without reports:read', async () => {
+    const own = await person(['purchasing:read'], ['purchasing:read']);
+    expect(await code(run((ctx) => purchaseRegister(ctx, { from: DATE, to: DATE }), own))).toBe('forbidden');
   });
 
   // D-105 (ADR-006 §4): a serialised line's difference lands on the units of its own receipt, not on the item by quantity.
@@ -959,7 +997,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       expect(await code_(post(at, id))).toBe('ok');
     });
 
-    it('takes an overseas supplier for services only: no PO or goods line (overseas_services_only), and its charge is IGST reverse charge', async () => {
+    it('takes an overseas supplier for services only: a PO needs its currency, no goods line (overseas_services_only), and its charge is IGST reverse charge', async () => {
       const at = await setup();
       const code = await sac();
       const made = await run(async (ctx) => {
@@ -968,7 +1006,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
           stateCode: '96', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
       }, at.staff);
       expect(await code_(run((ctx) => addOrder(ctx, { supplierId: made.id, businessDate: DATE, expectedBy: null, notes: null,
-        lines: [{ itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('100') }] }), at.staff))).toBe('overseas_services_only');
+        lines: [{ itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('100') }] }), at.staff))).toBe('currency_needed');
       const bill = (lines: Parameters<typeof addBill>[1]['lines']) => run((ctx) => addBill(ctx, { supplierId: made.id, businessDate: DATE,
         supplierInvoiceNumber: `META/${tag()}`, supplierInvoiceDate: DATE, supplierGstin: null, statedTotal: moneyString().parse('2000'), fileId: null,
         notes: null, lines }), at.staff);

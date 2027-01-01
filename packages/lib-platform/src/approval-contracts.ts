@@ -28,7 +28,7 @@ export const approvalContracts = <K extends string>(kind: K, perm: `${string}:${
   return Object.freeze({
     listPending: sessionContract('GET', `/approvals/${kind}`, perm, { input: listInput(z.object({})),
       output: listOf(z.object({ id: idString(), recordId: idString(), requestedBy: principalOut, requestedAt: momentString(), about: approvalAbout.nullable(),
-        // Why its GST can't be worked out now: it can then only be rejected.
+        // Why what's asked can't be worked out now: it can then only be rejected.
         blocked: z.string().nullable() })),
     }),
     countPending: sessionContract('GET', `/approval-counts/${kind}`, perm, { input: z.object({}),

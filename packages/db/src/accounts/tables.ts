@@ -2,7 +2,7 @@
 import { isNotNull, sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, foreignKey, index, numeric, primaryKey, smallint, text, timestamp, unique, uniqueIndex, uuid,
   type AnyPgColumn } from 'drizzle-orm/pg-core';
-import { boundedText, createdMoment, id, ledgerDates, money, postingColumns, radcoreTable, trigramIndex } from '../columns.ts';
+import { boundedText, createdMoment, id, json, ledgerDates, money, postingColumns, radcoreTable, trigramIndex } from '../columns.ts';
 import { publicLinks } from '../platform/tables.ts';
 
 /** The company (M2-02, RAD-88; D-02 option A): one legal entity, one row, id 1, so the primary key refuses a second
@@ -66,6 +66,15 @@ export const postingRules = radcoreTable('posting_rules', {
   controlKind: text().notNull(),
   entryKind: text().notNull(),
 }, (t) => [primaryKey({ name: 'pk_posting_rules', columns: [t.controlKind, t.entryKind] })]);
+
+/** A person's manual journal, waiting for another's approval (D-106); posted, its entry takes this row's id. */
+export const manualJournals = radcoreTable('manual_journals', {
+  id: id(),
+  businessDate: date({ mode: 'string' }).notNull(),
+  reason: boundedText({ max: 500 }).notNull(),
+  lines: json().notNull(),
+  appliedAt: timestamp({ withTimezone: true }),
+});
 
 /** Journal entries (ADR-006 §3; ADR-005 §6, §7). Append-only: a correction is a reversal, its lines the original's
  * swapped. One entry per document and kind. `number` is drawn last (RAD-87). Debits equal credits at commit (RA002);
@@ -167,9 +176,12 @@ export const parties = radcoreTable('parties', {
   gstin: text(),
   pan: text(),
   composition: boolean().notNull().default(false),
-  // A supplier abroad of services paid in rupees (ADR-010 §4, RAD-153): every line it bills is reverse charge, as IGST.
+  // A supplier abroad (ADR-010 §4, RAD-153; goods since D-001): every service line it bills is reverse charge, as IGST.
   overseas: boolean().notNull().default(false),
   stateCode: text().notNull(),
+  // An overseas supplier's country and the currency it's paid in (D-001); its purchase orders start from the currency.
+  country: boundedText({ max: 56 }),
+  currency: text(),
   phone: text(),
   email: boundedText({ max: 254 }),
   addressLine1: boundedText({ max: 200 }),
@@ -200,6 +212,7 @@ export const parties = radcoreTable('parties', {
   check('ck_parties_composition', sql`not ${t.composition} or ${t.gstin} is not null`),
   check('ck_parties_overseas', sql`${t.overseas} = (${t.stateCode} = '96') and (not ${t.overseas} or (${t.gstin} is null and ${t.pan} is null
     and not ${t.composition} and ${t.supplier} and not ${t.customer} and not ${t.dealer} and not ${t.franchisee}))`),
+  check('ck_parties_abroad', sql`(${t.overseas} or (${t.country} is null and ${t.currency} is null)) and ${t.currency} ~ '^[A-Z]{3}$'`),
   check('ck_parties_phone', sql`${t.phone} ~ '^[+][1-9][0-9]{6,14}$'`),
   check('ck_parties_pincode', sql`${t.pincode} ~ '^[1-9][0-9]{5}$'`),
   check('ck_parties_ship_pincode', sql`${t.shipPincode} ~ '^[1-9][0-9]{5}$'`),

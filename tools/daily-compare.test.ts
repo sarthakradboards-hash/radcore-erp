@@ -66,8 +66,9 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
       second_factor_required) select $1, $1, 'Test', false from p`, [ROLE]);
     await su.query(`with p as (select set_config('app.principal', 'system:test', true)) insert into radcore.purchase_order_limits (role, max_total)
       select $1, '100000000' from p`, [ROLE]);
-    const person = (email: string) => insert('users', 'email, display_name, role', "$1, 'Accounts', 'accounts'", [email]);
-    own.userId = await person('compare@example.com');
+    const person = (email: string, role = 'accounts') => insert('users', 'email, display_name, role', "$1, 'Accounts', $2", [email, role]);
+    // The Owner, who alone posts an invoice dated in the past (D-089).
+    own.userId = await person('compare@example.com', 'owner');
     const approver = await person('approver@example.com');
     await insert('company', 'legal_name, gstin, address_line1, city, pincode', "'Made-up Scooters', '27AAPFU0939F1ZV', '1 MG Road', 'Pune', '411001'");
     const at = await postedDelivery(run, su, DATE);

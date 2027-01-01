@@ -111,10 +111,9 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   const a = q.data;
   const credit = kind.key === 'credit';
   const headingId = useId();
-  // A credit note is approved only with its figures on screen, as the purchase and payment kinds are: one that can't be
-  // opened can still be rejected.
-  const figures = useApiQuery(getCreditNote, { id: request.recordId }, { enabled: credit });
-  const unread = credit && !onScreen(figures);
+  // Nothing is approved unseen: Approve waits for the document whose lines and figures show here, and one that can't be
+  // opened can still be rejected. Each kind's first refresh is that read.
+  const unread = !onScreen(useApiQuery(kind.refresh[0], { id: request.recordId }));
   useFocusWhenGone(a !== undefined && !a.changed && a.blocked === null && !unread, heading);
   if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
@@ -123,7 +122,7 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
       <h2 id={headingId} ref={heading} tabIndex={-1}>{t('sales.approvals.heading', { who: who(a.requestedBy), when: formatMoment(a.requestedAt) })}</h2>
       <p><Link href={kind.href(a.recordId)}>{t('sales.approvals.open.doc', { doc: t(`sales.approvals.doc.${kind.key}`) })}</Link></p>
       {a.changed ? <p role="alert" className="kit-form-alert">{t('sales.approvals.changed')}</p> : null}
-      {a.blocked === null ? null : <p role="alert" className="kit-form-alert">{t('approvals.blocked', { why: a.blocked })}</p>}
+      {a.blocked === null ? null : <p role="alert" className="kit-form-alert">{a.blocked}</p>}
       {credit ? <><p>{t('sales.approvals.credit.note')}</p><CreditFigures id={a.recordId} /><CreditLines id={a.recordId} /></>
         : <Override kind={kind.key as 'order' | 'delivery' | 'invoice'} id={a.recordId} version={a.version} changed={a.changed} blocked={a.blocked !== null} />}
       {a.status !== 'pending' ? <p>{t(`sales.approvals.status.${a.status}`)}</p> : (

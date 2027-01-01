@@ -102,8 +102,11 @@ export async function openFinancialYear(ctx: Ctx, date: string): Promise<void> {
   await accountsTx(ctx).insert(financialYears).values({ start: financialYear(date).start }).onConflictDoNothing();
 }
 
-async function write(ctx: Ctx, e: { kind: EntryKind; businessDate: string; source: { table: string; id: string };
-  lines: readonly JournalLine[]; reason?: string; reverses?: string; reversesDate?: string; id?: string }): Promise<Posted> {
+type Draft = { kind: EntryKind; businessDate: string; source: { table: string; id: string };
+  lines: readonly JournalLine[]; reason?: string; reverses?: string; reversesDate?: string; id?: string };
+
+/** Everything an entry must pass before it is numbered: also what a manual journal passes when it's asked for. */
+async function judge(ctx: Ctx, e: Draft) {
   const tx = accountsTx(ctx);
   // The arithmetic first, before anything is read (posting.ts): each line one side above zero, and the entry balanced.
   const amounts = balancedAmounts(e.lines);
@@ -133,6 +136,12 @@ async function write(ctx: Ctx, e: { kind: EntryKind; businessDate: string; sourc
   if (e.reverses === undefined && e.kind !== 'year_close' && resolved.some((a) => !a.active)) {
     refuse('account_inactive', 'An account here is switched off: switch it on, or post to another');
   }
+  return { amounts, resolved };
+}
+
+async function write(ctx: Ctx, e: Draft): Promise<Posted> {
+  const tx = accountsTx(ctx);
+  const { amounts, resolved } = await judge(ctx, e);
   // 2. The number, last (ADR-006 §1), so the series' row is held for the shortest time.
   const number = await nextNumber(ctx, JOURNAL_SERIES, e.businessDate);
   const id = e.id ?? randomUUID();
@@ -150,12 +159,19 @@ async function write(ctx: Ctx, e: { kind: EntryKind; businessDate: string; sourc
 /** Posts a document's entry: one per document and kind (the database refuses a second). */
 export const postEntry = (ctx: Ctx, entry: NewEntry): Promise<Posted> => write(ctx, entry);
 
-/** A manual journal: ordinary accounts only, with the reason it was made. It is its own document. */
-export function postManualJournal(ctx: Ctx, j: Readonly<{ businessDate: string; reason: string; lines: readonly JournalLine[] }>):
-  Promise<Posted> {
-  const id = randomUUID();
-  return write(ctx, { kind: 'manual', businessDate: j.businessDate, source: { table: 'journal_entries', id }, id,
-    lines: j.lines, reason: j.reason });
+type Manual = Readonly<{ businessDate: string; reason: string; lines: readonly JournalLine[] }>;
+const manualDraft = (j: Manual, id: string): Draft =>
+  ({ kind: 'manual', businessDate: j.businessDate, source: { table: 'journal_entries', id }, id, lines: j.lines, reason: j.reason });
+
+/** A manual journal: ordinary accounts only, with the reason it was made. It is its own document; one that waited for
+ * approval takes its request's id. */
+export function postManualJournal(ctx: Ctx, j: Manual, id: string = randomUUID()): Promise<Posted> {
+  return write(ctx, manualDraft(j, id));
+}
+
+/** The refusals a manual journal would meet, without posting it. */
+export async function judgeManualJournal(ctx: Ctx, j: Manual): Promise<void> {
+  await judge(ctx, manualDraft(j, randomUUID()));
 }
 
 /**

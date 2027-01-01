@@ -21,6 +21,7 @@ import { jobs } from './jobs.ts';
 import { inward } from './inward.ts';
 import { kit } from './kit.ts';
 import { masters } from './masters.ts';
+import { itemHistory } from './item-history.ts';
 import { find } from './find.ts';
 import { ops } from './ops.ts';
 import { payments } from './payments.ts';
@@ -118,6 +119,7 @@ export const core = {
   'home.waiting.filingUndo': 'GST filing undos to approve',
   'home.waiting.priceList': 'Price changes to approve',
   'home.waiting.cashLimit': 'Cash payments over the limit to approve',
+  'home.waiting.manualJournal': 'Manual journals to approve',
   'home.waiting.supplierPayment': 'Supplier payments over the limit to approve',
   'home.waiting.salaryChange': 'Salary changes to approve',
   'home.waiting.bankChange': 'Bank account changes to approve',
@@ -152,6 +154,7 @@ export const core = {
   'approvals.section.stockAdjustment': 'Stock adjustments · {count}',
   'approvals.section.expenseCash': 'Cash expenses · {count}',
   'approvals.section.cashLimit': 'Cash payments over the limit · {count}',
+  'approvals.section.manualJournal': 'Manual journals · {count}',
   'approvals.section.supplierPayment': 'Supplier payments over the limit · {count}',
   'approvals.section.periodUnlock': 'Period unlocks · {count}',
   'approvals.section.filingUndo': 'GST filing undos · {count}',
@@ -166,7 +169,6 @@ export const core = {
   'approvals.elsewhere.gone': 'This is no longer waiting for approval.',
   'approvals.asked': 'Asked by {who}, {when}',
   'approvals.hidden': 'You don’t have the right to see these details.',
-  'approvals.blocked': 'GST can’t be worked out: {why}',
   'approvals.why.over_limit': 'Over the credit limit by {amount}',
   'approvals.why.refund': 'Counter refund of {amount}',
   'approvals.why.late': 'Past section 34’s limit',
@@ -189,6 +191,7 @@ export const core = {
   'approvals.doc.stockAdjustment': 'Stock adjustment',
   'approvals.doc.expenseCash': 'Cash expense',
   'approvals.doc.cashLimit': 'Cash entry',
+  'approvals.doc.manualJournal': 'Manual journal',
   'approvals.doc.supplierPayment': 'Supplier payment',
   'approvals.doc.periodUnlock': 'Period unlock',
   'approvals.doc.filingUndo': 'Undo a filed return',
@@ -265,7 +268,7 @@ export const core = {
 
 // Spreading lets a later key silently replace an earlier one (TypeScript allows it), so index.test.ts checks that the
 // catalogues share no key: a clash once put the account page's words on the admin Sessions page.
-const en = { ...core, ...admin, ...agents, ...integrations, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...compare, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...find, ...ops, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...whatsapp, ...workshop, ...technicians, ...tasks, ...jobs, ...service, ...claims, ...counter, ...hr, ...hrTimeOff, ...hrStatutory, ...hrEmployees } as const;
+const en = { ...core, ...admin, ...agents, ...integrations, ...masters, ...itemHistory, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...compare, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...find, ...ops, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...whatsapp, ...workshop, ...technicians, ...tasks, ...jobs, ...service, ...claims, ...counter, ...hr, ...hrTimeOff, ...hrStatutory, ...hrEmployees } as const;
 
 export type MessageKey = keyof typeof en;
 /** A worded status (RAD-208): the catalogue's words for `<prefix>.<status>`, or the code with its underscores read as spaces. */

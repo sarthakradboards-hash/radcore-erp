@@ -8,8 +8,10 @@ export const PROGRESS = ['none', 'part', 'all'] as const;
 export type Progress = (typeof PROGRESS)[number];
 const TONE = { none: 'neutral', part: 'warn', all: 'ok', ready: 'info', waiting: 'warn' } as const;
 
-export function ProgressBadge({ of, value }: { of: 'delivered' | 'invoiced'; value: Progress | null }) {
-  return value === null ? null : <span className="kit-badge" data-tone={TONE[value]}>{t(`sales.order.${of}.${value}`)}</span>;
+export function ProgressBadge({ of, value, inTransit }: { of: 'delivered' | 'invoiced'; value: Progress | null; inTransit?: boolean }) {
+  if (value === null) return null;
+  const sent = inTransit === true && value !== 'none';
+  return <span className="kit-badge" data-tone={sent ? 'info' : TONE[value]}>{t(sent ? `sales.order.dispatched.${value}` : `sales.order.${of}.${value}`)}</span>;
 }
 
 export function StockBadge({ value }: { value: 'ready' | 'waiting' | null }) {

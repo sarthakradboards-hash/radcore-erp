@@ -44,7 +44,7 @@ export const claims = {
   'claims.err.wrong_file_kind': 'Upload it as a supplier credit note.',
   'claims.err.not_ready': 'Their credit note is still being checked. Try again in a moment.',
   'claims.err.upload_refused': 'Their credit note didn’t pass its check. Upload it again.',
-  'claims.err.overseas_services_only': 'An overseas supplier takes no goods, so a part can’t be claimed from it.',
+  'claims.err.overseas_services_only': 'A part can’t be claimed from an overseas supplier yet.',
   'claims.err.unknown_item': 'One of the parts no longer exists.',
   'claims.err.account_inactive': 'An account the credit posts to is switched off. Ask accounts to switch it on.',
   'claims.err.not_pending': 'That upload was already sent. Choose the file again.',

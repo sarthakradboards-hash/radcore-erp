@@ -79,9 +79,9 @@ it('marks Admin current on any admin page, and Home only on /', () => {
 });
 
 it('shows Accounts on journal:read, opening the journal, and marks it current on its pages only (RAD-100)', () => {
-  expect(ACCOUNTS_PAGES.map((p) => [p.href, p.perm])).toEqual([['/accounts/journal', 'journal:read'], ['/accounts/chart', 'journal:read'],
+  expect(ACCOUNTS_PAGES.map((p) => [p.href, p.perm])).toEqual([['/accounts/journal', 'journal:read'], ['/accounts/journal/approvals', 'journal:approve'], ['/accounts/chart', 'journal:read'],
     ['/accounts/reports/trial-balance', 'reports:read'], ['/accounts/reports/profit-and-loss', 'reports:read'], ['/accounts/reports/balance-sheet', 'reports:read'],
-    ['/accounts/reports/cash-book', 'reports:read'], ['/accounts/reports/stock-valuation', 'reports:read'], ['/accounts/reports/profit', 'reports:read'], ['/accounts/reports/hsn-summary', 'reports:read'],
+    ['/accounts/reports/cash-book', 'reports:read'], ['/accounts/reports/stock-valuation', 'reports:read'], ['/accounts/reports/profit', 'reports:read'], ['/accounts/reports/sales', 'reports:read'], ['/accounts/reports/hsn-summary', 'reports:read'], ['/accounts/reports/purchase-register', 'reports:read'],
     ['/accounts/reports/ledger', 'reports:read'], ['/accounts/reports/party-ledger', 'reports:read'], ['/accounts/reports/day-book', 'reports:read'],
     ['/accounts/reports/ageing', 'reports:read'],
     ['/accounts/collect', 'receivables:read'], ['/accounts/to-pay', 'reports:read'],
