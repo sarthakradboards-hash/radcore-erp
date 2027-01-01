@@ -13,8 +13,9 @@ import {
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { priceListFrom } from './price-list-fixture.ts';
+import { owners } from './owner-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
@@ -37,6 +38,7 @@ describe.skipIf(!url || !superUrl)('naming an agent on a sale', { timeout: 30_00
   });
   const owner = person(['agents:read', 'agents:write']);
   const counter = person([]);
+  beforeAll(() => owners(su, owner, counter));
   const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = owner) => runInTransaction(db, WRITE, as, randomUUID(), fn);
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)));
   const party = (kinds: ['customer'] | ['supplier']) => run((ctx) => addParty(ctx, { name: `Party ${tag()}`, kinds, gstin: null, pan: null,
@@ -111,6 +113,7 @@ describe.skipIf(!url || !superUrl)('commission on a scooter', { timeout: 30_000 
     await su.end();
   });
   const owner = person(['agents:read', 'agents:write', 'invoices:cancel']);
+  beforeAll(() => owners(su, owner));
   const run = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, owner, randomUUID(), fn);
   const blank = { gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null,
     city: null, pincode: null };

@@ -42,7 +42,9 @@ ALTER TABLE "radcore"."commissions" ADD CONSTRAINT "commissions_agent_id_agents_
 ALTER TABLE "radcore"."commissions" ADD CONSTRAINT "commissions_invoice_id_invoices_id_fk" FOREIGN KEY ("invoice_id") REFERENCES "radcore"."invoices"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "radcore"."commissions" ADD CONSTRAINT "commissions_credit_note_id_credit_notes_id_fk" FOREIGN KEY ("credit_note_id") REFERENCES "radcore"."credit_notes"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "ix_commissions_date" ON "radcore"."commissions" USING btree ("business_date","agent_id");--> statement-breakpoint
-CREATE INDEX "ix_commissions_invoice" ON "radcore"."commissions" USING btree ("invoice_id");
+CREATE INDEX "ix_commissions_invoice" ON "radcore"."commissions" USING btree ("invoice_id");--> statement-breakpoint
+CREATE INDEX "ix_commissions_agent" ON "radcore"."commissions" USING btree ("agent_id");--> statement-breakpoint
+CREATE INDEX "ix_commissions_credit_note" ON "radcore"."commissions" USING btree ("credit_note_id");
 --> statement-breakpoint
 -- A commission row is added to, never rewritten (D-055).
 REVOKE UPDATE, DELETE, TRUNCATE ON radcore.commissions FROM radcore_app;

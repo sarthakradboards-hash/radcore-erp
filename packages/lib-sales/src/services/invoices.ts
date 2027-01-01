@@ -298,9 +298,10 @@ export async function ordersShipTo(ctx: Ctx, partyId: string, deliveryLineIds: r
 
 /** The one agent of the orders these delivery lines deliver, or null where they differ or name none. */
 async function ordersAgent(ctx: Ctx, deliveryLineIds: readonly string[]): Promise<string | null> {
-  const found = await salesTx(ctx).select({ agentId: salesOrders.agentId }).from(deliveryLines)
+  const found = await salesTx(ctx).select({ owner: deliveries.owner, agentId: salesOrders.agentId }).from(deliveryLines)
     .innerJoin(deliveries, eq(deliveries.id, deliveryLines.deliveryId)).innerJoin(salesOrders, eq(salesOrders.id, deliveries.orderId))
     .where(inArray(deliveryLines.id, [...deliveryLineIds]));
+  for (const r of found) ctx.see('invoices:write', { owner: r.owner });
   const [first, ...rest] = [...new Set(found.map((f) => f.agentId))];
   return rest.length === 0 ? first ?? null : null;
 }

@@ -14,6 +14,7 @@ import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actingAs } from './invoice-fixture.ts';
+import { owners } from './owner-fixture.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
@@ -80,27 +81,28 @@ describe.skipIf(!url || !superUrl)('commission and credit notes', { timeout: 30_
   }
   type Sold = Awaited<ReturnType<typeof sold>>;
 
-  /** Made before any request: an account newer than a request can't decide it. */
-  let approver: Principal;
-  beforeAll(async () => {
+  beforeAll(() => owners(su, staff));
+
+  /** Call before the request: an account newer than a request can't decide it. */
+  async function newApprover(): Promise<Principal> {
     const { rows: [user] } = await pool.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
       insert into radcore.users (email, display_name, role) select $1, 'Approver', 'accounts' from p returning id`,
     [`commission-${randomUUID()}@example.test`]);
-    approver = { kind: 'user', userId: user!.id, permissions: ['credit_notes:approve'], role: 'accounts' };
-  });
+    return { kind: 'user', userId: user!.id, permissions: ['credit_notes:approve'], role: 'accounts' };
+  }
 
   /** Asked by staff, approved by someone else, which posts it. */
-  async function post(ctx: Ctx, noteId: string) {
+  async function post(ctx: Ctx, noteId: string, approver: Principal) {
     const asked = await askCreditNoteApproval(ctx, { id: noteId });
     await decideApproval(await actingAs(ctx, approver), creditNoteApprovalSpec, asked.id, { decision: 'approve', versionHash: asked.versionHash });
     await actingAs(ctx, staff);
     return noteId;
   }
-  const priceCut = (s: Sold) => run(async (ctx) => post(ctx, (await addCreditNote(ctx, { invoiceId: s.invoice.id, kind: 'value', businessDate: DATE,
-    locationId: null, reason: 'Discount agreed', refund: null, lines: [{ invoiceLineId: s.invoice.lineId, taxable: m('10') }] })).id));
-  const oneBack = (s: Sold) => run(async (ctx) => post(ctx, (await addCreditNote(ctx, { invoiceId: s.invoice.id, kind: 'goods', businessDate: DATE,
+  const priceCut = async (s: Sold) => { const approver = await newApprover(); return run(async (ctx) => post(ctx, (await addCreditNote(ctx, { invoiceId: s.invoice.id, kind: 'value', businessDate: DATE,
+    locationId: null, reason: 'Discount agreed', refund: null, lines: [{ invoiceLineId: s.invoice.lineId, taxable: m('10') }] })).id, approver)); };
+  const oneBack = async (s: Sold) => { const approver = await newApprover(); return run(async (ctx) => post(ctx, (await addCreditNote(ctx, { invoiceId: s.invoice.id, kind: 'goods', businessDate: DATE,
     locationId: s.rejectsId, reason: 'Came back unused', refund: null,
-    lines: [{ invoiceLineId: s.invoice.lineId, qty: q('1'), batches: [{ batchId: s.batchId, qty: q('1') }], serials: [s.serials[0]!] }] })).id));
+    lines: [{ invoiceLineId: s.invoice.lineId, qty: q('1'), batches: [{ batchId: s.batchId, qty: q('1') }], serials: [s.serials[0]!] }] })).id, approver)); };
   const mine = async (s: Sold) => {
     const found = (await run((ctx) => commissionsOfMonth(ctx, { month: DATE.slice(0, 7) }))).items.find((a) => a.partyId === s.agentId)!;
     return { total: found.total, amounts: found.rows.map((r) => r.amount) };

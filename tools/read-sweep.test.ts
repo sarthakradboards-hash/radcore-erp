@@ -677,6 +677,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       'GET /reports/cash-book': { filter: { accountId: ids['GET /bank/accounts/:id/reconciliation']?.[0] ?? '', from: DATE, to: DATE }, limit: 50 },
       // Today's ageing: a past day is refused (ageing_in_past).
       'GET /reports/ageing': { filter: { side: 'receivable' }, limit: 50 },
+      'GET /agents/commissions': { month: DATE.slice(0, 7) },
       'GET /hr/attendance': { month: DATE.slice(0, 7) },
       'GET /hr/attendance/days': { employeeId: ids['GET /hr/employees/:id']?.[0] ?? '', month: DATE.slice(0, 7) },
       'GET /hr/applicants': { openingId: ids['opening']?.[0] ?? '' },

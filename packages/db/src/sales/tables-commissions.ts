@@ -21,5 +21,7 @@ export const commissions = radcoreTable('commissions', {
 }, (t) => [
   check('ck_commissions_basis', sql`${t.basis} in ('percent', 'fixed')`),
   index('ix_commissions_date').on(t.businessDate, t.agentId),
+  index('ix_commissions_agent').on(t.agentId),
+  index('ix_commissions_credit_note').on(t.creditNoteId),
   index('ix_commissions_invoice').on(t.invoiceId),
 ]);

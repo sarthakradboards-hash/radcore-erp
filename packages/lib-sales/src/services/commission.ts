@@ -72,11 +72,12 @@ export async function commissionsOfMonth(ctx: Ctx, { month }: In<typeof listComm
     creditNoteId: commissions.creditNoteId, value: commissions.value, basis: commissions.basis, rate: commissions.rate,
     amount: commissions.amount }).from(commissions).where(between(commissions.businessDate, `${month}-01`, last))
     .orderBy(asc(commissions.businessDate), asc(commissions.createdAt));
-  const numbered = await salesTx(ctx).select({ id: invoices.id, number: invoices.number }).from(invoices)
+  const numbered = await salesTx(ctx).select({ id: invoices.id, number: invoices.number, owner: invoices.owner }).from(invoices)
     .where(inArray(invoices.id, rows.map((r) => r.invoiceId)));
-  const notes = await salesTx(ctx).select({ id: creditNotes.id, number: creditNotes.number }).from(creditNotes)
+  const notes = await salesTx(ctx).select({ id: creditNotes.id, number: creditNotes.number, owner: creditNotes.owner }).from(creditNotes)
     .where(inArray(creditNotes.id, rows.flatMap((r) => r.creditNoteId ?? [])));
-  const number = new Map([...numbered, ...notes].map((d) => [d.id, d.number ?? '']));
+  // A document's number only for who may see that document; the money is the books'.
+  const number = new Map([...numbered, ...notes].filter((d) => ctx.can('sales:read', { owner: d.owner })).map((d) => [d.id, d.number ?? '']));
   const names = await partyNames(ctx, rows.map((r) => r.agentId));
   const ids = [...new Set(rows.map((r) => r.agentId))];
   return { items: ids.map((partyId) => {
