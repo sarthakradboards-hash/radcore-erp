@@ -29,7 +29,7 @@ export function useBillSave() {
     // Once more before the save: if the total is not what the person was looking at, they look again first.
     const fresh = await callContract(previewQuickBill, v.bill, { idempotencyKey: crypto.randomUUID() });
     if (figures !== null && !dec(fresh.total).eq(figures.total)) {
-      setFigures({ total: fresh.total, paid: fresh.paid, left: fresh.left, issues: fresh.issues, lines: fresh.lines });
+      setFigures({ of: figures.of, total: fresh.total, paid: fresh.paid, left: fresh.left, issues: fresh.issues, lines: fresh.lines });
       // The figures on screen are the old ones until the preview is read again.
       await client.invalidateQueries({ queryKey: keyOf(previewQuickBill) });
       const message = t('sales.quick.preview.moved', { total: formatMoney(fresh.total) });
