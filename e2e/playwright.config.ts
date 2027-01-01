@@ -73,7 +73,7 @@ export default defineConfig({
   use: {
     baseURL: `http://127.0.0.1:${WEB_PORT}`,
     trace: 'retain-on-failure',
-    screenshot: 'off',
+    screenshot: 'only-on-failure',
     video: 'retain-on-failure',
   },
   // Every spec runs in Chromium. The UI kit runs in Firefox and WebKit too (RAD-75): its widgets are where engines
@@ -82,8 +82,8 @@ export default defineConfig({
   // self-checks stay Chromium-only; some check Chromium's own error texts.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: inEngine(FIREFOX) },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: inEngine(WEBKIT) },
   ],
   // Never reuse a server already on a port: it may be another checkout's code. A busy port fails the run instead.
   webServer: [
