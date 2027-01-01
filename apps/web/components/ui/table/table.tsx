@@ -63,6 +63,10 @@ export function keepRoles(within: HTMLElement) {
   }
 }
 
+/** What a row repeats from the one above it, such as its entry's number: drawn only where rows are cards, so that no
+ * card stands without it. A table says it once. */
+export const cardsOnly = (node: ReactNode) => <span className="kit-cards-only">{node}</span>;
+
 const align = (c: { numeric?: boolean }) => (c.numeric === true ? 'kit-numeric' : undefined);
 
 /** The box round a table that stacks: it measures, and puts the card classes on. Table uses it, and so does a page

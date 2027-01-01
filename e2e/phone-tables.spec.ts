@@ -154,6 +154,20 @@ test('no report swipes sideways at 320 px', async ({ page }) => {
   expect(wrong).toEqual([]);
 });
 
+// An entry's later lines are cards of their own on a phone: each still says which entry it is. A table says it once.
+test('a day-book entry’s second line names its entry on a card, and not in the table', async ({ page }) => {
+  const line = (accountName: string, debit: string, credit: string) => ({ accountId: ID, accountName, partyId: null, debit, credit });
+  await page.route('**/api/reports/day-book*', (r) => r.fulfill({ json: { next: null, totals: { debit: '100.00', credit: '100.00' },
+    items: [{ entryId: ID, entryNumber: 'JV/26-27/0000278', kind: 'journal', businessDate: '2026-02-15', source: { table: 'journal_vouchers', id: ID },
+      reversesEntryId: null, lines: [line('Rent', '100.00', '0.00'), line('Cash', '0.00', '100.00')] }] } }));
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/accounts/reports/day-book');
+  const named = page.locator('#main tbody tr').getByRole('link', { name: 'JV/26-27/0000278' });
+  await expect(named.filter({ visible: true })).toHaveCount(2);
+  await page.setViewportSize({ width: 1366, height: 800 });
+  await expect(named.filter({ visible: true })).toHaveCount(1);
+});
+
 // The longest values a real book would hold: every amount the server sends on these lists becomes twelve lakh.
 const longest = (value: unknown): unknown =>
   typeof value === 'string' ? value.replace(/^(-?)\d+\.\d{2}$/, '$11234567.89')

@@ -6,7 +6,7 @@ import type { getGstr1 } from '@radcore/lib-gst/contract';
 import { useId, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
-import { StackBox } from '../../../../../components/ui/table/table.tsx';
+import { cardsOnly, StackBox } from '../../../../../components/ui/table/table.tsx';
 import { asWritten } from '../../../admin/decimal.ts';
 import { byRate } from './gstr1-rows.ts';
 
@@ -59,7 +59,7 @@ function DocTable<D extends { number: string | null; date: string; value: string
     { label: 'gst.r1.col.pos' }, { label: 'gst.r1.col.rate', numeric: true }, ...TAX_COLS];
   const rows = byRate(docs).map(({ key, doc, item, first }) => ({ key, cells: [
     ...(first ? [...docCells(doc), doc.number ?? '', formatDate(doc.date), formatMoney(doc.value), place(doc.placeOfSupply)]
-      : [...docCols.map(() => ''), '', '', '', '']),
+      : [...docCols.map(() => ''), cardsOnly(doc.number), '', '', '']),
     item === null ? '' : rate(item.rate), ...taxCells(item),
   ] }));
   return <ReturnTable caption={caption} cols={cols} rows={rows} />;
