@@ -165,7 +165,6 @@ const HR_PAGES = [
   { href: '/hr/leave', label: 'hr.nav.leave', perm: 'leave:approve' },
   { href: '/hr/leave-types', label: 'hr.nav.leaveTypes', perm: 'hr:setup', menu: 'menu.config' },
   { href: '/hr/holidays', label: 'hr.nav.holidays', perm: 'hr:setup', menu: 'menu.config' },
-  { href: '/hr/pay-approvals', label: 'hr.nav.payApprovals', perm: 'pay:write', menu: 'menu.approvals' },
   { href: '/hr/pay-approvals', label: 'hr.nav.payApprovals', perm: 'payroll:approve', menu: 'menu.approvals' },
   { href: '/hr/payroll', label: 'hr.nav.payroll', perm: 'pay:write' },
   { href: '/hr/payroll-payments', label: 'hr.nav.payrollPayments', perm: 'payroll:pay', menu: 'menu.more' },
