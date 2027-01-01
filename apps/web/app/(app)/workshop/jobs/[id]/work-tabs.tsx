@@ -91,21 +91,26 @@ export function ChecklistTab({ id, status }: Tab) {
             const now = ticks[l.text] ?? l.ok;
             return (
               <li key={l.text}>
-                <fieldset disabled={!editable || !l.listed}>
-                  <legend>{l.text}{l.listed ? '' : ` ${t('service.checklist.removed')}`}</legend>
-                  <label><input type="radio" name={`check-${l.text}`} checked={now === true}
-                    onChange={() => setTicks({ ...ticks, [l.text]: true })} /> {t('service.ok')}</label>{' '}
-                  <label><input type="radio" name={`check-${l.text}`} checked={now === false}
+                {/* The name and its answers on one row, on a phone too. */}
+                <div role="group" aria-label={l.text} className="kit-actions">
+                  <span>{l.text}{l.listed ? '' : ` ${t('service.checklist.removed')}`}</span>
+                  <label><input type="radio" name={`check-${l.text}`} checked={now === true} disabled={!editable || !l.listed}
+                    onChange={() => setTicks({ ...ticks, [l.text]: true })} /> {t('service.ok')}</label>
+                  <label><input type="radio" name={`check-${l.text}`} checked={now === false} disabled={!editable || !l.listed}
                     onChange={() => setTicks({ ...ticks, [l.text]: false })} /> {t('service.notOk')}</label>
-                </fieldset>
+                </div>
               </li>
             );
           })}
         </ul>
       )}
       {editable ? (
-        <button type="button" className="kit-button kit-button-primary" aria-disabled={Object.keys(ticks).length === 0 || save.isPending}
-          onClick={() => { if (Object.keys(ticks).length > 0 && !save.isPending) void run(Object.entries(ticks).map(([text, ok]) => ({ text, ok }))); }}>
+        <button type="button" className="kit-button kit-button-primary" aria-disabled={save.isPending}
+          onClick={() => {
+            if (save.isPending) return;
+            if (Object.keys(ticks).length === 0) setError(t('service.checklist.none'));
+            else void run(Object.entries(ticks).map(([text, ok]) => ({ text, ok })));
+          }}>
           {t('service.checklist.save')}
         </button>
       ) : null}

@@ -15,6 +15,7 @@ import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
 import { DataTable, type Column, type SortOf } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
+import { PageHead } from '../../../../components/ui/page/page-head.tsx';
 import { ExportButton } from '../../accounts/reports/export-button.tsx';
 import { ChoiceButtons } from '../../admin/shared.tsx';
 
@@ -47,7 +48,7 @@ const status = (s: string) => t(`jobs.status.${s}` as MessageKey);
 function Pick({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: readonly { value: string; label: string }[] }) {
   const id = useId();
   return (
-    <div className="kit-field">
+    <div className="kit-list-group">
       <label htmlFor={id}>{label}</label>
       <select id={id} value={value} onChange={(e) => onChange(e.currentTarget.value)}>
         <option value="">{t('jobs.register.any')}</option>
@@ -125,24 +126,10 @@ export default function JobRegisterPage() {
   if (!may) return <PageState title={t('jobs.register.title')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   return (
     <>
-      <h1>{t('jobs.register.title')}</h1>
-      <p>{t('jobs.register.intro')}</p>
-      <SearchBox label={t('jobs.register.search')} action={t('jobs.register.apply')} onSearch={setSearch} />
+      <PageHead title={t('jobs.register.title')} intro={t('jobs.register.intro')} />
       <ChoiceButtons<Show> label={t('jobs.register.state')} value={show} onChange={setShow} options={[
         { value: 'all', label: t('jobs.register.state.all') }, { value: 'open', label: t('jobs.register.state.open') },
         { value: 'closed', label: t('jobs.register.state.closed') }]} />
-      <div className="admin-toolbar">
-        <Pick label={t('jobs.queue.col.warranty')} value={warranty} onChange={setWarranty}
-          options={WARRANTIES.map((w) => ({ value: w, label: t(`jobs.warranty.${w}` as MessageKey) }))} />
-        {perms.includes('jobs:reports') ? <Pick label={t('jobs.register.payment')} value={payment} onChange={setPayment}
-          options={(['paid', 'unpaid'] as const).map((p) => ({ value: p, label: t(`jobs.register.payment.${p}` as MessageKey) }))} /> : null}
-        <Pick label={t('jobs.register.col.days')} value={band} onChange={setBand}
-          options={DAYS_OPEN_BANDS.map((b) => ({ value: b, label: t(`jobs.register.band.${b}` as MessageKey) }))} />
-        {perms.includes('jobs:assign') ? <Pick label={t('jobs.register.col.technician')} value={technician} onChange={setTechnician}
-          options={people.map((p) => ({ value: p.userId, label: p.name }))} /> : null}
-        <DateBox label={t('jobs.register.from')} onChange={(v) => setDates({ ...typed, from: v })} />
-        <DateBox label={t('jobs.register.to')} onChange={(v) => setDates({ ...typed, to: v })} />
-      </div>
       {reversed ? <p role="alert" className="kit-form-alert">{t('jobs.register.reversed')}</p> : null}
       <details>
         <summary>{t('jobs.register.columns')}</summary>
@@ -161,8 +148,20 @@ export default function JobRegisterPage() {
         </fieldset>
       </details>
       <ExportButton contract={jobRegisterExport} filter={filter} />
-      <DataTable caption={t('jobs.register.title')} columns={columns} rowKey={(j) => j.id} list={list} sort={sort} onSortChange={setSort}
-        empty={t('jobs.register.empty')} />
+      <DataTable main rowFilter={false} filtersOn={Object.keys(filter).length > 0} caption={t('jobs.register.title')} columns={columns} rowKey={(j) => j.id} list={list} sort={sort} onSortChange={setSort}
+        empty={t('jobs.register.empty')} tools={<>
+        <SearchBox compact label={t('jobs.register.search')} action={t('jobs.register.apply')} onSearch={setSearch} />
+        <Pick label={t('jobs.queue.col.warranty')} value={warranty} onChange={setWarranty}
+          options={WARRANTIES.map((w) => ({ value: w, label: t(`jobs.warranty.${w}` as MessageKey) }))} />
+        {perms.includes('jobs:reports') ? <Pick label={t('jobs.register.payment')} value={payment} onChange={setPayment}
+          options={(['paid', 'unpaid'] as const).map((p) => ({ value: p, label: t(`jobs.register.payment.${p}` as MessageKey) }))} /> : null}
+        <Pick label={t('jobs.register.col.days')} value={band} onChange={setBand}
+          options={DAYS_OPEN_BANDS.map((b) => ({ value: b, label: t(`jobs.register.band.${b}` as MessageKey) }))} />
+        {perms.includes('jobs:assign') ? <Pick label={t('jobs.register.col.technician')} value={technician} onChange={setTechnician}
+          options={people.map((p) => ({ value: p.userId, label: p.name }))} /> : null}
+        <DateBox label={t('jobs.register.from')} onChange={(v) => setDates({ ...typed, from: v })} />
+        <DateBox label={t('jobs.register.to')} onChange={(v) => setDates({ ...typed, to: v })} />
+        </>} />
     </>
   );
 }
