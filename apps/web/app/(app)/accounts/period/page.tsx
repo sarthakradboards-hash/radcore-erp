@@ -18,7 +18,7 @@ import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { PERIOD_MESSAGES, yearAction, type Year } from './years.ts';
 
-const forwardSchema = lockPeriodContract.input;
+const forwardSchema = lockPeriodContract.input.omit({ was: true });
 const askSchema = askUnlockContract.input.omit({ kind: true });
 const closeSchema = closeYearContract.input.omit({ start: true });
 const blank = { through: '', reason: '' };
@@ -31,13 +31,13 @@ function LockForms({ lockedThrough }: { lockedThrough: string | null }) {
   const forwardId = useId();
   const backId = useId();
   // What is waiting to be confirmed; `round` remounts the forms empty once a move is made.
-  const [asking, setAsking] = useState<{ through: string; reason: string } | null>(null);
+  const [asking, setAsking] = useState<{ through: string; was: string | null; reason: string } | null>(null);
   const [round, setRound] = useState(0);
-  const back = asking !== null && lockedThrough !== null && asking.through < lockedThrough;
+  const back = asking !== null && asking.was !== null && asking.through < asking.was;
   const date = asking === null ? '' : formatDate(asking.through);
   const form = (id: string, through: string, hint: string, submit: string) => (
     <Form key={round} schema={forwardSchema} defaultValues={blank} saved={false} messages={PERIOD_MESSAGES} aria-labelledby={id}
-      onSubmit={async (v) => { setAsking(v); }}>
+      onSubmit={async (v) => { setAsking({ ...v, was: lockedThrough }); }}>
       <TextField name="through" label={through} hint={hint} type="date" />
       <TextAreaField name="reason" label={t('books.reason')} hint={t('books.period.reason.hint')} />
       <div className="kit-actions"><SubmitButton>{submit}</SubmitButton></div>

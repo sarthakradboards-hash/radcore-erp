@@ -50,8 +50,10 @@ export async function periodState(ctx: Ctx): Promise<Out<typeof getPeriodContrac
 
 /** POST /books/period/lock: to a day before today (ADR-009 §6). A move back is written as its request, applied in the same
  * save with no approval (D-104); a closed year still refuses it. */
-export async function moveLockForward(ctx: Ctx, { through, reason }: In<typeof lockPeriodContract>): Promise<Out<typeof lockPeriodContract>> {
+export async function moveLockForward(ctx: Ctx, { through, was, reason }: In<typeof lockPeriodContract>): Promise<Out<typeof lockPeriodContract>> {
   const lock = await lockPeriod(ctx, 'period');
+  // Another person's move since the page was read would otherwise be undone, reopening days.
+  if (lock !== was) refuse('lock_moved', 'Someone else has moved the lock: check the date again');
   if (through >= today()) refuse('lock_in_future', 'Lock the books only through a day before today');
   if (lock === through) refuse('lock_not_forward', `The books are already locked through ${formatDate(lock)}`);
   if (lock !== null && through < lock) {

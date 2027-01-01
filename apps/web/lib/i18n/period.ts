@@ -47,6 +47,7 @@ export const period = {
   'books.period.reopen.submit': 'Ask to reopen',
   'books.period.keep': 'Keep it',
   'books.period.err.lock_in_future': 'Lock the books only through a day before today.',
+  'books.period.err.lock_moved': 'Someone else has moved the lock. Reload the page and check the date.',
   'books.period.err.lock_not_forward': 'The books are already locked through that day.',
   'books.period.err.lock_not_back': 'That isn’t before the lock date, so it’s no move back.',
   'books.period.err.year_closed': 'That day is in a closed year. Ask to reopen the year first.',

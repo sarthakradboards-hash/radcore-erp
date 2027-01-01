@@ -23,11 +23,11 @@ export const getPeriodContract = sessionContract('GET', '/books/period', 'books:
 });
 
 /** POST /books/period/lock (books:lock): moves the lock to `through`, a day before today, forward or back (D-104). It
- * waits for the postings in flight (RC-163). A closed year is reopened by request (POST /books/period/unlock-requests). */
+ * waits for the postings in flight (RC-163), and refuses `lock_moved` unless `was`, the lock the person saw, still stands. A closed year is reopened by request (POST /books/period/unlock-requests). */
 export const lockPeriodContract = sessionContract('POST', '/books/period/lock', 'books:lock', {
-  input: z.object({ through: dateString(), reason: reason() }),
+  input: z.object({ through: dateString(), was: dateString().nullable(), reason: reason() }),
   output: z.object({ lockedThrough: dateString() }),
-  errors: ['lock_in_future', 'lock_not_forward', ...UNLOCK],
+  errors: ['lock_in_future', 'lock_not_forward', 'lock_moved', ...UNLOCK],
 });
 
 /** POST /books/period/unlock-requests (books:lock): asks to move the lock back to `through` (`move_back`), or to reopen

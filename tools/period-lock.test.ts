@@ -90,7 +90,10 @@ describe.skipIf(!adminUrl)('the period lock and year close', { timeout: 60_000 }
     const fees = { id: (await su().query<{ id: string }>("select id from radcore.accounts where name = 'Professional Fees'")).rows[0]?.id ?? '' };
     const close = (start: string, ticks = TICKS, check: BooksCheck = (c, asAt) => checkBooks(c, { asAt }).then((r) => r.problems)) =>
       as(clerk)((ctx) => closeYear(ctx, { start, ticks, reason: 'Year end' }, check));
-    const lock = (through: string) => code(as(clerk)((ctx) => moveLockForward(ctx, { through, reason: 'Month end' })));
+    const lock = async (through: string) => {
+      const was = await lockNow();
+      return code(as(clerk)((ctx) => moveLockForward(ctx, { through, was, reason: 'Month end' })));
+    };
 
     // 2024-25 first: it isn't locked through its 31 March yet, and a lock moves only to a day before today, and forward.
     expect(await code(close('2024-04-01'))).toBe('lock_before_year_end');
@@ -102,6 +105,8 @@ describe.skipIf(!adminUrl)('the period lock and year close', { timeout: 60_000 }
     expect(await lockNow()).toBe('2025-03-01');
     expect((await su().query<{ n: number }>("select count(*)::int n from radcore.period_unlock_requests where through = '2025-03-01' and applied_at is not null")).rows[0]?.n).toBe(1);
     expect(await lock('2025-03-31')).toBe('ok');
+    // A move made from a page that showed another date is refused: it would undo someone's move unseen.
+    expect(await code(as(clerk)((ctx) => moveLockForward(ctx, { through: '2025-03-01', was: null, reason: 'Stale page' })))).toBe('lock_moved');
     // 2025-26 waits for 2024-25; and every checklist item must be ticked.
     expect(await code(close('2025-04-01'))).toBe('lock_before_year_end');
     expect(await code(close('2024-04-01', TICKS.slice(1)))).toBe('checklist_incomplete');
@@ -152,7 +157,8 @@ describe.skipIf(!adminUrl)('the period lock and year close', { timeout: 60_000 }
 
     // Moving back into a closed year, or reopening one with a later one closed, is refused.
     expect(await code(as(clerk)((ctx) => askToUnlock(ctx, { kind: 'move_back', through: '2026-01-31', reason: 'Fix' })))).toBe('year_closed');
-    expect(await code(as(clerk)((ctx) => moveLockForward(ctx, { through: '2026-01-31', reason: 'Fix' })))).toBe('year_closed');
+    const seen = await lockNow();
+    expect(await code(as(clerk)((ctx) => moveLockForward(ctx, { through: '2026-01-31', was: seen, reason: 'Fix' })))).toBe('year_closed');
     expect(await code(as(clerk)((ctx) => askToUnlock(ctx, { kind: 'reopen_year', through: '2025-02-28', reason: 'Fix' }))))
       .toBe('later_year_closed');
 

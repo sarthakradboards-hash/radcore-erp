@@ -87,7 +87,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   // either way alone (D-104); reopening a year needs a second person's books:unlock (D-06). Both have the second factor.
   { key: 'books:lock', module: 'Journal', label: 'Lock and unlock a month, close a year, and ask to reopen a year',
     allOnly: true, secondFactor: true },
-  { key: 'books:unlock', module: 'Journal', label: 'Approve moving the period lock back and reopening a year', allOnly: true,
+  { key: 'books:unlock', module: 'Journal', label: 'Approve reopening a closed year', allOnly: true,
     secondFactor: true },
   // Bank statements (M5-11, ADR-009 §9, §11): company rows, not owned records, so all-only. Importing needs
   // statement_files:write too, for the upload itself; reconciling posts bank charges (M5-13), so the second factor.
