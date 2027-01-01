@@ -20,7 +20,33 @@ permissions:
 jobs:
   e2e:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The verdict on the journeys: the whole suite as dev's e2e.yml runs it, on a server no page visit shares.
+          - { name: journeys, browser: chromium, sweep: "none", shard: "1/1" }
+          - { name: chromium-pages-1, browser: chromium, sweep: "pages", shard: "1/2" }
+          - { name: chromium-pages-2, browser: chromium, sweep: "pages", shard: "2/2" }
+          - { name: chromium-dialogs-1, browser: chromium, sweep: "dialogs lines", shard: "1/2" }
+          - { name: chromium-dialogs-2, browser: chromium, sweep: "dialogs lines", shard: "2/2" }
+          - { name: firefox-pages-1, browser: firefox, sweep: "pages", shard: "1/2" }
+          - { name: firefox-pages-2, browser: firefox, sweep: "pages", shard: "2/2" }
+          - { name: firefox-dialogs-1, browser: firefox, sweep: "dialogs lines", shard: "1/2" }
+          - { name: firefox-dialogs-2, browser: firefox, sweep: "dialogs lines", shard: "2/2" }
+          - { name: webkit-pages-1, browser: webkit, sweep: "pages", shard: "1/2" }
+          - { name: webkit-pages-2, browser: webkit, sweep: "pages", shard: "2/2" }
+          - { name: webkit-dialogs-1, browser: webkit, sweep: "dialogs lines", shard: "1/2" }
+          - { name: webkit-dialogs-2, browser: webkit, sweep: "dialogs lines", shard: "2/2" }
+          # Parts that make their own records, so no journeys first. o1096 needs #1096 merged.
+          - { name: chromium-menus, browser: chromium, sweep: "more", shard: "1/1", files: "sweep-more.spec" }
+          - { name: chromium-checks, browser: chromium, sweep: "more", shard: "1/1", files: "o930 o981 o1074 o1096 reinspect walk-in-shared-phone new-document-live" }
+          - { name: firefox-menus, browser: firefox, sweep: "more", shard: "1/1", files: "sweep-more.spec" }
+          - { name: firefox-checks, browser: firefox, sweep: "more", shard: "1/1", files: "o930 o981 o1074 o1096 reinspect walk-in-shared-phone new-document-live" }
+          - { name: webkit-menus, browser: webkit, sweep: "more", shard: "1/1", files: "sweep-more.spec" }
+          - { name: webkit-checks, browser: webkit, sweep: "more", shard: "1/1", files: "o930 o981 o1074 o1096 reinspect walk-in-shared-phone new-document-live" }
+    timeout-minutes: 65
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
     # tools/e2e-image.test.ts fails if this tag and the lockfile's Playwright drift apart: bump them together.
@@ -64,25 +90,37 @@ jobs:
         timeout-minutes: 2
         env:
           MIGRATION_DATABASE_URL: postgres://radcore_owner@postgres:5432/radcore_e2e
-      - name: The apps run as the runtime login
-        run: npm run e2e
+      - name: The journeys, as dev's e2e.yml runs them
+        if: matrix.name == 'journeys'
+        run: npm run e2e -- --grep-invert '(sweep(-more)?|o[0-9]+)\.spec'
         env:
+          E2E_DATABASE_URL: postgres://radcore_app@postgres:5432/radcore_e2e
+          E2E_SEED_DATABASE_URL: postgres://radcore@postgres:5432/radcore_e2e
+      # For the sweep the journeys only leave records to visit: their result is the journeys job's to say.
+      - name: The apps run as the runtime login
+        if: matrix.name != 'journeys'
+        run: |
+          if [ -n "$FILES" ]; then npm run e2e -- $FILES --workers=1 --retries=0 --project=${{ matrix.browser }}; exit; fi
+          npm run e2e -- flow-02 flow-03 flow-04 flow-07 flow-09 purchase-flow sales-flow invoice-new crm-leads walk-in workshop-intake workshop-claims workshop-counter workshop-setup workshop-diagnosis service-flow flow-m7-online-order flow-m7-shopify-orders hr- vyapar- tasks-board flow-ops- technicians settlement-imports masters-journey approvals register-payment quick-bill --project=chromium --workers=2 --retries=1 > journeys.log 2>&1 || echo 'some journeys failed'
+          cat journeys.log
+          mv e2e/test-results journeys-traces || true
+          npm run e2e -- sweep.spec --workers=1 --retries=0 --project=${{ matrix.browser }}
+        env:
+          E2E_WEB_PORT: '3100'
+          SWEEP: ${{ matrix.sweep }}
+          FILES: ${{ matrix.files }}
+          SHARD: ${{ matrix.shard }}
           E2E_DATABASE_URL: postgres://radcore_app@postgres:5432/radcore_e2e
           # Only the journeys' seeding writes as the superuser: their people and roles (RAD-58, e2e/people.ts).
           E2E_SEED_DATABASE_URL: postgres://radcore@postgres:5432/radcore_e2e
-      # Screenshots a journey saved for the reviewers, kept whether it passed or not.
+      # The journeys' whole log and their traces; the sweep's run empties test-results, so they are moved out first.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: e2e-pictures
-          path: e2e/pictures/
-          retention-days: 14
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: e2e-results
+          name: journeys-log-${{ matrix.name }}
           path: |
+            journeys.log
+            journeys-traces/
             e2e/test-results/
             e2e/playwright-report/
-          retention-days: 14
+          retention-days: 3
