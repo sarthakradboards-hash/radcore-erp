@@ -15,7 +15,7 @@ import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { DocPicker, PickedField } from '../../sales/picked-field.tsx';
-import { PURCHASE_MESSAGES, ReadFailed } from '../shared.tsx';
+import { ReadFailed, RETURN_MESSAGES } from '../shared.tsx';
 import { returnable } from './returnable.ts';
 import { returnSchema, type ReturnInput, type ReturnLineInput } from './return-values.ts';
 
@@ -51,14 +51,16 @@ function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
   const seen = useRef(supplierId);
   useEffect(() => { if (seen.current !== supplierId) { seen.current = supplierId; setPicked(null); } }, [supplierId]);
   if (supplierId === '') return <p>{t('purchases.return.pickSupplierFirst')}</p>;
-  // A receipt line already on this return isn't offered again: one line each, as the server counts it.
   const read200 = placeId !== '' && !inPlace.isPending && inPlace.error === null && !inPlace.hasNextPage;
-  const offered = (receipt?.lines ?? []).filter((l) => !onReturn.includes(l.id)).flatMap((l) => {
+  const sendable = (receipt?.lines ?? []).flatMap((l) => {
     const o = returnable(l, read200 ? inPlace.items : null);
     return o === null ? [] : [{ l, ...o }];
   });
+  // A receipt line already on this return isn't offered again: one line each, as the server counts it.
+  const offered = sendable.filter(({ l }) => !onReturn.includes(l.id));
   const units = (receipt?.lines ?? []).some((l) => l.serials.length > 0);
-  const none = units && placeId === '' ? 'purchases.return.noRejects.pickPlace' : 'purchases.return.noRejects';
+  const none = !units ? 'purchases.return.noRejects' : placeId === '' ? 'purchases.return.noRejects.pickPlace'
+    : read200 ? 'purchases.return.noneInPlace' : 'purchases.return.noRejects';
   return (
     <div>
       {any.items.length === 0 ? (any.error !== null ? <ReadFailed message={t('purchases.return.noReceipts.failed')} retry={any.refetch} />
@@ -68,7 +70,7 @@ function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
       )}
       {receipt === undefined && read.error !== null ? <ReadFailed message={t('purchases.pick.receiptFailed')} retry={() => void read.refetch()} /> : null}
       {units && inPlace.error !== null ? <ReadFailed message={t('purchases.return.units.failed')} retry={inPlace.refetch} /> : null}
-      {receipt === undefined ? null : offered.length === 0 ? <p>{units && placeId !== '' && inPlace.isPending ? t('loading') : t(none)}</p> : (
+      {receipt === undefined || (offered.length === 0 && sendable.length > 0) ? null : offered.length === 0 ? <p>{units && placeId !== '' && inPlace.isPending ? t('loading') : t(none)}</p> : (
         <ul>
           {offered.map(({ l, qty, held, batches, serials }) => (
             <li key={l.id}>
@@ -143,7 +145,7 @@ export function ReturnForm({ labelledBy, initial, supplier, onSubmit }: {
 }) {
   const { permissions } = useMe();
   return (
-    <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
+    <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={RETURN_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
       {supplier === undefined
         ? <PickedField name="supplierId" label={t('purchases.order.supplier')} initial={null} useSearch={useSuppliers} optionLabel={(p) => p.name} />
         : <p>{t('purchases.return.supplier', { name: supplier.name })}</p>}

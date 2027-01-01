@@ -81,7 +81,7 @@ function Money({ x }: { x: string | null | Masked }) {
 }
 
 const batchesText = (l: Line) => (l.batches.some((b) => b.batchId === null)
-  ? t('sales.delivery.batchUnknown') : t('sales.delivery.batches', { n: String(l.batches.length) }));
+  ? t('sales.delivery.batchUnknown') : t(l.batches.length === 1 ? 'sales.delivery.batches.one' : 'sales.delivery.batches', { n: String(l.batches.length) }));
 
 /** The lines: item, quantity, where from, serials, and what posting wrote. */
 export function DocumentLines({ caption, lines }: { caption: string; lines: readonly Line[] }) {
