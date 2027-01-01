@@ -3,13 +3,13 @@
 // step, before the units, and marks it delivered; a cancelled delivery puts it back to booked, with the unit that came
 // back promised to the line again.
 // E7's exemption (the architect on RAD-117, on delivered.ts's terms): these read past the principal's own bookings,
-// since someone delivering or changing an order may hold no bookings key. Each is keyed by an order, order lines or a
-// lead the calling service already has in scope, and answers only booleans, counts and ids: no booking row leaves here.
-import { deliveryLines, salesOrderLines, salesTx, vehicleBookings } from '@radcore/db/sales';
+// since someone delivering, changing an order or posting an invoice may hold no bookings key. Each is keyed by an order,
+// order lines, an invoice or a lead the calling service already has in scope, and answers only booleans, counts and ids: no booking row leaves here.
+import { deliveryLines, invoiceLines, salesOrderLines, salesTx, vehicleBookings } from '@radcore/db/sales';
 import { dec } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { postUnitEvents } from '@radcore/lib-stock';
-import { and, asc, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { netDelivered } from './delivered.ts';
 import type { Named } from './kept-lines.ts';
 
@@ -24,6 +24,14 @@ export async function lockLiveBookings(ctx: Ctx, orderLineIds: readonly string[]
     .where(and(inArray(vehicleBookings.orderLineId, [...new Set(orderLineIds)]), ne(vehicleBookings.status, 'cancelled')))
     .orderBy(asc(vehicleBookings.id)).for('update');
   return rows.map((r) => ({ id: r.id, orderLineId: r.orderLineId, itemId: r.itemId, delivered: r.status === 'delivered' }));
+}
+
+/** The live bookings (or only the delivered ones) on the lines an invoice bills, by id (RAD-278). */
+export async function billedBookings(ctx: Ctx, invoiceId: string, deliveredOnly = false): Promise<string[]> {
+  return (await salesTx(ctx).select({ id: vehicleBookings.id }).from(invoiceLines).innerJoin(deliveryLines, eq(deliveryLines.id, invoiceLines.deliveryLineId))
+    .innerJoin(vehicleBookings, and(eq(vehicleBookings.orderLineId, deliveryLines.orderLineId), isNull(vehicleBookings.cancelledOn)))
+    .where(and(eq(invoiceLines.invoiceId, invoiceId), deliveredOnly ? eq(vehicleBookings.status, 'delivered') : undefined))
+    .orderBy(asc(vehicleBookings.id))).map((r) => r.id);
 }
 
 /** Whether a lead has a live booking besides `exceptId`, whoever made it: only then does it stay converted (RC-127).
