@@ -94,6 +94,9 @@
   .kit-table-cards tbody td:has(> :is(dl, details)) { flex-basis: 100%; }
   /* A long status wraps inside its card. */
   .kit-table-cards .kit-badge { white-space: normal; }
+  /* And a button that names its row is never wider than the card, so a name too long for it breaks inside it. Not
+     overflow-wrap: anywhere: that lets the cell shrink to half a card and breaks short words too. */
+  .kit-table-cards .kit-button { max-inline-size: 100%; }
   .kit-table-cards td[data-minor], .kit-table-cards tfoot td:empty { display: none; }
   .kit-table-cards td[colspan], .kit-table-cards .kit-group th { flex-basis: 100%; }
   /* Off the main list the cards have no heading to go by: every value but the first carries its column's name, totals too.
@@ -175,7 +178,7 @@
 .kit-table-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
 /* Status filters drawn as tabs, with the count beside the name. */
 /* contain: the row of tabs never widens the page; it scrolls inside its own width instead. */
-.kit-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; contain: inline-size; inline-size: 100%; gap: 0; box-shadow: inset 0 -1px var(--border-subtle); }
+.kit-tabs { margin-block-end: var(--space-2); flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; contain: inline-size; inline-size: 100%; gap: 0; box-shadow: inset 0 -1px var(--border-subtle); }
 .kit-tabs .kit-button { flex: none; }
 .kit-tabs .kit-button { border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--text-muted);
   border-block-end: 2px solid transparent; }

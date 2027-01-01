@@ -13,6 +13,7 @@ import { readFailure } from '../../../lib/api/read-failure.ts';
 import { t } from '../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../admin/decimal.ts';
 import { showCost } from '../purchases/shared.tsx';
+import { Value } from '../stock/shared.tsx';
 
 type Column<T> = { header: string; numeric?: boolean; cell: (line: T) => ReactNode };
 
@@ -74,18 +75,23 @@ export function BillLines({ id }: { id: string }) {
   ]} />;
 }
 
+// ADR-008 §10: the approver sees the differences and their values (expected ones while the document is a draft).
+const value = <T extends { value: Parameters<typeof Value>[0]['x'] }>(): Column<T> => ({ header: t('stock.line.value'), numeric: true, cell: (l) => <Value x={l.value} /> });
+
 export function CountLines({ id }: { id: string }) {
   const q = useApiQuery(getStockCount, { id });
   return <Lines q={q} rows={q.data?.lines} columns={[
-    item(), { header: t('stock.count.found'), numeric: true, cell: (l) => asWritten(l.found) },
+    item(), { header: t('stock.line.batch'), cell: (l) => l.batchNo ?? t('stock.batch.none') },
+    { header: t('stock.count.found'), numeric: true, cell: (l) => asWritten(l.found) },
     { header: t('stock.count.book'), numeric: true, cell: (l) => asWritten(l.book) },
-    { header: t('stock.count.difference'), numeric: true, cell: (l) => asWritten(l.difference) },
+    { header: t('stock.count.difference'), numeric: true, cell: (l) => asWritten(l.difference) }, value(),
   ]} />;
 }
 export function AdjustmentLines({ id }: { id: string }) {
   const q = useApiQuery(getStockAdjustment, { id });
   return <Lines q={q} rows={q.data?.lines} columns={[
     item(), { header: t('stock.adjustment.direction'), cell: (l) => t(l.direction === 'in' ? 'stock.adjustment.direction.in' : 'stock.adjustment.direction.out') },
-    { header: t('stock.adjustment.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
+    { header: t('stock.line.batch'), cell: (l) => l.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asWritten(b.qty)})`).join(', ') },
+    { header: t('stock.adjustment.qty'), numeric: true, cell: (l) => asWritten(l.qty) }, value(),
   ]} />;
 }

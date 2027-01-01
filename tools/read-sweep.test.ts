@@ -314,7 +314,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       add(['GET /approvals/purchase-order/:id'], waiting.placed.approvalId ?? undefined);
       const lineId = (await run((ctx) => getPurchaseOrder(ctx, { id: placed.id }))).lines[0]?.id ?? '';
       const arriveOn = (received: string) => run((ctx) => addGoodsReceipt(ctx, { orderId: placed.id, businessDate: DATE, locationId: base.stores,
-        rejectsLocationId: base.rejects, supplierRef: 'DC-1', notes: null, lines: [{ orderLineId: lineId, received: q(received) }] }));
+        rejectsLocationId: base.rejects, supplierRef: null, notes: null, lines: [{ orderLineId: lineId, received: q(received) }] }));
       const inspect = async (id: string, batches: { batchNo: string | null; accepted: string; rejected: string }[], reason: string | null) => {
         const line = (await run((ctx) => getReceiptById(ctx, { id }))).lines[0]?.id ?? '';
         await run((ctx) => postReceipt(ctx, { id, lines: [{ lineId: line, batches: batches.map((b) => ({ batchNo: b.batchNo, accepted: q(b.accepted),

@@ -103,9 +103,15 @@ the document it comes from (`date_before_source`):
 
 ### 5. Purchase orders and their approval (M4-01)
 
-- **The supplier** is a party that can be bought from. **A foreign supplier can't be made yet (D-10):** a party's
-  state must be one of lib-common's Indian state codes, and imports and foreign currency (M4-08, M4-09) wait for M9.
-  When they come, the party gains a country, and a PO from a foreign party becomes an import then.
+- **The supplier** is a party that can be bought from.
+- **An overseas supplier (D-001, RAD-278; replaces D-10)** has a country and a currency. Its PO takes a currency and
+  `fx_rate`, the rupees one unit of it is; any other supplier's PO refuses both. Each line keeps its rate as ordered
+  (`foreign_rate`) and in rupees (`rate`). Totals, limits, receipts and stock use the rupee rate. It has no GST, and
+  its printout shows only its own currency.
+  - **An approval covers the currency, `fx_rate` and each `foreign_rate`,** not only the rupee figures, so a PO
+    changed while it waits is refused `version_changed`. Once placed, its currency and `fx_rate` are fixed
+    (`fixed_once_placed`).
+  - Its goods can't be billed yet (ADR-010 §4).
 - **Lines** are an item, a quantity and a rate before tax. The tax figures are worked out by lib-gst as a sale's are
   (place of supply from the supplier's state against ours), computed on read while a draft and stored when placed. A supplier with no GSTIN, or on
   composition, charges no GST, so its lines are at 0% (§7a).
@@ -244,7 +250,9 @@ document is worked out; what's placed or posted keeps its figures. A bill from o
   - **the billed part** of that receipt line is debited against **the bill that billed it:** Dr Creditors, Cr Stock in
     Hand, Cr Input GST at that bill's rates (ADR-006 §6, F4's variant). It draws a debit-note number (§3), is
     registered as a payable credit, and is applied to its own bill in the same save while the bill has anything
-    open. What's left stays as credit with the supplier;
+    open. What's left stays as credit with the supplier,
+    applied to any of that supplier's open bills from the supplier's To pay page, and undone there. A return can't be
+    cancelled while its credit is on a bill it didn't debit (`still_applied`);
   - **the unbilled part** goes back against Goods Received Not Billed (F4), with no debit note.
   - So only billed rejects are ever debited (RC-129).
 - The goods leave at the rejects place's average. The supplier's side is what the receipt line accrued for them

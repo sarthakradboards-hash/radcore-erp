@@ -10,7 +10,7 @@ import { FormDialog } from '../../components/ui/dialog/form-dialog.tsx';
 import { SearchBox } from '../../components/ui/form/search-box.tsx';
 import { later } from '../../components/ui/live-region.tsx';
 import { ApiError } from '../../lib/api-client.ts';
-import { useApiList, useApiMutation, useApiQuery } from '../../lib/api/query.ts';
+import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../lib/api/query.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { costField } from './admin/items/cost-field.ts';
 import { ItemFields, newItemSchema } from './admin/items/item-fields.tsx';
@@ -30,6 +30,11 @@ type Open = { kind: 'edit' | 'more'; name: string; why?: string } | null;
 /** Why a one-click create didn't save, in the party form's own words. */
 const refusal = (e: unknown) => (e instanceof ApiError
   ? (PARTY_MESSAGES as Partial<Record<string, string>>)[e.code] ?? e.envelope.message : t('kit.form.offline'));
+
+/** Typed text that is a whole phone number, not a name. */
+const isPhone = (text: string) => /^\+?[\d\s()-]+$/.test(text) && text.replaceAll(/\D/g, '').length >= 10 && text.length <= 20;
+/** A number searches by phone only for someone who sees phones (parties:contact), matched exactly (RAD-103). */
+const searchFilter = (text: string, mayPhone: boolean) => (mayPhone && isPhone(text) ? { phone: text } : { search: text });
 
 function actionsFor(query: string, mayCreate: boolean, open: (o: Open) => void, quick?: (name: string) => void) {
   return [
@@ -69,7 +74,8 @@ function More({ title, search, onSearch, list, choose, close }: {
 
 function MoreParties({ kind, initial, ...rest }: { kind: PartyKind; initial: string; title: string; choose: Choose; close: () => void }) {
   const [search, setSearch] = useState(initial);
-  const list = useApiList(findParties, { filter: { ...partyFilter(kind), ...(search === '' ? {} : { search }) } });
+  const may = useMe().permissions.includes('parties:contact');
+  const list = useApiList(findParties, { filter: { ...partyFilter(kind), ...(search === '' ? {} : searchFilter(search.trim(), may)) } });
   return <More {...rest} search={search} onSearch={setSearch} list={list} />;
 }
 
@@ -81,10 +87,18 @@ function MoreItems({ initial, ...rest }: { initial: string; title: string; choos
 
 type PartyKind = 'customer' | 'supplier';
 const partyFilter = (kind: PartyKind) =>
-  ({ ...(kind === 'customer' ? { sellsTo: true as const } : { buysFrom: true as const }), active: true });
+  ({ ...(kind === 'customer' ? { sellsTo: true as const } : { buysFrom: true as const }), active: true as const });
 
 const blankParty = { gstin: '', pan: '', stateCode: '', composition: false, overseas: false, phone: '', email: '',
   addressLine1: '', addressLine2: '', city: '', pincode: '' };
+
+/** A sales form's customer box: by name or GSTIN, or, for someone who sees phones (parties:contact), by a full phone number.
+ * The number is matched exactly, never in part (RAD-103). */
+export function useCustomerSearch(query: string) {
+  const may = useMe().permissions.includes('parties:contact');
+  return useApiSearch(findParties, query, { params: { filter: partyFilter('customer') },
+    filterFor: (text) => searchFilter(text, may) });
+}
 
 function partyMasters(kind: PartyKind): Masters {
   return function usePartyMasters(label, query, choose) {
@@ -106,15 +120,16 @@ function partyMasters(kind: PartyKind): Masters {
     const close = () => setOpen(null);
     return {
       // No second create while one is still saving: it would add the party twice.
-      actions: actionsFor(query, may, setOpen, quick).filter((a) => a.key !== 'create' || !add.isPending),
+      // A number is never made a name in one press: "Create and edit…" puts it in the Phone box.
+      actions: actionsFor(query, may, setOpen, isPhone(query.trim()) ? undefined : quick).filter((a) => a.key !== 'create' || !add.isPending),
       dialog: open === null ? null : open.kind === 'more' ? (
         <MoreParties kind={kind} initial={open.name} title={t('kit.picker.more.title', { what: label })} choose={choose} close={close} />
       ) : (
         <FormDialog onOpenChange={close} title={t('admin.parties.add')} schema={newPartySchema}
           {...(open.why === undefined ? {} : { description: open.why })}
-          defaultValues={{ ...blankParty, name: open.name, kinds: [kind] }} messages={PARTY_MESSAGES} cancel={t('admin.cancel')}
+          defaultValues={{ ...blankParty, ...(isPhone(open.name.trim()) ? { name: '', phone: open.name.trim() } : { name: open.name }), kinds: [kind] }} messages={PARTY_MESSAGES} cancel={t('admin.cancel')}
           action={t('admin.parties.save')} onSubmit={async (v) => { const { id } = await add.submit(v); close(); added(id, v.name); }}>
-          <PartyFields />
+          <PartyFields phoneTaken={{ filter: partyFilter(kind), onUse: (p) => { close(); choose(p); } }} />
         </FormDialog>
       ),
     };

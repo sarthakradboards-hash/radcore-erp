@@ -24,8 +24,8 @@ export function TimeLeft({ clock }: { clock: Clock | null }) {
   const full = Math.max(0, Math.min(1, clock.leftMs / clock.allowedMs));
   return (
     <span className={`time-left time-left-${clock.state}`}>
+      {label}{' '}
       <progress max={100} value={Math.round(full * 100)} aria-label={t(`jobs.clock.kind.${clock.kind}` as MessageKey)} />
-      {' '}{label}
     </span>
   );
 }
