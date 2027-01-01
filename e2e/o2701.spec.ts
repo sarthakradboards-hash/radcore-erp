@@ -10,7 +10,7 @@ import { stateFor } from './people.ts';
 test.use({ storageState: stateFor('admin'), actionTimeout: 15_000 });
 test.describe.configure({ timeout: 300_000 });
 const say = (what: string, v: unknown) => console.log(`O2701 ${test.info().project.name} ${what} => ${JSON.stringify(v)}`);
-const shot = (page: Page, name: string) => page.screenshot({ path: `e2e/shots/o2701-${name}-${test.info().project.name}.png`, fullPage: true });
+const shot = async (page: Page, name: string) => { if (test.info().project.name !== 'webkit') await page.screenshot({ path: `e2e/shots/o2701-${name}-${test.info().project.name}.png`, fullPage: true }); };
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 let s: Awaited<ReturnType<typeof seedSales>>, lead = '';
 test.beforeAll(async ({ browser, baseURL }) => {
@@ -55,7 +55,7 @@ test('the leads board on a laptop: every stage in view, nothing cut', async ({ p
     await page.setViewportSize({ width, height: 768 }); await page.waitForTimeout(250);
     const b = await page.evaluate(() => { const board = document.querySelector<HTMLElement>('.board')!; return { past: board.scrollWidth - board.clientWidth, columns: [...board.querySelectorAll<HTMLElement>('[data-stage]')].map((c) => { const r = c.getBoundingClientRect(); return { stage: c.dataset['stage'], w: Math.round(r.width), right: Math.round(r.right), cut: [...c.querySelectorAll<HTMLElement>('a, h2, button, p')].filter((e) => e.checkVisibility() && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== 'inline').map((e) => (e.textContent ?? '').slice(0, 30)) }; }) }; });
     say(`board, ${width}`, b); expect(b.columns).toHaveLength(LEAD_STAGES.length); expect(await sideways(page)).toBeLessThanOrEqual(0);
-    expect.soft(b.past, `the board runs past the screen at ${width}`).toBeLessThanOrEqual(1); expect.soft(b.columns.flatMap((c) => c.cut), `cut at ${width}`).toEqual([]); await page.screenshot({ path: `e2e/shots/o2701-board-${width}-${test.info().project.name}.png` });
+    expect.soft(b.past, `the board runs past the screen at ${width}`).toBeLessThanOrEqual(1); expect.soft(b.columns.flatMap((c) => c.cut), `cut at ${width}`).toEqual([]); if (test.info().project.name !== 'webkit') await page.screenshot({ path: `e2e/shots/o2701-board-${width}-${test.info().project.name}.png` });
   }
   for (const theme of ['light', 'dark'] as const) { await showTheme(page, theme); await expectAccessible(page); }
 });

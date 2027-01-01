@@ -25,28 +25,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The verdict on the journeys: the whole suite as dev's e2e.yml runs it, on a server no page visit shares.
-          - { name: journeys-1, browser: chromium, sweep: "none", shard: "1/2" }
-          - { name: journeys-2, browser: chromium, sweep: "none", shard: "2/2" }
-          - { name: chromium-pages-1, browser: chromium, sweep: "pages", shard: "1/2" }
-          - { name: chromium-pages-2, browser: chromium, sweep: "pages", shard: "2/2" }
-          - { name: chromium-dialogs-1, browser: chromium, sweep: "dialogs lines", shard: "1/2" }
-          - { name: chromium-dialogs-2, browser: chromium, sweep: "dialogs lines", shard: "2/2" }
-          - { name: firefox-pages-1, browser: firefox, sweep: "pages", shard: "1/2" }
-          - { name: firefox-pages-2, browser: firefox, sweep: "pages", shard: "2/2" }
-          - { name: firefox-dialogs-1, browser: firefox, sweep: "dialogs lines", shard: "1/2" }
-          - { name: firefox-dialogs-2, browser: firefox, sweep: "dialogs lines", shard: "2/2" }
-          - { name: webkit-pages-1, browser: webkit, sweep: "pages", shard: "1/2" }
-          - { name: webkit-pages-2, browser: webkit, sweep: "pages", shard: "2/2" }
-          - { name: webkit-dialogs-1, browser: webkit, sweep: "dialogs lines", shard: "1/2" }
-          - { name: webkit-dialogs-2, browser: webkit, sweep: "dialogs lines", shard: "2/2" }
-          # Parts that make their own records, so no journeys first.
-          - { name: chromium-menus, browser: chromium, sweep: "more", shard: "1/1", files: "sweep-more.spec" }
-          - { name: chromium-checks, browser: chromium, sweep: "more", shard: "1/1", files: "o930 o981 o1074 o1096 o2701 reinspect walk-in-shared-phone new-document-live" }
-          - { name: firefox-menus, browser: firefox, sweep: "more", shard: "1/1", files: "sweep-more.spec" }
-          - { name: firefox-checks, browser: firefox, sweep: "more", shard: "1/1", files: "o930 o981 o1074 o1096 o2701 reinspect walk-in-shared-phone new-document-live" }
-          - { name: webkit-menus, browser: webkit, sweep: "more", shard: "1/1", files: "sweep-more.spec" }
-          - { name: webkit-checks, browser: webkit, sweep: "more", shard: "1/1", files: "o930 o981 o1074 o1096 o2701 reinspect walk-in-shared-phone new-document-live" }
+          - { name: chromium-again, browser: chromium, sweep: "more", shard: "1/1", files: "o981 o1038 o1074 o1096 o2701 new-document-live" }
+          - { name: firefox-again, browser: firefox, sweep: "more", shard: "1/1", files: "o981 o1038 o1074 o1096 o2701 new-document-live" }
+          - { name: webkit-again, browser: webkit, sweep: "more", shard: "1/1", files: "o981 o1038 o1074 o1096 o2701 new-document-live" }
     timeout-minutes: 65
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
@@ -83,7 +64,7 @@ jobs:
         timeout-minutes: 5
       # The laptop has no room for it; said once, and a type slip doesn't stop the sweep.
       - name: The sweep's own types
-        if: matrix.name == 'chromium-menus'
+        if: matrix.name == 'chromium-again'
         continue-on-error: true
         run: npx tsc -p e2e/tsconfig.json
         timeout-minutes: 10

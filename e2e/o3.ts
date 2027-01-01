@@ -105,7 +105,7 @@ export async function seedSales(browser: Browser, baseURL: string, gstin: string
       const draft = await call<{ id: string }>(r, 'post', '/sales/invoices', { partyId: dealerId, businessDate, notes: null, shipTo: null,
         lines: [{ deliveryLineId: done.lines[0]!.id, qty }] });
       if (!post) return { id: draft.id, number: '' };
-      return { id: draft.id, number: (await call<{ number: string }>(r, 'post', `/sales/invoices/${draft.id}/post`, { id: draft.id })).number };
+      return { id: draft.id, number: (await call<{ number: string }>(businessDate === today ? r : o, 'post', `/sales/invoices/${draft.id}/post`, { id: draft.id })).number };
     };
     const open = await invoice('2', today);
     const cancelled = await invoice('1', today);

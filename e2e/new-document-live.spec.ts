@@ -13,7 +13,7 @@ for (const [path, label] of [['/sales/quotes/new', 'Item'], ['/sales/invoices/ne
     const parties = [{ id: id(101), name: 'Made-up dealer 1', gstin: null }];
     await page.route(/\/api\/parties\/find/, (route) => route.fulfill({ json: { items: parties, next: null } }));
     const items = listItems.output.parse({ next: null, items: [{ id: id(1), name: 'Made-up battery 1', sku: 'MADE-UP-1', categoryId: id(900),
-      hsn: '85076000', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, active: true, purchasePrice: null, pictures: [] }] });
+      hsn: '85076000', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, active: true, purchasePrice: null, weightKg: null, pictures: [] }] });
     await page.route(/\/api\/items(\?|$)/, (route) => route.fulfill({ json: items }));
     let release = () => {};
     const held = new Promise<void>((done) => { release = done; });
