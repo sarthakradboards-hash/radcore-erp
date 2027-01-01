@@ -72,7 +72,6 @@ const dialog = (page: Page) => page.getByRole('dialog');
 const btn = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const fact = (page: Page, term: string) => page.locator('dt', { hasText: new RegExp(`^${term}$`) }).locator('xpath=following-sibling::dd[1]');
 const heading = (page: Page) => page.getByRole('heading', { level: 1 });
-const linked = (page: Page) => page.getByRole('navigation', { name: 'Related records' });
 const bar = (page: Page) => page.getByRole('list', { name: 'Stage' }).getByRole('listitem');
 const courier = (page: Page) => page.getByRole('region', { name: 'Courier', exact: true });
 
@@ -239,7 +238,7 @@ test.describe('stores', () => {
 
   test('delivers the booked unit by its chassis number, on the order\'s approval', async ({ page }) => {
     await page.goto(run.orderPath);
-    await linked(page).getByRole('link', { name: 'Delivery', exact: true }).click();
+    await page.getByRole('main').getByRole('link', { name: 'Delivery', exact: true }).click();
     await page.getByLabel('Deliver from').selectOption({ label: STORE });
     const delivering = page.getByRole('group', { name: /^Line 1\b/ });
     // The booked unit starts ticked (D-020), and no batch box asks for what the tick says (D-063).
