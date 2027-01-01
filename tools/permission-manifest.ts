@@ -167,6 +167,8 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /parties': 'parties:write',
   'PATCH /parties/:id': 'parties:write',
   'PUT /parties/:id/credit': 'parties:manage',
+  'GET /parties/:id/merged': 'parties:read',
+  'PUT /parties/:id/merge': 'parties:manage',
   'PUT /parties/:id/tds': 'parties:manage',
   'GET /parties/:id/tds': 'tds:read',
   // The chart of accounts and the journal (RAD-86): posting and reversing each have their own key.

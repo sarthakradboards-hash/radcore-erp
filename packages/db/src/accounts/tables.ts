@@ -187,7 +187,11 @@ export const parties = radcoreTable('parties', {
   active: boolean().notNull().default(true),
   // Seeded and named in code, as accounts are: the Counter customer, `walk_in` (RAD-115).
   systemKey: text().unique(),
+  // Two records of one customer merged (RAD-278 D-073): the one kept. This one is then off, and nothing of it is rewritten.
+  mergedInto: uuid().references((): AnyPgColumn => parties.id),
 }, (t) => [
+  index('ix_parties_merged_into').on(t.mergedInto),
+  check('ck_parties_merged', sql`${t.mergedInto} is null or (not ${t.active} and ${t.mergedInto} <> ${t.id})`),
   uniqueIndex('ux_parties_gstin').on(t.gstin),
   // GET /parties' filter.phone (RAD-115).
   index('ix_parties_phone').on(t.phone),

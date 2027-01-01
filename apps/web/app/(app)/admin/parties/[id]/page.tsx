@@ -3,7 +3,7 @@
 // its credit terms, on the record layout (FormView). parties:write edits its own fields in a dialog and switches it off or back on (never deleted); a masked
 // contact field stays read-only and is never sent. Credit days and limit are set only with parties:manage, which needs
 // the second sign-in factor, and take a reason (setPartyCredit is the only way to set them).
-import { BUYS_FROM_KINDS, getParty, findParties, setPartyCredit, updateParty } from '@radcore/lib-accounts/contract';
+import { BUYS_FROM_KINDS, getParty, getPartyMerges, findParties, setPartyCredit, updateParty } from '@radcore/lib-accounts/contract';
 import { formatMoney } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -21,6 +21,7 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog, MESSAGES } from '../../shared.tsx';
 import { editPartySchema, kindsText, PARTY_MESSAGES, PartyFields, partyStateName } from '../party-fields.tsx';
 import { PartyBalance, PartyHistory } from './history.tsx';
+import { PartyMergeDialog } from './party-merge.tsx';
 import { PartyTds } from './party-tds.tsx';
 import { PartyPriceList } from './price-list.tsx';
 
@@ -44,7 +45,8 @@ export default function PartyPage() {
   const refresh = { invalidates: [getParty, findParties] };
   const save = useApiMutation(updateParty, refresh);
   const setCredit = useApiMutation(setPartyCredit, refresh);
-  const [dialog, setDialog] = useState<'edit' | 'credit' | 'toggle' | null>(null);
+  const [dialog, setDialog] = useState<'edit' | 'credit' | 'toggle' | 'merge' | null>(null);
+  const merges = useApiQuery(getPartyMerges, { id }).data;
   const shut = (open: boolean) => { if (!open) setDialog(null); };
   const p = q.data;
 
@@ -54,7 +56,21 @@ export default function PartyPage() {
   const ship = [p.shipAddressLine1, p.shipAddressLine2, p.shipCity, p.shipPincode].filter((v) => v !== null);
   const bought = p.kinds.some((k) => (BUYS_FROM_KINDS as readonly string[]).includes(k));
 
-  const history = <PartyHistory partyId={p.id} bought={bought} />;
+  const merged = merges?.into ?? null;
+  // Each record merged into this one keeps its own balance, statement and history, shown here too (D-073).
+  const history = (
+    <>
+      <PartyHistory partyId={p.id} bought={bought} />
+      {(merges?.from ?? []).map((m) => (
+        <div key={m.id}>
+          <PartyHistory partyId={m.id} bought={false} heading={t('admin.parties.also', { name: m.name })} />
+          <PartyBalance partyId={m.id} bought={false} />
+        </div>
+      ))}
+    </>
+  );
+  const toggle = { label: t(p.active ? 'admin.locations.switchOff' : 'admin.locations.switchOn'), onSelect: () => setDialog('toggle') };
+  const merge = { label: t(merged === null ? 'admin.parties.merge' : 'admin.parties.unmerge'), onSelect: () => setDialog('merge') };
   const tabs = [
     ...(permissions.some((k) => HISTORY.includes(k) && (bought || k !== 'purchasing:read')) ? [{ key: 'history', label: t('admin.parties.history'), content: history }] : []),
     ...(permissions.includes('prices:read') ? [{ key: 'prices', label: t('admin.parties.priceList'), content: <PartyPriceList partyId={p.id} partyName={p.name} /> }] : []),
@@ -70,12 +86,15 @@ export default function PartyPage() {
             {mayWrite ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('edit')}>{t('admin.parties.editButton')}</button> : null}
           </>
         )}
-        more={mayWrite ? [{ label: t(p.active ? 'admin.locations.switchOff' : 'admin.locations.switchOn'), onSelect: () => setDialog('toggle') }] : []}
+        // A merged record is switched on only by undoing the merge. A supplier can't be merged.
+        more={[...(mayWrite && merged === null ? [toggle] : []),
+          ...(mayManage && merges !== undefined && !p.kinds.includes('supplier') ? [merge] : [])]}
         badge={t(p.active ? 'admin.locations.active' : 'admin.locations.inactive')}
         status={null}
         title={p.name}
         fields={(
           <>
+          {merged === null ? null : <p>{t('admin.parties.mergedInto')} <Link href={`/admin/parties/${merged.id}`}>{merged.name}</Link></p>}
           <dl className="admin-facts" aria-label={t('admin.parties.facts')}>
             <dt>{t('admin.parties.kinds')}</dt><dd>{kindsText(p.kinds)}</dd>
             <dt>{t('admin.parties.gstin')}</dt><dd>{p.gstin ?? t('admin.parties.unregistered')}</dd>
@@ -121,6 +140,8 @@ export default function PartyPage() {
         action={t(p.active ? 'admin.locations.switchOff' : 'admin.locations.switchOn')}
         done={t(p.active ? 'admin.parties.switchedOff' : 'admin.parties.switchedOn', { name: p.name })}
         onConfirm={async () => { await save.submit({ id: p.id, active: !p.active }); }} />
+
+      {dialog === 'merge' ? <PartyMergeDialog id={p.id} name={p.name} undo={merged !== null} onOpenChange={shut} /> : null}
 
       {dialog === 'credit' ? (
         <FormDialog onOpenChange={shut} title={t('admin.parties.credit')} description={t('admin.parties.credit.hint')} schema={creditSchema} messages={MESSAGES}
