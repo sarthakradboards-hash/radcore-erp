@@ -52,7 +52,7 @@ export {
 } from './services/allocations.ts';
 export type { Receivable } from './rules/receivable.ts';
 export {
-  addDeskCustomer, addParty, changeParty, getPartyById, holdParty, isDeskCustomer, listPartiesPage, partiesWithPhone, partyIdsNamed, partyNames, partyWithGstin, partyWithPhone, setCreditTerms,
+  addDeskCustomer, addParty, changeParty, getPartyById, holdParty, isDeskCustomer, listPartiesPage, partiesWithPhone, isFranchisee, partyIdsNamed, partyNames, partyWithGstin, partyWithPhone, setCreditTerms,
   systemPartyId,
 } from './services/parties.ts';
 export { listFilterOf } from './services/list-filter.ts';
