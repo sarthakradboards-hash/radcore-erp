@@ -16,6 +16,7 @@ import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { customerMasters, useCustomerSearch } from '../../masters-create.tsx';
+import { AgentField } from '../agent-field.tsx';
 import { PickedField } from '../picked-field.tsx';
 import { focusSoon, noteRow, rowIssues, rowsAmong, type SavedText, sectionRow, TextRowFieldset } from '../text-rows.tsx';
 import { INVOICE_MESSAGES } from './shared.ts';
@@ -40,6 +41,7 @@ const invoiceSchema = z.object({
   partyId: z.string().min(1, t('sales.party.pick')).pipe(shape.partyId),
   businessDate: shape.businessDate,
   notes: emptyIsNull(shape.notes),
+  agentId: z.string().default(''),
   lines: rows,
 });
 type Row = z.input<typeof rows>[number];
@@ -130,9 +132,9 @@ function Lines() {
 }
 
 /** The form. `initial` is what it starts from, and `party` the customer already chosen (an edit). */
-export function InvoiceForm({ labelledBy, initial, party, submit, onSubmit }: {
-  labelledBy: string; initial: InvoiceInput; party?: { id: string; name: string }; submit: string;
-  onSubmit: (values: { partyId: string; businessDate: string; notes: string | null;
+export function InvoiceForm({ labelledBy, initial, party, agent, submit, onSubmit }: {
+  labelledBy: string; initial: InvoiceInput; party?: { id: string; name: string }; agent?: { id: string; name: string } | null; submit: string;
+  onSubmit: (values: { partyId: string; businessDate: string; notes: string | null; agentId: string | null;
     lines: { deliveryLineId: string; qty: string; rate?: string; discountPercent?: string }[]; texts: SavedText[] }) => Promise<unknown>;
 }) {
   return (
@@ -148,11 +150,12 @@ export function InvoiceForm({ labelledBy, initial, party, submit, onSubmit }: {
               ...(r.discountPercent === undefined ? {} : { discountPercent: r.discountPercent }) });
           } else texts.push({ afterLine: lines.length, kind: r.kind, text: r.text });
         }
-        return onSubmit({ partyId: v.partyId, businessDate: v.businessDate, notes: v.notes, lines, texts });
+        return onSubmit({ partyId: v.partyId, businessDate: v.businessDate, notes: v.notes, agentId: v.agentId === '' ? null : v.agentId, lines, texts });
       }}>
       <PickedField name="partyId" label={t('sales.party')} hint={t('sales.party.hint')} initial={party ?? null}
         useSearch={useCustomerSearch} optionLabel={(p) => p.name} masters={customerMasters} />
       <TextField name="businessDate" label={t('sales.date')} type="date" />
+      <AgentField named={agent} />
       <TextAreaField name="notes" label={t('sales.invoice.notes')} />
       <Lines />
       <SubmitButton>{submit}</SubmitButton>

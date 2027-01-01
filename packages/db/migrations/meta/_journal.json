@@ -1443,6 +1443,13 @@
       "when": 1798795158706,
       "tag": "0207_agents",
       "breakpoints": true
+    },
+    {
+      "idx": 206,
+      "version": "7",
+      "when": 1798795390010,
+      "tag": "0208_sale_agent",
+      "breakpoints": true
     }
   ]
 }
