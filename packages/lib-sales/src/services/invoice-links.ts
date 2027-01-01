@@ -77,7 +77,7 @@ export async function issuedInvoice(ctx: Ctx, r: typeof invoices.$inferSelect & 
     cess: r.cess as Money, roundOff: r.roundOff,
     lines: lines.map((l) => {
       const item = items.get(l.itemId);
-      return { lineNo: l.lineNo, sku: item?.sku ?? '', name: item?.name ?? '', unit: item?.unit ?? '', hsn: l.hsn, qty: l.qty, rate: l.rate,
+      return { lineNo: l.lineNo, sku: item?.sku ?? '', name: l.itemName ?? item?.name ?? '', unit: item?.unit ?? '', hsn: l.hsn, qty: l.qty, rate: l.rate,
         discountPercent: l.discountPercent, gstRate: l.gstRate, taxable: l.taxable, cgst: l.cgst, sgst: l.sgst, igst: l.igst,
         cessAdValorem: l.cessAdValorem, cessPerUnitAmount: l.cessPerUnitAmount, lineTotal: l.lineTotal,
         unitCondition: l.unitCondition as 'demo' | 'used' | 'damaged' | null };

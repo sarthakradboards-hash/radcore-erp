@@ -14,6 +14,8 @@ import { type ListFilterValue } from '../../../../components/ui/table/list-filte
 import { DocList } from '../../doc-list.tsx';
 import { numberText, type QuoteRow } from '../shared.tsx';
 import { useStatusCounts } from '../status-counts.tsx';
+import { isPast } from '../status.ts';
+import '../../../../components/ui/table/table.css';
 
 type Show = (typeof SALES_QUOTE_STATUSES)[number] | 'all';
 
@@ -23,7 +25,12 @@ const columns: Column<QuoteRow>[] = [
   { id: 'date', header: t('sales.date'), cell: (q) => formatDate(q.businessDate) },
   { id: 'valid', header: t('sales.quote.validUntil'), cell: (q) => (q.validUntil === null ? t('sales.quote.noValidUntil') : formatDate(q.validUntil)) },
   { id: 'total', header: t('sales.col.total'), numeric: true, total: (q) => q.total, cell: (q) => (q.total === null ? '' : formatMoney(q.total)) },
-  { id: 'status', header: t('sales.status'), cell: (q) => t(`sales.quote.status.${q.status}`) },
+  { id: 'status', header: t('sales.status'), cell: (q) => (
+    <>
+      {t(q.orderWaiting ? 'sales.quote.status.waiting' : `sales.quote.status.${q.status}`)}
+      {q.status === 'sent' && isPast(q.validUntil) ? <> <span className="kit-badge" data-tone="warn">{t('sales.quote.pastDate')}</span></> : null}
+    </>
+  ) },
 ];
 
 export default function QuotesPage() {

@@ -17,6 +17,7 @@ import { getSupplierReturn } from '@radcore/lib-purchasing/contract';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { renameItem } from './rename-item.ts';
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -127,6 +128,9 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
     const r = await run((ctx) => getReturnById(ctx, { id }), at.staff);
     // What the route answers passes its contract's output, drafted and posted (#367's lesson: a service test skips it).
     expect([getSupplierReturn.output.safeParse(drafted).error, getSupplierReturn.output.safeParse(r).error]).toEqual([undefined, undefined]);
+    // D-066: the posted return keeps the name it went out under.
+    await run((ctx) => renameItem(ctx, at.itemId), at.staff);
+    expect((await run((ctx) => getReturnById(ctx, { id }), at.staff)).lines[0]?.name).toBe(drafted.lines[0]?.name);
     const reopened = await order(at);
     expect(posted).toEqual({ number: expect.stringMatching(/^SR\/\d{2}-\d{2}\/\d{5}$/) as string, debitNoteNumber: null });
     expect([r.status, r.unbilledValue, r.lines.map((l) => [l.qty, l.unbilledQty, l.unbilledValue, l.billed.length])])
