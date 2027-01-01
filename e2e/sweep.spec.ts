@@ -3,7 +3,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
-import { test, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { pageOf, WEB_PAGES } from '@radcore/lib-platform';
 import { isCancelledApiGet, isCancelledRscPrefetch, isCutOnPurpose } from './fixtures.ts';
 import { approve, batchId, behind, CHASSIS, draftDelivery, ids, item, receive, seed, sell } from './o250.ts';
