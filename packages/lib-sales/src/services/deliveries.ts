@@ -18,7 +18,8 @@ import type {
   createDelivery, deleteDelivery, getDelivery, listDeliveries, listToInvoice, postDelivery, requestDeliveryOverride, setDeliveryCourier,
   updateDelivery,
 } from '../contract.ts';
-import { netDelivered, orderDelivered, picksOf, returnedOf, stillToInvoice } from './delivered.ts';
+import { netDelivered, orderDelivered, picksOf, returnedOf } from './delivered.ts';
+import { stillToInvoice } from './document-counts.ts';
 import { INVOICE_LAG_DAYS } from './invoice-post.ts';
 import { bookingsDelivered, linesDone, lockLiveBookings } from './booking-holds.ts';
 import type { ApprovedThrough } from './checks.ts';

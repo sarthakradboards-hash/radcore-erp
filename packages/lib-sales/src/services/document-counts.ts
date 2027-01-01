@@ -1,13 +1,18 @@
 // Quotes', orders' and delivery returns' count cards (RAD-125, ADR-001 §6's lists: a list has no total, RC-176, so a screen that shows
 // counts asks for them here). Each status's count, within the principal's scope exactly as its list is (E7), every
 // status present, 0 where none.
+import { vDeliveryLeft } from '@radcore/db/views';
 import { deliveries, deliveryReturns, invoices, salesOrders, salesQuotes, salesTx } from '@radcore/db/sales';
 import { type In, type Out, SALES_ORDER_STATUSES, SALES_QUOTE_STATUSES } from '@radcore/lib-common';
 import { listScope, type Ctx } from '@radcore/lib-platform';
-import { stillToInvoice } from './delivered.ts';
-import { and, count, eq, type AnyColumn, type SQL } from 'drizzle-orm';
+import { and, count, eq, gt, inArray, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import type { countDeliveryReturns, countOrders, countQuotes, countSalesDrafts } from '../contract.ts';
+
+/** Whether a delivery of the caller's query has something left to invoice (v_delivery_left): a condition on the caller's
+ * own rows, so the to-invoice list and its count can't disagree, and a page is never short of deliveries still waiting. */
+export const stillToInvoice = (ctx: Ctx): SQL => inArray(deliveries.id,
+  salesTx(ctx).select({ id: vDeliveryLeft.deliveryId }).from(vDeliveryLeft).where(gt(vDeliveryLeft.left, '0')));
 
 /** Each status's count of the table's rows (`where`), within the principal's scope as its list is (`owner`), every status
  * present, 0 where none. */
