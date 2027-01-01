@@ -1,5 +1,5 @@
 // lib-payroll's contracts (ADR-014 §3, RAD-213): salary history and bank details, each changed by maker-checker. D-20:
-// every figure and account is pii('pay'), seen only with pay:read (admin and owner); everyone else, HR included, sees
+// every figure and account is pii('pay'), seen only with pay:read (admin, owner and HR, D-109); everyone else sees
 // them masked. Like every contract file it imports only zod, lib-common and the platform's contracts (D5).
 import { dateString, defineContract, idString, moneyString, pii, piiRecord } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
@@ -40,7 +40,7 @@ export const proposeSalary = defineContract({
   method: 'POST', path: '/payroll/salaries', auth: 'session', perm: 'pay:write', tx: write,
   input: z.object({ employeeId: idString(), fromDate: dateString(), basic: moneyString(), hra: moneyString(),
     otherAllowances: moneyString(), pfOnFullBasic: z.boolean() }),
-  output: z.object({ id: idString() }), errors: ['own_pay', 'date_taken', 'month_closed'],
+  output: z.object({ id: idString() }), errors: ['own_pay', 'date_taken', 'month_closed', 'pay_read_needed'],
 });
 
 /** A new bank account from a date, waiting for a second person's approval. */
@@ -49,12 +49,12 @@ export const proposeBank = defineContract({
   input: z.object({ employeeId: idString(), fromDate: dateString(), holder: z.string().trim().min(1, 'Enter the holder’s name').max(120),
     accountNumber: z.string().trim().regex(/^[0-9]{9,18}$/, 'Enter 9 to 18 digits'),
     ifsc: z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Enter an IFSC like SBIN0001234') }),
-  output: z.object({ id: idString() }), errors: ['own_pay', 'date_taken'],
+  output: z.object({ id: idString() }), errors: ['own_pay', 'date_taken', 'pay_read_needed'],
 });
 
-export const salaryApproval = approvalContracts('salary-change', 'pay:write', ['month_closed']);
+export const salaryApproval = approvalContracts('salary-change', 'payroll:approve', ['month_closed', 'pay_read_needed', 'own_pay']);
 export * from './contract-runs.ts';
 export * from './contract-payslips.ts';
 export * from './contract-statutory.ts';
 export * from './contract-statutory-payments.ts';
-export const bankApproval = approvalContracts('bank-change', 'pay:write');
+export const bankApproval = approvalContracts('bank-change', 'payroll:approve', ['pay_read_needed', 'own_pay']);

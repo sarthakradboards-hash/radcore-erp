@@ -20,6 +20,7 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { Balance } from '../../quick-bill/balance.tsx';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { SALES_MESSAGES } from '../../shared.tsx';
@@ -109,7 +110,7 @@ export default function DeliveryPage() {
       </div>
 
       <OverrideConfirm open={dialog === 'post'} onOpenChange={shut} title={t('sales.delivery.post.title')} body={t('sales.delivery.post.body')}
-        action={t('sales.delivery.post')} messages={DELIVERY_MESSAGES} overrideBody={t('sales.delivery.override.body')} overrideAction={t('sales.delivery.override')}
+        action={t('sales.delivery.post')} messages={DELIVERY_MESSAGES} note={<Balance partyId={delivery.partyId} />} overrideBody={t('sales.delivery.override.body')} overrideAction={t('sales.delivery.override')}
         onConfirm={async () => t('sales.delivery.posted', { number: (await post.submit({ id })).number })}
         onAskOverride={async () => { await override.submit({ id }); return t('sales.delivery.overridden'); }} />
 

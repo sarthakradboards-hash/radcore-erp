@@ -39,8 +39,8 @@ const invoiced = (label: string) => (page: Page) => tile(page, label).getByRole(
 
 test.beforeAll(async ({ baseURL }) => {
   await seedRole('dash_owner', 'E2E dashboards, owner', ['session:read', 'reports:read', 'payments:read', 'payments:write', 'cost:read', 'locations:read',
-    'stock:read', 'money_accounts:read', 'jobs:read', 'jobs:reports', 'sales:read', 'employees:read', 'gst:returns', 'journal:read']);
-  await seedRole('dash_seller', 'E2E dashboards, own sales', ['session:read', 'sales:read']);
+    'stock:read', 'money_accounts:read', 'jobs:read', 'jobs:reports', 'sales:read', 'sales:dashboard', 'employees:read', 'gst:returns', 'journal:read']);
+  await seedRole('dash_seller', 'E2E dashboards, own sales', ['session:read', 'sales:read', 'sales:dashboard']);
   await seedOwnScope('dash_seller', 'sales:read');
   await seedRole('dash_hr', 'E2E dashboards, HR with pay', ['session:read', 'employees:read', 'pay:read']);
   await seedRole('dash_stores', 'E2E dashboards, stores without costs', ['session:read', 'reports:read', 'stock:read', 'locations:read']);

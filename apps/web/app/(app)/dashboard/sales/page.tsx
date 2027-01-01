@@ -16,7 +16,7 @@ const inv = (n: number) => t(n === 1 ? 'dash.invoiceCount.one' : 'dash.invoiceCo
 const monthOf = (ym: string) => MONTH.format(new Date(`${ym}-01T00:00:00Z`));
 
 export default function SalesDashboardPage() {
-  return <Gate perm="sales:read"><SalesDashboard /></Gate>;
+  return <Gate perm="sales:dashboard"><SalesDashboard /></Gate>;
 }
 
 /** Sales: what was invoiced, less its credit notes. */

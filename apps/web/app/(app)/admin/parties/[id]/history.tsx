@@ -27,6 +27,7 @@ import type { DeliveryRow, ReturnRow } from '../../../sales/deliveries/shared.ts
 import { listTotal } from '../../../sales/invoices/list-total.tsx';
 import type { InvoiceRow } from '../../../sales/invoices/shared.ts';
 import { numberText, type OrderRow, type QuoteRow } from '../../../sales/shared.tsx';
+import { orderStatus, quoteStatus } from '../../../sales/status-columns.tsx';
 
 type PaymentRow = z.output<typeof listPaymentsContract.output>['items'][number];
 type JobRow = z.output<typeof listJobRegister.output>['items'][number];
@@ -76,12 +77,12 @@ const date = <T extends { businessDate: string }>(): Column<T> => ({ id: 'date',
 const quoteColumns: Column<QuoteRow>[] = [
   numberLink('/sales/quotes'), date(),
   { id: 'total', header: t('sales.col.total'), numeric: true, cell: (r) => (r.total === null ? '' : formatMoney(r.total)) },
-  { id: 'status', header: t('sales.status'), cell: (r) => t(`sales.quote.status.${r.status}`) },
+  quoteStatus,
 ];
 const orderColumns: Column<OrderRow>[] = [
   numberLink('/sales/orders'), date(),
   { id: 'total', header: t('sales.col.total'), numeric: true, cell: (r) => (r.total === null ? '' : formatMoney(r.total)) },
-  { id: 'status', header: t('sales.status'), cell: (r) => t(`sales.order.status.${r.status}`) },
+  orderStatus,
 ];
 const deliveryColumns: Column<DeliveryRow>[] = [
   numberLink('/sales/deliveries'), date(),

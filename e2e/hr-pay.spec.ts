@@ -1,9 +1,10 @@
 // RAD-213 (ADR-014 §3, D-20): a salary change from a date leaves the earlier salary as it was; a bank change waits for
-// a second person (admin proposes, owner approves in Pay approvals); and HR, without pay:read, sees the figures masked.
+// a second person (admin proposes, owner approves in Pay approvals); HR sees pay and proposes but never
+// approves (D-109); and someone without pay:read sees the figures masked.
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { apiSession, changePerson, seedPerson, type Person } from './people.ts';
+import { apiSession, changePerson, seedPerson, seedRole, type Person } from './people.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -11,6 +12,7 @@ const R = randomBytes(3).toString('hex').toUpperCase();
 let admin: Person;
 let owner: Person;
 let hr: Person;
+let viewer: Person;
 let profile = '';
 
 async function signedIn(page: Page, baseURL: string, who: Person): Promise<void> {
@@ -31,6 +33,9 @@ test.beforeAll(async ({ baseURL }) => {
   admin = await seedPerson('admin', { name: `E2E Pay Admin ${R}` });
   owner = await seedPerson('owner', { name: `E2E Pay Owner ${R}` });
   hr = await seedPerson('hr', { name: `E2E Pay HR ${R}` });
+  // No built-in role reads employees without pay (D-109), so a role of this test's own.
+  await seedRole('hr_no_pay', 'E2E employees without pay', ['session:read', 'employees:read']);
+  viewer = await seedPerson('hr_no_pay', { name: `E2E Pay Viewer ${R}` });
   // An employee whose April salary is already approved: the admin proposes it, the owner approves it.
   const maker = await apiSession(baseURL!, admin.email);
   const employeeId = (await post(maker, '/api/hr/employees', { code: `PAY-${R}`, name: `Asha ${R}` }))['id'] as string;
@@ -91,8 +96,17 @@ test('a salary from October leaves April as it was, and a bank change waits for 
   await expect(banks).not.toContainText('123456789012');
 });
 
-test('HR without pay:read sees every figure and account masked, and can\'t change them', async ({ page, baseURL }) => {
+test('HR sees the figures and can propose a change, but has nothing to approve', async ({ page, baseURL }) => {
   await signedIn(page, baseURL!, hr);
+  await page.goto(profile);
+  await expect(page.getByRole('table', { name: 'Salary' })).toContainText('25,000.00');
+  await expect(page.getByRole('button', { name: 'Change salary' })).toBeVisible();
+  await page.goto('/hr/pay-approvals');
+  await expect(page.getByText('You can’t approve pay changes.')).toBeVisible();
+});
+
+test('without pay:read every figure and account is masked, and can\'t be changed', async ({ page, baseURL }) => {
+  await signedIn(page, baseURL!, viewer);
   await page.goto(profile);
   const salaries = page.getByRole('table', { name: 'Salary' });
   await expect(salaries.getByRole('row')).toHaveCount(3);
