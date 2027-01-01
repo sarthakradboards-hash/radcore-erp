@@ -25,7 +25,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
   const acc = (await call<{ items: { id: string; cash: boolean }[] }>(api['admin']!, 'get', `/money-accounts?input=${enc({})}`)).items.find((a) => !a.cash)!.id, p = await call<{ id: string }>(api['admin']!, 'post', '/payments', { kind: 'receipt', partyId: s.dealerId, businessDate: today, amount: '1050.00', accountId: acc });
   await call(api['admin']!, 'post', `/payments/${p.id}/allocations`, { id: p.id, businessDate: today, lines: [{ documentTable: 'invoices', documentId: s.overdue.id, amount: '1050.00' }] });
   const at = (await sql('select id, name from radcore.locations where code = $1', [`OD-${s.u}`]))[0]!; place = { id: String(at['id']), name: String(at['name']) };
-  await sql('update radcore.parties set phone = $2 where id = $1', [s.dealerId, PHONE]);
+  await sql('update radcore.parties set phone = $2 where id = $1', [s.dealerId, `+91${PHONE}`]);
 });
 test.afterAll(async () => { for (const r of Object.values(api)) await r.dispose(); });
 
