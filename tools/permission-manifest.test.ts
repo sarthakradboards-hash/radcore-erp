@@ -6,7 +6,7 @@ import { loadConfig, type JobDefinition, type Route } from '@radcore/lib-platfor
 import { ANSWER_NOT_STORED_ROUTES, KEY_EXEMPT_ROUTES } from '@radcore/lib-platform/contract';
 import { createAuth } from '@radcore/lib-platform/runtime';
 import { createClientErrors } from '@radcore/lib-platform';
-import { piiPlan, type PiiPlan } from '@radcore/lib-common';
+import { piiPlan, seenWithKeys, type PiiPlan } from '@radcore/lib-common';
 import { testSettings } from '@radcore/test-helpers';
 import { describe, expect, it } from 'vitest';
 import { createEnquiryForm } from '@radcore/lib-crm';
@@ -45,8 +45,8 @@ function disagreements(mounted: Readonly<Record<string, string>>, table: Readonl
 }
 
 /** Every key a record in an answer names as `seenWith`, anywhere in the answer. */
-const seenWithKeys = (plan: PiiPlan | null): string[] => (plan === null || 'kind' in plan ? [] : 'each' in plan ? seenWithKeys(plan.each)
-  : [...(plan.seenWith === undefined ? [] : [plan.seenWith]), ...Object.values(plan.fields).flatMap((f) => seenWithKeys(f))]);
+const keysSeen = (plan: PiiPlan | null): string[] => (plan === null || 'kind' in plan ? [] : 'each' in plan ? keysSeen(plan.each)
+  : [...(plan.seenWith === undefined ? [] : seenWithKeys(plan.seenWith)), ...Object.values(plan.fields).flatMap((f) => keysSeen(f))]);
 
 /** A key that shows a record's personal fields must say so in the catalogue (`unmasks`, RAD-90) and be all-only, so
  * the matrix warns of it and an own-scope grant can't show every record's; and no key says so without unmasking one. */
@@ -113,14 +113,15 @@ describe('the permission manifest', () => {
   });
 
   it('marks every key a record is seen with as unmasks and all-only, and no other (RAD-90)', async () => {
-    const used = (await apiList()).flatMap((r) => seenWithKeys(piiPlan(r.contract.output)));
-    expect(used).toEqual(expect.arrayContaining(['parties:contact', 'leads:contact']));
+    const used = (await apiList()).flatMap((r) => keysSeen(piiPlan(r.contract.output)));
+    expect(used).toEqual(expect.arrayContaining(['parties:contact', 'suppliers:contact', 'leads:contact']));
     expect(unmaskIssues(used, PERMISSIONS)).toEqual([]);
     // A record seen with a key the catalogue doesn't mark is refused, and so is a mark nothing uses.
     expect(unmaskIssues([...used, 'session:read'], PERMISSIONS)).toEqual([
       "session:read: a record is seen with it, but the catalogue doesn't mark it unmasks and all-only"]);
     expect(unmaskIssues(used, PERMISSIONS.map((p) => (p.key === 'parties:contact' ? { ...p, allOnly: false } : p)))).toHaveLength(1);
     expect(unmaskIssues([], PERMISSIONS)).toEqual(['parties:contact: marked unmasks, but no record is seen with it',
+      'suppliers:contact: marked unmasks, but no record is seen with it',
       'leads:contact: marked unmasks, but no record is seen with it']);
   });
 

@@ -12,6 +12,7 @@ import { FormActions } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { CheckboxField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form } from '../../../../components/ui/form/form.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
+import { HomeLink, PageState } from '../../../../components/ui/page-state.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -25,7 +26,13 @@ const ruleSchema = setRcmRule.input.safeExtend({
 const SUPPLIERS = setRcmRule.input.shape.supplier.options;
 const supplierLabel = (s: RcmRule['supplier']) => t(`gst.rcm.supplier.${s}`);
 
+/** Someone without gst:read who types the address gets one card: the list would only refuse them. */
 export default function RcmRulesPage() {
+  if (!useMe().permissions.includes('gst:read')) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('gst.rcm.noRead')}</p></PageState>;
+  return <RcmRules />;
+}
+
+function RcmRules() {
   const mayWrite = useMe().permissions.includes('gst:write');
   const q = useApiQuery(listRcmRules, {});
   const save = useApiMutation(setRcmRule, { invalidates: [listRcmRules] });
