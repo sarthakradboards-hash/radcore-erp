@@ -73,3 +73,35 @@ test('a record’s tabs at 320 px: each title whole, and in view when it is chos
   }
   expect(seen).toBeGreaterThanOrEqual(5);
 });
+// #1211: Apply and Undo end at the right edge of their table, or of the card on a phone, and under their heading on a wide screen.
+test('To pay: a supplier’s credits have Apply and Undo at the right edge', async ({ page }) => {
+  const ID = '00000000-0000-4000-8000-000000001211', money = '1234567.89';
+  const json = { party: { id: ID, name: 'Made-up Ravi', creditDays: 30 }, outstanding: money, overdue: money, dueThisWeek: money, oldestDue: '2026-03-17', notOnABill: money, advances: money,
+    bills: [{ table: 'purchase_bills', id: ID, entryNumber: 'JV/26-27/0000277', number: 'BILL/26-27/0000277', date: '2026-02-15', due: '2026-03-17', overdue: true, amount: money, paid: money, open: money }],
+    credits: [{ table: 'supplier_returns', id: ID, entryNumber: 'JV/26-27/0000278', number: 'DN/26-27/0000278', date: '2026-02-15', amount: money, left: money }],
+    applied: [{ id: ID, creditTable: 'supplier_returns', creditId: ID, creditNumber: 'DN/26-27/0000278', creditEntryNumber: 'JV/26-27/0000278', documentTable: 'purchase_bills', documentId: ID,
+      documentNumber: 'BILL/26-27/0000277', documentEntryNumber: 'JV/26-27/0000277', amount: money, date: '2026-02-15' }] };
+  await page.route(`**/api/to-pay/${ID}`, (r) => r.fulfill({ json }));
+  await page.goto(`/accounts/to-pay/${ID}`);
+  for (const width of [1366, 1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const name of [/^Apply/, /^Undo/]) {
+      const button = page.locator('.to-pay-credits').getByRole('button', { name });
+      await expect(button).toBeVisible();
+      const at = await button.evaluate((b) => {
+        const right = (e: Element) => e.getBoundingClientRect().right, style = getComputedStyle(b.closest(innerWidth > 768 ? 'td' : 'tr')!);
+        const head = [...b.closest('table')!.querySelectorAll('th')].filter((h) => h.checkVisibility()).at(-1)!;
+        return { short: Math.round(right(b.closest('tr')!) - parseFloat(style.paddingRight) - right(b)), head: getComputedStyle(head).textAlign };
+      });
+      say(`to pay ${width} ${name.source}`, at);
+      expect.soft(Math.abs(at.short), `${width} ${name.source}`).toBeLessThanOrEqual(1);
+      expect.soft(at.head).toBe('end');
+    }
+    expect.soft(await sideways(page), `${width}`).toBeLessThanOrEqual(0);
+    await shot(page, `to-pay-${width}`);
+  }
+  await expectAccessible(page);
+  await showTheme(page, 'dark');
+  await expectAccessible(page);
+  await shot(page, 'to-pay-320-dark');
+});
