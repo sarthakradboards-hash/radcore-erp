@@ -27,7 +27,8 @@ const fields = z.object({
   // Empty only while there are no lines, which the `lines` check says: one message, on the invoice chooser.
   invoiceId: z.union([z.literal(''), shape.invoiceId.unwrap()]),
   // Nothing chosen at first, so a physical return isn't credited by value unnoticed (D-039).
-  kind: z.enum(['', 'value', 'goods']),
+  // The message is here too: a radio group left with nothing chosen holds null, which the refine below never sees.
+  kind: z.enum(['', 'value', 'goods'], t('sales.credit.err.kind')),
   businessDate: shape.businessDate,
   reason: shape.reason,
   locationId: z.string(),

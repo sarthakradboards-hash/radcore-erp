@@ -144,5 +144,6 @@ it('starts with neither value only nor goods back, and refuses to save until one
   expect(creditSchema.safeParse(values).error?.issues.map((i) => [i.path, i.message])).toEqual([[['kind'], 'Choose value only or goods back']]);
   // Said with the other boxes on the first save, and starred: both read the schema with its boxes empty.
   expect(creditSchema.safeParse({ ...values, reason: '' }).error?.issues.map((i) => i.path[0])).toEqual(expect.arrayContaining(['reason', 'kind']));
+  expect(creditSchema.safeParse({ ...values, kind: null }).error?.issues.map((i) => i.message)).toEqual(['Choose value only or goods back']);
   expect(openingCreditSchema.parse(values).kind).toBe('value');
 });
