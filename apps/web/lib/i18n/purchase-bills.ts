@@ -81,7 +81,7 @@ export const purchaseBills = {
   'purchases.bill.cancel.date': 'Cancel on',
   'purchases.bill.cancelled': 'Bill cancelled',
   'purchases.bill.approvals.title': 'Purchase bill approvals',
-  'purchases.bill.approvals.intro': 'Bills with a line or charges past the tolerance, oldest first. Approving one posts it; you can’t decide your own.',
+  'purchases.bill.approvals.intro': 'Bills with a line or charges past the tolerance, oldest first. Approving one posts it.',
   'purchases.bill.approvals.none': 'Your role doesn’t approve purchase bills.',
   'purchases.bill.approvals.empty': 'No bill is waiting for approval.',
   'purchases.bill.approvals.col.bill': 'Bill',

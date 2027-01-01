@@ -1443,6 +1443,13 @@
       "when": 1798784925215,
       "tag": "0207_owner_description",
       "breakpoints": true
+    },
+    {
+      "idx": 206,
+      "version": "7",
+      "when": 1798788752869,
+      "tag": "0209_owner_own_approval",
+      "breakpoints": true
     }
   ]
 }

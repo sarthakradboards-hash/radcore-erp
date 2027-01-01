@@ -4,6 +4,8 @@
 // log), never an account made after the request, only the exact version the approver saw, only while pending, only
 // once, and only within the approver's scope. Here in tools/ because server code may not call fetch (ADR-002 L8).
 import { randomBytes, randomUUID } from 'node:crypto';
+import { filingUndoSpec, periodUnlockSpec } from '@radcore/lib-accounts';
+import { bankSpec, monthSpec, salarySpec } from '@radcore/lib-payroll';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { defineApproval, loadConfig, requestApproval, type ApprovalSpec, type Principal } from '@radcore/lib-platform';
 import { runInTransaction } from '@radcore/lib-platform/runtime';
@@ -177,6 +179,68 @@ describe.skipIf(!url)('maker-checker', () => {
       expect(await codeOf(await decide(call, id, { decision: 'reject', reason: 'never mind' }))).toEqual([422, 'own_request']);
     });
     expect([await orderStatus(orderId), (await approval(id))?.status]).toEqual(['draft', 'pending']);
+  });
+
+  const become = (userId: string, role: string) => pool.query(`with p as (select set_config('app.principal', 'system:test', true))
+    update radcore.users set role = $2, role_since = clock_timestamp() from p where id = $1`, [userId, role]);
+  const asOwner = async () => {
+    const userId = await newUser();
+    await become(userId, 'owner');
+    return userId;
+  };
+  // An order the given person made and asked about, then changed by nobody else.
+  const askedBy = async (who: string) => {
+    const orderId = randomUUID();
+    await as(person(who, [READ]), async (tx) => {
+      await tx.insert(orders).values({ id: orderId, amount: '1500.00' });
+    });
+    return { orderId, ...await runInTransaction(db, WRITE, person(who, [READ]), randomUUID(), (ctx) => requestApproval(ctx, spec, orderId)) };
+  };
+  const tried = async (who: string, asked: { id: string; versionHash: string }, permissions?: string[]) => {
+    let got: unknown;
+    await serve(person(who, permissions), async (call) => {
+      got = await codeOf(await decide(call, asked.id, { decision: 'approve', versionHash: asked.versionHash }));
+    });
+    return got;
+  };
+
+  it('lets the Owner decide what they asked for, and what they changed (D-041)', async () => {
+    const owner = await asOwner();
+    const own = await askedBy(owner);
+    expect(await tried(owner, own)).toEqual([200, 'approved']);
+    expect((await approval(own.id))?.decided_by).toBe(`user:${owner}`);
+    const theirs = await requested();
+    await as(person(owner, [READ]), async (tx) => { await tx.update(lines).set({ qty: '3' }).where(eq(lines.id, theirs.lineId)); });
+    expect(await tried(owner, { ...theirs, ...await sendAgain(theirs.orderId) })).toEqual([200, 'approved']);
+  });
+
+  it('still needs a second person from an admin, a copy of the Owner role, an Owner made since, or one without the permission (D-041)', async () => {
+    const admin = await newUser();
+    await become(admin, 'admin');
+    expect(await tried(admin, await askedBy(admin))).toEqual([422, 'own_request']);
+    const copy = `owner-copy-${tag}`;
+    await pool.query(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.roles (key, name, description) select $1, $1, 'For approvals.test.ts' from p`, [copy]);
+    const copied = await newUser();
+    await become(copied, copy);
+    expect(await tried(copied, await askedBy(copied))).toEqual([422, 'own_request']);
+    const late = await newUser();
+    const before = await askedBy(late);
+    await become(late, 'owner');
+    expect(await tried(late, before)).toEqual([422, 'own_request']);
+    const owner = await asOwner();
+    expect(await tried(owner, await askedBy(owner), [READ])).toEqual([403, 'forbidden']);
+  });
+
+  it('keeps pay and closed books to two people, the Owner included (D-041)', () => {
+    for (const s of [salarySpec, bankSpec, monthSpec, periodUnlockSpec, filingUndoSpec]) expect([s.kind, s.alwaysTwo]).toEqual([s.kind, true]);
+  });
+
+  it('refuses in the database a request decided by its own requester who is not the Owner (D-041)', async () => {
+    const maker = await askedBy(people.maker);
+    await expect(pool.query(`with p as (select set_config('app.principal', 'system:test', true))
+      update radcore.approvals set status = 'approved', decided_by = requested_by, decided_at = now() from p where id = $1`, [maker.id]))
+      .rejects.toMatchObject({ code: '23514', constraint: 'ck_approvals_decided' });
   });
 
   it('refuses an approver whose account was made after the request', async () => {

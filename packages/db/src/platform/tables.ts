@@ -187,10 +187,9 @@ export const approvals = radcoreTable('approvals', {
   check('ck_approvals_kind', sql`${t.kind} ~ '^[a-z][a-z0-9-]*$'`),
   check('ck_approvals_version_digest', sql`${t.versionDigest} ~ '^[0-9a-f]{64}$'`),
   check('ck_approvals_status', sql`${t.status} in ('pending', 'approved', 'rejected', 'superseded')`),
-  // The decider is never the requester (RC-037).
+  // A trigger (0209) allows decided_by = requested_by for the Owner alone (D-041; RC-037 otherwise).
   check('ck_approvals_decided', sql`(${t.status} = 'pending') = (${t.decidedAt} is null)
-    and (${t.status} in ('approved', 'rejected')) = (${t.decidedBy} is not null)
-    and (${t.decidedBy} is null or ${t.decidedBy} <> ${t.requestedBy})`),
+    and (${t.status} in ('approved', 'rejected')) = (${t.decidedBy} is not null)`),
   uniqueIndex('ux_approvals_pending').on(t.kind, t.recordId).where(isNull(t.decidedAt)),
   index('ix_approvals_kind_status').on(t.kind, t.status, t.createdAt),
 ]);
