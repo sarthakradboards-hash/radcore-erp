@@ -1,5 +1,5 @@
-// The period lock and year close (M5-09, RAD-157; ADR-009 §6, §7; RC-039, RC-163). The lock moves forward freely under
-// books:lock, and back only when someone else holding books:unlock approves (D-06). A year closes once the lock is at or
+// The period lock and year close (M5-09, RAD-157; ADR-009 §6, §7; RC-039, RC-163). The lock moves either way under
+// books:lock alone (RAD-278 D-104); only reopening a closed year needs someone else holding books:unlock (D-06). A year closes once the lock is at or
 // past its 31 March, so nothing in it can change while the close reads it, and its `year_close` entry (F20) moves the
 // year's income and expenses to Retained Earnings. Every move takes ADR-006 §1's step 1 with the period lock FOR UPDATE
 // (lockPeriod), so it waits for the postings in flight.
@@ -48,12 +48,17 @@ export async function periodState(ctx: Ctx): Promise<Out<typeof getPeriodContrac
   };
 }
 
-/** POST /books/period/lock: forward only, to a day before today (ADR-009 §6). */
-export async function moveLockForward(ctx: Ctx, { through }: In<typeof lockPeriodContract>): Promise<Out<typeof lockPeriodContract>> {
+/** POST /books/period/lock: to a day before today (ADR-009 §6). A move back is written as its request, applied in the same
+ * save with no approval (D-104); a closed year still refuses it. */
+export async function moveLockForward(ctx: Ctx, { through, was, reason }: In<typeof lockPeriodContract>): Promise<Out<typeof lockPeriodContract>> {
   const lock = await lockPeriod(ctx, 'period');
+  // Another person's move since the page was read would otherwise be undone, reopening days.
+  if (lock !== was) refuse('lock_moved', 'Someone else has moved the lock: check the date again');
   if (through >= today()) refuse('lock_in_future', 'Lock the books only through a day before today');
-  if (lock !== null && through <= lock) {
-    refuse('lock_not_forward', `The books are locked through ${formatDate(lock)}: ask to move the lock back instead`);
+  if (lock === through) refuse('lock_not_forward', `The books are already locked through ${formatDate(lock)}`);
+  if (lock !== null && through < lock) {
+    await checkUnlock(ctx, 'move_back', through, lock);
+    await accountsTx(ctx).insert(periodUnlockRequests).values({ kind: 'move_back', through, reason, lockWas: lock, appliedAt: new Date() });
   }
   await setPeriodLock(ctx.tx, through);
   return { lockedThrough: through };

@@ -3,7 +3,7 @@
 // replica role, which skips the sales tables' own rules; they aren't under test here. Each test makes its own rows.
 import { randomUUID } from 'node:crypto';
 import { jobDevice, searchAll } from '@radcore/lib-service';
-import { getServiceUnit } from '@radcore/lib-service/contract';
+import { getServiceUnit, registerRider } from '@radcore/lib-service/contract';
 import { describe, expect, it } from 'vitest';
 import { coveredUntil, warrantyFor } from '../packages/lib-service/src/services/jobs.ts';
 import { person, serviceWorld, superUrl, tag, url, viaRoute } from './service-world.ts';
@@ -90,7 +90,7 @@ describe.skipIf(!url || !superUrl)('a unit’s page and its search', { timeout: 
   it('says why there is no warranty: never sold or returned, not invoiced yet, or no months', async () => {
     const [ours, unbilled, none] = [await unit({ state: 'ours' }), await unit(), await unit({ months: null, invoices: [{ on: '2026-04-02', status: 'posted' }] })];
     try {
-      expect(await read(ours.unitId)).toEqual({ sale: null, warranty: { status: 'none', until: null, why: 'not_sold' }, jobs: [] });
+      expect(await read(ours.unitId)).toEqual({ sale: null, warranty: { status: 'none', until: null, why: 'not_sold' }, jobs: [], franchise: false, rider: null });
       expect(await read(unbilled.unitId)).toMatchObject({ sale: { soldOn: null, hidden: false, customer: { name: unbilled.name }, invoice: null },
         warranty: { status: 'none', until: null, why: 'not_invoiced' } });
       expect((await read(none.unitId)).warranty).toEqual({ status: 'none', until: null, why: 'no_months' });
@@ -116,6 +116,29 @@ describe.skipIf(!url || !superUrl)('a unit’s page and its search', { timeout: 
       expect((await read(sold.unitId, tech)).jobs?.map((j) => j.id)).toEqual([theirs]);
     } finally {
       await sys('delete from radcore.jobs using p where unit_id = $1', [sold.unitId]);
+      await sold.drop();
+    }
+  });
+
+  it('records a franchise’s rider from its invoice’s date to today, shows them to units:register only, and drops them on a return', async () => {
+    const sold = await unit({ invoices: [{ on: '2026-04-02', status: 'posted' }] });
+    const staff = person(['stock:read', 'units:register']);
+    const record = (boughtOn: string, name = 'Rider One') => run((ctx) => viaRoute(registerRider, ctx, { id: sold.unitId, name, phone: '9876500000', boughtOn }), staff)
+      .then(() => 'ok', (e: { code: string }) => e.code);
+    try {
+      expect(await record('2026-04-03')).toBe('not_franchise_sale');
+      await sys('update radcore.parties set franchisee = true from p where id = $1', [sold.party]);
+      expect([await record('2026-04-01'), await record('2099-01-01'), await record('2026-04-02'), await record('2026-04-03', 'Rider Two')])
+        .toEqual(['rider_date', 'rider_date', 'ok', 'ok']);
+      expect(await read(sold.unitId, staff)).toMatchObject({ franchise: true, rider: { name: 'Rider Two', phone: '+919876500000', boughtOn: '2026-04-03' } });
+      expect(JSON.stringify((await read(sold.unitId)).rider)).not.toMatch(/Rider|98765/);
+      expect(await read(sold.unitId, person(['stock:read']))).toMatchObject({ franchise: false, rider: null });
+      // Returned: out on no sale line, so nobody's rider.
+      await replica(async () => { await sys("update radcore.units set ownership = 'ours', sale_line_id = null, location_id = $2 from p where id = $1", [sold.unitId, randomUUID()]); });
+      expect(await read(sold.unitId, staff)).toMatchObject({ franchise: false, rider: null });
+      expect(await record('2026-04-03')).toBe('not_franchise_sale');
+    } finally {
+      await replica(async () => { await sys('delete from radcore.unit_riders using p where unit_id = $1', [sold.unitId]); });
       await sold.drop();
     }
   });

@@ -84,11 +84,11 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'journal:read', module: 'Journal', label: 'See the chart of accounts and the journal' },
   { key: 'journal:post', module: 'Journal', label: 'Post a manual journal', secondFactor: true },
   { key: 'journal:reverse', module: 'Journal', label: 'Reverse a journal entry', secondFactor: true },
-  // The period lock and year close (M5-09, ADR-009 §6, §9): company rows, not owned records, so all-only. Moving the lock
-  // back or reopening a year needs a second person's books:unlock (D-06), which has the second factor.
-  { key: 'books:lock', module: 'Journal', label: 'Move the period lock forward, close a year, and ask to move the lock back or reopen a year',
-    allOnly: true },
-  { key: 'books:unlock', module: 'Journal', label: 'Approve moving the period lock back and reopening a year', allOnly: true,
+  // The period lock and year close (M5-09, ADR-009 §6, §9): company rows, not owned records, so all-only. The lock moves
+  // either way alone (D-104); reopening a year needs a second person's books:unlock (D-06). Both have the second factor.
+  { key: 'books:lock', module: 'Journal', label: 'Lock and unlock a month, close a year, and ask to reopen a year',
+    allOnly: true, secondFactor: true },
+  { key: 'books:unlock', module: 'Journal', label: 'Approve reopening a closed year', allOnly: true,
     secondFactor: true },
   // Bank statements (M5-11, ADR-009 §9, §11): company rows, not owned records, so all-only. Importing needs
   // statement_files:write too, for the upload itself; reconciling posts bank charges (M5-13), so the second factor.
@@ -236,6 +236,8 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'jobs:cancel', module: 'Workshop', label: 'Cancel and reopen jobs' },
   { key: 'jobs:reports', module: 'Workshop', label: 'See the workshop’s money and the technicians’ figures on its dashboard, and export the job register', allOnly: true },
   { key: 'warranty_claims:write', module: 'Workshop', label: 'Claim a fitted part from its supplier, and book the supplier’s credit', allOnly: true },
+  // D-054 (RAD-278): the rider a franchise sold to, whose name and phone it shows.
+  { key: 'units:register', module: 'Workshop', label: 'Record who rode a franchise’s vehicle away, and see their name and phone', allOnly: true, unmasks: true },
   // Tasks (M6-O1/O2, RAD-192/193; the architect, 5 Dec): every role at `own`, its own tasks; admin, owner and operations
   // at `all`. tasks:allocate (all-only) hands any task to anyone, sees the unallocated ones and keeps the projects.
   { key: 'tasks:read', module: 'Tasks', label: 'See tasks', records: ['@radcore/db/ops#tasks'] },
