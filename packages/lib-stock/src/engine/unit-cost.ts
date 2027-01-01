@@ -1,10 +1,10 @@
 // A serialised item is costed unit by unit (ADR-006 §4, D-105): `units.cost` is what a unit is worth now, and
 // `unit_events.value` what it moved at. The stock engine reads and shares those figures here; only the events' trigger
 // writes a unit's cost, and the commit check holds each place's stock value to the cost of the units there (RA007).
-import { stockTx, unitEvents, units } from '@radcore/db/stock';
+import { stockMovements, stockTx, unitEvents, units } from '@radcore/db/stock';
 import { dec, roundMoney, type Money } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, or } from 'drizzle-orm';
+import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import { serialKey } from './units.ts';
 
 type Named = { readonly itemId: string; readonly serialNo: string };
@@ -39,6 +39,19 @@ export async function unitsAt(ctx: Ctx, itemId: string, locationId: string): Pro
   const rows = await stockTx(ctx).select({ serialNo: units.serialNo }).from(units)
     .where(and(eq(units.itemId, itemId), eq(units.locationId, locationId), eq(units.ownership, 'ours'))).orderBy(asc(units.serialKey));
   return rows.map((r) => ({ itemId, serialNo: r.serialNo }));
+}
+
+/** The units each receipt line brought in, in serial order: the place each came into, and where it is now if it's still
+ * ours (a bill's difference on a serialised line goes to its own receipt line's units, §4). */
+export async function receivedUnits(ctx: Ctx, receiptLineIds: readonly string[]):
+  Promise<{ receiptLineId: string; itemId: string; serialNo: string; into: string; locationId: string | null }[]> {
+  if (receiptLineIds.length === 0) return [];
+  const rows = await stockTx(ctx).select({ receiptLineId: stockMovements.sourceLineId, itemId: unitEvents.itemId, serialNo: unitEvents.serialNo,
+    into: stockMovements.locationId, ownership: units.ownership, locationId: units.locationId }).from(unitEvents)
+    .innerJoin(stockMovements, eq(stockMovements.id, unitEvents.inMovementId)).innerJoin(units, eq(units.id, unitEvents.unitId))
+    .where(and(inArray(stockMovements.sourceLineId, [...receiptLineIds]), eq(unitEvents.kind, 'received'))).orderBy(asc(units.serialKey));
+  return rows.map((r) => ({ receiptLineId: r.receiptLineId ?? '', itemId: r.itemId, serialNo: r.serialNo, into: r.into,
+    locationId: r.ownership === 'ours' ? r.locationId : null }));
 }
 
 /** A difference on units, never taking a cost below 0: what each takes of it. The caller puts the rest to Cost of Goods

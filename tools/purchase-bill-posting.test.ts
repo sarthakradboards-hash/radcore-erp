@@ -261,6 +261,32 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       .toEqual(['124400.00', '180600.00']);
   });
 
+  // D-105 (ADR-006 §4): a serialised line's difference lands on the units of its own receipt, not on the item by quantity.
+  it('puts a bill’s price difference on its receipt’s own units, and takes it back on cancel', async () => {
+    const serials = [1, 2, 3].map((n) => `SB-${n}-${tag()}`);
+    const at = await setup({ stock: {}, ordered: '3', received: { accepted: '2', rejected: '1' }, serials });
+    const costs = async () => (await pool.query<{ cost: string }>('select cost::text from radcore.units where item_id = $1', [at.itemId])).rows.map((r) => r.cost);
+    const { id } = await draft(at, { lines: [goods(at, '3', '63000')], total: '198450' });
+    await post(at, id);
+    expect(await costs()).toEqual(['63000.00', '63000.00', '63000.00']);
+    await run((ctx) => cancelBillNow(ctx, { id, businessDate: DATE, reason: 'Test' }), at.staff);
+    expect(await costs()).toEqual(['62000.00', '62000.00', '62000.00']);
+  });
+
+  // The unit leaves at what the bill left it worth, not at what it came in at (D-105).
+  it('returns a billed unit to the supplier at its cost after the bill', async () => {
+    const serials = [1, 2].map((n) => `SR-${n}-${tag()}`);
+    const at = await setup({ stock: {}, ordered: '2', received: { accepted: '2', rejected: '0' }, serials });
+    const { id } = await draft(at, { lines: [goods(at, '2', '63000')], total: '132300' });
+    await post(at, id);
+    const batchId = await receivedBatch(at);
+    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.stores,
+      reason: 'Dented', notes: null, lines: [{ receiptLineId: at.receiptLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }],
+        serials: [serials[0]!] }] }), at.staff);
+    await run((ctx) => postReturn(ctx, { id: back }), at.staff);
+    expect(await position(at.itemId, at.places.stores)).toEqual({ qty: '1', value: '63000.00' });
+  });
+
   it('leaves the reject unbilled when only the accepted are billed, and clears GRNB exactly when the reject is billed after', async () => {
     const at = await setup();
     const { id } = await draft(at, { lines: [goods(at, '2', '62000')], total: '130200' });
