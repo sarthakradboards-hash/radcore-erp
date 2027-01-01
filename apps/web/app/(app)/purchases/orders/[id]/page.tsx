@@ -22,6 +22,7 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
+import { asWritten } from '../../../admin/decimal.ts';
 import { AmountsSummary, useNoteStop } from '../../../sales/shared.tsx';
 import { numberText, OrderLines, orderSteps, PURCHASE_MESSAGES, showCost, Stale, statusName, toHeading } from '../../shared.tsx';
 
@@ -66,7 +67,7 @@ export default function PurchaseOrderPage() {
   const toReceive = po.lines.some((l) => dec(l.toReceive).gt(0));
   const toBill = po.lines.some((l) => l.toBill.length > 0);
   const receiving = !held && po.status === 'placed' && toReceive && permissions.includes('inward:write');
-  const bill = !held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && sees && toBill ? `/purchases/bills/new?orderId=${id}` : null;
+  const bill = !held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && sees && toBill && po.currency === null ? `/purchases/bills/new?orderId=${id}` : null;
   // All of it is on an arrival nobody has checked: checking that is the next step.
   const unchecked = !held && po.status === 'placed' && !toReceive && bill === null && permissions.includes('inward:qc')
     ? receipts.items.find((r) => r.status === 'draft') : undefined;
@@ -104,6 +105,7 @@ export default function PurchaseOrderPage() {
           <>
             {sees ? null : <p className="admin-notice">{t('purchases.costHidden')}</p>}
             {po.awaitingApproval ? <p className="admin-notice">{t('purchases.order.awaiting')}</p> : null}
+            {po.currency !== null && toBill ? <p className="admin-notice">{t('purchases.order.overseasNoBill')}</p> : null}
             {po.rejection === null || held ? null
               : <p className="admin-notice">{po.rejection.reason === null ? t('purchases.order.rejected.noReason', { when: formatMoment(po.rejection.at) })
                 : t('purchases.order.rejected', { when: formatMoment(po.rejection.at), reason: po.rejection.reason })}</p>}
@@ -113,6 +115,8 @@ export default function PurchaseOrderPage() {
               <dt>{t('purchases.order.expectedBy')}</dt><dd>{po.expectedBy === null ? t('purchases.none') : formatDate(po.expectedBy)}</dd>
               {po.amounts.placeOfSupply === null ? null
                 : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(po.amounts.placeOfSupply) ?? po.amounts.placeOfSupply}</dd></>}
+              {po.currency === null || po.fxRate === null ? null
+                : <><dt>{t('purchases.order.currency')}</dt><dd>{t('purchases.order.rateOf', { currency: po.currency, rate: asWritten(po.fxRate) })}</dd></>}
               {po.approvedTotal === null ? null : <><dt>{t('purchases.order.approvedTotal')}</dt><dd>{showCost(po.approvedTotal)}</dd></>}
               <dt>{t('purchases.order.notes')}</dt><dd>{po.notes ?? t('purchases.order.noNotes')}</dd>
               {po.closedReason === null ? null : <><dt>{t('purchases.order.closedReason')}</dt><dd>{po.closedReason}</dd></>}
@@ -122,7 +126,7 @@ export default function PurchaseOrderPage() {
         tabsLabel={t('purchases.lines')}
         tabs={[{ key: 'lines', label: t('purchases.lines'), content: (
           <>
-            <OrderLines number={po.number} lines={po.lines} texts={po.texts} />
+            <OrderLines number={po.number} lines={po.lines} texts={po.texts} currency={po.currency} />
             <AmountsSummary number={numberText(po.number)} amounts={po.amounts} />
           </>
         ) }]} />

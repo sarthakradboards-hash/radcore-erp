@@ -6,7 +6,7 @@ import type { Ctx } from '@radcore/lib-platform';
 import { freeStock } from '@radcore/lib-stock';
 import { inArray } from 'drizzle-orm';
 import type { OrderProgress } from '../contract.ts';
-import { invoicedOf, netDelivered } from './delivered.ts';
+import { invoicedOf, netDelivered, ordersInTransit } from './delivered.ts';
 
 type Order = Readonly<{ id: string; status: string }>;
 type Line = { id: string; orderId: string; itemId: string; qty: string };
@@ -28,10 +28,11 @@ export async function withProgress<T extends Order>(ctx: Ctx, orders: readonly T
     if (mine.every((l) => dec(done.get(l.id) ?? '0').gte(l.qty))) return 'all';
     return mine.every((l) => dec(done.get(l.id) ?? '0').lte('0')) ? 'none' : 'part';
   };
+  const away = await ordersInTransit(ctx, shown.map((o) => o.id));
   const byOrder = Map.groupBy(lines, (l) => l.orderId);
   return orders.map((o) => {
     const mine = byOrder.get(o.id) ?? [];
-    return { ...o, delivered: word(mine, delivered), invoiced: word(mine, invoiced), stock: stock.get(o.id) ?? null };
+    return { ...o, delivered: word(mine, delivered), invoiced: word(mine, invoiced), stock: stock.get(o.id) ?? null, inTransit: away.has(o.id) };
   });
 }
 

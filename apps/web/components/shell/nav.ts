@@ -58,6 +58,7 @@ export const GST_PAGES = [
 /** The accounts area's pages (RAD-100): the journal first, as accounts staff read it most. */
 export const ACCOUNTS_PAGES = [
   { href: '/accounts/journal', label: 'books.nav.journal', perm: 'journal:read' },
+  { href: '/accounts/journal/approvals', label: 'books.nav.journalApprovals', perm: 'journal:approve', also: 'journal:read', menu: 'menu.more' },
   { href: '/accounts/chart', label: 'books.nav.chart', perm: 'journal:read', menu: 'menu.config' },
   { href: '/accounts/reports/trial-balance', label: 'reports.nav.trial', perm: 'reports:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/profit-and-loss', label: 'reports.nav.pl', perm: 'reports:read', menu: 'menu.reporting' },

@@ -92,7 +92,7 @@ type PartyKind = 'customer' | 'supplier';
 const partyFilter = (kind: PartyKind) =>
   ({ ...(kind === 'customer' ? { sellsTo: true as const } : { buysFrom: true as const }), active: true as const });
 
-const blankParty = { gstin: '', pan: '', stateCode: '', composition: false, overseas: false, phone: '', email: '',
+const blankParty = { gstin: '', pan: '', stateCode: '', composition: false, overseas: false, country: '', currency: '', phone: '', email: '',
   addressLine1: '', addressLine2: '', city: '', pincode: '' };
 
 /** A sales form's customer box: by name or GSTIN, or, for someone who sees phones (parties:contact), by a full phone number.

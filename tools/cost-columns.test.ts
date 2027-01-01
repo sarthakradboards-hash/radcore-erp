@@ -39,6 +39,7 @@ const NOT_COSTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   // A purchase order's (RAD-136): its quantities and tax rates. Its rates, values, tax and totals are costs since RAD-232
   // (COST_COLUMNS).
   purchase_order_lines: { qty: 'a quantity', gst_rate: 'a tax rate' },
+  purchase_orders: { fx_rate: 'a rate of exchange, the market’s and not our price' },
   purchase_order_limits: { max_total: 'a role’s PO limit (purchasing:read)' },
   // A goods receipt's (RAD-137): quantities; the PO rates its goods came in at and their values are costs (COST_COLUMNS).
   goods_receipt_lines: { received: 'a quantity', accepted: 'a quantity', rejected: 'a quantity' },

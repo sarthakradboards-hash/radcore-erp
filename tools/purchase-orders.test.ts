@@ -3,14 +3,14 @@
 // purchasing:approve, which places it. A placed PO keeps its supplier and date, and isn't raised past what was approved
 // or its placer's limit. Each test makes its own supplier, item and role, so the shuffled order doesn't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addParty, openFinancialYear } from '@radcore/lib-accounts';
+import { addParty, changeParty, getPartyById, openFinancialYear } from '@radcore/lib-accounts';
 import { PURCHASE_ORDER_STATUSES, STATE_TRANSITIONS, gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addOrder, addReceipt, cancelOrder, changeOrder, closeOrder, dropOrder, getOrderById, getReceiptById, listOrderLimits, listOrdersPage, orderApproval, placeOrder,
-  postReceipt, purchasingCounts, setOrderLimit,
+  postReceipt, purchaseOrderPrint, purchasingCounts, setOrderLimit,
 } from '@radcore/lib-purchasing';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -111,6 +111,76 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect([o.status, o.total, o.amounts.taxable, o.approvedTotal, o.awaitingApproval]).toEqual(['placed', '105000.00', '100000.00', null, false]);
     expect(o.lines.map((l) => [l.qty, l.received, l.amounts.lineTotal, l.name])).toEqual([['2.000', '0.000', '105000.00', 'Battery pack']]);
     expect(await code(run((ctx) => placeOrder(ctx, { id }), maker))).toBe('wrong_status');
+  });
+
+  // D-001: an overseas supplier's order is in its currency; amounts and the limit are rupees.
+  it('keeps an overseas supplier’s order in its currency and judges it in rupees', async () => {
+    const at = await setup();
+    const { id: abroad } = await run((ctx) => addParty(ctx, { name: `Cells abroad ${tag()}`, kinds: ['supplier'], gstin: null, pan: null,
+      composition: false, overseas: true, stateCode: '96', country: 'China', currency: 'USD', phone: null, email: null, addressLine1: null,
+      addressLine2: null, city: null, pincode: null }));
+    const order = (supplierId: string, o: { currency?: string; fxRate?: string }) => run((ctx) => addOrder(ctx, { supplierId,
+      businessDate: DATE, expectedBy: null, notes: null, ...o,
+      lines: [{ itemId: at.itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('100') }] }), maker);
+    const maker = await placer('16699.99');
+    expect(await code(order(abroad, {}))).toBe('currency_needed');
+    expect(await code(order(at.supplierId, { currency: 'USD', fxRate: '83.5' }))).toBe('currency_not_taken');
+    expect(await code(order(abroad, { currency: 'EUR', fxRate: '90' }))).toBe('currency_not_taken');
+    const { id } = await order(abroad, { currency: 'USD', fxRate: '83.5' });
+    const o = await run((ctx) => getOrderById(ctx, { id }), maker);
+    expect([o.currency, o.fxRate, o.lines[0]?.foreignRate, o.lines[0]?.rate, o.amounts.total]).toEqual(
+      ['USD', '83.50000000', '100.000000', '8350.000000', '16700.00']);
+    // 200 US dollars is 16,700.00: past the limit, so it waits.
+    expect((await run((ctx) => placeOrder(ctx, { id }), maker)).status).toBe('pending_approval');
+    // The supplier's copy is in dollars only: no rupee figure and no rate of exchange.
+    const buyer = await placer('500000');
+    const placed = await run((ctx) => addOrder(ctx, { supplierId: abroad, businessDate: DATE, expectedBy: null, notes: null,
+      currency: 'USD', fxRate: '83.5', lines: [{ itemId: at.itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('100') }] }), buyer);
+    await run((ctx) => placeOrder(ctx, { id: placed.id }), buyer);
+    const page = JSON.stringify(purchaseOrderPrint.layout(await run((ctx) => purchaseOrderPrint.read(ctx, placed.id), buyer), 'a4'));
+    for (const there of ['USD 100.00', 'USD 200.00', 'China']) expect(page).toContain(there);
+    for (const never of ['₹', '16,700', '8,350', '83.5', 'GST ']) expect(page).not.toContain(never);
+    const roll = JSON.stringify(purchaseOrderPrint.layout(await run((ctx) => purchaseOrderPrint.read(ctx, placed.id), buyer), 'thermal80'));
+    expect(roll).toContain('2 NOS × USD 100.00');
+    // Placed, its currency and rate stay (fixed_once_placed).
+    const storekeeper = await newUser([...KEYS, 'inward:write', 'inward:qc'], await role());
+    const places = await run(async (ctx) => ({ stores: (await addPlace(ctx, { code: `S${tag()}`, name: `Stores ${tag()}`, kind: 'stores' })).id,
+      rejects: (await addPlace(ctx, { code: `R${tag()}`, name: `Rejected ${tag()}`, kind: 'rejected' })).id }));
+    const orderLineId = (await run((ctx) => getOrderById(ctx, { id: placed.id }), buyer)).lines[0]?.id ?? '';
+    const { id: receiptId } = await run((ctx) => addReceipt(ctx, { orderId: placed.id, businessDate: DATE, locationId: places.stores,
+      rejectsLocationId: places.rejects, supplierRef: null, notes: null, lines: [{ orderLineId, received: quantityString().parse('1') }] }), storekeeper);
+    const lineId = (await run((ctx) => getReceiptById(ctx, { id: receiptId }), storekeeper)).lines[0]?.id ?? '';
+    await run((ctx) => postReceipt(ctx, { id: receiptId, lines: [{ lineId, batches: [{ batchNo: null, accepted: quantityString().parse('1'),
+      rejected: quantityString().parse('0') }], rejectReason: null, serials: [] }] }), storekeeper);
+    const again = (fxRate: string) => run((ctx) => changeOrder(ctx, { id: placed.id, supplierId: abroad, businessDate: DATE, expectedBy: null,
+      notes: null, currency: 'USD', fxRate, lines: [{ itemId: at.itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('100') }] }), buyer);
+    expect(await code(again('80'))).toBe('fixed_once_placed');
+    expect(await code(again('83.500'))).toBe('ok');
+    // The party keeps its country and currency, and loses them when unticked as overseas.
+    const where = async () => { const p = await run((ctx) => getPartyById(ctx, { id: abroad })); return [p.country, p.currency]; };
+    expect(await where()).toEqual(['China', 'USD']);
+    await run((ctx) => changeParty(ctx, { id: abroad, country: 'Japan', currency: 'JPY' }));
+    expect(await where()).toEqual(['Japan', 'JPY']);
+    await run((ctx) => changeParty(ctx, { id: abroad, overseas: false, stateCode: '27' }));
+    expect(await where()).toEqual([null, null]);
+    // A placed order is still changed after its supplier is no longer overseas.
+    expect(await code(again('83.5'))).toBe('ok');
+  });
+
+  // D-001: what is approved is the dollars as much as the rupees.
+  it('refuses an approval once a foreign order’s amounts change under the same rupees', async () => {
+    const at = await setup();
+    const { id: abroad } = await run((ctx) => addParty(ctx, { name: `Cells abroad ${tag()}`, kinds: ['supplier'], gstin: null, pan: null,
+      composition: false, overseas: true, stateCode: '96', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null }));
+    const maker = await placer('0');
+    const order = (rate: string, fxRate: string) => ({ supplierId: abroad, businessDate: DATE, expectedBy: null, notes: null,
+      currency: 'USD', fxRate, lines: [{ itemId: at.itemId, qty: quantityString().parse('1'), rate: unitPriceString().parse(rate) }] });
+    const { id } = await run((ctx) => addOrder(ctx, order('100', '83.5')), maker);
+    // The approver is in the role before the request: a newer one is refused for that instead.
+    const checker = await approver();
+    const asked = await run((ctx) => placeOrder(ctx, { id }), maker);
+    await run((ctx) => changeOrder(ctx, { id, ...order('1000', '8.35') }), maker);
+    expect(await code(approve(asked, checker))).toBe('version_changed');
   });
 
   // RAD-267: a supplier that can't charge GST has its order at the goods' own value, on the draft, against the placer's
