@@ -103,6 +103,7 @@ async function seed(app: pg.Pool, owner: pg.Pool, password: string): Promise<See
     'select key, name from radcore.roles where key in (select role from radcore.role_templates) order by key');
   const people: Seeded['people'] = [];
   let ownerId = '';
+  let adminId = '';
   for (const { key, name } of roles) {
     const email = `${key}@${SAMPLE_DOMAIN}`;
     const [u] = await asOwner<{ id: string }>(`insert into radcore.users (email, display_name, password_hash, password_set_at, status, role)
@@ -111,6 +112,7 @@ async function seed(app: pg.Pool, owner: pg.Pool, password: string): Promise<See
         password_set_at = now(), status = 'active', role = excluded.role
       returning id`, [email, `Sample ${name}`, hash, key]);
     if (key === 'owner') ownerId = u?.id ?? '';
+    if (key === 'admin') adminId = u?.id ?? '';
     people.push({ role: key, email });
   }
   if (ownerId === '') throw new Error('No built-in owner role: run the migrations first');
@@ -220,7 +222,8 @@ async function seed(app: pg.Pool, owner: pg.Pool, password: string): Promise<See
       const { id: grn } = await addReceipt(ctx, { orderId: id, businessDate: days.grn, locationId: places.stores, rejectsLocationId: places.rejected,
         supplierRef: `DC-${billNo}`, notes: null, lines: [{ orderLineId: line, received: q(qty) }] });
       const grnLine = (await getReceiptById(ctx, { id: grn })).lines[0]?.id ?? '';
-      await postReceipt(ctx, { id: grn, lines: [{ lineId: grnLine, batches: [{ batchNo: null, accepted: q(qty), rejected: q('0') }], serials: [],
+      // A second person checks the goods (D-029): the sample admin, not the owner who recorded them.
+      await postReceipt({ ...ctx, principal: { ...me, userId: adminId } }, { id: grn, lines: [{ lineId: grnLine, batches: [{ batchNo: null, accepted: q(qty), rejected: q('0') }], serials: [],
         rejectReason: null }] });
       return { orderId: id, receiptId: grn, receiptLineId: grnLine, poLineId: line };
     });

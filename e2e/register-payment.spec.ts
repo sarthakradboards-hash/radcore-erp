@@ -362,8 +362,11 @@ test('on a bill, the balance is read anew, on the press and again before money i
   const receipt = await api<{ id: string }>(r, 'post', '/purchasing/receipts', { orderId: order.id, businessDate: today, locationId, rejectsLocationId: rejects,
     supplierRef: null, notes: null, lines: [{ orderLineId: poLineId, received: '1.000' }] });
   const receiptLineId = (await api<{ lines: { id: string }[] }>(r, 'get', `/purchasing/receipts/${receipt.id}`)).lines[0]!.id;
-  await api(r, 'post', `/purchasing/receipts/${receipt.id}/post`, { lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: '1.000', rejected: '0.000' }],
+  // A second person checks the goods (D-029).
+  const checker = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  await api(checker.request, 'post', `/purchasing/receipts/${receipt.id}/post`, { lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: '1.000', rejected: '0.000' }],
     rejectReason: null, serials: [] }] });
+  await checker.close();
   const bill = await api<{ id: string }>(r, 'post', '/purchasing/bills', { supplierId, businessDate: today, supplierInvoiceNumber: `PB-${u}`, supplierInvoiceDate: today,
     supplierGstin: GSTIN, statedTotal: '1050.00', fileId: await seedReadyFile('purchase_bill'), notes: null,
     lines: [{ kind: 'goods', poLineId, receiptLineId, qty: '1.000', rate: '1000.00' }] });

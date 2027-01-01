@@ -3,14 +3,14 @@
 // then its documents, each in a committed transaction, as the routes run them. Counts and adjustments are approved by
 // someone else, whose account is made before the test's requests (approver_too_new).
 import { randomBytes, randomUUID } from 'node:crypto';
-import { locations, stockTx } from '@radcore/db/stock';
+import { locations, stockTransfers, stockTx } from '@radcore/db/stock';
 import { addParty, JOURNAL_SERIES, journalEntryById, journalPage, openFinancialYear } from '@radcore/lib-accounts';
 import { quantityString, requestFor, unitPriceString } from '@radcore/lib-common';
-import { AppError, decideApproval, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, loadConfig, requestApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addAdjustment, addCategory, addCount, addItem, addPlace, addTransfer, ADJUSTMENT_SERIES, adjustmentApprovalSpec, askAdjustmentApproval, askCountApproval,
-  cancelAdjustmentNow, cancelTransferNow, requalifyTransfer, countApprovalSpec, getAdjustmentById, getCountById, getTransferById,
+  cancelAdjustmentNow, cancelTransferNow, dropTransfer, requalifyTransfer, countApprovalSpec, getAdjustmentById, getCountById, getTransferById,
 } from '@radcore/lib-stock';
 import { getStockAdjustment, getStockCount, getStockTransfer } from '@radcore/lib-stock/contract';
 import { testSettings } from '@radcore/test-helpers';
@@ -199,6 +199,25 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
       .toEqual([{ ownership: 'ours', chassis_no: `CH-${serial}` }]);
   });
 
+  // A unit found again is worth what it cost, before approval and after, not the place's average (D-105).
+  it('previews and posts a found unit at its own last cost', async () => {
+    const boss = await approver();
+    const [serial, other] = [`S-${tag()}`, `S-${tag()}`];
+    const at = await setup(['store'], { stock: '1', rate: '61250', serials: [serial] });
+    const [store] = at.places as [string];
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: at.itemId,
+      locationId: store, qty: q('1'), rate: unitPriceString().parse('40000'), batches: [{ batchNo: 'B2', qty: q('1') }], units: [{ serialNo: other }] }] }));
+    const drafted = async (direction: 'in' | 'out') => (await run((ctx) => addAdjustment(ctx, { locationId: store, businessDate: DATE, reason: 'Test',
+      lines: [{ itemId: at.itemId, direction, qty: q('1'), condition: direction === 'in' ? 'new' : null,
+        batches: direction === 'in' ? [] : [{ batchId: at.batchId, qty: q('1') }], serials: [{ serialNo: serial, chassisNo: null }] }] }))).id;
+    const approve = async (id: string) => decide(adjustmentApprovalSpec, boss, await run((ctx) => askAdjustmentApproval(ctx, { id })));
+    await approve(await drafted('out'));
+    const found = await drafted('in');
+    expect((await run((ctx) => getAdjustmentById(ctx, { id: found }), boss)).lines[0]?.value).toBe('61250.00');
+    await approve(found);
+    expect(await onHand(at.itemId, store)).toEqual({ qty: '2', value: '101250.00' });
+  });
+
   // auditor-2 on #339: a serialised adjustment names a serial for each unit, and a found one its condition, as a draft.
   it('refuses a draft adjustment short of serials (serials_mismatch) or a found unit with no condition (condition_required)', async () => {
     const at = await setup(['store'], { stock: '2', rate: '61250', serials: [`S-${tag()}`, `S-${tag()}`] });
@@ -323,6 +342,20 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     const out = await send(franchisee, store);
     expect([out.number.startsWith('ST/'), await code(send(store, franchisee)), await onHand(at.itemId, franchisee)])
       .toEqual([true, 'sell_to_franchise', { qty: '2', value: '200.00' }]);
+  });
+
+  // A draft left from when a franchisee transfer waited for approval: deleting it closes its request.
+  it('closes the waiting request of an old draft as it is deleted', async () => {
+    const [from, to] = (await setup(['stores', 'franchisee'], { stock: '1', rate: '100' })).places as [string, string];
+    const old = { kind: 'stock-transfer', table: 'stock_transfers', version: async () => ({}), approved: async () => {} };
+    const id = await run(async (ctx) => {
+      const [row] = await stockTx(ctx).insert(stockTransfers).values({ fromId: from, toId: to, businessDate: DATE, reason: 'Old' })
+        .returning({ id: stockTransfers.id });
+      await requestApproval(ctx, old, row?.id ?? '');
+      return row?.id ?? '';
+    });
+    await run((ctx) => dropTransfer(ctx, { id }));
+    expect((await pool.query('select status from radcore.approvals where record_id = $1', [id])).rows).toEqual([{ status: 'superseded' }]);
   });
 
   // F14, RC-123: a count lists the pads twice (two shelves); they're one line; nothing posts until someone else approves.
