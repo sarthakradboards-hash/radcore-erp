@@ -122,8 +122,9 @@ export async function getDeliveryReturnById(ctx: Ctx, { id }: In<typeof getDeliv
 async function drafted(ctx: Ctx, id: string | null, input: In<typeof createDeliveryReturn>): Promise<string> {
   const d = await deliveryFor(ctx, input.deliveryId);
   checkDate(input.businessDate, today(), { date: d.businessDate, what: 'delivery' });
-  await checkPlace(ctx, input.locationId);
   const lines = await checkedLines(ctx, d.id, input.lines);
+  // A returned vehicle is held for inspection: with any serialised line, the place is a rejects one (D-036).
+  await checkPlace(ctx, input.locationId, { rejects: lines.some((l) => l.picks.serials.length > 0) });
   await refuseUnstocked(ctx, lines); // a service line moves no stock, so it can't come back
   const tx = salesTx(ctx);
   const head = { deliveryId: d.id, partyId: d.partyId, owner: d.owner, locationId: input.locationId, businessDate: input.businessDate, notes: input.notes };
@@ -176,11 +177,11 @@ export async function postDeliveryReturnNow(ctx: Ctx, { id }: In<typeof postDeli
     .from(salesOrders).where(eq(salesOrders.id, d.orderId)).for('update');
   if (order !== undefined) ctx.see('sales:read', { owner: order.owner });
   checkDate(r.businessDate, today(), { date: d.businessDate, what: 'delivery' });
-  await checkPlace(ctx, r.locationId);
   const drafted = await tx.select({ id: deliveryReturnLines.id, deliveryLineId: deliveryReturnLines.deliveryLineId, qty: deliveryReturnLines.qty,
     picks: deliveryReturnLines.picks }).from(deliveryReturnLines).where(eq(deliveryReturnLines.returnId, id)).orderBy(asc(deliveryReturnLines.lineNo));
   // What's still out is read again under the delivery's lock: another return may have posted since this was drafted.
   const lines = await checkedLines(ctx, d.id, drafted.map((l) => ({ deliveryLineId: l.deliveryLineId, qty: q(l.qty), ...picksOf(l.picks) })));
+  await checkPlace(ctx, r.locationId, { rejects: lines.some((l) => l.picks.serials.length > 0) });
   const shares = lines.map((l) => {
     const share = (total: string | null, took: string) => shareOf(total ?? '0', l.sent.qty, { qty: l.was.qty, share: took }, l.qty);
     return { value: share(l.sent.value, l.was.value), taxable: share(l.sent.taxable, l.was.taxable), gst: share(l.sent.gst, l.was.gst) };

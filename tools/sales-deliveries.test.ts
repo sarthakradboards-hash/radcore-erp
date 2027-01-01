@@ -96,9 +96,12 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
   };
   const takeBack = async (at: At, deliveryId: string, qty: string, serials: string[] = []) => {
     const d = await run((ctx) => getDeliveryById(ctx, { id: deliveryId }));
-    const { id } = await run((ctx) => addDeliveryReturn(ctx, { deliveryId, locationId: at.placeId, businessDate: DATE, notes: null,
+    // A serialised unit comes back only into a rejects place (D-036).
+    const locationId = serials.length === 0 ? at.placeId
+      : (await run((ctx) => addPlace(ctx, { code: `L${tag()}`, name: `Rejects ${tag()}`, kind: 'rejected' }))).id;
+    const { id } = await run((ctx) => addDeliveryReturn(ctx, { deliveryId, locationId, businessDate: DATE, notes: null,
       lines: [{ deliveryLineId: d.lines[0]?.id ?? '', qty: q(qty), batches: [{ batchId: at.batchId, qty: q(qty) }], serials }] }));
-    return { id, ...(await run((ctx) => postDeliveryReturnNow(ctx, { id }))) };
+    return { id, locationId, ...(await run((ctx) => postDeliveryReturnNow(ctx, { id }))) };
   };
   // A document's entry, as lines "account debit credit", read as the superuser from the books themselves.
   const entryOf = async (table: string, id: string) => (await su.query<{ line: string }>(`select a.system_key || ' ' || l.debit || ' ' || l.credit
@@ -257,6 +260,10 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       from radcore.units where item_id = $1`, [at.itemId])).rows[0];
     const d = await run((ctx) => getDeliveryById(ctx, { id: sent.id }));
     expect(await unit()).toEqual({ ownership: 'customer', sale: d.lines[0]?.id });
+    // Not straight back into the store it is sold from.
+    expect(await failure(run((ctx) => addDeliveryReturn(ctx, { deliveryId: sent.id, locationId: at.placeId, businessDate: DATE, notes: null,
+      lines: [{ deliveryLineId: d.lines[0]?.id ?? '', qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [serial] }] }))))
+      .toBe('not_a_rejects_place');
     await takeBack(at, sent.id, '1', [serial]);
     expect((await unit())?.ownership).toBe('ours');
   });
@@ -270,7 +277,7 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const back = await takeBack(at, sent.id, '1', [serial]);
     const demo = await run(async (ctx) => (await addPlace(ctx, { code: `L${tag()}`, name: `Demo ${tag()}`, kind: 'demo' })).id);
     await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, transfers: [{ itemId: at.itemId,
-      from: at.placeId, to: demo, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], units: [{ serialNo: serial }] }] }));
+      from: back.locationId, to: demo, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], units: [{ serialNo: serial }] }] }));
     expect(await failure(run((ctx) => cancelDeliveryReturnNow(ctx, { id: back.id, businessDate: DATE, reason: 'Entered by mistake' }))))
       .toBe('units_mismatch');
   });
