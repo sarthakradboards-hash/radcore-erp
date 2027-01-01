@@ -67,7 +67,7 @@ const expectedAfter = <T extends z.ZodType<{ businessDate: string; expectedBy: s
 const orderIn = expectedAfter(orderShape);
 
 // What a draft's save can refuse: its dates (ADR-008 §4), its supplier and items, and its status.
-const DRAFT_ERRORS = ['cost_read_needed', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'unknown_party', 'not_a_supplier', 'currency_needed', 'currency_not_taken', 'unknown_item',
+const DRAFT_ERRORS = ['cost_read_needed', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'unknown_party', 'not_a_supplier', 'currency_needed', 'currency_not_taken', 'rate_too_large', 'unknown_item',
   'item_inactive', 'quantity_too_precise', 'wrong_status'] as const;
 // What placing adds: the tax worked out and stored, the number drawn, and a check that the approved version still holds.
 const PLACE_ERRORS = [...DRAFT_ERRORS, 'no_gst_rate', 'company_profile_incomplete', 'version_changed', 'series_full'] as const;
@@ -105,7 +105,7 @@ export const createPurchaseOrder = sessionContract('POST', '/purchasing/orders',
  */
 export const updatePurchaseOrder = sessionContract('PUT', '/purchasing/orders/:id', 'purchasing:write', {
   input: expectedAfter(orderShape.extend({ id: idString() })), output: z.object({}),
-  errors: [...DRAFT_ERRORS, 'no_gst_rate', 'company_profile_incomplete', 'over_approved', 'fixed_once_placed', 'po_received', 'po_billed', 'currency_fixed'],
+  errors: [...DRAFT_ERRORS, 'no_gst_rate', 'company_profile_incomplete', 'over_approved', 'fixed_once_placed', 'po_received', 'po_billed'],
 });
 /** A draft thrown away: it never had a number, and any request for its approval is closed first. */
 export const deletePurchaseOrder = sessionContract('DELETE', '/purchasing/orders/:id', 'purchasing:write', {

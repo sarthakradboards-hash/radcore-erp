@@ -31,7 +31,7 @@ const flags = (kinds: readonly Kind[] | undefined): Partial<KindFlags> =>
   (kinds === undefined ? {} : Object.fromEntries(PARTY_KINDS.map((k) => [k, kinds.includes(k)])));
 /** A party's own fields, picked by name from what was sent: never the input spread whole, so a caller that skips the
  * contract can't set credit terms or anything else through create or change (the auditor on #180). */
-const OWN = ['name', 'gstin', 'pan', 'composition', 'overseas', 'stateCode', 'phone', 'email', 'addressLine1', 'addressLine2', 'city', 'pincode',
+const OWN = ['name', 'gstin', 'pan', 'composition', 'overseas', 'stateCode', 'country', 'currency', 'phone', 'email', 'addressLine1', 'addressLine2', 'city', 'pincode',
   'shipAddressLine1', 'shipAddressLine2', 'shipCity', 'shipPincode', 'shipStateCode'] as const;
 type Own = Pick<In<typeof createParty>, (typeof OWN)[number]>;
 const own = (p: { [K in keyof Own]?: Own[K] | undefined }): Partial<Own> =>

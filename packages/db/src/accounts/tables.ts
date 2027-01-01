@@ -163,7 +163,7 @@ export const parties = radcoreTable('parties', {
   gstin: text(),
   pan: text(),
   composition: boolean().notNull().default(false),
-  // A supplier abroad of services paid in rupees (ADR-010 §4, RAD-153): every line it bills is reverse charge, as IGST.
+  // A supplier abroad (ADR-010 §4, RAD-153; goods since D-001): every service line it bills is reverse charge, as IGST.
   overseas: boolean().notNull().default(false),
   stateCode: text().notNull(),
   // An overseas supplier's country and the currency it's paid in (D-001); its purchase orders start from the currency.

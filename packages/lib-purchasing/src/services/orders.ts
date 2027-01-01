@@ -51,8 +51,15 @@ function checkCurrency(supplier: { name: string; overseas: boolean }, o: Currenc
 }
 
 /** The lines as they're kept: the rate in rupees, and beside it the rate as ordered where that was another currency. */
-const inRupees = (o: Currency, lines: readonly LineIn[]): LineIn[] => lines.map((l) => (o.fxRate == null ? { ...l, foreignRate: null }
-  : { ...l, rate: unitPriceString().parse(dec(l.rate).times(dec(o.fxRate)).toFixed(6)), foreignRate: l.rate }));
+const inRupees = (o: Currency, lines: readonly LineIn[]): LineIn[] => lines.map((l, n) => {
+  if (o.fxRate == null) return { ...l, foreignRate: null };
+  const rupees = unitPriceString().safeParse(dec(l.rate).times(dec(o.fxRate)).toFixed(6));
+  if (!rupees.success) {
+    throw new AppError('rate_too_large', 'At this rate of exchange a line’s rate in rupees is too large',
+      [{ path: ['lines', n, 'rate'], code: 'rate_too_large', message: 'Too large in rupees' }]);
+  }
+  return { ...l, rate: rupees.data, foreignRate: l.rate };
+});
 
 /** Each line's item exists, is switched on, and its quantity fits its unit (RC-162). */
 async function checkLines(ctx: Ctx, lines: readonly LineIn[]): Promise<void> {
@@ -128,7 +135,8 @@ async function writeTexts(ctx: Ctx, orderId: string, texts: In<typeof createPurc
 }
 
 /** What the approver sees and approves (RAD-38): the supplier, the date and the lines, and their total with GST. */
-type Version = { supplierId: string; businessDate: string; lines: { itemId: string; qty: string; rate: string }[]; total: string | null };
+type Version = { supplierId: string; businessDate: string; lines: { itemId: string; qty: string; rate: string; foreignRate?: string | null }[];
+  total: string | null; currency?: string; fxRate?: string | null };
 
 /** The PO approval's spec (ADR-008 §5): kind purchase-order, under purchasing:approve. Approving places the PO, which
  * checks its date against the year and the period lock, so it declares lockFirst (the architect on RAD-136). */
@@ -145,12 +153,15 @@ export const orderApproval: ApprovalSpec<Version> = {
     // refuses one no longer a draft.
     if (o === undefined) return null;
     if (!ctx.can('purchasing:write', { owner: o.createdBy }) && !ctx.can('purchasing:approve', { owner: o.createdBy })) return null;
-    const lines = (await linesOf(ctx, id)).map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate }));
+    // A rupee order's version names no currency, so one already waiting keeps its hash.
+    const lines = (await linesOf(ctx, id)).map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate,
+      ...(o.currency === null ? {} : { foreignRate: l.foreignRate }) }));
     // It refuses nothing: the approver's queue reads it for every request, and approving re-checks (approved()). A total
     // that can't be worked out now hashes as null, so approving answers version_changed.
     const supplier = await getPartyById(ctx, { id: o.partyId });
     const amounts = await amountsOf(ctx, supplier, o.businessDate, lines).catch(() => null);
-    return { supplierId: o.partyId, businessDate: o.businessDate, lines, total: amounts?.totals.total ?? null };
+    return { supplierId: o.partyId, businessDate: o.businessDate, lines, total: amounts?.totals.total ?? null,
+      ...(o.currency === null ? {} : { currency: o.currency, fxRate: o.fxRate }) };
   },
   async about(ctx, rows) {
     const made = await purchasingTx(ctx).select({ id: purchaseOrders.id, owner: purchaseOrders.createdBy }).from(purchaseOrders)
@@ -284,20 +295,17 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updatePu
     await writeTexts(ctx, id, input.texts, input.lines.length);
     return {};
   }
-  // A placed PO keeps its supplier and date: its number and any approval were given for them (the auditor on #333).
-  if (input.supplierId !== o.partyId || input.businessDate !== o.businessDate) {
-    throw new AppError('fixed_once_placed', 'A placed purchase order keeps its supplier and date: close it short and raise another',
-      [{ path: [input.supplierId !== o.partyId ? 'supplierId' : 'businessDate'], code: 'fixed_once_placed', message: 'This can’t change once placed' }]);
+  // A placed PO keeps its supplier, date, currency and rate of exchange: its number and any approval were given for them
+  // (the auditor on #333), and goods already in were valued at that rate (D-001).
+  const sameRate = input.fxRate == null ? o.fxRate === null : o.fxRate !== null && dec(input.fxRate).eq(dec(o.fxRate));
+  const changed = input.supplierId !== o.partyId ? 'supplierId' : input.businessDate !== o.businessDate ? 'businessDate'
+    : (input.currency ?? null) !== o.currency ? 'currency' : sameRate ? null : 'fxRate';
+  if (changed !== null) {
+    throw new AppError('fixed_once_placed', 'A placed purchase order keeps its supplier, date, currency and rate: close it short and raise another',
+      [{ path: [changed], code: 'fixed_once_placed', message: 'This can’t change once placed' }]);
   }
   // No line below what has come in against it, nor a line receipts name removed or turned into another item (po_received).
   await checkReceived(ctx, id, input.lines);
-  // Goods already valued at the rate mustn't end up beside an order that says another (D-001).
-  const sameRate = (input.currency ?? null) === o.currency
-    && (input.fxRate == null ? o.fxRate === null : o.fxRate !== null && dec(input.fxRate).eq(dec(o.fxRate)));
-  if (!sameRate && [...(await receivedOf(ctx, (await linesOf(ctx, id)).map((l) => l.id), { drafts: false })).values()].some((q) => q.gt(0))) {
-    throw new AppError('currency_fixed', 'Goods have come in at this rate, so the order’s currency and rate stay: close it short and raise another',
-      [{ path: ['fxRate'], code: 'currency_fixed', message: 'This can’t change once goods are in' }]);
-  }
   const supplier = await buyingFrom(ctx, o.partyId);
   checkCurrency(supplier, input);
   const lines = inRupees(input, input.lines);

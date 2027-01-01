@@ -166,6 +166,7 @@ export function PoForm({ labelledBy, initial, supplier, placed = false, submit, 
           <dl className="admin-facts">
             <dt>{t('purchases.order.supplier')}</dt><dd>{supplier?.name}</dd>
             <dt>{t('purchases.order.date')}</dt><dd>{formatDate(initial.businessDate)}</dd>
+            {initial.currency === '' ? null : <><dt>{t('purchases.order.currency')}</dt><dd>{t('purchases.order.rateOf', { currency: initial.currency, rate: initial.fxRate })}</dd></>}
           </dl>
         </>
       ) : (
@@ -173,9 +174,9 @@ export function PoForm({ labelledBy, initial, supplier, placed = false, submit, 
           <PickedField name="supplierId" label={t('purchases.order.supplier')} hint={t('purchases.order.supplier.hint')} initial={supplier ?? null}
             useSearch={useSuppliers} optionLabel={(p) => p.name} masters={supplierMasters} />
           <TextField name="businessDate" label={t('purchases.order.date')} type="date" />
+          <Currency />
         </>
       )}
-      <Currency />
       <TextField name="expectedBy" label={t('purchases.order.expectedBy')} hint={t('purchases.order.expectedBy.hint')} type="date" />
       <TextAreaField name="notes" label={t('purchases.order.notes')} />
       <Lines />

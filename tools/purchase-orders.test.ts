@@ -3,7 +3,7 @@
 // purchasing:approve, which places it. A placed PO keeps its supplier and date, and isn't raised past what was approved
 // or its placer's limit. Each test makes its own supplier, item and role, so the shuffled order doesn't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addParty, openFinancialYear } from '@radcore/lib-accounts';
+import { addParty, changeParty, getPartyById, openFinancialYear } from '@radcore/lib-accounts';
 import { PURCHASE_ORDER_STATUSES, STATE_TRANSITIONS, gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -138,7 +138,7 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     const page = JSON.stringify(purchaseOrderPrint.layout(await run((ctx) => purchaseOrderPrint.read(ctx, placed.id), buyer), 'a4'));
     for (const there of ['USD 100.00', 'USD 200.00', 'China']) expect(page).toContain(there);
     for (const never of ['₹', '16,700', '8,350', '83.5', 'GST ']) expect(page).not.toContain(never);
-    // Once goods are in, the rate stays (currency_fixed).
+    // Placed, its currency and rate stay (fixed_once_placed).
     const storekeeper = await newUser([...KEYS, 'inward:write', 'inward:qc'], await role());
     const places = await run(async (ctx) => ({ stores: (await addPlace(ctx, { code: `S${tag()}`, name: `Stores ${tag()}`, kind: 'stores' })).id,
       rejects: (await addPlace(ctx, { code: `R${tag()}`, name: `Rejected ${tag()}`, kind: 'rejected' })).id }));
@@ -150,8 +150,29 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
       rejected: quantityString().parse('0') }], rejectReason: null, serials: [] }] }), storekeeper);
     const again = (fxRate: string) => run((ctx) => changeOrder(ctx, { id: placed.id, supplierId: abroad, businessDate: DATE, expectedBy: null,
       notes: null, currency: 'USD', fxRate, lines: [{ itemId: at.itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('100') }] }), buyer);
-    expect(await code(again('80'))).toBe('currency_fixed');
+    expect(await code(again('80'))).toBe('fixed_once_placed');
     expect(await code(again('83.500'))).toBe('ok');
+    // The party keeps its country and currency, and loses them when unticked as overseas.
+    const where = async () => { const p = await run((ctx) => getPartyById(ctx, { id: abroad })); return [p.country, p.currency]; };
+    expect(await where()).toEqual(['China', 'USD']);
+    await run((ctx) => changeParty(ctx, { id: abroad, country: 'Japan', currency: 'JPY' }));
+    expect(await where()).toEqual(['Japan', 'JPY']);
+    await run((ctx) => changeParty(ctx, { id: abroad, overseas: false, stateCode: '27' }));
+    expect(await where()).toEqual([null, null]);
+  });
+
+  // D-001: what is approved is the dollars as much as the rupees.
+  it('refuses an approval once a foreign order’s amounts change under the same rupees', async () => {
+    const at = await setup();
+    const { id: abroad } = await run((ctx) => addParty(ctx, { name: `Cells abroad ${tag()}`, kinds: ['supplier'], gstin: null, pan: null,
+      composition: false, overseas: true, stateCode: '96', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null }));
+    const maker = await placer('0');
+    const order = (rate: string, fxRate: string) => ({ supplierId: abroad, businessDate: DATE, expectedBy: null, notes: null,
+      currency: 'USD', fxRate, lines: [{ itemId: at.itemId, qty: quantityString().parse('1'), rate: unitPriceString().parse(rate) }] });
+    const { id } = await run((ctx) => addOrder(ctx, order('100', '83.5')), maker);
+    const asked = await run((ctx) => placeOrder(ctx, { id }), maker);
+    await run((ctx) => changeOrder(ctx, { id, ...order('1000', '8.35') }), maker);
+    expect(await code(approve(asked, await approver()))).toBe('version_changed');
   });
 
   // RAD-267: a supplier that can't charge GST has its order at the goods' own value, on the draft, against the placer's
