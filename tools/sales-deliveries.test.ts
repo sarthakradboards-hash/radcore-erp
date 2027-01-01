@@ -6,7 +6,7 @@
 // serialised unit leaves with its `delivered` event and comes back with `delivery_returned`. Each test makes its own
 // party, item and place, so the shuffled order doesn't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
+import { addParty, openFinancialYear, profitByBill, setCreditTerms } from '@radcore/lib-accounts';
 import { dateString, dec, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, saveSetting, Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -15,7 +15,7 @@ import {
   addDelivery, changeDelivery, addDeliveryReturn, addInvoice, postInvoiceNow, listDeliveryReturnsPage,
   addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride,
   cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride, askOrderOverride,
-  orderOverride, cancelInvoiceNow, dropDelivery, addCreditNote, askCreditNoteApproval, askUnitSwap,
+  orderOverride, cancelInvoiceNow, dropDelivery, addCreditNote, askCreditNoteApproval, askUnitSwap, salesBy,
   creditNoteApprovalSpec, getInvoiceById, unitSwapSpec,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow, salesDraftCounts,
 } from '@radcore/lib-sales';
@@ -35,7 +35,7 @@ const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'deliveries:cance
   'cost:read', 'gst:write', 'invoices:write', 'invoices:cancel', 'credit_notes:write'];
 const person = (ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope });
 /** Posts invoices dated before today, which a person who isn't the Owner can't (D-089). */
-const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: [...KEYS, 'invoices:cancel'] };
+const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: [...KEYS, 'invoices:cancel', 'reports:read'] };
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 
@@ -358,6 +358,21 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       expect(await failure(ask(a, b))).toBe('swap_pending');
       const first = await swap(a, b, waiting);
       expect(await entryOf('unit_swaps', first)).toEqual(['stock 30.00 0.00', 'stock 0.00 32.00', 'cogs 2.00 0.00']);
+      // The sales report counts the correction's cost as profit by bill does (D-094, D-105).
+      const [reported, billed] = await run(async (ctx) => {
+        const dates = { from: DATE, to: today() };
+        const rows = await Promise.all((['product', 'store'] as const).map(async (by) =>
+          (await salesBy(ctx, { by, ...dates })).rows.find((r) => r.key === (by === 'product' ? at.itemId : at.placeId))));
+        let profit = dec('0');
+        let after: string | null = null;
+        do {
+          const page: Awaited<ReturnType<typeof profitByBill>> = await profitByBill(ctx, { filter: dates, limit: 200, ...(after === null ? {} : { after }) });
+          for (const b of page.items) if (b.partyId === at.partyId) profit = profit.plus(dec(b.profit as string));
+          after = page.next;
+        } while (after !== null);
+        return [rows.map((r) => [r?.cost, r?.profit]), profit.toFixed(2)];
+      }, SYSTEM);
+      expect([reported, billed]).toEqual([[['32.00', '18.00'], ['32.00', '18.00']], '18.00']);
       expect((await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.serials).toEqual([b]);
       expect(await failure(ask(a, b))).toBe('not_on_source');
       // A second swap on the same line, and back again.
