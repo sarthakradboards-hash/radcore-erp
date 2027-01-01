@@ -8,11 +8,17 @@ import type { Ctx } from '../ctx.ts';
 /** A table row: its cells, or one text across the whole width (a document's section or note, RAD-228). */
 export type PrintRow = readonly string[] | { span: string; bold?: boolean };
 
-/** A run of 30 letters with no space is broken there, between whole letters (a Hindi conjunct and its vowel signs stay
+/** A run of 30 letters with no space is broken there, between whole letters (a Hindi or Kannada conjunct and its vowel signs stay
  * together): the PDF library doesn't break inside a word, so a 500-character one ran off the page (e2e-2 on #736). */
 const letters = new Intl.Segmenter();
-const unbroken = (text: string) => text.replace(/\S{30,}/gu, (word) => [...letters.segment(word)].reduce((out, { segment }, i) =>
-  `${out}${i > 0 && i % 30 === 0 ? '\n' : ''}${segment}`, ''));
+/** A word's letters. Segmenter ends a Kannada one at its virama (್), so a conjunct is put back together. */
+const lettersOf = (word: string) => [...letters.segment(word)].reduce<string[]>((all, { segment }) => {
+  if (all.at(-1)?.endsWith('\u0ccd')) all[all.length - 1] += segment;
+  else all.push(segment);
+  return all;
+}, []);
+const unbroken = (text: string) => text.replace(/\S{30,}/gu, (word) => lettersOf(word).reduce((out, letter, i) =>
+  `${out}${i > 0 && i % 30 === 0 ? '\n' : ''}${letter}`, ''));
 
 /** Item rows with a document's sections and notes among them: each text after item line `afterLine` (0: first), in order. */
 export function rowsWithTexts<L>(lines: readonly L[], texts: readonly { afterLine: number; kind: string; text: string }[],

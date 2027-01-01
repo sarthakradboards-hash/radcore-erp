@@ -11,12 +11,12 @@ import {
 import { addDays, type In, indiaTimeToMoment, maskOf, normaliseEmail, type Out } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, found, holdsKey, isoMoment, type JobContract, listScope, MOMENT_PAGE_KEY, notify, pageRows, peopleHolding,
-  principalId, principalsOf, refuseIfOptedOut, roleOf, today,
+  principalId, principalsOf, refuseIfOptedOut, roleOf, today, refuseStale,
 } from '@radcore/lib-platform';
 import { and, asc, count, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
-  assignLead, followUpLead, getLeadCounts, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
+  assignLead, followUpLead, getHeldLeads, getLeadCounts, handOverLeads, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
 } from '../contract.ts';
 import { leadNotice, noteOwner } from './leads.ts';
 import { fillReply } from './reply-rules.ts';
@@ -33,7 +33,7 @@ export async function listLeadsPage(ctx: Ctx, input: In<typeof listLeads>): Prom
   const rows = await crmTx(ctx).select({ id: leads.id, name: leads.name, phone: leads.phone, stage: leads.stage, owner: leads.owner,
     followUpOn: leads.followUpOn, value: leads.value, score: leads.score, lastEnquiryAt: leads.lastEnquiryAt }).from(leads).where(and(
     f.stage === undefined ? undefined : eq(leads.stage, f.stage),
-    f.owner === undefined ? undefined : f.owner === 'none' ? isNull(leads.owner) : eq(leads.owner, me),
+    f.owner === undefined ? undefined : f.owner === 'none' ? isNull(leads.owner) : eq(leads.owner, f.owner === 'me' ? me : `user:${f.owner}`),
     f.followUpBy === undefined ? undefined : lte(leads.followUpOn, f.followUpBy),
     unownedToo(ctx, listScope(ctx, 'leads:read', leads.owner)),
     after([leads.lastEnquiryAt, leads.id], key && [key.at, key.id], 'desc'),
@@ -76,17 +76,20 @@ const unownedToo = (ctx: Ctx, scope: SQL | undefined) =>
 async function leadFor(ctx: Ctx, id: string) {
   const tx = crmTx(ctx);
   const seen = await found(tx.select({ owner: leads.owner }).from(leads).where(eq(leads.id, id)), 'There is no such lead');
+  // `readAt` is the row's last write before this request's own: taking an unowned lead writes it.
+  let readAt: Date | undefined;
   if (seen.owner === null && !ctx.can('leads:write', { owner: '' })) {
     if (ctx.principal.kind !== 'user' || !ctx.can('leads:unassigned')) throw new AppError('not_found', 'There is no such lead');
-    const [taken] = await tx.update(leads).set({ owner: principalId(ctx.principal), followUpToldOn: null })
-      .where(and(eq(leads.id, id), isNull(leads.owner))).returning({ id: leads.id });
-    if (taken === undefined) throw new AppError('lead_taken', 'Someone else has just taken this lead');
+    const [free] = await tx.select({ updatedAt: leads.updatedAt }).from(leads).where(and(eq(leads.id, id), isNull(leads.owner))).for('update');
+    if (free === undefined) throw new AppError('lead_taken', 'Someone else has just taken this lead');
+    readAt = free.updatedAt;
+    await tx.update(leads).set({ owner: principalId(ctx.principal), followUpToldOn: null }).where(eq(leads.id, id));
     await noteOwner(ctx, id, principalId(ctx.principal));
   }
   const lead = await found(tx.select({ name: leads.name, phone: leads.phone, email: leads.email, partyId: leads.partyId, owner: leads.owner, stage: leads.stage, followUpOn: leads.followUpOn,
-    planId: leads.planId, planStep: leads.planStep }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
+    planId: leads.planId, planStep: leads.planStep, updatedAt: leads.updatedAt }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
   ctx.see('leads:write', { owner: lead.owner ?? '' });
-  return lead;
+  return { ...lead, updatedAt: readAt ?? lead.updatedAt };
 }
 
 /** A lead about to be quoted (RAD-229; lib-sales calls these two, no route): locked, and one the person may change, so
@@ -109,8 +112,9 @@ function notPast(field: 'followUpOn' | 'nextOn', day: string | null | undefined,
 const wrongStage = () => new AppError('wrong_stage', 'Move the lead back into the pipeline first');
 
 /** PATCH /leads/:id (leads:write). */
-export async function updateLeadDetails(ctx: Ctx, { id, email, ...rest }: In<typeof updateLead>): Promise<Out<typeof updateLead>> {
+export async function updateLeadDetails(ctx: Ctx, { id, version, email, ...rest }: In<typeof updateLead>): Promise<Out<typeof updateLead>> {
   const lead = await leadFor(ctx, id);
+  refuseStale(version, lead.updatedAt);
   notPast('followUpOn', rest.followUpOn, lead.followUpOn);
   const set = Object.fromEntries(Object.entries({ ...rest, email: email === null || email === undefined ? email : normaliseEmail(email) })
     .filter(([, v]) => v !== undefined));
@@ -192,9 +196,39 @@ export async function quickReplyText(ctx: Ctx, { id, replyId }: In<typeof quickR
 /** GET /leads/holders (leads:write at `all`): the people a lead may be handed to, as assignLeadOwner accepts them. */
 export async function leadHolders(ctx: Ctx): Promise<Out<typeof listLeadHolders>> {
   if (!ctx.can('leads:write', { owner: '' })) throw new AppError('forbidden', 'Only someone who works every lead may hand one on');
-  const held = await crmTx(ctx).select({ owner: leads.owner, n: count() }).from(leads)
-    .where(and(ne(leads.stage, 'converted'), ne(leads.stage, 'lost'))).groupBy(leads.owner);
-  return { items: (await peopleHolding(ctx, 'leads:read')).map((p) => ({ ...p, openLeads: held.find((h) => h.owner === `user:${p.id}`)?.n ?? 0 })) };
+  return { items: await peopleHolding(ctx, 'leads:read') };
+}
+
+const openLeadsOf = (owner: string) => and(eq(leads.owner, `user:${owner}`), ne(leads.stage, 'converted'), ne(leads.stage, 'lost'));
+
+/** GET /leads/held/:owner (leads:write at `all`): the open leads a person owns, whatever their role is today. */
+export async function heldLeads(ctx: Ctx, { owner }: In<typeof getHeldLeads>): Promise<Out<typeof getHeldLeads>> {
+  if (!ctx.can('leads:write', { owner: '' })) throw new AppError('forbidden', 'Only someone who works every lead may hand one on');
+  const [row] = await crmTx(ctx).select({ n: count() }).from(leads).where(openLeadsOf(owner));
+  return { open: row?.n ?? 0 };
+}
+
+/** POST /leads/held/:owner (leads:write at `all`): all of them to one person, or back to no one. */
+export async function handOver(ctx: Ctx, { owner, to }: In<typeof handOverLeads>): Promise<Out<typeof handOverLeads>> {
+  if (!ctx.can('leads:write', { owner: '' })) throw new AppError('forbidden', 'Only someone who works every lead may hand one on');
+  if (to === owner) return {};
+  if (to !== null) await mayOwn(ctx, to, 'to');
+  const next = to === null ? null : `user:${to}`;
+  const moved = await crmTx(ctx).update(leads).set({ owner: next, followUpToldOn: null }).where(openLeadsOf(owner)).returning({ id: leads.id });
+  await noteOwner(ctx, moved.map((l) => l.id), next);
+  return {};
+}
+
+/** Refuses a new owner who doesn't exist or can't see leads. */
+async function mayOwn(ctx: Ctx, owner: string, field = 'owner'): Promise<void> {
+  if (await roleOf(ctx, `user:${owner}`) === undefined) {
+    throw new AppError('unknown_person', 'There is no such person', [{ path: [field], code: 'unknown', message: 'Choose a person' }]);
+  }
+  // A lead handed to someone who can't see leads would be lost to them and to their bell (the architect on #262).
+  if (await holdsKey(ctx, owner, 'leads:read') !== true) {
+    throw new AppError('owner_cannot_see_leads', 'That person can’t see leads', [{ path: [field], code: 'owner_cannot_see_leads',
+      message: 'Choose someone whose account is active and whose role sees leads' }]);
+  }
 }
 
 /** POST /leads/:id/owner (leads:write at `all`): hands a lead to an active person whose role sees leads, or back to no
@@ -204,16 +238,7 @@ export async function assignLeadOwner(ctx: Ctx, { id, owner }: In<typeof assignL
   const tx = crmTx(ctx);
   const was = await found(tx.select({ owner: leads.owner }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
   const to = owner === null ? null : `user:${owner}`;
-  if (owner !== null) {
-    if (await roleOf(ctx, to ?? '') === undefined) {
-      throw new AppError('unknown_person', 'There is no such person', [{ path: ['owner'], code: 'unknown', message: 'Choose a person' }]);
-    }
-    // A lead handed to someone who can't see leads would be lost to them and to their bell (the architect on #262).
-    if (await holdsKey(ctx, owner, 'leads:read') !== true) {
-      throw new AppError('owner_cannot_see_leads', 'That person can’t see leads', [{ path: ['owner'], code: 'owner_cannot_see_leads',
-        message: 'Choose someone whose account is active and whose role sees leads' }]);
-    }
-  }
+  if (owner !== null) await mayOwn(ctx, owner);
   await tx.update(leads).set({ owner: to, followUpToldOn: null }).where(eq(leads.id, id));
   if (to !== was.owner) await noteOwner(ctx, id, to);
   return {};

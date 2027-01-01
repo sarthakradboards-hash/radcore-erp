@@ -7,7 +7,7 @@ import { indiaDate } from '@radcore/lib-common';
 import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { inMore } from './more.ts';
-import { stateFor } from './people.ts';
+import { seedPerson, stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
 test.use({ storageState: stateFor('admin') });
@@ -248,4 +248,48 @@ test('a quotation made meanwhile is never called saved, and the typed lines stay
   await expect(page.getByRole('alert').filter({ hasText: 'Not saved' })).toBeVisible();
   await expect(line.getByLabel('Rate')).toHaveValue('41000');
   await expect(page.getByRole('link', { name: 'Open that quotation' })).toBeVisible();
+});
+
+test('D-080: deactivating a person hands their open leads to the one chosen', async ({ page }) => {
+  const leaver = await seedPerson('admin', { name: `E2E Leaver ${u}` });
+  const taker = await seedPerson('admin', { name: `E2E Taker ${u}` });
+  const name = `CRM held ${u}`;
+  const { id } = await api<{ id: string }>(page.request, '/leads', { phone: phone(), name, source: 'manual' });
+  await api(page.request, `/leads/${id}/owner`, { owner: leaver.id });
+
+  await page.goto('/admin/users');
+  await page.getByLabel(/^Search by name/).fill(leaver.name);
+  await btn(page, 'Show').click();
+  await btn(page, `Actions for ${leaver.name}`).click();
+  await page.getByRole('menuitem', { name: 'Deactivate' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Open leads they hold: 1.');
+  await dialog.getByLabel('Hand them all to').selectOption(taker.id);
+  await dialog.getByLabel('Reason').fill('Left the team');
+  await narrow(page);
+  await dialog.getByRole('button', { name: 'Deactivate', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+
+  await page.goto(`/crm/leads?owner=${taker.id}`);
+  await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+  await expect(btn(page, 'One person’s')).toHaveAttribute('aria-pressed', 'true');
+  await btn(page, 'All I can see').click();
+  await expect(page).toHaveURL(/\/crm\/leads$/);
+  await expect(btn(page, 'One person’s')).toHaveCount(0);
+});
+
+// D-086: the Edit window sends the version it was filled from, so a save over someone else's change is refused.
+test('a lead changed after its Edit window opened is not saved over', async ({ page, pageProblems }) => {
+  await quickAdd(page, phone(), `CRM stale ${u}`);
+  const id = new URL(page.url()).pathname.split('/').at(-1)!;
+  await inMore(page, 'Edit details');
+  const dialog = page.getByRole('dialog', { name: 'Edit details' });
+  await dialog.getByLabel('Notes').fill('typed in the window');
+  const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
+  const res = await page.request.patch(`/api/leads/${id}`, { data: { notes: 'changed meanwhile' }, headers: { 'idempotency-key': randomUUID(), origin } });
+  expect(res.status(), await res.text()).toBe(200);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Someone changed this lead after you opened it.');
+  await expect(dialog.getByLabel('Notes')).toHaveValue('typed in the window');
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: PATCH .*\/leads\/[0-9a-f-]{36}$/)]);
 });
