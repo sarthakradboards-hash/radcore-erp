@@ -9,9 +9,10 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import { addDelivery, addOrder, cancelDeliveryNow, confirmOrderNow, jobBill } from '@radcore/lib-sales';
 import { addAdjustment, addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { owners } from './owner-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -27,6 +28,7 @@ const r = (s: string) => unitPriceString().parse(s);
 describe.skipIf(!url || !superUrl)('a service job’s bill', () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
   const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  beforeAll(() => owners(su, staff));
   const db = createDatabase(pool);
   afterAll(async () => {
     await pool.end();

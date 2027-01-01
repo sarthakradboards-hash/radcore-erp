@@ -18,7 +18,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/accounts/expense-categories', '/accounts/expenses', '/accounts/expenses/[id]', '/accounts/expenses/[id]/edit', '/accounts/expenses/approvals', '/accounts/expenses/new',
   '/accounts/gst/gstr1',
   '/accounts/gst/filings', '/accounts/gst/filings/approvals',
-  '/accounts/reports/cash-book', '/accounts/reports/hsn-summary', '/accounts/reports/profit', '/accounts/reports/stock-valuation',
+  '/accounts/reports/cash-book', '/accounts/reports/hsn-summary', '/accounts/reports/profit', '/accounts/reports/purchase-register', '/accounts/reports/sales', '/accounts/reports/stock-valuation',
   '/accounts/gst/gstr3b',
   '/accounts/tds',
   '/accounts/tds/rates',

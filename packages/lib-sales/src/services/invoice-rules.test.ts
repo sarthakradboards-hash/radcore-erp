@@ -40,9 +40,12 @@ describe('checkInvoiceDate', () => {
   });
   it('refuses a date past the lag after its earliest delivery', () => {
     expect(outcome(() => checkInvoiceDate('2026-06-08', ['2026-06-07', '2026-06-05'], 2))).toBe(
-      'invoice_too_late: This invoice is too long after the goods left / businessDate too_late Its earliest delivery is dated 05-06-2026: invoice it by 07-06-2026');
+      'invoice_too_late: These goods left on 07-06-2026, so the invoice must carry that date, and only the Owner can date it back. Save it as a draft and ask the Owner to post it. / businessDate too_late These goods left on 07-06-2026, so the invoice must carry that date, and only the Owner can date it back. Save it as a draft and ask the Owner to post it.');
     expect(outcome(() => checkInvoiceDate('2026-06-06', ['2026-06-05'], 0))).toBe(
-      'invoice_too_late: This invoice is too long after the goods left / businessDate too_late Its earliest delivery is dated 05-06-2026: invoice it by 05-06-2026');
+      'invoice_too_late: These goods left on 05-06-2026, so the invoice must carry that date, and only the Owner can date it back. Save it as a draft and ask the Owner to post it. / businessDate too_late These goods left on 05-06-2026, so the invoice must carry that date, and only the Owner can date it back. Save it as a draft and ask the Owner to post it.');
+  });
+  it('says deliveries of two days can’t share an invoice, even for the Owner', () => {
+    expect(outcome(() => checkInvoiceDate('2026-06-07', ['2026-06-07', '2026-06-05'], 0, true))).toContain('These deliveries left on different days');
   });
 });
 

@@ -37,6 +37,10 @@ describe('the audit trail\u2019s words', () => {
   });
 });
 
+it('writes a foreign rate with no rupee sign (D-001)', () => {
+  expect(auditValue('purchase_order_lines', 'foreign_rate', 12.5)).toBe('12.50');
+});
+
 it('says a redacted value as "Hidden", not the stored word (RAD-277)', () => {
   expect([auditValue('parties', 'phone', '[redacted]'), columnName('ship_address_line1')]).toEqual(['Hidden', 'Shipping address']);
 });

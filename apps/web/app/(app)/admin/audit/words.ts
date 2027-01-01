@@ -27,7 +27,7 @@ const MONEY = names('accepted_value adjustment advance_recovered amount applied_
   + 'outstanding overdue override_after owed paid_online per_month pf_admin pf_edli pf_employee pf_epf pf_eps pt rcm_cgst rcm_igst '
   + 'rcm_sgst refund_amount rejected_value round_off sgst shop_total signed_amount single_limit stated_total tax taxable tds total '
   + 'unbilled_value used_value value wage_ceiling wage_limit yearly_limit');
-const PRICE = names('charge_rate list_rate purchase_price rate');
+const PRICE = names('charge_rate foreign_rate list_rate purchase_price rate');
 const PERCENT = names('admin_rate discount_percent edli_rate employee_rate employer_eps_rate employer_epf_rate employer_rate '
   + 'gst_rate max_percent rate_no_pan');
 // An agent's `figure` is a percentage on that basis, but the trail holds it as [redacted], so it is never written.
@@ -119,6 +119,8 @@ export function auditValue(table: string, column: string, v: unknown): string | 
   if (typeof v === 'number') {
     const kind = kindOf(table, column);
     if (kind === 'money') return formatMoney(String(v));
+    // A rate as ordered is in the supplier's currency, not rupees (D-001): no sign.
+    if (column === 'foreign_rate') return asPrice(String(v));
     // A unit price keeps a third paisa place when it has one, which money's two places would round away.
     if (kind === 'price') return dec(String(v)).decimalPlaces() <= 2 ? formatMoney(String(v)) : `₹${asPrice(String(v))}`;
     return kind === 'percent' ? `${asWritten(String(v))}%` : String(v);

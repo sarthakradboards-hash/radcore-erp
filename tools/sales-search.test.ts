@@ -10,8 +10,9 @@ import {
   listDeliveriesPage, listDeliveryReturnsPage, listToInvoicePage, postInvoiceNow,
 } from '@radcore/lib-sales';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { postedDelivery } from './delivered-fixture.ts';
+import { owners } from './owner-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -31,6 +32,7 @@ it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
 describe.skipIf(!url || !superUrl)('searching the sales lists', { timeout: 120_000 }, () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
   const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  beforeAll(() => owners(su, staff));
   const db = createDatabase(pool);
   afterAll(async () => {
     await pool.end();

@@ -10,10 +10,11 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import { checkBooks } from '@radcore/lib-service';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addInvoice, postInvoiceNow } from '@radcore/lib-sales';
 import { postedDelivery } from './delivered-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { owners } from './owner-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -35,6 +36,7 @@ it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
 describe.skipIf(!url || !superUrl)('the books check', { timeout: 30_000 }, () => {
   const pool = new pg.Pool({ connectionString: url, max: 2 });
   const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  beforeAll(() => owners(su, seller));
   const db = createDatabase(pool);
   afterAll(async () => {
     await pool.end();
