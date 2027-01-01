@@ -1,4 +1,5 @@
 // Test round only (#1219): the small leftovers, on real rows where there are any. Made-up data.
+import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, test } from './fixtures.ts';
@@ -46,7 +47,7 @@ test('a delivery with an override waiting does not offer to ask again', async ({
     await page.goto(`/sales/deliveries/${dn}`); const open = () => page.locator('.page-head').getByRole('button', { name: 'Validate' }).click(), dialog = page.getByRole('dialog'); const post = () => dialog.getByRole('button', { name: 'Validate', exact: true }).click();
     await open(); await post(); const ask = dialog.getByRole('button', { name: 'Ask for an override' }); await expect(ask).toBeVisible(); await ask.click(); await expect(dialog).toHaveCount(0);
     for (const fresh of [false, true]) { if (fresh) await page.reload(); await open(); await post(); await expect(dialog.getByText(/^An override has been asked for/)).toBeVisible(); await expect(ask).toHaveCount(0); say(`waiting, ${fresh ? 'opened afresh' : 'same page'}`, await dialog.innerText()); if (fresh) { await look(page, 'override', '[role="dialog"]'); await bothThemes(page); } await dialog.getByRole('button', { name: 'Cancel' }).first().click(); await expect(dialog).toHaveCount(0); }
-  } finally { await limit('1000000.00'); }
+  } finally { await limit('1000000.00'); await behind(browser, baseURL!, async (r) => { await r.delete(`/api/sales/deliveries/${dn}`, { headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL!).origin }, data: { id: dn } }).then((x) => say('draft thrown away', x.status())); }); }
 });
 
 test('a job with no checklist has no Save checklist; one with a checklist has', async ({ page, browser, baseURL }) => {
@@ -96,7 +97,7 @@ test('booked units in two conditions: one condition starts ticked', async ({ pag
 
 test('a very long name on the walk-in choice and in a notice does not push the screen', async ({ page, browser, baseURL }) => {
   const long = `${LONG} ${'Kalyanasundaramvenkataraghavanenterprises'.repeat(2)} ${r6}`.slice(0, 190); const number = `98${String(Date.now()).slice(-8)}`, id = await behind(browser, baseURL!, async (r) => { let last = ''; for (const n of ['A', 'B']) last = (await call<{ id: string }>(r, 'post', '/parties', { name: `${n}${long}`, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: number, email: null, addressLine1: 'Road', addressLine2: null, city: 'Pune', pincode: '411001' })).id; return last; });
-  for (const [name, path] of [['long-party', `/admin/parties/${id}`], ['long-bill', `/sales/quick-bill?party=${id}`], ['long-walk-in', '/crm/walk-in']] as const) { await page.goto(path); await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(800); if (name === 'long-walk-in') { await main(page).locator('[name="phone"]').fill(number); await page.keyboard.press('Enter'); await expect(main(page).locator('.kit-radio').filter({ hasText: 'Kalyanasundaram' }).first()).toBeVisible(); await page.waitForTimeout(1500); say('walk-in', (await main(page).innerText()).slice(0, 400)); } await look(page, name, '#main', [390, 320]); }
+  for (const [name, path] of [['long-party', `/admin/parties/${id}`], ['long-bill', `/sales/quick-bill?party=${id}`], ['long-walk-in', '/crm/walk-in']] as const) { await page.goto(path); await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(800); if (name === 'long-walk-in') { await main(page).locator('[name="phone"]').fill(number); await page.keyboard.press('Tab'); await expect(main(page).locator('.kit-radio').filter({ hasText: 'Kalyanasundaram' }).first()).toBeVisible(); await page.waitForTimeout(1500); expect(new URL(page.url()).pathname, 'still on the walk-in page').toBe('/crm/walk-in'); say('walk-in', (await main(page).innerText()).slice(0, 400)); } await look(page, name, '#main', [390, 320]); }
 });
 
 test('quick bill with ten lines: the page is no longer than with one', async ({ page, browser, baseURL }) => {
@@ -111,4 +112,33 @@ test('quick bill with ten lines: the page is no longer than with one', async ({ 
   await page.waitForTimeout(800); const ten = await measure(); say('ten lines', ten); await page.evaluate(() => scrollTo(0, 0)); await shot(page, 'ten-lines-1366', true);
   expect(ten.body[1]!, 'the lines scroll inside the panel').toBeGreaterThan(ten.body[0]!); expect.soft(ten.page, 'the page grew with the lines').toBeLessThanOrEqual(one!.page + 1); expect.soft(ten.panel).toBeLessThanOrEqual(one!.panel + 1);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); expect.soft(wide).toBeLessThanOrEqual(0);
+});
+
+for (const kind of ['order', 'delivery'] as const) test(`a waiting ${kind} is edited, asked again and approved`, async ({ page, browser, baseURL }) => {
+  const word = kind === 'order' ? 'Confirm' : 'Validate', list = kind === 'order' ? 'Order overrides' : 'Delivery overrides', api = `sales-${kind}-override`;
+  const limit = (creditLimit: string) => behind(browser, baseURL!, (r) => call(r, 'put', `/parties/${ids.buyer}/credit`, { id: ids.buyer, creditDays: 30, creditLimit, reason: 'E2E: terms' }));
+  const batch = await batchId(item('plain').id, 'B1');
+  const id = await behind(browser, baseURL!, async (r) => kind === 'delivery' ? draftDelivery(r, [{ itemId: item('plain').id, qty: '2', batch }])
+    : (await call<{ id: string }>(r, 'post', '/sales/orders', { partyId: ids.buyer, businessDate: today, notes: null, lines: [{ itemId: item('plain').id, qty: '2', rate: '100.00', discountPercent: '0' }] })).id); await limit('1.00');
+  const o = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! }), owner = await o.newPage();
+  try {
+    const url = `/sales/${kind === 'order' ? 'orders' : 'deliveries'}/${id}`, head = page.locator('.page-head'), dialog = page.getByRole('dialog'), act = head.getByRole('button', { name: word, exact: true }), again = dialog.getByRole('button', { name: 'Ask for an override' });
+    const tryIt = async () => { await act.click(); await dialog.getByRole('button', { name: word, exact: true }).click(); };
+    const ask = async () => { await tryIt(); await expect(again).toBeVisible(); await again.click(); await expect(dialog).toHaveCount(0); };
+    // While it waits an order takes Confirm away and says so; a delivery keeps Validate and says so in its dialog.
+    const waits = async (when: string) => { if (kind === 'order') { await expect(main(page).getByText(/^An override has been asked for/)).toBeVisible(); await expect(act).toHaveCount(0); } else { await tryIt(); await expect(dialog.getByText(/^An override has been asked for/)).toBeVisible(); await expect(again).toHaveCount(0); await dialog.getByRole('button', { name: 'Cancel' }).first().click(); await expect(dialog).toHaveCount(0); } say(`${kind} waits, ${when}`, (await head.innerText()).split('\n')); };
+    await page.goto(url); await ask(); await waits('first request');
+    await owner.goto('/approvals'); const row = owner.getByRole('table', { name: list }).getByRole('button', { name: /^Review: / }); await expect(row.first()).toBeVisible({ timeout: 30_000 }); say(`${kind} requests`, await row.evaluateAll((b) => b.map((e) => e.getAttribute('aria-label'))));
+    const asked = (await call<{ items: { id: string; recordId: string }[] }>(o.request, 'get', `/approvals/${api}?input=${enc({ filter: {}, limit: 100 })}`)).items.find((p) => p.recordId === id)!.id, old = (await call<{ versionHash: string }>(o.request, 'get', `/approvals/${api}/${asked}?input=${enc({ id: asked })}`)).versionHash;
+    await head.getByRole('link', { name: /Edit/ }).click(); await expect(page).toHaveURL(new RegExp(`${url}/edit$`)); const qty = main(page).locator('[name="lines.0.qty"]'); await expect(qty).toHaveValue('2'); await qty.fill('3');
+    if (kind === 'delivery') { const from1 = main(page).getByLabel(/batch B1/i).first(); if (await from1.count() > 0) await from1.fill('3'); else say('no batch box', true); } await btn(page, kind === 'order' ? 'Save the order' : 'Save the delivery').click(); await expect(page).toHaveURL(new RegExp(`${url}$`)); await expect(act).toBeVisible();
+    await expect(main(page).getByText(/^An override (has been asked for|was approved)/)).toHaveCount(0); say(`${kind} after the edit`, (await head.innerText()).split('\n')); await look(page, `edited-${kind}`, '#main', [1366, 320]); await page.setViewportSize({ width: 1366, height: 800 });
+    // What was asked before the edit can't be approved.
+    const stale = await o.request.post(`/api/approvals/${api}/${asked}/decision`, { headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL!).origin }, data: { id: asked, decision: 'approve', versionHash: old } }); say(`${kind} old request approved`, [stale.status(), (await stale.text()).slice(0, 200)]); expect(stale.ok()).toBe(false);
+    await ask(); await waits('asked again');
+    await owner.goto('/approvals'); await expect(row.first()).toBeVisible({ timeout: 30_000 }); say(`${kind} requests after asking again`, await row.evaluateAll((b) => b.map((e) => e.getAttribute('aria-label')))); await expect(row).toHaveCount(1); await row.click();
+    const panel = owner.locator('.approvals-panel'), yes = panel.getByRole('button', { name: /^Approve/ }); await expect(yes).toBeVisible(); say(`${kind} review`, (await panel.innerText()).slice(0, 700)); await yes.click(); const sure = owner.getByRole('dialog').getByRole('button', { name: /^Approve/ }); await sure.click({ timeout: 4000 }).catch(() => say('no second question', true)); await expect(row).toHaveCount(0);
+    await page.reload(); await expect(act).toBeVisible({ timeout: 30_000 }); if (kind === 'order') await expect(main(page).getByText('An override was approved. Confirm the order now.')).toBeVisible();
+    await tryIt(); await expect(dialog).toHaveCount(0); await expect(page.getByRole('heading', { level: 1 })).toContainText(kind === 'order' ? /SO\// : /DC\//); say(`${kind} done`, (await head.innerText()).split('\n')); await bothThemes(page);
+  } finally { await o.close(); await limit('1000000.00'); }
 });
