@@ -125,13 +125,12 @@ function Lines() {
       {/* A credit note credits one invoice: once its lines are in, another's can't be added until they are removed. */}
       {invoiceId !== '' && fields.length > 0 ? null : <AddInvoice append={append} />}
       {invoiceId !== '' && fields.length > 0 ? <AgainstInvoice id={invoiceId} /> : null}
-      {fields.length > 0
-        ? <p>{t(kind === 'goods' ? 'sales.credit.form.lines.hint.goods' : 'sales.credit.form.lines.hint')}</p>
-        : <p>{t('sales.credit.form.lines.none')}</p>}
+      {fields.length === 0 ? <p>{t('sales.credit.form.lines.none')}</p>
+        : kind === '' ? null : <p>{t(kind === 'goods' ? 'sales.credit.form.lines.hint.goods' : 'sales.credit.form.lines.hint')}</p>}
       {fields.map((f, i) => (
         <fieldset key={f.id}>
           <legend>{t('sales.line', { n: String(i + 1) })}: {f.label}</legend>
-          {kind === 'goods' ? <GoodsBack index={i} invoiceId={invoiceId} invoiceLineId={f.invoiceLineId} /> : (
+          {kind === '' ? null : kind === 'goods' ? <GoodsBack index={i} invoiceId={invoiceId} invoiceLineId={f.invoiceLineId} /> : (
             <TextField name={`lines.${i}.taxable`} label={t('sales.credit.form.line.taxable')} inputMode="decimal" autoComplete="off"
               hint={f.invoiced === '' ? undefined : t('sales.credit.form.line.invoiced', { amount: formatMoney(f.invoiced) })} />
           )}
