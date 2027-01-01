@@ -1,6 +1,7 @@
 'use client';
 // The one reason dialog for every cancel and reverse (M1-43, WEB-21). RC-134: v1 saved a made-up reason; here the
 // action can't be sent until the person has typed their own, and that text is what is sent.
+import type { ReactNode } from 'react';
 import { z } from 'zod';
 import { later } from '../live-region.tsx';
 import { TextAreaField } from '../form/fields.tsx';
@@ -27,9 +28,11 @@ type ReasonDialogProps = {
   messages?: Partial<Record<string, string>>;
   /** For a change that isn't a cancel or a reversal: the way out says "Cancel". */
   edit?: boolean;
+  /** Said above the reason. */
+  children?: ReactNode;
 };
 
-export function ReasonDialog({ open, onOpenChange, title, description, action, onConfirm, done, messages, edit = false }: ReasonDialogProps) {
+export function ReasonDialog({ open, onOpenChange, title, description, action, onConfirm, done, messages, edit = false, children }: ReasonDialogProps) {
   const confirm = async ({ reason }: z.output<typeof schema>) => {
     await onConfirm(reason);
     onOpenChange(false);
@@ -38,6 +41,7 @@ export function ReasonDialog({ open, onOpenChange, title, description, action, o
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title={title} {...(description === undefined ? {} : { description })}
       schema={schema} defaultValues={{ reason: '' }} onSubmit={confirm} messages={messages} keep={!edit} cancel={t(edit ? 'admin.cancel' : 'kit.reason.keep')} action={action}>
+      {children}
       <TextAreaField name="reason" label={t('kit.reason.label')} hint={t('kit.reason.hint')} />
     </FormDialog>
   );

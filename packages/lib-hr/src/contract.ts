@@ -123,7 +123,7 @@ export const getEmployee = defineContract({
     pan: pii(z.string().nullable()), uan: pii(z.string().nullable()), esicNumber: pii(z.string().nullable()),
     epsMember: z.boolean(), ptExempt: z.boolean(),
     exit: z.object({ kind: z.enum(['resignation', 'termination']), lastDay: dateString(), reason: z.string().nullable() }).nullable(),
-    manager: z.object({ id: idString(), name: z.string() }).nullable(), active: z.boolean(), signIn: z.boolean(),
+    manager: z.object({ id: idString(), name: z.string() }).nullable(), active: z.boolean(), signIn: z.boolean(), userId: idString().nullable(),
   })),
 });
 
