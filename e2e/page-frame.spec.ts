@@ -4,8 +4,9 @@ import { stateFor } from './people.ts';
 
 test.use({ storageState: stateFor('admin'), viewport: { width: 1366, height: 768 } });
 
-test('the long menus keep to two rows at 1280 and 1300', async ({ page }) => {
-  for (const width of [1280, 1300]) for (const path of ['/accounts/to-pay', '/hr/payroll', '/sales/quotes', '/stock/transfers']) {
+test('the long menus keep to two rows at 1265, 1280 and 1300', async ({ page }) => {
+  // 1265 is a 1280 px screen less a scrollbar.
+  for (const width of [1265, 1280, 1300]) for (const path of ['/accounts/to-pay', '/accounts/gst/gstr1', '/hr/payroll', '/sales/quotes', '/stock/transfers']) {
     await page.setViewportSize({ width, height: 720 });
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
