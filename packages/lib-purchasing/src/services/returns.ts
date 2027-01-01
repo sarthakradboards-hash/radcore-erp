@@ -182,7 +182,7 @@ export async function postReturn(ctx: Ctx, { id }: In<typeof postSupplierReturn>
   const receipt = await checkDraft(ctx, draft, { except: id, posting: true });
   for (const [n, l] of lines.entries()) {
     const came = receipt.get(l.receiptLineId)?.receiptDate ?? r.businessDate;
-    if (r.businessDate < came) throw refuse('date_before_source', `Those goods came in on ${came}`, ['lines', n, 'receiptLineId']);
+    if (r.businessDate < came) throw refuse('date_before_source', `Those goods came in on ${formatDate(came)}`, ['lines', n, 'receiptLineId']);
   }
   // Each line split, unbilled first, then against its bills latest first, which are locked here, after the return (§12).
   const splits = await splitLines(ctx, lines, receivedBy(receipt), { forUpdate: true });
