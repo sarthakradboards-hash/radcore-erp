@@ -3,6 +3,7 @@
 // decides what the reader may see; a name it didn't send is never here. Links are drawn only for those who may open them.
 import { formatDate, formatMoment } from '@radcore/lib-common';
 import { getServiceUnit } from '@radcore/lib-service/contract';
+import { Rider } from './rider.tsx';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { z } from 'zod';
@@ -64,6 +65,7 @@ export function UnitService({ id, facts }: { id: string; facts: ReactNode }) {
           )}
           <dt>{t('stock.units.warranty')}</dt><dd>{warrantyText(warranty)}</dd>
         </dl>
+        <Rider id={id} franchise={d.franchise} rider={d.rider} />
       </section>
       </div>
       {jobs === null ? null : jobs.length === 0 ? (
