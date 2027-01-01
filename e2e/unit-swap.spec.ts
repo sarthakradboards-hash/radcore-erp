@@ -8,7 +8,8 @@ import { inMore } from './more.ts';
 import { apiSignIn, seedPerson, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
-test.use({ storageState: stateFor('admin') });
+// Asked by the stores, who may ask and not approve.
+test.use({ storageState: stateFor('stores') });
 
 const u = randomUUID().slice(0, 6).toUpperCase();
 const ITEM = `Swap scooter ${u}`;
