@@ -131,6 +131,7 @@ test('a job that can’t be fixed goes to ready, not repaired', async ({ page })
   await dialog.getByRole('button', { name: 'Can’t be fixed' }).click();
   await expect(page.getByText('Marked as can’t be fixed: ready for pickup, nothing to pay.').first()).toBeVisible();
   await expect(page.getByText('Ready', { exact: true }).first()).toBeVisible();
+  await page.getByRole('tab', { name: 'History' }).click();
   await expect(page.getByText(/Frame cracked beyond repair/)).toBeVisible();
 });
 
@@ -279,7 +280,13 @@ test('the customer opens the tracking link, sees the estimate and declines it', 
   await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
   await page.getByRole('button', { name: 'Make a tracking link' }).click();
   const address = await page.getByLabel('Tracking link').inputValue();
+  // Wide enough to read the address.
+  expect((await page.getByLabel('Tracking link').boundingBox())!.width).toBeGreaterThan(400);
   expect(address).toContain('/l/job#token=');
+  // The link is shown once, so it is copied with one press.
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined);
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Copied' })).toBeVisible();
   const job = page.url();
   await page.goto(address);
   await expect(page.getByText('Your estimate is ready')).toBeVisible();

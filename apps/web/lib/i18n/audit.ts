@@ -36,6 +36,7 @@ export const AUDIT_TABLES: Readonly<Record<string, string>> = {
   job_work_receipts: 'Job work receipt',
   // People
   users: 'User', employees: 'Employee', applicants: 'Applicant', attendance_days: 'Attendance day', leave_requests: 'Leave request',
+  employee_weekly_offs: 'Own weekly off', employee_leave_days: 'Own leave days',
   payroll_months: 'Payroll month', payslips: 'Payslip', salary_advances: 'Salary advance', salary_history: 'Salary change',
   technicians: 'Technician', tasks: 'Task', approvals: 'Approval', sessions: 'Sign-in session',
   // Settings

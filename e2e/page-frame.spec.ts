@@ -35,3 +35,21 @@ test('the open GST page takes no more rows in the top bar, and its title, button
   const plain = await month.evaluate((i) => (i as HTMLInputElement).type === 'text');
   await expect(page.getByText('YYYY-MM, for example 2026-10')).toHaveCount(plain ? 1 : 0);
 });
+
+// D-022: on a tablet the bar's words give way (the bell keeps its icon and count), not its one row.
+test('the top bar is one row on a tablet', async ({ page }) => {
+  for (const width of [600, 768, 1000]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/accounts/journal');
+    await expect(page.getByRole('button', { name: 'Find' })).toBeVisible();
+    expect((await page.locator('.shell-header').boundingBox())!.height, `height at ${width}`).toBeLessThan(70);
+    // Find never covers the Menu button, which was the fault.
+    const menu = (await page.getByRole('button', { name: 'Menu', exact: true }).boundingBox())!;
+    expect(menu.x + menu.width, `Menu at ${width}`).toBeLessThanOrEqual((await page.getByRole('button', { name: 'Find' }).boundingBox())!.x);
+    // Words for a screen reader only: drawn 1 px wide.
+    for (const words of ['.shell-user-name', '.bell-word']) {
+      expect((await page.locator(words).boundingBox())!.width, `${words} at ${width}`).toBeLessThanOrEqual(1);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  }
+});
