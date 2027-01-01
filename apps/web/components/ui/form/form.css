@@ -59,7 +59,7 @@ div.kit-field[data-required] > label::after, .kit-field[data-required] > legend:
 .kit-field input[readonly] { background-color: var(--surface); }
 .kit-field [aria-invalid="true"] { border-color: var(--danger); border-width: 2px; }
 .kit-field-hint, .kit-field-error { margin: 0; font-size: var(--text-sm); }
-.kit-field-hint { color: var(--text-muted); }
+.kit-field-hint { color: var(--text-muted); overflow-wrap: anywhere; }
 .kit-field-error { color: var(--danger); }
 
 .kit-button {

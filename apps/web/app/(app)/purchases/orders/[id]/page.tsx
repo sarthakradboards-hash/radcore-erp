@@ -81,7 +81,7 @@ export default function PurchaseOrderPage() {
             {held ? <Stale refetch={q.refetch} /> : null}
             {po.status === 'draft' || !sees ? null : <PrintButtons contract={printPurchaseOrder} id={id} />}
             {bill !== null && !receiving ? <Link className="kit-button kit-button-primary" href={bill}>{t('purchases.order.createBill')}</Link> : null}
-            {unchecked === undefined ? null : <Link className="kit-button kit-button-primary" href={`/purchases/receipts/${unchecked.id}/qc`}>{t('inward.qc')}</Link>}
+            {unchecked === undefined ? null : <Link className="kit-button kit-button-primary" href={`/purchases/receipts/${unchecked.id}/qc`}>{t('purchases.order.checkGoods')}</Link>}
             {receiving
               ? <Link className="kit-button kit-button-primary" href={`/purchases/receipts/new?orderId=${id}`}>{t('purchases.order.receive')}</Link> : null}
             {mayWrite && editable && !held && po.status === 'draft' && !po.awaitingApproval && sees
