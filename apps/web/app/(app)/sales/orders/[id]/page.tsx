@@ -139,7 +139,7 @@ export default function OrderPage() {
           </>
         ) }]} />
 
-      <OverrideConfirm open={dialog === 'confirm'} onOpenChange={shut} title={t('sales.order.confirm.title')} body={t('sales.order.confirm.body')}
+      <OverrideConfirm waiting={order.override === 'pending'} open={dialog === 'confirm'} onOpenChange={shut} title={t('sales.order.confirm.title')} body={t('sales.order.confirm.body')}
         action={t('sales.order.confirm')} overrideBody={t('sales.order.override.body')} overrideAction={t('sales.order.override')}
         onConfirm={async () => t('sales.order.confirmed', { number: (await confirm.submit({ id })).number })}
         onAskOverride={async () => { await override.submit({ id }); return t('sales.order.overridden'); }} />

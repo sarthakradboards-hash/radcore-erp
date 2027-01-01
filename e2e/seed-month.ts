@@ -16,7 +16,7 @@ import { receiveStock } from './seed-stock.ts';
 const APP_URL = process.env['E2E_DATABASE_URL'] ?? 'postgres://radcore_app@127.0.0.1:5432/radcore_e2e';
 const SEED_URL = process.env['E2E_SEED_DATABASE_URL'] ?? 'postgres://radcore@127.0.0.1:5432/radcore_e2e';
 const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'parties:write', 'parties:manage', 'items:write',
-  'locations:write', 'cost:read', 'gst:write', 'pii:read', 'parties:contact'];
+  'locations:write', 'cost:read', 'gst:write', 'pii:read', 'parties:contact', 'suppliers:contact'];
 
 export type MonthSale = { number: string; total: string; partyId: string; buyer: string; gstin: string | null };
 

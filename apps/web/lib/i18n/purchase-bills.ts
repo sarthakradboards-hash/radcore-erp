@@ -32,6 +32,7 @@ export const purchaseBills = {
   'purchases.bill.file.attached': 'Attached',
   'purchases.bill.cancelReason': 'Why it was cancelled',
   'purchases.bill.match': 'Goods against their purchase orders and receipts',
+  'purchases.bill.tab': 'Lines',
   'purchases.bill.col.item': 'Item',
   'purchases.bill.col.po': 'Purchase order',
   'purchases.bill.col.received': 'Goods',

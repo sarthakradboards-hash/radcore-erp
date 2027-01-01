@@ -20,6 +20,7 @@ import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { documentHref, documentWord } from '../../collect/document-href.ts';
 import { AllocateForm } from '../allocate-form.tsx';
 import { CancelPayment, ReverseApplication, RefundReceipt } from './payment-actions.tsx';
+import { StackBox } from '../../../../../components/ui/table/table.tsx';
 
 type Dialogs = 'cancel' | 'refund' | 'apply' | null;
 
@@ -75,7 +76,7 @@ export default function PaymentPage() {
       <section aria-labelledby={captionId}>
         <h2 id={captionId}>{t('books.pay.alloc.title')}</h2>
         {p.allocations.length === 0 ? <p>{t('books.pay.alloc.none')}</p> : (
-          <div className="kit-table">
+          <StackBox stack>
             <div className="kit-table-scroll" role="group" aria-labelledby={captionId} tabIndex={0}>
               <table>
                 <thead>
@@ -93,10 +94,10 @@ export default function PaymentPage() {
                     return (
                       <tr key={a.id}>
                         <td>{href === null ? doc : <Link href={href}>{doc}</Link>}</td>
-                        <td className="kit-numeric">{formatMoney(a.amount)}</td>
-                        <td>{formatDate(a.businessDate)}</td>
+                        <td className="kit-numeric" data-label={t('books.pay.alloc.col.amount')}>{formatMoney(a.amount)}</td>
+                        <td data-label={t('books.pay.alloc.col.date')}>{formatDate(a.businessDate)}</td>
                         {mayWrite && posted ? (
-                          <td>
+                          <td data-label={t('books.pay.alloc.col.action')}>
                             <button type="button" className="kit-button" aria-label={t('books.pay.alloc.reverse.for', { amount: formatMoney(a.amount), document: doc })}
                               onClick={() => setReversing(a.id)}>{t('books.pay.alloc.reverse')}</button>
                           </td>
@@ -107,7 +108,7 @@ export default function PaymentPage() {
                 </tbody>
               </table>
             </div>
-          </div>
+          </StackBox>
         )}
       </section>
 

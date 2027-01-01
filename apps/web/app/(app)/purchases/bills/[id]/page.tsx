@@ -105,7 +105,7 @@ export default function PurchaseBillPage() {
           </>
         )}
         tabsLabel={t('purchases.bill.match')}
-        tabs={[{ key: 'match', label: t('purchases.bill.match'), content: (
+        tabs={[{ key: 'match', label: t('purchases.bill.tab'), content: (
           <>
             <MatchView bill={b} />
             <AmountsSummary number={billNumberText(b.number)} amounts={b.amounts} />
