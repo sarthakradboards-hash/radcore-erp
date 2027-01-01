@@ -197,6 +197,16 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       after: { qty: '4', value: '247250.00' }, paid: { allocated: '0.00', credited: '84000.00', paid: '84000.00' } });
   });
 
+  // D-041: the built-in Owner, who holds every key, may decide their own.
+  it('lets the Owner approve their own credit note', async () => {
+    const at = await setup({ stock: '1', stockRate: '61250', rate: '80000', sold: '1' });
+    const out = await inBooks(async (ctx) => {
+      const { id } = await valueOff(ctx, at, await invoice(ctx, at), '1000');
+      return (await approve(ctx, id, { ...staff, permissions: [...KEYS, 'credit_notes:approve'] })).status;
+    });
+    expect(out).toBe('posted');
+  });
+
   it('takes a later month’s note off that month, a status’s part there below zero, as the contract allows (D-042)', async () => {
     const approver = await approverWith(['credit_notes:approve']);
     const at = await setup({ stock: '1', stockRate: '61250', rate: '80000', sold: '1' });
