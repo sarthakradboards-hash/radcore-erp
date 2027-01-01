@@ -132,7 +132,7 @@ export function Items({ initialView }: { initialView: ItemView }) {
       </ul>
 
       <FormDialog open={acting?.kind === 'add'} onOpenChange={close} title={t('admin.items.add')} schema={newItemSchema}
-        defaultValues={{ sku: '', name: '', categoryId: '', hsn: '', unit: '', barcode: '', weightKg: '', serialised: false, hasChassis: false, ...newCost.defaults }}
+        defaultValues={{ sku: '', name: '', categoryId: '', hsn: '', unit: '', barcode: '', weightKg: '', minQty: '', serialised: false, hasChassis: false, ...newCost.defaults }}
         messages={MESSAGES} cancel={t('admin.cancel')} action={t('admin.items.add')} onSubmit={async (v) => {
           const { id } = await add.submit(v);
           setActing(null);
