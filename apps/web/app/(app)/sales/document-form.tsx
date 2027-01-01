@@ -2,7 +2,6 @@
 // The form a quote or an order is written in (RAD-125): a customer, a date, notes and its lines, one item each with a
 // quantity, a rate before GST and a discount. A quote also takes the date it's valid until. The form is checked with the
 // contract's own schema, so it refuses what the server would; credit, price and status are the server's to judge.
-import { findParties } from '@radcore/lib-accounts/contract';
 import { dec, formatDate, formatMoney, GST_STATES, indiaDate } from '@radcore/lib-common';
 import { createQuote, getB2cLimit, getSalePrice, quoteLead } from '@radcore/lib-sales/contract';
 import { getItem, listItems } from '@radcore/lib-stock/contract';
@@ -16,7 +15,7 @@ import { Form, SubmitButton } from '../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
 import { asPrice } from '../admin/decimal.ts';
-import { customerMasters, itemMasters } from '../masters-create.tsx';
+import { customerMasters, itemMasters, useCustomerSearch } from '../masters-create.tsx';
 import { PickedField } from './picked-field.tsx';
 import { rateFor } from './quick-bill/quick-bill-values.ts';
 import { boxesOf, type SavedShip, type ShipBoxes, shipBoxes, shipChange, ShipFields } from './ship-to.tsx';
@@ -86,7 +85,6 @@ const blankLine = { kind: 'item' as const, itemId: '', qty: '1', rate: '', disco
 /** What a new document starts from: today, one empty line. */
 export const NEW_DOCUMENT: DocumentInput = { partyId: '', businessDate: indiaDate(new Date()), validUntil: '', notes: '', lines: [blankLine] };
 
-const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
 const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
 
 /** One line's item box. It names the item the line's own value holds, so it stays right when a line before it is removed. */
@@ -194,7 +192,7 @@ export function DocumentForm({ labelledBy, initial, party, quote, shipTo, fixed 
       onSubmit={({ shipTo: boxes, ...v }) => onSubmit({ ...v, ...(boxes === undefined ? {} : shipChange(boxes, filled.current)) })}>
       {fixed ? <p>{t('sales.order.fixed', { party: party?.name ?? '', date: formatDate(initial.businessDate) })}</p> : <>
         <PickedField name="partyId" label={t('sales.party')} hint={t('sales.party.hint')} initial={party ?? null}
-          useSearch={useParties} optionLabel={(p) => p.name} masters={customerMasters} />
+          useSearch={useCustomerSearch} optionLabel={(p) => p.name} masters={customerMasters} />
         <TextField name="businessDate" label={t('sales.date')} type="date" />
       </>}
       {quote ? <TextField name="validUntil" label={t('sales.quote.validUntil')} type="date" /> : null}
@@ -254,7 +252,7 @@ export function LeadQuoteForm({ labelledBy, leadName, messages, onSubmit }: {
     <Form aria-labelledby={labelledBy} schema={leadQuoteSchema} saved={false} messages={messages} mapIssues={(issues, v) => rowIssues(issues, v.lines)}
       defaultValues={{ ...NEW_DOCUMENT, name: leadName, gstin: '', stateCode: '', addressLine1: '', city: '', pincode: '' }} onSubmit={onSubmit}>
       <PickedField name="partyId" label={t('sales.lead.party')} hint={t('sales.lead.party.hint')} initial={null}
-        useSearch={useParties} optionLabel={(p) => p.name} masters={customerMasters} />
+        useSearch={useCustomerSearch} optionLabel={(p) => p.name} masters={customerMasters} />
       <TextField name="name" label={t('sales.lead.name')} autoComplete="off" />
       <TextField name="gstin" label={t('sales.lead.gstin')} autoComplete="off" />
       <SelectField name="stateCode" label={t('sales.lead.state')} options={STATES} />
