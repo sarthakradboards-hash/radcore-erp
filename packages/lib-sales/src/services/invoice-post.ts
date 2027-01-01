@@ -267,6 +267,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   await tx.update(invoices).set({ status: 'posted', number, postedEntryId: entry?.id ?? null, owner: ownerOf(ctx, w.lines),
     issuerLegalName: c.legalName, issuerGstin: c.gstin, issuerAddressLine1: c.addressLine1, issuerAddressLine2: c.addressLine2,
     issuerCity: c.city, issuerPincode: c.pincode, issuerStateCode: c.stateCode,
+    toFranchise: p.kinds.includes('franchisee'),
     buyerName: p.name, buyerGstin: p.gstin, buyerAddressLine1: plain(p.addressLine1), buyerAddressLine2: plain(p.addressLine2),
     buyerCity: plain(p.city), buyerPincode: plain(p.pincode), buyerStateCode: p.stateCode, placeOfSupply: w.place.state,
     taxable: w.totals.taxable, cgst: w.totals.cgst, sgst: w.totals.sgst, igst: w.totals.igst, roundOff: w.totals.roundOff,

@@ -44,7 +44,7 @@ describe.skipIf(!url || !superUrl)('an approval that posts', { timeout: 30_000 }
     const party = await asSystem("insert into radcore.parties (name, supplier, state_code) select $1, true, '27' from p returning id",
       [`Cash party ${randomUUID()}`]);
     const cash = (await su.query<{ id: string }>("select id from radcore.accounts where system_key = 'cash'")).rows[0]?.id ?? '';
-    const held = await as(CLERK)((ctx) => recordPayment(ctx, { kind: 'payment', partyId: party, businessDate: DAY,
+    const held = await as({ ...CLERK, role: 'owner' })((ctx) => recordPayment(ctx, { kind: 'payment', partyId: party, businessDate: DAY,
       amount: moneyString().parse('10000.01'), accountId: cash }));
     expect(held.status).toBe('pending_approval');
     const [request] = (await su.query<{ id: string; version_digest: string }>(

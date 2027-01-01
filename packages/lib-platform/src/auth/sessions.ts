@@ -217,7 +217,7 @@ export async function getMyself(ctx: Ctx): Promise<Out<typeof getMe>> {
     .where(eq(sessions.id, sessionId)).limit(1);
   if (row === undefined) throw signedOut();
   return {
-    user: { id: userId, displayName: row.displayName, roleName: row.roleName, ...(row.role === 'owner' ? { owner: true as const } : {}) },
+    user: { id: userId, displayName: row.displayName, roleName: row.roleName, owner: row.role === 'owner' },
     permissions: [...ctx.principal.permissions].toSorted(),
     session: { idleExpiresAt: row.idle.toISOString(), absoluteExpiresAt: row.absolute.toISOString() },
     secondFactor: await secondFactorStatus(ctx, userId),

@@ -37,8 +37,8 @@ test('the open GST page takes no more rows in the top bar, and its title, button
 });
 
 // D-022: on a tablet the bar's words give way (the bell keeps its icon and count), not its one row.
-test('the top bar is one row on a tablet', async ({ page }) => {
-  for (const width of [600, 768, 1000]) {
+test('the top bar is one row on a tablet and a small laptop', async ({ page }) => {
+  for (const width of [600, 768, 1000, 1100, 1232]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/accounts/journal');
     await expect(page.getByRole('button', { name: 'Find' })).toBeVisible();

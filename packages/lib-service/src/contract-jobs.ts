@@ -40,6 +40,8 @@ const timed = jobRow.extend({
 const device = z.object({
   unitId: idString().nullable(), itemId: idString().nullable(), model: z.string().nullable(), soldOn: dateString().nullable(),
   warrantyMonths: z.number().int().nullable(), warranty,
+  // A franchise sold it and no rider is recorded: its warranty can't be worked out yet (D-054).
+  riderNeeded: z.boolean(),
 });
 
 /**
@@ -106,7 +108,7 @@ export const takeInJob = sessionContract('POST', '/jobs', 'jobs:intake', {
   input: intakeInput,
   // The technician the round robin gave it to (W3), or none: nobody is set up for its product type.
   output: z.object({ id: idString(), number: z.string(), technician: z.string().nullable() }),
-  errors: ['warranty_override', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete', 'wrong_file_kind', 'not_ready',
+  errors: ['warranty_override', 'rider_needed', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete', 'wrong_file_kind', 'not_ready',
     'upload_refused'],
 });
 

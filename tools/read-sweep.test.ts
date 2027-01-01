@@ -442,11 +442,20 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
 
     // A cash payment past the day's limit (10,000.00 by default) waits for approval.
     await step('cash limit', async () => {
-      const held = await run(async (ctx) => recordPayment(ctx, { kind: 'payment', partyId: base.supplier, businessDate: DATE,
+      const held = await runAs({ ...who, role: 'owner' } as Principal)(async (ctx) => recordPayment(ctx, { kind: 'payment', partyId: base.supplier, businessDate: DATE,
         amount: m('10000.01'), accountId: await systemAccountId(ctx, 'cash') }));
       const request = (await su.query<{ id: string }>("select id from radcore.approvals where kind = 'cash-limit' and record_id = $1",
         [held.id])).rows[0]?.id;
       add(['GET /approvals/cash-limit/:id'], request);
+    });
+
+    // A supplier paid past the day's limit waits for the Owner (D-050).
+    await step('supplier limit', async () => {
+      const held = await run(async (ctx) => recordPayment(ctx, { kind: 'payment', partyId: base.supplier, businessDate: DATE,
+        amount: m('10000.01'), accountId: await systemAccountId(ctx, 'bank') }));
+      const request = (await su.query<{ id: string }>("select id from radcore.approvals where kind = 'supplier-payment' and record_id = $1",
+        [held.id])).rows[0]?.id;
+      add(['GET /approvals/supplier-payment/:id'], request);
     });
 
     // A move back of the period lock, waiting (RAD-157). Written as rows, not through askToUnlock: that needs the run's one
@@ -732,7 +741,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         'sales-order-override': ['name', 'date', 'amount'], 'sales-delivery-override': ['name', 'ref', 'date', 'amount'],
         'sales-invoice-override': ['name', 'date', 'amount'], 'credit-note': ['name', 'ref', 'date', 'amount', 'note'],
         'purchase-order': ['name', 'date', 'amount'], 'purchase-bill': ['name', 'ref', 'date', 'amount'], 'expense-cash': ['date', 'amount'],
-        'cash-limit': ['name', 'date', 'amount'], 'stock-count': ['name', 'date'],
+        'cash-limit': ['name', 'date', 'amount'], 'supplier-payment': ['name', 'date', 'amount'], 'stock-count': ['name', 'date'],
         'stock-adjustment': ['name', 'date'], 'price-list': ['name'], 'period-unlock': ['date'], 'gst-filing-undo': ['date'],
         'opening-balances': ['date'], 'salary-change': ['name', 'date', 'amount'], 'bank-change': ['name', 'date'],
       };

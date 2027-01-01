@@ -86,7 +86,7 @@ it('shows Accounts on journal:read, opening the journal, and marks it current on
     ['/accounts/reports/ageing', 'reports:read'],
     ['/accounts/collect', 'receivables:read'], ['/accounts/to-pay', 'reports:read'],
     ['/accounts/payments', 'payments:read'], ['/accounts/bank', 'bank:read'], ['/accounts/bank/reconciliation', 'bank:read'], ['/accounts/payments/approvals', 'payments:approve'], ['/accounts/transfers', 'payments:read'], ['/accounts/expenses', 'expenses:read'], ['/accounts/expenses/approvals', 'payments:approve'], ['/accounts/tds', 'tds:read'], ['/accounts/tds/rates', 'tds:read'], ['/accounts/period', 'books:lock'],
-    ['/accounts/period/approvals', 'books:unlock'], ['/accounts/expense-categories', 'journal:read'],
+    ['/accounts/period/approvals', 'books:unlock'], ['/accounts/expense-categories', 'journal:read'], ['/accounts/agents', 'agents:read'],
     ['/accounts/vyapar', 'migration:write'], ['/accounts/vyapar/opening', 'reports:read'], ['/accounts/vyapar/documents', 'reports:read'],
     ['/accounts/vyapar/compare', 'reports:read']]);
   const accounts = menuFor(NAV, ['journal:read']).find((e) => e.label === 'nav.accounts');
