@@ -76,13 +76,13 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
   await page.getByRole('button', { name: 'Show', exact: true }).click();
   await page.getByRole('link', { name: `Re-inspect ${ITEM}, ${REJECTS}` }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Re-inspect');
-  await expect(page.getByLabel('From')).toHaveValue(rejectsId);
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue(rejectsId);
   // Nothing is assumed about the condition: it is asked for.
   await expect(page.getByLabel('Condition found')).toHaveValue('');
   await page.getByRole('button', { name: 'Move back to stock' }).click();
   await expect(page.getByLabel('Condition found')).toHaveAccessibleDescription('Choose the condition found');
   await page.getByLabel('Condition found').selectOption('used');
-  await page.getByRole('combobox', { name: 'To' }).fill(STORE);
+  await page.getByRole('combobox', { name: 'To', exact: true }).fill(STORE);
   await page.getByRole('option', { name: STORE }).first().click();
   await page.getByLabel('Reason').fill('Checked and test ridden');
   await page.getByRole('checkbox', { name: new RegExp(CHASSIS) }).check();
@@ -104,6 +104,6 @@ for (const [what, reply, said] of [
 ] as const) test(`the From list says why when ${what}`, async ({ page, pageProblems }) => {
   await page.route(/\/api\/stock\/locations\?/, (route) => route.fulfill(reply));
   await page.goto(`/stock/transfers/new?reinspect=${randomUUID()}`);
-  await expect(page.getByLabel('From')).toHaveAccessibleDescription(new RegExp(said));
+  await expect(page.getByLabel('From', { exact: true })).toHaveAccessibleDescription(new RegExp(said));
   pageProblems.splice(0);
 });
