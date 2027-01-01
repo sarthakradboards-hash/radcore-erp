@@ -1534,6 +1534,13 @@
       "when": 1798815613966,
       "tag": "0221_lead_handover",
       "breakpoints": true
+    },
+    {
+      "idx": 219,
+      "version": "7",
+      "when": 1798834743402,
+      "tag": "0222_franchise_warranty",
+      "breakpoints": true
     }
   ]
 }

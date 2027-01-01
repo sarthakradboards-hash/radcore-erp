@@ -80,13 +80,15 @@ async function deviceOf(ctx: Ctx, serialNo: string | null, itemId: string | null
   const tx = serviceTx(ctx);
   const [sale] = serialNo === null ? [] : await tx.select().from(vUnitSales)
     .where(and(eq(vUnitSales.serialKey, serialKey(serialNo)), itemId === null ? undefined : eq(vUnitSales.itemId, itemId)))
-    .orderBy(desc(vUnitSales.soldOn)).limit(1);
+    .orderBy(desc(vUnitSales.invoicedOn)).limit(1);
   const modelId = sale?.itemId ?? itemId;
   const [model] = modelId === null ? [] : await tx.select({ months: serviceModels.warrantyMonths }).from(serviceModels)
     .where(eq(serviceModels.itemId, modelId));
   const soldOn = sale?.soldOn ?? null;
   return { unitId: sale?.unitId ?? null, itemId: modelId, soldOn, warrantyMonths: model?.months ?? null,
-    warranty: warrantyFor(soldOn, model?.months ?? null, today()) };
+    warranty: warrantyFor(soldOn, model?.months ?? null, today()),
+    // A franchise's sale with nobody's date yet: the desk asks for it rather than answering (D-054).
+    riderNeeded: sale?.franchise === true && soldOn === null };
 }
 
 /** GET /jobs/device: a serial and model as the desk would take them in. */
@@ -130,7 +132,12 @@ async function receive(ctx: Ctx, input: Omit<In<typeof takeInJob>, 'customerSign
   if (input.itemId === null && device.itemId !== null) {
     throw new AppError('invalid_input', 'That serial is one of our sales: choose its model', [{ path: ['itemId'], code: 'invalid', message: 'Choose the model this serial belongs to' }]);
   }
-  if (input.warranty !== device.warranty && (!ctx.can('jobs:warranty') || input.warrantyReason === null)) {
+  const decided = ctx.can('jobs:warranty') && input.warrantyReason !== null;
+  if (device.riderNeeded && !decided) {
+    throw new AppError('rider_needed', 'A franchise sold this one: record when its rider bought it, or decide the warranty with a reason',
+      [{ path: ['warrantyReason'], code: 'rider_needed', message: 'Record the rider, or say why' }]);
+  }
+  if (input.warranty !== device.warranty && !decided) {
     throw new AppError('warranty_override', `The sale date gives ${device.warranty.replaceAll('_', ' ')}: another answer needs the permission to set a warranty, and a reason`,
       [{ path: ['warrantyReason'], code: 'warranty_override', message: 'Say why, or take the worked-out warranty' }]);
   }
@@ -166,7 +173,7 @@ async function receive(ctx: Ctx, input: Omit<In<typeof takeInJob>, 'customerSign
   const values = { status: 'diagnosis', partyId, itemId: input.itemId, modelText: input.itemId === null ? input.modelText : null,
     productTypeId,
     serialNo: input.serialNo, unitId: device.unitId, colour: input.colour, issue: input.issue, note: input.note, itemsLeft: input.itemsLeft,
-    warranty: input.warranty, soldOn: device.soldOn, warrantyReason: input.warranty === device.warranty ? null : input.warrantyReason };
+    warranty: input.warranty, soldOn: device.soldOn, warrantyReason: input.warranty === device.warranty && !device.riderNeeded ? null : input.warrantyReason };
   // The form's own customer details go: they are the party's now (W2).
   const [job] = formId === null ? await tx.insert(jobs).values(values).returning({ id: jobs.id })
     : await tx.update(jobs).set(values).where(eq(jobs.id, formId)).returning({ id: jobs.id });
