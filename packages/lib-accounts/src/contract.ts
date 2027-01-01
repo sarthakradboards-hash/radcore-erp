@@ -108,8 +108,11 @@ export function partyTaxIssues(p: { gstin: string | null; pan: string | null; st
   return issues;
 }
 
+/** Which key shows a party's contact details, by what it is. */
+export const CONTACT_KEYS = { customer: 'parties:contact', dealer: 'parties:contact', franchisee: 'parties:contact', supplier: 'suppliers:contact' } as const;
 /** A party as it's answered: phone, email and address are personal data, masked unless the person holds pii:read or
- * parties:contact (Sarthak: "via own permission"; #182's seenWith), and each record shown unmasked is logged as a look.
+ * the key for what the party is, parties:contact for customers, dealers and franchisees and suppliers:contact for
+ * suppliers, either for one who is both (D-110; #182's seenWith); each record shown unmasked is logged as a look.
  * The name is a business's, on every document. */
 const party = piiRecord('parties', z.object({
   id: idString(), name: z.string(), kinds: z.array(z.enum(PARTY_KINDS)), gstin: z.string().nullable(),
@@ -120,7 +123,7 @@ const party = piiRecord('parties', z.object({
   shipAddressLine1: pii(z.string().nullable()), shipAddressLine2: pii(z.string().nullable()), shipCity: pii(z.string().nullable()),
   shipPincode: pii(z.string().nullable()), shipStateCode: z.string().nullable(),
   creditDays: z.number().int().nullable(), creditLimit: moneyString().nullable(), active: z.boolean(),
-}), { seenWith: 'parties:contact' });
+}), { seenWith: { field: 'kinds', keys: CONTACT_KEYS } });
 
 /** GET /parties (parties:read): by name, a page at a time, filtered by kind and active. No search and no phone: those only
  * travel in a body (findParties, RAD-236), and this filter is strict, so a GET carrying them is refused. */
@@ -134,8 +137,8 @@ export const listParties = sessionContract('GET', '/parties', 'parties:read', {
 });
 
 /** POST /parties/find (parties:read), a read: listParties, with a search by name or GSTIN, and the parties with this
- * phone, matched exactly once normalised: only for someone who sees phones (parties:contact, RAD-103's rule), so the
- * counter can pick the customer a quick bill's buyer already is (the architect on #318). In the body, not the address. */
+ * phone, matched exactly once normalised: only for someone who sees phones (RAD-103's rule), among the parties whose
+ * phones they see, so the counter can pick the customer a quick bill's buyer already is (#318). In the body, not the address. */
 export const findParties = readByPost(listParties, '/parties/find', {
   search: searchText().optional(), phone: z.string().trim().min(1).max(20).optional() });
 
@@ -158,7 +161,7 @@ export const createParty = sessionContract('POST', '/parties', 'parties:write', 
  * will be. A party is switched off (`active: false`), never deleted (ADR-005 §3). */
 export const updateParty = sessionContract('PATCH', '/parties/:id', 'parties:write', {
   input: z.object(partyFields).partial().extend({ id: idString(), overseas: z.boolean().optional(), active: z.boolean().optional() }),
-  output: z.object({}), errors: ['gstin_taken', 'system_party'],
+  output: z.object({}), errors: ['gstin_taken', 'system_party', 'contacts_hidden'],
 });
 
 /** PUT /parties/:id/credit (parties:manage): the party's credit days and limit, null for none, with the person's

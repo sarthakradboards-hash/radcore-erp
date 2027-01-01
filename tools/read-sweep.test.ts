@@ -57,7 +57,7 @@ const q = (s: string) => quantityString().parse(s);
 const r = (s: string) => unitPriceString().parse(s);
 const m = (s: string) => moneyString().parse(s);
 // The keys that show a person's data unmasked, so a read with them logs a look another file may count (RC-040).
-const UNMASKING = new Set(['pii:read', 'pay:read', 'parties:contact', 'leads:contact']);
+const UNMASKING = new Set(['pii:read', 'pay:read', 'parties:contact', 'suppliers:contact', 'leads:contact']);
 const KEYS = PERMISSIONS.map((p) => p.key).filter((k) => !UNMASKING.has(k));
 
 /**

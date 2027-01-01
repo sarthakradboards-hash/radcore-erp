@@ -1,5 +1,5 @@
 // A purchase order's printout (RAD-136, on RAD-120's engine): what we ask the supplier for, at what rates, with its tax.
-// It isn't a tax document, so the supplier's address prints as the screen shows it: with parties:contact or pii:read,
+// It isn't a tax document, so the supplier's address prints only with suppliers:contact or pii:read,
 // else "Hidden". A draft has no number yet, so it doesn't print.
 import { getCompanyProfile, getPartyById } from '@radcore/lib-accounts';
 import { amountInWords, dec, formatDate, formatMoney } from '@radcore/lib-common';
@@ -29,7 +29,7 @@ async function orderOf(ctx: Ctx, id: string) {
   if (o.status === 'draft') throw new AppError('wrong_status', 'A draft purchase order has no number yet: place it to print it');
   const { company } = await getCompanyProfile(ctx);
   const p = await getPartyById(ctx, { id: o.supplierId });
-  const shown = ctx.shows('whole', 'parties:contact');
+  const shown = ctx.shows('whole', 'suppliers:contact');
   const address = shown ? oneLine([text(p.addressLine1), text(p.addressLine2), `${text(p.city)} ${text(p.pincode)}`.trim()]) : 'Hidden';
   return { ...o, company, supplier: { id: p.id, name: p.name, gstin: p.gstin, stateCode: p.stateCode, address, shown } };
 }
