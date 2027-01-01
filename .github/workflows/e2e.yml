@@ -81,6 +81,12 @@ jobs:
       # Setup has its own caps, well under the job's, so a slow download fails here by name, not at 15 minutes.
       - run: npm ci
         timeout-minutes: 5
+      # The laptop has no room for it; said once, and a type slip doesn't stop the sweep.
+      - name: The sweep's own types
+        if: matrix.name == 'chromium-menus'
+        continue-on-error: true
+        run: npx tsc -p e2e/tsconfig.json
+        timeout-minutes: 10
       - name: The three logins, made by the superuser (RAD-24)
         run: npm run db:logins
         timeout-minutes: 2
