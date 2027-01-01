@@ -7,7 +7,7 @@ export const AUDIT_TABLES: Readonly<Record<string, string>> = {
   sales_quotes: 'Quotation', sales_quote_lines: 'Quotation line', sales_quote_texts: 'Quotation note', sales_orders: 'Sales order',
   sales_order_lines: 'Sales order line', sales_order_texts: 'Sales order note', deliveries: 'Delivery', delivery_lines: 'Delivery line',
   delivery_couriers: 'Delivery’s courier', delivery_returns: 'Delivery return', delivery_return_lines: 'Delivery return line',
-  invoices: 'Invoice', invoice_lines: 'Invoice line', invoice_texts: 'Invoice note', invoice_emails: 'Invoice email',
+  agents: 'Agent', invoices: 'Invoice', invoice_lines: 'Invoice line', invoice_texts: 'Invoice note', invoice_emails: 'Invoice email',
   invoice_amendments: 'Invoice amendment', credit_notes: 'Credit note', credit_note_lines: 'Credit note line',
   vehicle_bookings: 'Vehicle booking', test_rides: 'Test ride', leads: 'Lead', lead_activities: 'Lead activity',
   // Purchases

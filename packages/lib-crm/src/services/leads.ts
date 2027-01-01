@@ -113,6 +113,7 @@ export async function captureEnquiry(ctx: Ctx, c: Capture): Promise<{ id?: strin
         .where(eq(leads.id, lead.id));
     }
     if (lead.owner !== null && lead.owner !== me) await notify(ctx, repeatEnquiry, { to: lead.owner.slice('user:'.length), recordId: lead.id });
+    if (takes) await noteOwner(ctx, lead.id, me);
     id = lead.id;
     owner = takes ? me : lead.owner;
   }
@@ -121,6 +122,12 @@ export async function captureEnquiry(ctx: Ctx, c: Capture): Promise<{ id?: strin
   const repeat = made === undefined;
   const opens = ctx.can('leads:read', { owner: owner ?? '' }) || (owner === null && ctx.can('leads:unassigned'));
   return opens ? { id, repeat } : { repeat };
+}
+
+/** A lead's new owner, on its timeline by name (D-079): `to` is the principal, null for no one. */
+export async function noteOwner(ctx: Ctx, leadId: string, to: string | null): Promise<void> {
+  const subject = to === null ? null : (await principalsOf(ctx, [to]))(to).displayName;
+  await crmTx(ctx).insert(leadActivities).values({ leadId, kind: 'owner', subject });
 }
 
 /** A WhatsApp message put on the timeline of the number's lead, if it has one, and nothing else: the lead isn't made due,
@@ -149,7 +156,7 @@ export async function leadById(ctx: Ctx, { id }: In<typeof getLead>): Promise<Ou
   }
   const enquiries = await tx.select({ source: leadEnquiries.source, message: leadEnquiries.message, receivedAt: leadEnquiries.receivedAt })
     .from(leadEnquiries).where(eq(leadEnquiries.leadId, id)).orderBy(desc(leadEnquiries.receivedAt), desc(leadEnquiries.id));
-  const done = await tx.select({ kind: leadActivities.kind, stage: leadActivities.stage, note: leadActivities.note,
+  const done = await tx.select({ kind: leadActivities.kind, stage: leadActivities.stage, note: leadActivities.note, subject: leadActivities.subject,
     at: leadActivities.createdAt, by: leadActivities.createdBy }).from(leadActivities).where(eq(leadActivities.leadId, id))
     .orderBy(desc(leadActivities.createdAt), desc(leadActivities.id));
   // The owner as a person, by name, read with the activities' authors (RAD-109).
@@ -157,6 +164,6 @@ export async function leadById(ctx: Ctx, { id }: In<typeof getLead>): Promise<Ou
   const { updatedAt, ...shown } = lead;
   return { ...shown, version: updatedAt.toISOString(), optedOutAt: await optedOutAt(ctx, lead.phone), owner: lead.owner === null ? null : who(lead.owner), stage: lead.stage as Stage, enquiries: enquiries.map((e) => ({ source: e.source as Capture['source'], message: e.message,
     receivedAt: e.receivedAt.toISOString() })),
-    activities: done.map((a) => ({ kind: a.kind as 'follow_up' | 'quick_reply' | 'stage', stage: a.stage as Stage | null, note: a.note,
+    activities: done.map((a) => ({ kind: a.kind as 'follow_up' | 'quick_reply' | 'stage' | 'owner', stage: a.stage as Stage | null, note: a.note, subject: a.subject,
       at: a.at.toISOString(), by: who(a.by) })) };
 }

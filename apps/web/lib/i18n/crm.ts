@@ -148,6 +148,9 @@ export const crm = {
   'crm.activity.follow_up': 'Followed up',
   'crm.activity.quick_reply': 'Quick reply: {title}',
   'crm.activity.stage': 'Moved to {stage}',
+  'crm.activity.stage.why': 'Moved to {stage} ({why})',
+  'crm.activity.owner': 'Owner: {who}',
+  'crm.activity.owner.none': 'Owner: no one',
   'crm.activity.by': '{what}, by {who}, {when}',
   'crm.activity.someone': 'someone',
 

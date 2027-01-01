@@ -18,7 +18,7 @@ import { z } from 'zod';
 import type {
   assignLead, followUpLead, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
 } from '../contract.ts';
-import { leadNotice } from './leads.ts';
+import { leadNotice, noteOwner } from './leads.ts';
 import { fillReply } from './reply-rules.ts';
 
 type Stage = (typeof LEAD_STAGES)[number];
@@ -77,6 +77,7 @@ async function leadFor(ctx: Ctx, id: string) {
     if (free === undefined) throw new AppError('lead_taken', 'Someone else has just taken this lead');
     readAt = free.updatedAt;
     await tx.update(leads).set({ owner: principalId(ctx.principal), followUpToldOn: null }).where(eq(leads.id, id));
+    await noteOwner(ctx, id, principalId(ctx.principal));
   }
   const lead = await found(tx.select({ name: leads.name, phone: leads.phone, email: leads.email, partyId: leads.partyId, owner: leads.owner, stage: leads.stage, followUpOn: leads.followUpOn,
     planId: leads.planId, planStep: leads.planStep, updatedAt: leads.updatedAt }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
@@ -118,7 +119,7 @@ export async function updateLeadDetails(ctx: Ctx, { id, version, email, ...rest 
 export async function moveLeadStage(ctx: Ctx, { id, stage, lostReasonId, note }: In<typeof moveLead>): Promise<Out<typeof moveLead>> {
   const lead = await leadFor(ctx, id);
   const tx = crmTx(ctx);
-  const [reason] = stage !== 'lost' || lostReasonId === undefined ? [] : await tx.select({ id: leadLostReasons.id })
+  const [reason] = stage !== 'lost' || lostReasonId === undefined ? [] : await tx.select({ id: leadLostReasons.id, label: leadLostReasons.label })
     .from(leadLostReasons).where(and(eq(leadLostReasons.id, lostReasonId), eq(leadLostReasons.active, true)));
   if (stage === 'lost' && reason === undefined) {
     throw new AppError('unknown_reason', 'Choose why the lead was lost', [{ path: ['lostReasonId'], code: 'unknown', message: 'Choose a reason' }]);
@@ -127,7 +128,7 @@ export async function moveLeadStage(ctx: Ctx, { id, stage, lostReasonId, note }:
   const ends = ENDED.includes(stage) ? { followUpOn: null, planId: null, planStep: null }
     : ENDED.includes(lead.stage as Stage) && lead.followUpOn === null ? { followUpOn: today(), followUpToldOn: null } : {};
   await tx.update(leads).set({ stage, lostReasonId: reason?.id ?? null, ...ends }).where(eq(leads.id, id));
-  await tx.insert(leadActivities).values({ leadId: id, kind: 'stage', stage, note: note ?? null });
+  await tx.insert(leadActivities).values({ leadId: id, kind: 'stage', stage, note: note ?? null, subject: reason?.label ?? null });
   return {};
 }
 
@@ -198,7 +199,7 @@ export async function leadHolders(ctx: Ctx): Promise<Out<typeof listLeadHolders>
 export async function assignLeadOwner(ctx: Ctx, { id, owner }: In<typeof assignLead>): Promise<Out<typeof assignLead>> {
   if (!ctx.can('leads:write', { owner: '' })) throw new AppError('forbidden', 'Only someone who works every lead may hand one on');
   const tx = crmTx(ctx);
-  await found(tx.select({ id: leads.id }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
+  const was = await found(tx.select({ owner: leads.owner }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
   const to = owner === null ? null : `user:${owner}`;
   if (owner !== null) {
     if (await roleOf(ctx, to ?? '') === undefined) {
@@ -211,6 +212,7 @@ export async function assignLeadOwner(ctx: Ctx, { id, owner }: In<typeof assignL
     }
   }
   await tx.update(leads).set({ owner: to, followUpToldOn: null }).where(eq(leads.id, id));
+  if (to !== was.owner) await noteOwner(ctx, id, to);
   return {};
 }
 
