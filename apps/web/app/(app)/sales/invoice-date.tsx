@@ -12,7 +12,13 @@ export function InvoiceDate({ label }: { label: string }) {
   const owner = useMe().user.owner === true;
   const { setValue } = useFormContext();
   useEffect(() => {
-    if (!owner) setValue('businessDate', indiaDate(new Date()));
+    if (owner) return undefined;
+    const today = () => setValue('businessDate', indiaDate(new Date()));
+    today();
+    // A form left open past midnight moves on with the day (D-089).
+    const every = setInterval(today, 60_000);
+    window.addEventListener('focus', today);
+    return () => { clearInterval(every); window.removeEventListener('focus', today); };
   }, [owner, setValue]);
   return <TextField name="businessDate" label={label} type="date" readOnly={!owner} {...(owner ? {} : { hint: t('sales.invoice.date.today') })} />;
 }

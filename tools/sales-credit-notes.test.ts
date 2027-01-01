@@ -20,13 +20,14 @@ import { getSalesDashboard } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { rawOf } from '../packages/db/src/tx.ts';
 import { mayUse } from '../packages/lib-platform/src/scope.ts';
 import { takeBooksTurn, turnsHeldBy } from './books-turn.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 import { renameItem } from './rename-item.ts';
+import { owners } from './owner-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -56,6 +57,7 @@ const rows = async <T>(ctx: Ctx, query: ReturnType<typeof sql>) => ((await rawOf
 describe.skipIf(!url || !superUrl)('credit notes', () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
   const su = new pg.Pool({ connectionString: superUrl, max: 2 });
+  beforeAll(() => owners(su, staff));
   const db = createDatabase(pool);
   afterAll(async () => {
     await pool.end();

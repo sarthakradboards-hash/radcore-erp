@@ -140,10 +140,11 @@ export const invoiceOverride = overrideApproval({
 const isOwner = async (ctx: Ctx) => ctx.principal.kind === 'user' && await roleOf(ctx, principalId(ctx.principal)) === 'owner';
 
 /** Only the built-in Owner posts an invoice dated before today (D-089), or asks for its approval then; one approved on a
- * request made on its date may still post later. A job or a webhook is nobody's back-dating. */
-async function refuseBackdate(ctx: Ctx, id: string, date: string): Promise<void> {
+ * request made on its date may still post later, until the draft is edited (which clears `approved`). A job or a webhook
+ * is nobody's back-dating. */
+async function refuseBackdate(ctx: Ctx, id: string, date: string, approved: string | null): Promise<void> {
   if (date >= today() || ctx.principal.kind !== 'user') return;
-  const asked = await approvedAskedOn(ctx, invoiceOverride, id);
+  const asked = approved === null ? null : await approvedAskedOn(ctx, invoiceOverride, id);
   if ((asked !== null && asked <= date) || await isOwner(ctx)) return;
   const said = 'Only the Owner can date an invoice before today';
   throw new AppError('backdate_owner_only', said, [{ path: ['businessDate'], code: 'backdate_owner_only', message: said }]);
@@ -153,7 +154,7 @@ async function refuseBackdate(ctx: Ctx, id: string, date: string): Promise<void>
 export async function askInvoiceOverride(ctx: Ctx, { id }: In<typeof requestInvoiceOverride>): Promise<Out<typeof requestInvoiceOverride>> {
   const now = await invoiceOf(ctx, id, 'invoices:write', true);
   if (now.status !== 'draft') throw wrongStatus('invoice', now.status);
-  await refuseBackdate(ctx, id, now.businessDate);
+  await refuseBackdate(ctx, id, now.businessDate, now.overrideVersion);
   return requestApproval(ctx, invoiceOverride, id);
 }
 
@@ -209,7 +210,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   if (inv.businessDate !== held) throw new AppError('version_changed', 'This invoice changed while it was being posted: post it again');
   await sameBookings(ctx, id, advances);
   checkDate(inv.businessDate, today());
-  await refuseBackdate(ctx, id, inv.businessDate);
+  await refuseBackdate(ctx, id, inv.businessDate, inv.overrideVersion);
   await sellingTo(ctx, inv.partyId);
   // The deliveries it bills, locked by id, and what's still to invoice on each read again under those locks.
   const w = await workedOut(ctx, inv, company, { forUpdate: true, permission: 'invoices:write' });

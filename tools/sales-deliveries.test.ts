@@ -32,7 +32,7 @@ const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'deliveries:cance
   'cost:read', 'gst:write', 'invoices:write'];
 const person = (ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope });
 /** Posts invoices dated before today, which a person who isn't the Owner can't (D-089). */
-const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: KEYS };
+const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: [...KEYS, 'invoices:cancel'] };
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 

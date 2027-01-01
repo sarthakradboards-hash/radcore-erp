@@ -82,7 +82,7 @@ export default function DeliveryPage() {
               : <CreateInvoice partyId={delivery.partyId} texts={order.data.texts} deliveryIds={[id]}
                   note={!delivery.invoiceSameDay ? undefined : delivery.businessDate === indiaDate(new Date()) ? t('sales.delivery.invoiceToday')
                     : t(user.owner === true ? 'sales.delivery.invoiceDated' : 'sales.delivery.invoiceDated.ask', { date: formatDate(delivery.businessDate) })} />}
-            {order.error === null || delivery.status !== 'posted' ? null : <p role="alert" className="kit-form-alert">{t('sales.delivery.noOrder')}</p>}
+            {order.error === null || order.data !== undefined || delivery.status !== 'posted' ? null : <p role="alert" className="kit-form-alert">{t('sales.delivery.noOrder')}</p>}
           </>
         )}
         more={[
