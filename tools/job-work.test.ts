@@ -160,6 +160,13 @@ describe.skipIf(!url || !superUrl)('job work', () => {
     const units = (await pool.query<{ serial_no: string; location_id: string; ownership: string; batch_no: string }>(`select u.serial_no, u.location_id,
       u.ownership, b.batch_no from radcore.units u join radcore.batches b on b.id = u.batch_id where u.item_id = $1 order by u.serial_no`, [at.frame])).rows;
     expect(units).toEqual(frames.toSorted().map((serial_no) => ({ serial_no, location_id: at.stores, ownership: 'ours', batch_no: back.number })));
+    // Goods made under a serial written like one the books hold but for its hyphens, or two so in one receipt, are refused (D-065).
+    const more = await send(at, '2');
+    const again = await challanLine(more.id);
+    const made = (...serials: string[]) => code(receive(at, more.id, again, { made: { qty: '2', serials }, used: '2' }));
+    const [twin, plain] = [(frames[0] ?? '').replace('-', ''), `G-${tag()}`];
+    expect([await made(twin, plain), await made(plain, plain.replace('-', '')), await made(plain, `H-${tag()}`)])
+      .toEqual(['serial_written_differently', 'serial_twice', 'ok']);
   });
 
   it('refuses more than a challan line has left, a line not on it, and inputs used or goods made alone', async () => {

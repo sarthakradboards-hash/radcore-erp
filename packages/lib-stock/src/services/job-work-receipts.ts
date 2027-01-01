@@ -12,7 +12,7 @@ import { AppError, type Ctx, defineSeries, holdSeries, insertOne, listScope, nex
 import { and, asc, eq } from 'drizzle-orm';
 import type { cancelJobWorkReceipt, createJobWorkReceipt, getJobWorkReceipt, listJobWorkReceipts } from '../contract.ts';
 import { holdStock, postStock, type PostedMovement } from '../engine/stock.ts';
-import { serialKey } from '../engine/units.ts';
+import { chassisKey, otherSpellings, serialKey, spelledOtherwise } from '../engine/units.ts';
 import { batchNumbers, itemLabels } from './items.ts';
 import { accountedFor } from './job-work-accounted.ts';
 import { challanOf } from './job-work-challans.ts';
@@ -77,6 +77,21 @@ async function checkReceipt(ctx: Ctx, input: In<typeof createJobWorkReceipt>,
     }
   }
   await checkLines(ctx, input.lines.flatMap((l) => (l.made === null ? [] : [{ itemId: l.made.itemId, qty: l.made.qty }])));
+  await checkMadeSerials(ctx, input.lines);
+}
+
+/** The goods made are new units: none written like another of the same receipt or of the books but for its hyphens (D-065). */
+async function checkMadeSerials(ctx: Ctx, lines: In<typeof createJobWorkReceipt>['lines']): Promise<void> {
+  const made = lines.flatMap((l, n) => (l.made?.serials ?? []).map((serialNo, s) => ({ itemId: l.made!.itemId, serialNo, path: [...at(n, 'made'), 'serials', s] })));
+  const spelled = await otherSpellings(ctx, made);
+  const seen = new Set<string>();
+  for (const { itemId, serialNo, path } of made) {
+    const bare = `${itemId} ${chassisKey(serialNo)}`;
+    if (seen.has(bare)) throw new AppError('serial_twice', 'A serial is named once', [{ path, code: 'serial_twice', message: `${serialNo} is named twice` }]);
+    seen.add(bare);
+    const as = spelled(itemId, serialNo);
+    if (as !== undefined) throw new AppError('serial_written_differently', spelledOtherwise(as), [{ path, code: 'serial_written_differently', message: spelledOtherwise(as) }]);
+  }
 }
 
 /**

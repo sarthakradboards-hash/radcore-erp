@@ -5,28 +5,16 @@
 // the batches, the serials) is the server's to say: the screen offers what the delivery's own line says it left with, and the
 // form is checked with the contract's own schema.
 import { listDeliveries, getDelivery } from '@radcore/lib-sales/contract';
-import { listLocationKinds, listLocations } from '@radcore/lib-stock/contract';
 import { useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { ActButton, Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
-import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
+import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocPicker } from '../picked-field.tsx';
 import { asWritten } from '../../admin/decimal.ts';
-import { RETURN_MESSAGES } from '../deliveries/shared.tsx';
+import { RETURN_MESSAGES, usePlaces } from '../deliveries/shared.tsx';
 import { batchKey, returnLines, returnSchema, type ReturnInput, type ReturnLineInput, type ReturnValues } from './return-values.ts';
-
-/** The places goods can go back into: active places of a kind that sells. A draft's own place is always offered, and the form
- * waits for the places, so an edit keeps it (a select loses its value if its options arrive after it). */
-function usePlaces(current: string) {
-  const kinds = useApiQuery(listLocationKinds, {});
-  const places = useApiList(listLocations, { filter: { status: 'active' } }, { limit: 200 });
-  const sells = new Set(kinds.data?.kinds.filter((k) => k.sellable).map((k) => k.kind));
-  const options = places.items.filter((l) => kinds.data === undefined || sells.has(l.kind)).map((l) => ({ value: l.id, label: l.name }));
-  if (current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: t('sales.delivery.place.unknown') });
-  return { options, ready: !places.isPending && !kinds.isPending };
-}
 
 const usePostedDeliveries = (query: string) => useApiSearch(listDeliveries, query, { params: { filter: { status: 'posted' } } });
 type DeliveryRow = ReturnType<typeof usePostedDeliveries>['items'][number];
@@ -141,7 +129,8 @@ function Lines() {
 export function ReturnForm({ labelledBy, initial, submit, onSubmit }: {
   labelledBy: string; initial: ReturnInput; submit: string; onSubmit: (values: ReturnValues) => Promise<unknown>;
 }) {
-  const places = usePlaces(initial.locationId);
+  // Rejects too, so a damaged one needn't go back where it sells.
+  const places = usePlaces(initial.locationId, 'rejected');
   if (!places.ready) return <p>{t('loading')}</p>;
   return (
     <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={RETURN_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>

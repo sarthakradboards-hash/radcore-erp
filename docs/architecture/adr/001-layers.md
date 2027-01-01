@@ -341,10 +341,14 @@ only sums (RAD-95, RAD-160).
 
 **Nobody gives themselves more power (RAD-36, M1-18, RC-033).** The matrix and a person's role are changed only
 under these rules, each refused by name:
-- Only an admin gives or takes away the admin role, and nobody gives or takes away a role whose keys they don't all
-  hold, since that would pass on or remove keys they lack (`role_not_grantable`; `grantable` on the roles list says
-  the same). Nobody changes their own role (`own_account`), and the last active admin stays one (`last_admin`). Two admins demoting each other at once take
-  turns, and the second is refused, because it's no longer an admin.
+- **The owner** (the built-in role, by its key) gives or takes away any role, admin included, and may invite, switch
+  off and switch on anyone (Sarthak, 31 Dec, RAD-278). Only an admin or the owner does so for the admin and owner
+  roles. Nobody else gives or takes away a role whose keys they don't all hold, since that would pass on or remove
+  keys they lack (`role_not_grantable`; `grantable` on the roles list says the same). What a role contains isn't part
+  of this: the owner edits a role's grants under the rules below, like everyone. So an owner can make an admin
+  account, and through it reach every key; the audit trail shows it.
+- Nobody changes their own role (`own_account`), and the last active admin stays one (`last_admin`), whoever asks. Two
+  admins demoting each other at once take turns, and the second is refused, because it's no longer an admin.
 - The admin role's grants aren't edited, since it holds every key, and nor are the caller's own role's
   (`role_not_editable`).
 - A key must be in lib-platform's catalogue (`permissions.ts`; `unknown_permission`). Nobody grants a key they don't
@@ -360,7 +364,7 @@ under these rules, each refused by name:
   (the grants shipped with it).
 - **Custom roles** can be created, copied, renamed and deleted. A role someone holds can't be deleted.
 - **Who changes them.** Changing a role's grants needs `roles:write`, and changing someone's role needs `users:write`.
-  Admin and owner hold both, and both are bound by the rules below: nobody gives a key they don't hold.
+  Admin and owner hold both. Nobody adds a key they don't hold to a role; the owner may give a person any role (above).
 - **Keys that need the second factor.** The permission catalogue marks the keys that move money, reach payroll, HR
   or user administration, or set the company's tax identity, a customer's credit terms, the GST rates every invoice
   charges or the prices in force, or let a sale past its credit and price checks, or approve a credit note, or
@@ -793,7 +797,7 @@ than the note's approver decides.
 **Known limit:** an account invited before the request, possibly by the requester, can still approve. "The approver
 wasn't invited by the requester" isn't a rule, because the admin invites nearly everyone, so the admin's own
 requests could never be approved. Three things bound the limit:
-- only admin and owner grant roles, and only keys they hold (RAD-36, RAD-83);
+- by default only admin and owner grant roles, an admin only roles whose keys they hold (RAD-36, RAD-83, RAD-278);
 - every grant is in the audit trail;
 - once role grants carry their time (RAD-35), the approver's approving role must also predate the request.
 

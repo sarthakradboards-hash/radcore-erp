@@ -9,7 +9,7 @@ import { items, stockTx, unitEvents, units } from '@radcore/db/stock';
 import { holdPeriod } from '@radcore/lib-accounts';
 import { dec, type UnitCondition, type UnitEventKind } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, inArray, isNotNull, ne, or } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNotNull, ne, or } from 'drizzle-orm';
 import { z } from 'zod';
 
 /** One unit on a stock line: its serial, and on goods in, which of the line's batches it came in (when the line has
@@ -89,6 +89,22 @@ export async function otherSpellings(ctx: Ctx, named: readonly { itemId: string;
 
 /** What a person is told of one (D-065). */
 export const spelledOtherwise = (held: string): string => `This item already has ${held}. Type it that way if it’s the same unit.`;
+
+/** The chassis numbers of these units, keyed `itemId:serialKey`; a unit with none is left out (a printout's, D-015). */
+export async function chassisNumbers(ctx: Ctx, named: readonly { itemId: string; serialNo: string }[]): Promise<Map<string, string>> {
+  if (named.length === 0) return new Map();
+  const rows = await stockTx(ctx).select({ itemId: units.itemId, key: units.serialKey, chassisNo: units.chassisNo }).from(units)
+    .where(or(...named.map((u) => and(eq(units.itemId, u.itemId), eq(units.serialKey, serialKey(u.serialNo))))));
+  return new Map(rows.flatMap((r) => (r.chassisNo === null ? [] : [[`${r.itemId}:${r.key}`, r.chassisNo] as const])));
+}
+
+/** Which of these documents changed their units after `since` (a reprint's, D-015). */
+export async function unitsChangedAfter(ctx: Ctx, sourceTable: string, sourceIds: readonly string[], since: Date): Promise<Set<string>> {
+  if (sourceIds.length === 0) return new Set();
+  const rows = await stockTx(ctx).select({ id: unitEvents.sourceId }).from(unitEvents).where(and(eq(unitEvents.sourceTable, sourceTable),
+    inArray(unitEvents.sourceId, [...sourceIds]), gt(unitEvents.postedAt, since)));
+  return new Set(rows.map((r) => r.id));
+}
 
 /** The serialised items among `itemIds`. */
 export async function serialisedItems(ctx: Ctx, itemIds: readonly string[]): Promise<Set<string>> {
