@@ -85,6 +85,7 @@ export default function LeadPage() {
         actions={mayWrite ? (
           <>
             {lead.stage === 'converted' ? null : <button type="button" className="kit-button" aria-disabled={move.isPending || undefined} onClick={won}>{t('crm.action.won')}</button>}
+            {lead.stage === 'lost' ? null : <button type="button" className="kit-button" onClick={open('lost')}>{t('crm.action.lost')}</button>}
             <button type="button" className="kit-button" onClick={open('followUp')}>{t('crm.action.followUp')}</button>
             {mayQuote ? <Link className="kit-button kit-button-primary" href={`/crm/leads/${id}/quote`}>{t('crm.action.quote')}</Link> : null}
           </>

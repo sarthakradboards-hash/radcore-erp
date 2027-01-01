@@ -84,6 +84,8 @@ function Unit() {
       {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       <TextField name="colour" label={t('jobs.intake.colour')} autoComplete="off" />
       <RadioField name="warranty" label={t('jobs.intake.warranty')} options={WARRANTIES.map((v) => ({ value: v, label: t(`jobs.warranty.${v}` as MessageKey) }))} />
+      {/* Said, not shown: the choice changes under a screen reader's user, and a toast is in the way. */}
+      <p role="status" className="visually-hidden">{worked === null ? '' : t(`jobs.warranty.${worked}` as MessageKey)}</p>
       {worked === null || worked === warranty ? null : (
         <TextField name="warrantyReason" label={t('jobs.intake.warrantyReason')} hint={t('jobs.intake.warrantyReason.hint')} autoComplete="off" />
       )}
