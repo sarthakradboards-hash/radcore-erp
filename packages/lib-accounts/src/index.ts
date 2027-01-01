@@ -21,7 +21,7 @@ export {
   type JournalLine, type Posted,
 } from './services/journal.ts';
 export {
-  cancelPayment, cashLimitSpec, DEFAULT_CREDIT_DAYS, heldLeft, moneyAccount, moneyAccountRefusal, PAYMENT_SERIES, RECEIPT_SERIES,
+  cancelPayment, cashLimitSpec, DEFAULT_CREDIT_DAYS, heldLeft, holdHeld, moneyAccount, moneyAccountRefusal, PAYMENT_SERIES, RECEIPT_SERIES,
   recordCounterReceipt, recordHeldReceipt, recordPayment, refundCredit, refundHeld, systemAccountId,
 } from './services/payments.ts';
 export { getPaymentById, listPaymentsPage, receiptTotals } from './services/payment-reads.ts';
@@ -45,7 +45,7 @@ export { accountNamesOf, listMoneyAccountsNow } from './services/money-accounts.
 // A receipt for its printout (RAD-120): lib-sales' template prints it.
 export { receiptForPrint } from './services/receipts.ts';
 export { partyStatement, toCollectPage } from './services/collect.ts';
-export { toPayPage, toPayParty } from './services/to-pay.ts';
+export { supplierNumbers, toPayPage, toPayParty } from './services/to-pay.ts';
 export { remind, remindersPage, type ReminderLinkFor } from './services/reminders.ts';
 export {
   allocatePayment, applyCredit, creditApplicationsOf, paidOf, receiptsApplied, reverseAllocation, reverseCreditApplication,

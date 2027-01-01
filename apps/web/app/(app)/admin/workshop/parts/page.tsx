@@ -7,6 +7,7 @@ import { getServiceSetup, listServiceParts, putServicePart } from '@radcore/lib-
 import { getItem, listItems } from '@radcore/lib-stock/contract';
 import Image from 'next/image';
 import Link from 'next/link';
+import { formatMoney } from '@radcore/lib-common';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -57,7 +58,7 @@ export default function SparePartsPage() {
   const columns: Column<Part>[] = [
     { id: 'name', header: t('workshop.col.name'), cell: (p) => p.name },
     { id: 'sku', header: t('workshop.col.sku'), cell: (p) => p.sku },
-    { id: 'price', header: t('workshop.parts.price'), cell: (p) => p.price ?? t('workshop.parts.price.none') },
+    { id: 'price', header: t('workshop.parts.price'), numeric: true, cell: (p) => (p.price === null ? t('workshop.parts.price.none') : formatMoney(p.price)) },
     { id: 'fits', header: t('workshop.parts.fits'), cell: (p) => (p.fits.length === 0 ? t('workshop.parts.fits.all') : p.fits.map(modelName).join(', ')) },
     { id: 'warranty', header: t('workshop.col.warranty'), cell: (p) => months(p.warrantyMonths) },
     { id: 'status', header: t('workshop.col.status'), cell: (p) => inUse(p.active) },

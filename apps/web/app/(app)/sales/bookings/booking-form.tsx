@@ -143,6 +143,7 @@ export function BookingForm({ labelledBy, initial, submit, onSubmit }: {
           <SelectField name="accountId" label={t('sales.booking.advance.account')} placeholder={t('sales.booking.advance.account.none')} options={accounts ?? []} />
         )}
         <TextField name="businessDate" label={t('sales.booking.advance.date')} type="date" />
+        <TextField name="reference" label={t('books.pay.reference')} hint={t('books.pay.reference.hint')} autoComplete="off" />
       </fieldset>
       {accounts === 'hidden' ? null : <SubmitButton>{submit}</SubmitButton>}
     </Form>

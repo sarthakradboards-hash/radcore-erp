@@ -20,6 +20,7 @@ import { Missing, StatusBar } from '../../../../../components/ui/record/record.t
 import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { documentHref } from '../../../accounts/collect/document-href.ts';
 import { asPrice, asWritten } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
@@ -28,10 +29,19 @@ import { costWords, PURCHASE_MESSAGES, showCost } from '../../shared.tsx';
 type Dialogs = 'post' | 'delete' | 'cancel' | null;
 type Status = 'draft' | 'posted' | 'cancelled';
 const cancelSchema = z.object({ businessDate: dateString(), reason: reasonString() });
+// A return's cancel is refused over its own credit, not a bill's payments (RAD-275).
+const CANCEL_MESSAGES = { ...PURCHASE_MESSAGES, still_applied: t('purchases.return.err.still_applied') };
 const steps = (s: Status) => (s === 'cancelled' ? ['draft', 'posted', 'cancelled'] as const : ['draft', 'posted'] as const)
   .map((key) => ({ key, label: t(`purchases.bill.status.${key}`) }));
 const gst = (x: { cgst: string | Masked | null; sgst: string | Masked | null; igst: string | Masked | null }) =>
   [x.cgst, x.sgst, x.igst].filter((v): v is string => typeof v === 'string').map((v) => formatMoney(v)).join(' + ');
+
+// What an application names: its number, linked where there is a page to open; "another bill" to someone who may not see it.
+function named(table: string, id: string, number: string | null) {
+  const href = number === null ? null : documentHref(table, id);
+  if (href === null) return number ?? t('purchases.return.otherBill');
+  return <Link href={href}>{number}</Link>;
+}
 
 export default function SupplierReturnPage() {
   const { id } = useParams<{ id: string }>();
@@ -103,7 +113,7 @@ export default function SupplierReturnPage() {
           <ul>
             {r.applications.map((a) => (
               <li key={a.id}>
-                {t('purchases.return.appliedTo', { number: a.documentNumber ?? t('purchases.bill.status.draft'), amount: costWords(a.amount), date: formatDate(a.businessDate) })}
+                {named(a.documentTable, a.documentId, a.documentNumber)}: {t('purchases.return.appliedTo', { amount: costWords(a.amount), date: formatDate(a.businessDate) })}
                 {a.reversed ? `, ${t('purchases.return.reversed')}` : ''}
               </li>
             ))}
@@ -132,7 +142,7 @@ export default function SupplierReturnPage() {
         onConfirm={async () => { await remove.submit({ id }); router.push('/purchases/returns'); }} />
       <FormDialog open={dialog === 'cancel'} onOpenChange={shut} title={t('purchases.return.cancel.title')}
         description={t('purchases.return.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
-        messages={PURCHASE_MESSAGES} keep cancel={t('kit.reason.keep')} action={t('purchases.bill.cancel')}
+        messages={CANCEL_MESSAGES} keep cancel={t('kit.reason.keep')} action={t('purchases.bill.cancel')}
         onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('purchases.return.cancelled')); }}>
         <TextField name="businessDate" label={t('purchases.bill.cancel.date')} type="date" />
         <TextAreaField name="reason" label={t('admin.reason')} />
