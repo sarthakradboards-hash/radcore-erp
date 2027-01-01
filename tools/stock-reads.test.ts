@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { quantityString, unitPriceString } from '@radcore/lib-common';
 import { loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { addCategory, addItem, addPlace, stockReportExports } from '@radcore/lib-stock';
+import { addCategory, addItem, addPlace, addTransfer, stockReportExports } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -172,5 +172,16 @@ describe.skipIf(!url)('the stock reads', () => {
     expect((await read(staff, { itemId: at.pad, locationId: at.b })).map((m) => [m.direction, m.balance])).toEqual([['in', '1.000']]);
     expect(typeof all[0]?.value).toBe('string');
     expect(typeof (await read(operations, { itemId: at.pad }))[0]?.value).toBe('object');
+  });
+
+  it('numbers a movement’s document only for someone who may see that document (D-034)', async () => {
+    const at = await setup();
+    const batchId = (await pool.query<{ id: string }>('select id from radcore.batches where item_id = $1 and batch_no = $2', [at.pad, 'P2'])).rows[0]?.id ?? '';
+    await run((ctx) => addTransfer(ctx, { fromId: at.a, toId: at.b, businessDate: DATE, reason: 'Moved',
+      lines: [{ itemId: at.pad, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] }));
+    const newest = async (who: Principal) => (await get<Page<{ number: string | null }>>(who, '/stock/movements', { filter: { itemId: at.pad }, limit: 1 })).body.items[0]?.number;
+    expect(await newest(staff)).toEqual(expect.any(String));
+    // Their own stock documents only, and this transfer is someone else's.
+    expect(await newest({ kind: 'user', userId: randomUUID(), permissions: ['stock:read'], ownScope: ['stock:read'] })).toBeNull();
   });
 });

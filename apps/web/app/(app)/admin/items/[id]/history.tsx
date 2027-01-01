@@ -4,12 +4,11 @@ import { formatDate, formatMoney, isMasked } from '@radcore/lib-common';
 import { listStockMovements } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import type { z } from 'zod';
-import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
 import { DataTable, type Column } from '../../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
-import { PAGES, SALES } from '../../../stock/documents.ts';
+import { PAGES } from '../../../stock/documents.ts';
 import { asWritten } from '../../decimal.ts';
 
 type Row = z.output<typeof listStockMovements.output>['items'][number];
@@ -19,13 +18,13 @@ const SOURCES: Partial<Record<string, MessageKey>> = Object.fromEntries(['goods_
   .map((s) => [s, `admin.items.history.source.${s}` as MessageKey]));
 
 export function History({ itemId }: { itemId: string }) {
-  const maySales = useMe().permissions.includes('sales:read');
   const list = useApiList(listStockMovements, { filter: { itemId } });
   const document = (r: Row) => {
     const name = [t(SOURCES[r.source.table] ?? 'admin.items.history.source.other'), r.number].filter(Boolean).join(' ');
     const page = PAGES[r.source.table];
     const words = r.reversal ? t('admin.items.history.cancelled', { document: name }) : name;
-    return page === undefined || (SALES.has(r.source.table) && !maySales) ? words : <Link href={`${page}/${r.source.id}`}>{words}</Link>;
+    // The server numbers only a document this person may open, so one without a number is never linked.
+    return page === undefined || r.number === null ? words : <Link href={`${page}/${r.source.id}`}>{words}</Link>;
   };
   const columns: Column<Row>[] = [
     { id: 'date', header: t('admin.items.history.date'), cell: (r) => formatDate(r.businessDate) },

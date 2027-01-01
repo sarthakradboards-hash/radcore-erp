@@ -97,7 +97,7 @@ export const masters = {
   'admin.items.history.place': 'Place',
   'admin.items.history.in': 'In',
   'admin.items.history.out': 'Out',
-  'admin.items.history.balance': 'On hand',
+  'admin.items.history.balance': 'On hand, all places',
   'admin.items.history.batch': 'Batch',
   'admin.items.history.noBatch': 'Batch unknown',
   'admin.items.history.value': 'Value',
