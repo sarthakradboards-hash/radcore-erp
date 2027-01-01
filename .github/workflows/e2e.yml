@@ -28,6 +28,8 @@ jobs:
           - { name: o1255-firefox, args: "o1255 --workers=1 --project=firefox", only: "" }
           - { name: o1255-webkit, args: "o1255 --workers=1 --project=webkit", only: "" }
           - { name: o1255-own, args: "approval-lines approvals.spec flow-03 --workers=1 --project=chromium", only: "" }
+          - { name: o1236-chromium, args: "o1236 --workers=1 --project=chromium", only: "" }
+          - { name: o1236-firefox, args: "o1236 --workers=1 --project=firefox", only: "" }
     timeout-minutes: 90
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
