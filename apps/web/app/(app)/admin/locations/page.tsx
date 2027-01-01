@@ -18,7 +18,7 @@ import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ChoiceButtons, ConfirmDialog, MESSAGES } from '../shared.tsx';
+import { askAgain, ChoiceButtons, ConfirmDialog, MESSAGES } from '../shared.tsx';
 import type { LocationKindInfo as Kind, StockLocation as Location } from '../types.ts';
 type Show = 'all' | 'active' | 'inactive';
 type Acting = { kind: 'add' } | { kind: 'edit' | 'toggle'; location: Location } | { kind: 'label'; of: Kind };
@@ -44,7 +44,9 @@ export default function LocationsPage() {
   const optionsFor = (now?: Location['kind']) => kindOptions.filter((o) => o.value !== 'franchisee' || now === 'franchisee');
 
   const [acting, setActing] = useState<Acting | null>(null);
-  const close = (open: boolean) => { if (!open) setActing(null); };
+  // The server says what stock the place holds; pressing Switch off again is the yes (RAD-278).
+  const [asked, setAsked] = useState(false);
+  const close = (open: boolean) => { if (!open) { setActing(null); setAsked(false); } };
   const refresh = { invalidates: [listLocations, listLocationKinds] };
   const add = useApiMutation(addLocation, refresh);
   const update = useApiMutation(updateLocation, refresh);
@@ -132,7 +134,9 @@ export default function LocationsPage() {
         body={t(editing?.active === true ? 'admin.locations.switchOff.body' : 'admin.locations.switchOn.body')}
         action={t(editing?.active === true ? 'admin.locations.switchOff' : 'admin.locations.switchOn')}
         done={t(editing?.active === true ? 'admin.locations.switchedOff' : 'admin.locations.switchedOn', { code: editing?.code ?? '' })}
-        onConfirm={async () => { if (editing !== undefined) await update.submit({ id: editing.id, active: !editing.active }); }} />
+        onConfirm={async () => {
+          if (editing !== undefined) await update.submit({ id: editing.id, active: !editing.active, confirmStock: asked }).catch(askAgain(setAsked));
+        }} />
 
       <Dialog open={acting?.kind === 'label'} onOpenChange={close}
         title={t('admin.locations.rename.label', { kind: kindBeingRenamed?.label ?? '' })} description={t('admin.locations.rename.hint')}>

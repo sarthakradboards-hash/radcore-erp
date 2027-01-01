@@ -13,6 +13,7 @@ import { Missing, StatusBar } from '../../../../../components/ui/record/record.t
 import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { asWritten } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { CancelDocDialog, docSteps, STOCK_MESSAGES, Value } from '../../shared.tsx';
@@ -28,6 +29,7 @@ export default function StockTransferPage() {
   const remove = useApiMutation(deleteStockTransfer, { invalidates: [listStockTransfers] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const tr = q.data;
+  useCrumb(tr === undefined ? null : tr.number ?? t('sales.draft'));
   if (q.error !== null) return <Missing back={<p><Link href="/stock/transfers">{t('stock.transfer.back')}</Link></p>} text={t('stock.transfer.missing')} error={q.error} retry={q.refetch} />;
   if (tr === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };

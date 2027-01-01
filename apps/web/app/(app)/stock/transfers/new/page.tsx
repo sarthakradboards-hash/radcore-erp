@@ -37,7 +37,7 @@ const transferSchema = z.object({
   businessDate: shape.businessDate, reason: shape.reason,
   lines: z.array(line).min(1, t('stock.lines.min')).max(200, t('stock.lines.max')),
 });
-const reinspectSchema = transferSchema.extend({ condition: requalifyStockTransfer.input.shape.condition });
+const reinspectSchema = transferSchema.extend({ condition: z.string().min(1, t('stock.reinspect.condition.pick')).pipe(requalifyStockTransfer.input.shape.condition) });
 type TransferInput = z.input<typeof transferSchema>;
 const blankLine = (itemId = ''): TransferInput['lines'][number] => ({ itemId, qty: '', pick: {}, serials: [] });
 
@@ -85,11 +85,11 @@ function Lines() {
   );
 }
 
-function Places({ rejects }: { rejects: readonly { value: string; label: string }[] | null }) {
+function Places({ rejects, why }: { rejects: readonly { value: string; label: string }[] | null; why: string | undefined }) {
   return (
     <>
       {rejects === null ? <PlaceField name="locationId" label={t('stock.transfer.from')} />
-        : <SelectField name="locationId" label={t('stock.transfer.from')} placeholder={t('stock.reinspect.from.pick')} options={rejects} />}
+        : <SelectField name="locationId" label={t('stock.transfer.from')} placeholder={t('stock.reinspect.from.pick')} options={rejects} hint={why} />}
       <PlaceField name="toId" label={t('stock.transfer.to')} destination />
     </>
   );
@@ -112,7 +112,7 @@ export default function NewStockTransferPage() {
       <h1 id="new-transfer">{title}</h1>
       <Form aria-labelledby="new-transfer" schema={reinspect ? reinspectSchema : transferSchema} saved={false} messages={STOCK_MESSAGES} mapIssues={unitsAsSerials}
         defaultValues={{ locationId: from ?? '', toId: '', businessDate: indiaDate(new Date()), reason: '', lines: [blankLine(params.get('item') ?? '')],
-          ...(reinspect ? { condition: 'used' } : {}) }}
+          ...(reinspect ? { condition: '' } : {}) }}
         onSubmit={async (values) => {
           const { locationId, ...v } = values;
           const r = 'condition' in v ? await requalify.submit({ fromId: locationId, ...v as z.output<typeof reinspectSchema> })
@@ -120,8 +120,8 @@ export default function NewStockTransferPage() {
           later(t('stock.transfer.posted', { number: r.number }));
           router.push(`/stock/transfers/${r.id}`);
         }}>
-        <Places rejects={rejects} />
-        {reinspect ? <SelectField name="condition" label={t('stock.reinspect.condition')}
+        <Places rejects={rejects} why={places.error !== null ? t('stock.reinspect.from.unread') : rejects?.length === 0 ? t('stock.reinspect.from.none') : undefined} />
+        {reinspect ? <SelectField name="condition" label={t('stock.reinspect.condition')} placeholder={t('stock.reinspect.condition.pick')}
           options={(['used', 'new'] as const).map((value) => ({ value, label: t(`stock.adjustment.condition.${value}`) }))} /> : null}
         <TextField name="businessDate" label={t('stock.date')} type="date" />
         <TextAreaField name="reason" label={t('stock.reason')} hint={t('stock.reason.hint')} />

@@ -4,10 +4,10 @@
 // walk-in who leaves a balance (a name and mobile, and the address a big bill needs), under sales:counter_credit. Nothing is worked
 // out here: the total, the tax, the round-off, what the payments leave and which checks need an approval are the preview's; whether a
 // hold may be made, and a buyer's phone matching a customer already, are the server's refusals, worded.
-import { dec, formatMoney, isMasked, moneyString, stateName } from '@radcore/lib-common';
+import { dec, formatMoney, isMasked, type Issue, moneyString, stateName } from '@radcore/lib-common';
 import { findParties, getParty } from '@radcore/lib-accounts/contract';
 import { previewQuickBill } from '@radcore/lib-sales/contract';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { type RefObject, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { RadioField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -28,13 +28,34 @@ export function useDebounced<T>(value: T, ms: number): T {
   return shown;
 }
 
-/** What the screen shows of the server's preview. */
-export type Figures = { total: string; paid: string; left: string; issues: readonly string[];
+/** What a total is a total of: the bill without what never changes it (the payments, who is typed for a balance, save or hold). */
+export const billKey = (values: object): string => JSON.stringify({ ...values, payments: undefined, buyer: undefined, mode: undefined, contactPhone: undefined, notes: undefined });
+
+/** A payment added while the total was still being worked out takes what is left when it arrives, unless something was typed there.
+ * `left` is null until then, and '' when nothing is left. Returns how to say which payment is waiting. */
+export function useFillLater(left: string | null): (index: number | null) => void {
+  const { getValues, setValue } = useFormContext<QuickBillInput>();
+  const waiting = useRef<number | null>(null);
+  useEffect(() => {
+    const i = waiting.current;
+    if (i === null) return;
+    const empty = getValues(`payments.${i}.amount`) === '';
+    if (empty && left === null) return;
+    waiting.current = null;
+    if (empty && left) setValue(`payments.${i}.amount`, left);
+  });
+  return (index) => { waiting.current = index; };
+}
+
+/** What the screen shows of the server's preview. `of` is the bill's key the figures were read for. */
+export type Figures = { of: string; total: string; paid: string; left: string; issues: readonly string[];
   lines: readonly { itemId: string; gstRate: string; lineTotal: string }[] };
 
 /** The bill's figures from the server's preview (invoices:write, read only): the total, what the payments leave, and the checks that would
  * need an approval. `onFigures` tells the page the total shown, so a save can tell when the figures moved since the cashier looked. */
-export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (figures: Figures | null) => void;
+export function Preview({ onFigures, refusalRef, schema = quickBillSchema }: { onFigures: (figures: Figures | null) => void;
+  /** Kept at what the server refused of the bill as last read, for the button that moves on. */
+  refusalRef?: RefObject<readonly Issue[]> | undefined;
   schema?: ReturnType<typeof newInvoiceSchema> | typeof quickBillSchema | undefined }) {
   const { control } = useFormContext<QuickBillInput>();
   const values = useWatch({ control });
@@ -49,13 +70,16 @@ export function Preview({ onFigures, schema = quickBillSchema }: { onFigures: (f
     return schema.safeParse({ ...values, payments, mode: 'hold', buyer: { name: '', phone: '', addressLine1: '', city: '', pincode: '' } });
   }, [values, schema]);
   const bill = parsed.success ? parsed.data.bill : null;
-  const settled = useDebounced(bill === null ? null : JSON.stringify(bill), 600);
-  const input = settled === null ? null : (JSON.parse(settled) as NonNullable<typeof bill>);
+  const settled = useDebounced(bill === null ? null : JSON.stringify([billKey(values), bill]), 600);
+  const [of, input] = settled === null ? ['', null] : (JSON.parse(settled) as [string, NonNullable<typeof bill>]);
   const preview = useApiQuery(previewQuickBill, input as NonNullable<typeof bill>, { enabled: input !== null });
   const data = input === null ? undefined : preview.data;
   // Quick bill's foot already shows these figures, so there the list is read, not shown. New invoice also shows its tax.
   const unseen = schema === quickBillSchema ? 'visually-hidden' : undefined;
-  useEffect(() => { onFigures(data === undefined ? null : { total: data.total, paid: data.paid, left: data.left, issues: data.issues, lines: data.lines }); }, [data, onFigures]);
+  useEffect(() => { onFigures(data === undefined ? null : { of, total: data.total, paid: data.paid, left: data.left, issues: data.issues, lines: data.lines }); }, [data, of, onFigures]);
+  // Only while the bill is still the one judged: an answer about an older quantity must not hold the button.
+  const refused = data === undefined && settled === JSON.stringify([billKey(values), bill]) && preview.error instanceof ApiError ? preview.error.envelope.issues : null;
+  useEffect(() => { if (refusalRef !== undefined) refusalRef.current = refused ?? []; }, [refused, refusalRef]);
   if (input === null) return null;
   // A failed refresh keeps the figures already read; only a bill never read is an error.
   if (data === undefined && preview.error !== null) {

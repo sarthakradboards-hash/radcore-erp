@@ -1,16 +1,17 @@
 // The ledgers and the day book (M5-14, RAD-160; ADR-009 §13; RC-176). Each page is a keyset page on (business_date,
-// id), and no page reads a whole ledger: a ledger page's running balance starts from one indexed aggregate of every
+// posted_at, id), a day's entries in the order they were saved, and no page reads a whole ledger: a ledger page's running balance starts from one indexed aggregate of every
 // line before its first row, and the range's opening, closing and totals are aggregates too. The route's REPEATABLE
 // READ snapshot keeps them together.
 import { accounts, accountsTx, after, journalEntries, journalLines, parties } from '@radcore/db/accounts';
 import { dec, ENTRY_KINDS, idString, roundMoney, type Decimal, type In, type Out } from '@radcore/lib-common';
-import { AppError, cursorOf, found, pageRows, type Ctx } from '@radcore/lib-platform';
+import { AppError, cursorOf, found, momentKey, pageRows, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, gte, inArray, lt, lte, ne, sum, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { accountLedgerContract, cashBookContract, dayBookContract, partyLedgerContract } from '../contract-reports.ts';
 import { takesMoney } from './money-accounts.ts';
 
-const CURSOR = z.object({ date: z.iso.date(), id: idString() });
+const CURSOR = z.object({ date: z.iso.date(), at: momentKey(), id: idString() });
+
 const entryKind = z.enum(ENTRY_KINDS);
 
 /** Debits less credits of the lines `where` picks: one aggregate. */
@@ -24,22 +25,22 @@ type LedgerIn = { filter: { from: string; to: string }; after?: string | undefin
 /** One ledger, the lines `owner` picks (an account's, or a party's on every account), a page at a time. */
 async function ledger(ctx: Ctx, owner: SQL, { filter: { from, to }, after: cursor, limit }: LedgerIn): Promise<Out<typeof accountLedgerContract>> {
   const key = cursorOf(CURSOR, cursor);
-  const order = [journalLines.businessDate, journalLines.id] as const;
+  const order = [journalLines.businessDate, journalLines.postedAt, journalLines.id] as const;
   const rows = await accountsTx(ctx).select({ id: journalLines.id, entryId: journalLines.entryId, number: journalEntries.number,
-    kind: journalLines.entryKind, date: journalLines.businessDate, table: journalEntries.sourceTable, sourceId: journalEntries.sourceId,
+    kind: journalLines.entryKind, date: journalLines.businessDate, at: journalLines.postedAt, table: journalEntries.sourceTable, sourceId: journalEntries.sourceId,
     accountId: journalLines.accountId, accountName: accounts.name, partyId: journalLines.partyId, debit: journalLines.debit,
     credit: journalLines.credit })
     .from(journalLines).innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId))
     .innerJoin(accounts, eq(accounts.id, journalLines.accountId))
-    .where(and(owner, gte(journalLines.businessDate, from), lte(journalLines.businessDate, to), after(order, key && [key.date, key.id], 'asc')))
-    .orderBy(asc(journalLines.businessDate), asc(journalLines.id)).limit(limit + 1);
-  const { page, next } = pageRows(rows, limit, (r) => ({ date: r.date, id: r.id }));
+    .where(and(owner, gte(journalLines.businessDate, from), lte(journalLines.businessDate, to), after(order, key && [key.date, key.at, key.id], 'asc')))
+    .orderBy(asc(journalLines.businessDate), asc(journalLines.postedAt), asc(journalLines.id)).limit(limit + 1);
+  const { page, next } = pageRows(rows, limit, (r) => ({ date: r.date, at: r.at, id: r.id }));
   const before = await netOf(ctx, and(owner, lt(journalLines.businessDate, from)));
   const opening = before.debit.minus(before.credit);
   const inRange = await netOf(ctx, and(owner, gte(journalLines.businessDate, from), lte(journalLines.businessDate, to)));
   // The page's balance starts after every line before its first, whatever its date: the previous page's last balance.
   const first = page[0];
-  const start = first === undefined ? opening : await netOf(ctx, and(owner, after(order, [first.date, first.id], 'desc')))
+  const start = first === undefined ? opening : await netOf(ctx, and(owner, after(order, [first.date, first.at, first.id], 'desc')))
     .then((n) => n.debit.minus(n.credit));
   let balance = start;
   const items = page.map((r) => {
@@ -94,12 +95,12 @@ export async function cashBook(ctx: Ctx, input: In<typeof cashBookContract>): Pr
 export async function dayBook(ctx: Ctx, { filter: { from, to }, after: cursor, limit }: In<typeof dayBookContract>): Promise<Out<typeof dayBookContract>> {
   const tx = accountsTx(ctx);
   const key = cursorOf(CURSOR, cursor);
-  const rows = await tx.select({ id: journalEntries.id, number: journalEntries.number, kind: journalEntries.kind, date: journalEntries.businessDate,
+  const rows = await tx.select({ id: journalEntries.id, number: journalEntries.number, kind: journalEntries.kind, date: journalEntries.businessDate, at: journalEntries.postedAt,
     table: journalEntries.sourceTable, sourceId: journalEntries.sourceId, reversesEntryId: journalEntries.reversesEntryId }).from(journalEntries)
     .where(and(gte(journalEntries.businessDate, from), lte(journalEntries.businessDate, to),
-      after([journalEntries.businessDate, journalEntries.id], key && [key.date, key.id], 'asc')))
-    .orderBy(asc(journalEntries.businessDate), asc(journalEntries.id)).limit(limit + 1);
-  const { page, next } = pageRows(rows, limit, (e) => ({ date: e.date, id: e.id }));
+      after([journalEntries.businessDate, journalEntries.postedAt, journalEntries.id], key && [key.date, key.at, key.id], 'asc')))
+    .orderBy(asc(journalEntries.businessDate), asc(journalEntries.postedAt), asc(journalEntries.id)).limit(limit + 1);
+  const { page, next } = pageRows(rows, limit, (e) => ({ date: e.date, at: e.at, id: e.id }));
   const lines = page.length === 0 ? [] : await tx.select({ entryId: journalLines.entryId, accountId: journalLines.accountId,
     accountName: accounts.name, partyId: journalLines.partyId, debit: journalLines.debit, credit: journalLines.credit })
     .from(journalLines).innerJoin(accounts, eq(accounts.id, journalLines.accountId))

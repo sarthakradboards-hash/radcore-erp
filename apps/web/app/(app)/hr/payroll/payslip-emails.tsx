@@ -38,6 +38,8 @@ function Counts({ id, month }: { id: string; month: string }) {
 
 function Names({ id, month }: { id: string; month: string }) {
   const mayEdit = useMe().permissions.includes('employees:write');
+  // HR sets the address, so admin or owner confirms it (D-109).
+  const mayConfirm = useMe().permissions.includes('payroll:approve');
   const q = useApiQuery(payslipEmails, { id });
   const resend = useApiMutation(resendPayslip, { invalidates: [payslipEmails] });
   const [problem, setProblem] = useState('');
@@ -55,7 +57,7 @@ function Names({ id, month }: { id: string; month: string }) {
       <>
         {r.state === 'no_address' && !mayEdit ? <>{t('hr.mail.askHr')}{' '}</> : null}
         {r.state === 'no_address' && mayEdit ? <><Link href={`/hr/employees/${r.employeeId}`} aria-label={t('hr.mail.addEmail', { name: r.name })}>{t('hr.mail.addEmailShort')}</Link>{' '}</> : null}
-        {r.state === 'unconfirmed' ? <button type="button" className="kit-button" aria-label={t('hr.mail.reviewFor', { name: r.name })} onClick={(e) => { opener.current = e.currentTarget; setReviewing(r); }}>{t('hr.mail.review')}</button> : <button type="button" className="kit-button" aria-disabled={resend.isPending} aria-label={t(r.state === 'not_sent' ? 'hr.mail.sendFirstFor' : 'hr.mail.sendFor', { name: r.name })} onClick={() => { if (!resend.isPending) void send(r); }}>{t(r.state === 'not_sent' ? 'hr.mail.sendFirst' : 'hr.mail.send')}</button>}
+        {r.state === 'unconfirmed' && !mayConfirm ? <>{t('hr.mail.confirmedBy')}</> : r.state === 'unconfirmed' ? <button type="button" className="kit-button" aria-label={t('hr.mail.reviewFor', { name: r.name })} onClick={(e) => { opener.current = e.currentTarget; setReviewing(r); }}>{t('hr.mail.review')}</button> : <button type="button" className="kit-button" aria-disabled={resend.isPending} aria-label={t(r.state === 'not_sent' ? 'hr.mail.sendFirstFor' : 'hr.mail.sendFor', { name: r.name })} onClick={() => { if (!resend.isPending) void send(r); }}>{t(r.state === 'not_sent' ? 'hr.mail.sendFirst' : 'hr.mail.send')}</button>}
       </>
     ) },
   ];

@@ -18,7 +18,7 @@ import { z } from 'zod';
 import type { getOpeningBalance, listOpeningBalanceLines, listOpeningBalances } from '../contract/opening.ts';
 import { vyaparOpeningBalancesContract, vyaparOpeningStockContract } from '../contract/opening.ts';
 import { holdStock, postStock } from '../engine/stock.ts';
-import { chassisKey, serialKey } from '../engine/units.ts';
+import { chassisKey, otherSpellings, serialKey, spelledOtherwise } from '../engine/units.ts';
 import { quantityFits } from '../rules/quantity.ts';
 import { balanceLines, balanceTotals, BalancesRow, checkBalances, LINE_KEY, postBalances, writeBalances } from './opening-balances.ts';
 import { openingDate, openingGate } from './opening-gate.ts';
@@ -73,6 +73,7 @@ async function takenUnits(ctx: Ctx, lines: readonly Line[]) {
 /** Each line's units against its item and the units there are, and an item at a place once: each a problem by column. */
 async function unitProblems(ctx: Ctx, lines: readonly (Line & { qty: string })[]): Promise<RowError[]> {
   const taken = await takenUnits(ctx, lines);
+  const spelled = await otherSpellings(ctx, lines.flatMap((l) => l.serials.map((serialNo) => ({ itemId: l.item.id, serialNo }))));
   const seen = { places: new Set<string>(), serials: new Set<string>(), chassis: new Set<string>() };
   return lines.flatMap(({ row, item, placeId, serials, chassis, qty }) => {
     const out: RowError[] = [];
@@ -84,11 +85,11 @@ async function unitProblems(ctx: Ctx, lines: readonly (Line & { qty: string })[]
       out.push({ row, column: 'Serials', message: `Name a serial for each of the ${qty} units, separated by ;` });
     }
     for (const s of serials) {
-      const k = `${item.id} ${serialKey(s)}`;
-      if (taken.serials.has(k) || seen.serials.has(k)) {
+      const [k, bare, as] = [`${item.id} ${serialKey(s)}`, `${item.id} ${chassisKey(s)}`, spelled(item.id, s)];
+      if (taken.serials.has(k) || seen.serials.has(bare)) {
         out.push({ row, column: 'Serials', message: taken.serials.has(k) ? `A unit of this item already has serial ${s}` : `Serial ${s} is on this item twice` });
-      }
-      seen.serials.add(k);
+      } else if (as !== undefined) out.push({ row, column: 'Serials', message: spelledOtherwise(as) });
+      seen.serials.add(bare);
     }
     if (!item.hasChassis && chassis.length > 0) out.push({ row, column: 'Chassis', message: 'This item keeps no chassis numbers: leave it blank' });
     if (item.hasChassis && chassis.length !== serials.length) {

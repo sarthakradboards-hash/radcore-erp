@@ -9,6 +9,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { addLocation, listLocations, updateLocation } from '../contract.ts';
 import { placeOf } from './moves-lines.ts';
+import { heldStock } from './items.ts';
 
 const CODE_SORT = { column: 'code', desc: false } as const;
 
@@ -90,7 +91,7 @@ export async function addPlace(ctx: Ctx, input: In<typeof addLocation>): Promise
 
 /** PATCH /stock/locations/:id (locations:write). */
 export async function updatePlace(ctx: Ctx, input: In<typeof updateLocation>): Promise<Out<typeof updateLocation>> {
-  const { id, ...fields } = input;
+  const { id, confirmStock, ...fields } = input;
   const changes = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
   const tx = stockTx(ctx);
   if (fields.kind !== undefined || fields.partyId !== undefined) {
@@ -99,6 +100,13 @@ export async function updatePlace(ctx: Ctx, input: In<typeof updateLocation>): P
       .for('update'), 'There is no such location');
     if (fields.kind === 'franchisee' && now.kind !== 'franchisee') refuseFranchise();
     await checkJobWorker(ctx, fields.kind ?? now.kind, fields.partyId === undefined ? now.partyId : fields.partyId);
+  }
+  if (fields.active === false && confirmStock !== true) {
+    const [on] = await tx.select({ active: locations.active }).from(locations).where(eq(locations.id, id));
+    const held = on?.active === true ? new Set((await heldStock(ctx, { locationId: id })).map((p) => p.itemId)).size : 0;
+    if (held > 0) {
+      throw new AppError('stock_held', `This place still holds stock of ${String(held)} ${held === 1 ? 'item' : 'items'}. Press Switch off again to switch it off anyway.`);
+    }
   }
   const hit = Object.keys(changes).length === 0
     ? await tx.select({ id: locations.id }).from(locations).where(eq(locations.id, id))

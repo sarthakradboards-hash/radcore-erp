@@ -49,8 +49,8 @@ the line's own account for a service bill's charge or an expense.
 - **The supplier's kind (CA-04).** A party is `regular` (a GSTIN, not composition), `composition`, or `unregistered`
   (no GSTIN), read from the columns parties already have. The setting `gst.credit_from` lists the kinds whose bills
   carry credit, by default `['regular']`. A bill's GSTIN as printed must be the party's (ADR-008 §7). An `overseas`
-  supplier of services in rupees is reverse charge ([ADR-010](010-gst.md) §4); SEZ, and foreign suppliers of goods, come
-  with D-10 in M9. A bill from a composition or unregistered supplier has no GST to claim (ADR-008 §7a), so for these
+  supplier of services in rupees is reverse charge ([ADR-010](010-gst.md) §4), and its goods can't be billed yet; SEZ
+  comes in M9. A bill from a composition or unregistered supplier has no GST to claim (ADR-008 §7a), so for these
   kinds the setting matters only to expenses, whose tax is entered as printed.
 - **Blocked credit (CA-05).** Each expense category (§3) says `credit: allowed | blocked`, and a blocked one names its
   section 17(5) clause. A new category starts blocked. On a service bill (a bill with no `goods` lines), each `charge`

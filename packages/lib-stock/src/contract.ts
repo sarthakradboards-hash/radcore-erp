@@ -95,9 +95,10 @@ export const removeItemPicture = sessionContract('DELETE', '/items/:id/pictures/
 /** PATCH /items/:id (items:write): any of an item's fields but its SKU, which documents print and search by. An item
  * is switched off (`active: false`), never deleted (ADR-005 §3). */
 export const updateItem = sessionContract('PATCH', '/items/:id', 'items:write', {
-  input: z.object(itemFields).partial().extend({ id: idString(), active: z.boolean().optional() }),
+  // `confirmStock`: yes to switching off an item that still has stock, which is otherwise refused `stock_held` (RAD-278).
+  input: z.object(itemFields).partial().extend({ id: idString(), active: z.boolean().optional(), confirmStock: z.boolean().optional() }),
   output: z.object({}), errors: ['barcode_taken', 'unknown_category', 'unknown_unit', 'chassis_needs_serial', 'chassis_numbers_recorded',
-    'item_has_stock'],
+    'item_has_stock', 'stock_held'],
 });
 
 // Locations (RAD-92, M2-14): the places stock can be. A location is switched off, never deleted (ADR-005 §3, D-12).
@@ -145,8 +146,9 @@ export const addLocation = sessionContract('POST', '/stock/locations', 'location
 /** A location renamed, recoded, moved to another kind, or switched off or on. */
 export const updateLocation = sessionContract('PATCH', '/stock/locations/:id', 'locations:write', {
   input: z.object({ id: idString(), code: locationCode().optional(), name: locationName().optional(),
-    kind: locationKind.optional(), partyId: idString().nullable().optional(), active: z.boolean().optional() }),
-  output: z.object({}), errors: ['code_taken', 'sell_to_franchise', ...JOB_WORKER_ERRORS],
+    kind: locationKind.optional(), partyId: idString().nullable().optional(), active: z.boolean().optional(),
+    confirmStock: z.boolean().optional() }),
+  output: z.object({}), errors: ['code_taken', 'stock_held', 'sell_to_franchise', ...JOB_WORKER_ERRORS],
 });
 
 /** What the books check compares (ADR-006 §7). */
