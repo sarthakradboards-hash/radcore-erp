@@ -133,7 +133,8 @@ test('the service head assigns from the board at 320px by keyboard, then changes
   await dialog.getByRole('button', { name: 'Assign technician' }).click();
   await expect(dialog.getByText('Choose a technician')).toBeVisible();
   await dialog.getByLabel('Give it to').selectOption({ label: alice.name });
-  await dialog.getByLabel('Reason').fill('Was waiting');
+  // A first assignment is not a move: no reason is asked.
+  await expect(dialog.getByLabel('Reason')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Assign technician' }).press('Enter');
   await expect(page.getByRole('status').filter({ hasText: 'Assigned.' })).toBeVisible();
   const change = page.getByRole('button', { name: `Change technician ${waiting.number}`, exact: true });
@@ -159,7 +160,6 @@ test('the service head assigns from the board at 320px by keyboard, then changes
   await page.getByRole('button', { name: `Assign technician ${waitingToo.number}`, exact: true }).press('Enter');
   const first = page.getByRole('dialog', { name: `Assign job ${waitingToo.number}` });
   await first.getByLabel('Give it to').selectOption({ label: alice.name });
-  await first.getByLabel('Reason').fill('Was waiting');
   await first.getByRole('button', { name: 'Assign technician' }).press('Enter');
   await expect(page.getByRole('status').filter({ hasText: 'Assigned.' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: `Job ${waitingToo.number}` })).toBeFocused();

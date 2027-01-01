@@ -47,8 +47,15 @@ function faults(): string[] {
           // Nor has a word longer than the whole card holds inside its padding, such as a name typed without spaces. The
           // cell's own column doesn't count: one too narrow is still a fault.
           const sides = (e: Element) => parseFloat(getComputedStyle(e).paddingLeft) + parseFloat(getComputedStyle(e).paddingRight);
-          const room = row.clientWidth - sides(row) - sides(node.parentElement!.closest('td, th')!);
-          const tooLong = parts.reduce((sum, r) => sum + r.width, 0) > room;
+          const button = node.parentElement!.closest('button'); // its own padding and border leave a word less room
+          const room = row.clientWidth - sides(row) - sides(node.parentElement!.closest('td, th')!) - (button === null ? 0 : sides(button) + 2);
+          // Judged on the whole run the word sits in, hyphens included: Firefox can't break a long name at them, so its last
+          // part breaks however short it is (auditor-web on #1141).
+          const text = node.textContent ?? '';
+          const run = document.createRange();
+          run.setStart(node, word.index - /[^\s/]*$/.exec(text.slice(0, word.index))![0].length);
+          run.setEnd(node, word.index + /^[^\s/]*/.exec(text.slice(word.index))![0].length);
+          const tooLong = [...run.getClientRects()].reduce((sum, r) => sum + r.width, 0) > room;
           if (!word[0].includes('@') && !tooLong && new Set(parts.map((r) => Math.round(r.top))).size > 1) found.push(`broken: ${word[0]}`);
         }
       }
