@@ -25,6 +25,7 @@ it('refuses a quantity of 0 or none on the line, with a message for it', () => {
 it('sends each line with its batches, and refuses a line with none on its quantity box', () => {
   expect(quickBillSchema.parse(base).bill.lines[0]).toEqual({ itemId: id(1), qty: '2', rate: '500.00', discountPercent: '0', batches: [{ batchId: id(2), qty: '2' }], serials: [] });
   expect(paths(quickBillSchema.safeParse({ ...base, lines: [line({ pick: {} })] }))).toEqual(['lines.0.qty']);
+  expect(paths(quickBillSchema.safeParse({ ...base, lines: [line({ serials: ['SN-1'] })] }))).toEqual(['lines.0.qty']);
 });
 
 it('takes a quantity, rate and discount typed with spaces round them', () => {
