@@ -2,7 +2,8 @@
 // each kind supplies its ApprovalSpec, saying what version of the record is approved and what a decision does.
 //   request ─► the record's version, hashed ─► a pending row (an older pending request for it is superseded)
 //   decide  ─► the record, locked and within the approver's scope (else not_found) ─► lock the request ─► still pending
-//           ─► not the requester, and no change by them to the record or its parts since its last approval (audit log)
+//           ─► not the requester, and no change by them to the record or its parts since its last approval (audit log),
+//              unless they are the built-in Owner and the kind isn't alwaysTwo (D-041)
 //           ─► the approver's account predates the request
 //           ─► approve only: the record still hashes to the requested version, and the approver's screen saw it
 //           ─► the module's approved() or rejected() ─► record the decision (only while still pending), same transaction
@@ -52,6 +53,8 @@ export type ApprovalSpec<V extends ApprovalVersion = ApprovalVersion> = {
   about?(ctx: Ctx, rows: readonly { recordId: string; version: V }[]): Promise<ReadonlyMap<string, ApprovalAbout>>;
   /** Refuses a viewer or decider who can't see what's approved (RAD-232: a PO's amounts need `cost:read`); runs before the view and the decision. */
   guard?(ctx: Ctx): void;
+  /** Two people even from the Owner (D-041): pay and closed books. */
+  readonly alwaysTwo?: boolean;
   /** What this viewer is sent of a version, where part of it needs a permission of its own. The stored version and its
    * hash stay the whole one, the same for every viewer (ADR-007 §9). */
   shown?(ctx: Ctx, version: V): ApprovalVersion;
@@ -228,10 +231,14 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
     .from(approvals).where(eq(approvals.id, id)).for('update');
   if (request === undefined) throw notFound();
   if (request.decidedAt !== null) throw notPending();
+  const [account] = await tx.select({ createdAt: users.createdAt, role: users.role, roleSince: users.roleSince })
+    .from(users).where(eq(users.id, ctx.principal.userId));
   if (request.requestedBy === me || (await makersSinceApproval(ctx, spec, request.recordId)).includes(me)) {
-    throw new AppError('own_request', 'You asked for this or changed it, so someone else must decide it');
+    // D-041: the built-in Owner may decide their own, having held the role since before it was asked. A role, not a
+    // permission: an admin holds every permission.
+    const owner = account?.role === 'owner' && (account.roleSince ?? account.createdAt) < request.requestedAt;
+    if (!owner || spec.alwaysTwo === true) throw new AppError('own_request', 'You asked for this or changed it, so someone else must decide it');
   }
-  const [account] = await tx.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, ctx.principal.userId));
   if (account === undefined || account.createdAt >= request.requestedAt) {
     throw new AppError('approver_too_new', 'Your account was made after this request, so you can\'t decide it');
   }

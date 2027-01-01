@@ -1541,6 +1541,27 @@
       "when": 1798834743402,
       "tag": "0222_franchise_warranty",
       "breakpoints": true
+    },
+    {
+      "idx": 220,
+      "version": "7",
+      "when": 1798838463850,
+      "tag": "0223_owner_own_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 221,
+      "version": "7",
+      "when": 1798838490194,
+      "tag": "0224_manual_journals",
+      "breakpoints": true
+    },
+    {
+      "idx": 222,
+      "version": "7",
+      "when": 1798838501623,
+      "tag": "0225_delivered_on",
+      "breakpoints": true
     }
   ]
 }

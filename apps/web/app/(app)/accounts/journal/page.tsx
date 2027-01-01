@@ -15,6 +15,7 @@ import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ChoiceButtons } from '../../admin/shared.tsx';
 import { kindText, postedBy, type Entry } from '../shared.tsx';
+import { OwnRequests } from './own-requests.tsx';
 import { PrefixNote } from './prefix-note.tsx';
 
 // Empty boxes mean no bound; a range must run forwards.
@@ -54,6 +55,7 @@ export default function JournalPage() {
       <h1>{t('books.journal.title')}</h1>
       <p>{t('books.journal.intro')}</p>
       <PrefixNote />
+      {mayPost ? <OwnRequests /> : null}
       {'sourceId' in source ? <p className="admin-notice">{t('books.journal.oneDocument')} <Link href="/accounts/journal">{t('books.journal.everything')}</Link></p> : null}
       <section aria-labelledby="journal-filters" className="admin-toolbar">
         <h2 id="journal-filters" className="visually-hidden">{t('books.journal.filters')}</h2>

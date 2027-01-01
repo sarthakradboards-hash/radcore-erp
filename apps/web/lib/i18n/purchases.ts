@@ -119,7 +119,7 @@ export const purchases = {
   'purchases.cancelled': 'Purchase order cancelled',
 
   'purchases.approvals.title': 'Purchase order approvals',
-  'purchases.approvals.intro': 'Purchase orders at or above their placer’s limit, oldest first. Approving one places it; you can’t decide your own.',
+  'purchases.approvals.intro': 'Purchase orders at or above their placer’s limit, oldest first. Approving one places it.',
   'purchases.approvals.empty': 'Nothing is waiting.',
   'purchases.approvals.none': 'Your role doesn’t approve purchase orders.',
   'purchases.approvals.col.order': 'Purchase order',
