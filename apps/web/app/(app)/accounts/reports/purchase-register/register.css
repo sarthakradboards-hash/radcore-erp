@@ -1,0 +1,6 @@
+/* Eleven columns with lakh amounts fit a computer's 1180 px as a table, not cards (D-108). */
+.purchase-register .kit-table th, .purchase-register .kit-table td { padding-inline: var(--space-1); font-size: var(--text-sm); }
+.purchase-register-under { display: block; color: var(--text-muted); }
+/* A long name is cut off, its whole self on hover; a card has room to wrap it. */
+.purchase-register .kit-table:not(.kit-table-carded) .purchase-register-name { display: block; max-inline-size: 11rem;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

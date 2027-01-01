@@ -12,7 +12,10 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addDeliveryReturn, addInvoice, askOrderOverride, orderOverride, postInvoiceNow, listDeliveryReturnsPage, addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeDelivery, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
+  addDelivery, changeDelivery, addDeliveryReturn, addInvoice, postInvoiceNow, listDeliveryReturnsPage,
+  addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride,
+  cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride, askOrderOverride,
+  orderOverride,
   dropDelivery,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow, salesDraftCounts,
 } from '@radcore/lib-sales';
@@ -230,10 +233,27 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const refused = await run((ctx) => postDeliveryNow(ctx, { id }), maker).then(() => null, (e: unknown) => e as AppError);
     expect([refused?.code, refused?.issues.map((i) => i.code)]).toEqual(['needs_override', ['over_limit']]);
     const request = await run((ctx) => askDeliveryOverride(ctx, { id }), maker);
+    // The page then offers no second request.
+    expect((await run((ctx) => getDeliveryById(ctx, { id }), maker)).waitingApproval).toBe(true);
     expect(await failure(run((ctx) => decideApproval(ctx, deliveryOverride, request.id, { decision: 'approve', versionHash: request.versionHash }),
       maker))).toBe('own_request');
     await run((ctx) => decideApproval(ctx, deliveryOverride, request.id, { decision: 'approve', versionHash: request.versionHash }), approver);
     expect((await run((ctx) => postDeliveryNow(ctx, { id }), maker)).number).toMatch(/^DC\//);
+  });
+
+  // ADR-007 §9: a draft edited while its request waits can't be approved as asked, so its maker asks again.
+  it('offers the override again once the waiting delivery is edited', async () => {
+    const at = await setup({ stock: '2', rate: '30', ordered: '2' });
+    await run((ctx) => setCreditTerms(ctx, { id: at.partyId, creditDays: 30, creditLimit: moneyString().parse('0'), reason: 'No credit' }));
+    const maker = await newUser(KEYS);
+    const { id } = await draft(at, '2', [], maker);
+    const waiting = async () => (await run((ctx) => getDeliveryById(ctx, { id }), maker)).waitingApproval;
+    await run((ctx) => askDeliveryOverride(ctx, { id }), maker);
+    await run((ctx) => changeDelivery(ctx, { id, orderId: at.orderId, locationId: at.placeId, businessDate: DATE, notes: null,
+      lines: [{ orderLineId: at.orderLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] }), maker);
+    expect(await waiting()).toBe(false);
+    await run((ctx) => askDeliveryOverride(ctx, { id }), maker);
+    expect(await waiting()).toBe(true);
   });
 
   // The architect on RAD-114: a draft delivery thrown away closes its pending override request, superseded.

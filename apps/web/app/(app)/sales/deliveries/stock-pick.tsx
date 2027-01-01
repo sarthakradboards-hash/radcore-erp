@@ -13,7 +13,7 @@ import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { useBoxError } from '../../../../components/ui/form/form.tsx';
-import { countByBatch, fillPick, pickAfter, takeFrom, unlistedKeys } from './delivery-values.ts';
+import { startTicked, countByBatch, fillPick, pickAfter, takeFrom, unlistedKeys } from './delivery-values.ts';
 import { StockElsewhere } from './stock-elsewhere.tsx';
 
 type Condition = (typeof UNIT_CONDITIONS)[number];
@@ -54,7 +54,7 @@ function Units({ index, units, complete, tickedRef }: {
     if (tickedRef.current) return;
     const taken = new Set(getValues('lines').flatMap((l) => l.serials));
     const want = getValues(`lines.${index}.qty`).trim();
-    const held = units.filter((u) => u.heldForThis && !taken.has(u.serialNo)).slice(0, isQty(want) ? Number(want) : 0);
+    const held = startTicked(units, taken, isQty(want) ? Number(want) : 0);
     if (held.length === 0) return;
     tickedRef.current = true;
     field.onChange(held.map((u) => u.serialNo));
