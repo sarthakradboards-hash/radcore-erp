@@ -12,7 +12,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addDeliveryReturn, addInvoice, postInvoiceNow, listDeliveryReturnsPage, addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
+  addDelivery, addDeliveryReturn, addInvoice, askOrderOverride, orderOverride, postInvoiceNow, listDeliveryReturnsPage, addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
   cancelInvoiceNow, dropDelivery,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow, salesDraftCounts,
 } from '@radcore/lib-sales';
@@ -533,5 +533,62 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     await run((ctx) => saveDeliveryCourier(ctx, { id: draftId, courier }));
     await run((ctx) => dropDelivery(ctx, { id: draftId }));
     expect((await su.query('select 1 from radcore.delivery_couriers where delivery_id = $1', [draftId])).rowCount).toBe(0);
+  });
+
+  // D-105: a unit is chosen after its order is confirmed, so the delivery judges the chosen unit's own cost against the
+  // order's price. The order passed at the average, 40 and then 48, under its 50.00.
+  it('asks for an override when the delivered unit cost more than the order’s price, and again for a dearer one', async () => {
+    const [cheap, dear, dearer] = [`C-${tag()}`, `D-${tag()}`, `E-${tag()}`];
+    const at = await setup({ stock: '1', rate: '30', ordered: '1', serials: [cheap] });
+    await run(async (ctx) => {
+      for (const [serialNo, rate] of [[dear, '70'], [dearer, '80']] as const) {
+        await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: at.itemId,
+          locationId: at.placeId, qty: q('1'), rate: unitPriceString().parse(rate), batches: [{ batchNo: 'B1', qty: q('1') }], units: [{ serialNo }] }] });
+      }
+    });
+    const approver = await newUser(['sales:override']);
+    const maker = await newUser(KEYS);
+    const approve = async (id: string) => {
+      const request = await run((ctx) => askDeliveryOverride(ctx, { id }), maker);
+      await run((ctx) => decideApproval(ctx, deliveryOverride, request.id, { decision: 'approve', versionHash: request.versionHash }), approver);
+    };
+    const { id } = await draft(at, '1', [dear], maker);
+    expect(await failure(run((ctx) => postDeliveryNow(ctx, { id }), maker))).toBe('needs_override');
+    await approve(id);
+    // Approved for that unit: the same draft with the dearer one asks again.
+    await run((ctx) => dropDelivery(ctx, { id }), maker);
+    const swapped = await draft(at, '1', [dearer], maker);
+    expect(await failure(run((ctx) => postDeliveryNow(ctx, { id: swapped.id }), maker))).toBe('needs_override');
+    await approve(swapped.id);
+    await run((ctx) => postDeliveryNow(ctx, { id: swapped.id }), maker);
+    // On the invoice a changed price under the delivered unit's cost asks again; the unchanged one isn't judged again.
+    const lineId = (await run((ctx) => getDeliveryById(ctx, { id: swapped.id }))).lines[0]?.id ?? '';
+    const bill = async (rate?: string) => {
+      const { id: invoiceId } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+        lines: [{ deliveryLineId: lineId, qty: q('1'), ...(rate === undefined ? {} : { rate: unitPriceString().parse(rate) }) }] }), maker);
+      return failure(run((ctx) => postInvoiceNow(ctx, { id: invoiceId }), maker));
+    };
+    expect([await bill('75'), await bill()]).toEqual(['needs_override', 'ok']);
+  });
+
+  // The average is 115, over the order's 50.00: the cheap unit raises nothing at its delivery, and an order the owner
+  // approved as below cost carries the dear one through, asked once.
+  it('asks nothing more for a unit under the price, or for one its order’s approval already covers', async () => {
+    const [cheap, dear] = [`C-${tag()}`, `D-${tag()}`];
+    const at = await setup({ stock: '1', rate: '30', ordered: '1', serials: [cheap] });
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: at.itemId,
+      locationId: at.placeId, qty: q('1'), rate: unitPriceString().parse('200'), batches: [{ batchNo: 'B1', qty: q('1') }],
+      units: [{ serialNo: dear }] }] }));
+    expect((await deliver(at, '1', [cheap])).number).toMatch(/^DC\//);
+    const approver = await newUser(['sales:override']);
+    const maker = await newUser(KEYS);
+    const { id: orderId } = await run((ctx) => addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ itemId: at.itemId,
+      qty: q('1'), rate: unitPriceString().parse('50'), discountPercent: percentString({ max: '100' }).parse('0') }] }), maker);
+    const request = await run((ctx) => askOrderOverride(ctx, { id: orderId }), maker);
+    await run((ctx) => decideApproval(ctx, orderOverride, request.id, { decision: 'approve', versionHash: request.versionHash }), approver);
+    await run((ctx) => confirmOrderNow(ctx, { id: orderId }), maker);
+    const orderLineId = (await run((ctx) => getOrderById(ctx, { id: orderId }))).lines[0]?.id ?? '';
+    const { id } = await draft({ ...at, orderId, orderLineId }, '1', [dear], maker);
+    expect((await run((ctx) => postDeliveryNow(ctx, { id }), maker)).number).toMatch(/^DC\//);
   });
 });

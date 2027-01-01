@@ -10,15 +10,16 @@ import { t } from '../../../lib/i18n/index.ts';
 
 export function InvoiceDate({ label }: { label: string }) {
   const owner = useMe().user.owner === true;
-  const { setValue } = useFormContext();
+  const { getValues, setValue } = useFormContext();
   useEffect(() => {
     if (owner) return undefined;
-    const today = () => setValue('businessDate', indiaDate(new Date()));
+    // Only when the day differs: every setValue marks the form changed, which re-arms a saved form's Save.
+    const today = () => { const day = indiaDate(new Date()); if (getValues('businessDate') !== day) setValue('businessDate', day); };
     today();
     // A form left open past midnight moves on with the day (D-089).
     const every = setInterval(today, 60_000);
     window.addEventListener('focus', today);
     return () => { clearInterval(every); window.removeEventListener('focus', today); };
-  }, [owner, setValue]);
+  }, [owner, getValues, setValue]);
   return <TextField name="businessDate" label={label} type="date" readOnly={!owner} {...(owner ? {} : { hint: t('sales.invoice.date.today') })} />;
 }
