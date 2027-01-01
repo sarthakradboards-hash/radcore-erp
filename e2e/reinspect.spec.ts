@@ -78,7 +78,7 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Re-inspect');
   await expect(page.getByLabel('From', { exact: true })).toHaveValue(rejectsId);
   await expect(page.getByLabel('Condition found')).toHaveValue('used');
-  await page.getByRole('combobox', { name: 'To' }).fill(STORE);
+  await page.getByRole('combobox', { name: 'To', exact: true }).fill(STORE);
   await page.getByRole('option', { name: STORE }).first().click();
   await page.getByLabel('Reason').fill('Checked and test ridden');
   await page.getByRole('checkbox', { name: new RegExp(CHASSIS) }).check();
