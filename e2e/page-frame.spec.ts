@@ -43,6 +43,9 @@ test('the top bar is one row on a tablet', async ({ page }) => {
     await page.goto('/accounts/journal');
     await expect(page.getByRole('button', { name: 'Find' })).toBeVisible();
     expect((await page.locator('.shell-header').boundingBox())!.height, `height at ${width}`).toBeLessThan(70);
+    // Find never covers the Menu button, which was the fault.
+    const menu = (await page.getByRole('button', { name: 'Menu', exact: true }).boundingBox())!;
+    expect(menu.x + menu.width, `Menu at ${width}`).toBeLessThanOrEqual((await page.getByRole('button', { name: 'Find' }).boundingBox())!.x);
     // Words for a screen reader only: drawn 1 px wide.
     for (const words of ['.shell-user-name', '.bell-word']) {
       expect((await page.locator(words).boundingBox())!.width, `${words} at ${width}`).toBeLessThanOrEqual(1);
