@@ -35,9 +35,9 @@ export async function billedBookings(ctx: Ctx, invoiceId: string, deliveredOnly 
 
 /** Whether a lead has a live booking besides `exceptId`, whoever made it: only then does it stay converted (RC-127).
  * Answers a boolean. */
-export async function otherLiveBooking(ctx: Ctx, leadId: string, exceptId: string): Promise<boolean> {
+export async function otherLiveBooking(ctx: Ctx, leadId: string, exceptId?: string): Promise<boolean> {
   const [other] = await salesTx(ctx).select({ id: vehicleBookings.id }).from(vehicleBookings).where(and(eq(vehicleBookings.leadId, leadId),
-    ne(vehicleBookings.id, exceptId), ne(vehicleBookings.status, 'cancelled'))).limit(1);
+    exceptId === undefined ? undefined : ne(vehicleBookings.id, exceptId), ne(vehicleBookings.status, 'cancelled'))).limit(1);
   return other !== undefined;
 }
 

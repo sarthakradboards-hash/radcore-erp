@@ -6,7 +6,7 @@
 //   RAD-109).
 // - A follow-up that falls due tells its owner once a day's run finds it (crm.follow_up_due), never the whole number.
 import {
-  after, crmTx, followUpPlanSteps, followUpPlans, leadActivities, leadLostReasons, leads, notInNonEmpty, quickReplies, searchWords,
+  after, crmTx, followUpPlanSteps, followUpPlans, leadActivities, leadLostReasons, leads, quickReplies, searchWords,
 } from '@radcore/db/crm';
 import { addDays, type In, maskOf, normaliseEmail, type Out } from '@radcore/lib-common';
 import {
@@ -129,7 +129,8 @@ export async function moveLeadStage(ctx: Ctx, { id, stage, lostReasonId, note }:
 /** POST /leads/:id/follow-up (leads:write). With no `nextOn`, a plan's next step is taken; its last ends the plan. */
 export async function followUpDone(ctx: Ctx, { id, note, nextOn }: In<typeof followUpLead>): Promise<Out<typeof followUpLead>> {
   const lead = await leadFor(ctx, id);
-  if (ENDED.includes(lead.stage as Stage)) throw wrongStage();
+  // A converted lead with a follow-up is one still being quoted (D-012).
+  if (lead.stage === 'lost' || (lead.stage === 'converted' && lead.followUpOn === null)) throw wrongStage();
   notPast(nextOn);
   const tx = crmTx(ctx);
   // This step and the one after it, as the plan reads now: a step it no longer has ends the plan.
@@ -223,7 +224,7 @@ export const followUpsDueWatch: JobContract<object | null> = {
 export async function tellFollowUpsDue(ctx: Ctx): Promise<void> {
   const tx = crmTx(ctx);
   const due = await tx.select({ id: leads.id, owner: leads.owner, on: leads.followUpOn }).from(leads).where(and(
-    isNotNull(leads.owner), lte(leads.followUpOn, today()), notInNonEmpty(leads.stage, ENDED),
+    isNotNull(leads.owner), lte(leads.followUpOn, today()), ne(leads.stage, 'lost'),
     or(isNull(leads.followUpToldOn), ne(leads.followUpToldOn, leads.followUpOn)),
     listScope(ctx, 'leads:read', leads.owner)));
   for (const d of due) {

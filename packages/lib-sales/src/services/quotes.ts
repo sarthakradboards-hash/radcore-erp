@@ -4,8 +4,10 @@
 import { after, salesOrderLines, salesOrders, salesOrderTexts, salesQuoteLines, salesQuotes, salesQuoteTexts, salesTx } from '@radcore/db/sales';
 import { listFilterOf, holdPeriod } from '@radcore/lib-accounts';
 import type { In, Out, SalesQuoteStatus } from '@radcore/lib-common';
+import { backToInterested, holdLead } from '@radcore/lib-crm';
 import { type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, principalsOf, resolvedTexts, rowOf, today } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { otherLiveBooking } from './booking-holds.ts';
 import { partyShipTo, priced } from './orders.ts';
 import { datedPage, partyName } from './party-names.ts';
 import type {
@@ -161,6 +163,13 @@ export async function closeQuoteNow(ctx: Ctx, { id, outcome }: In<typeof closeQu
   const now = await quoteOf(ctx, id, 'sales:write', true);
   mayMove('quote', now.status, outcome);
   await salesTx(ctx).update(salesQuotes).set({ status: outcome }).where(eq(salesQuotes.id, id));
+  // A lead has one live quotation at most, and this was it, so only a live booking still keeps it converted (D-013).
+  if (now.leadId !== null) {
+    await holdLead(ctx, now.leadId);
+    if (!(await otherLiveBooking(ctx, now.leadId))) {
+      await backToInterested(ctx, now.leadId, `Quotation ${now.number ?? ''} ${outcome}`, today(), true);
+    }
+  }
   return {};
 }
 
