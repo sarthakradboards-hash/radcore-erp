@@ -208,7 +208,7 @@ test.describe('stores, receiving', () => {
     await expect(page.getByRole('heading', { level: 1, name: /^Goods receipt \S+/ })).toBeVisible();
     run.receiptNumber = (await page.getByRole('heading', { level: 1 }).innerText()).replace('Goods receipt ', '').trim();
     await expect(bar(page).getByRole('listitem')).toHaveText(['Waiting for QC (done)', 'Posted (now)']);
-    await expect(fact(page, 'Value at the order’s rates')).toBeVisible();
+    await expect(fact(page, 'Value at the order’s rates'), 'stores sees no cost (RAD-278)').toHaveCount(0);
     await expectAccessible(page);
     // the goods moved: the accepted into the store, the rejects into the rejects place
     expect(Number(await onHand(ITEMS[0]!.id, PLACES.store.id))).toBe(8);
