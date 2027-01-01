@@ -403,6 +403,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const lead = await run((ctx) => captureEnquiry(ctx, { phone: `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`,
         source: 'manual' }));
       add(['GET /leads/:id'], lead.id ?? undefined);
+      add(['GET /leads/held/:owner'], who.kind === 'user' ? who.userId : undefined);
       const form = (await run((ctx) => leadSourcesList(ctx))).sources.find((s) => s.door && s.channel === 'form');
       const campaign = await run((ctx) => addCampaign(ctx, { name: `Sweep ${tag()}`, sourceId: form?.id ?? '' }));
       await run((ctx) => addAdSpend(ctx, { campaignId: campaign.id, fromDate: DATE, toDate: DATE, amount: m('100'), note: null }));
