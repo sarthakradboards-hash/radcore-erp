@@ -1,6 +1,6 @@
 // A cancelled supplier bill's price difference, taken back (ADR-008 §7; D-105 for serialised units). Beside
 // bill-post.ts, which posts and cancels the bill.
-import { postEntry, type JournalLine } from '@radcore/lib-accounts';
+import { postEntry } from '@radcore/lib-accounts';
 import { dec, roundMoney, type Decimal } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
 import { holdStock, postStock, quantitiesAt, revaluedUnits, revaluesOf, sellableOnHand, type StockRevalue } from '@radcore/lib-stock';

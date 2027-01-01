@@ -208,10 +208,10 @@ export async function postDeliveryReturnNow(ctx: Ctx, { id }: In<typeof postDeli
   const value = roundMoney(shares.reduce((s, x) => s.plus(dec(x.value)), dec('0')));
   const over = dec(value).minus(stock.reduce((s, l) => s.plus(dec(l.debit ?? '0')), dec('0')));
   const cogs = { account: { system: 'cogs' } } as const;
-  const lines: JournalLine[] = [...stock, ...(over.isZero() ? [] : [over.gt(0) ? { ...cogs, debit: roundMoney(over) } : { ...cogs, credit: roundMoney(over.negated()) }]),
+  const booked: JournalLine[] = [...stock, ...(over.isZero() ? [] : [over.gt(0) ? { ...cogs, debit: roundMoney(over) } : { ...cogs, credit: roundMoney(over.negated()) }]),
     ...(dec(value).isZero() ? [] : [{ account: { system: 'gdni' }, credit: value } as const])];
-  const entry = lines.length === 0 ? null : await postEntry(ctx, { kind: 'delivery_return', businessDate: r.businessDate,
-    source: { table: 'delivery_returns', id }, lines });
+  const entry = booked.length === 0 ? null : await postEntry(ctx, { kind: 'delivery_return', businessDate: r.businessDate,
+    source: { table: 'delivery_returns', id }, lines: booked });
   const number = await nextNumber(ctx, DELIVERY_RETURN_SERIES, r.businessDate);
   await tx.update(deliveryReturns).set({ status: 'posted', number, postedEntryId: entry?.id ?? null }).where(eq(deliveryReturns.id, id));
   // A line back below what was ordered reopens an order its deliveries closed, so the goods can go again; one a person
