@@ -66,6 +66,7 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/reports/stock-valuation', label: 'reports.nav.valuation', perm: 'reports:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/profit', label: 'reports.nav.profit', perm: 'reports:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/hsn-summary', label: 'reports.nav.hsn', perm: 'reports:read', menu: 'menu.reporting' },
+  { href: '/accounts/reports/purchase-register', label: 'reports.nav.register', perm: 'reports:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/ledger', label: 'reports.nav.ledger', perm: 'reports:read', also: 'journal:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/party-ledger', label: 'reports.nav.party', perm: 'reports:read', also: 'parties:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/day-book', label: 'reports.nav.day', perm: 'reports:read', menu: 'menu.reporting' },

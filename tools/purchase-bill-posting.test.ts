@@ -13,6 +13,7 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import {
   addBill, addOrder, addReceipt, addReturn, BILL_SERIES, grniByReceiptLine, billApproval, cancelBillNow, cancelReceiptNow, getBillById, getOrderById, getReceiptById, placeOrder, postBillNow,
   listBillsPage, postReceipt, postReturn,
+  purchaseRegister,
 } from '@radcore/lib-purchasing';
 import { addCategory, addItem, addPlace, requalifyTransfer } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
@@ -259,6 +260,23 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     // Stores holds the 2 accepted (in at 124,000.00) and Store 3 (at 180,000.00): 4,000 split 2:3 of 5 is 400.00 and 600.00.
     expect([(await position(spread.itemId, spread.places.stores))?.value, (await position(spread.itemId, spread.places.store))?.value])
       .toEqual(['124400.00', '180600.00']);
+  });
+
+  // D-108: the posted bill as a register row, and its return's debit note as a minus row, under the range's totals.
+  it('lists a bill and its return’s debit note in the purchase register', async () => {
+    const at = await setup({ stock: {}, ordered: '2', received: { accepted: '2', rejected: '0' } });
+    const { id } = await draft(at, { lines: [goods(at, '2', '62000')], total: '130200' });
+    await post(at, id);
+    const batchId = await receivedBatch(at);
+    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.stores,
+      reason: 'Dented', notes: null, lines: [{ receiptLineId: at.receiptLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] }), at.staff);
+    await run((ctx) => postReturn(ctx, { id: back }), at.staff);
+    const r = await run((ctx) => purchaseRegister(ctx, { from: DATE, to: DATE }), at.staff);
+    const mine = r.rows.filter((x) => x.id === id || x.id === back).sort((a, b) => a.kind.localeCompare(b.kind));
+    expect(mine.map((x) => [x.kind, x.supplierGstin, x.taxable, x.total])).toEqual([['bill', at.supplierGstin, '124000.00', '130200.00'],
+      ['debit_note', at.supplierGstin, '-62000.00', '-65100.00']]);
+    const paise = (v: unknown) => BigInt(String(v).replace('.', ''));
+    expect(paise(r.totals.total)).toBe(r.rows.reduce((t, x) => t + paise(x.total), 0n));
   });
 
   it('leaves the reject unbilled when only the accepted are billed, and clears GRNB exactly when the reject is billed after', async () => {
