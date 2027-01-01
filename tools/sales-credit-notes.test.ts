@@ -101,10 +101,12 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       const { id: itemId } = await addItem(ctx, { sku: `I-${tag()}`, name: 'Scooter', categoryId, hsn, unit: 'NOS', barcode: null,
         serialised: o.serials !== undefined, hasChassis: false, purchasePrice: unitPriceString().parse('1') });
       const { id: placeId } = await addPlace(ctx, { code: `L${tag()}`, name: `Store ${tag()}`, kind: 'store' });
+      // Where a serialised unit comes back to (D-036).
+      const { id: rejectsId } = await addPlace(ctx, { code: `L${tag()}`, name: `Rejects ${tag()}`, kind: 'rejected' });
       await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: on, ins: [{ itemId, locationId: placeId,
         qty: q(o.stock), rate: unitPriceString().parse(o.stockRate), batches: [{ batchNo: 'B1', qty: q(o.stock) }],
         ...(o.serials === undefined ? {} : { units: o.serials.map((serialNo) => ({ serialNo })) }) }] });
-      return { partyId, itemId, placeId };
+      return { partyId, itemId, placeId, rejectsId };
     });
     await priceListFrom(su, on, { [made.itemId]: o.rate }, { partyId: made.partyId });
     const { rows: [batch] } = await su.query<{ id: string }>('select id from radcore.batches where item_id = $1', [made.itemId]);
@@ -131,7 +133,7 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
   };
   type Inv = Awaited<ReturnType<typeof invoice>>;
   const goodsBack = (ctx: Ctx, at: At, inv: Inv, qty: string, more: { serials?: string[]; on?: string; refund?: { amount: string; accountId: string } } = {}) =>
-    addCreditNote(ctx, { invoiceId: inv.id, kind: 'goods', businessDate: more.on ?? at.on, locationId: at.placeId, reason: 'Came back unused',
+    addCreditNote(ctx, { invoiceId: inv.id, kind: 'goods', businessDate: more.on ?? at.on, locationId: more.serials === undefined ? at.placeId : at.rejectsId, reason: 'Came back unused',
     refund: more.refund === undefined ? null : { amount: m(more.refund.amount), accountId: more.refund.accountId },
     lines: [{ invoiceLineId: inv.lineId, qty: q(qty), batches: [{ batchId: at.batchId, qty: q(qty) }], serials: more.serials ?? [] }] });
   const valueOff = (ctx: Ctx, at: At, inv: Inv, taxable: string, on = at.on) => addCreditNote(ctx, { invoiceId: inv.id, kind: 'value',
@@ -206,18 +208,21 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
   // more than is left of the line.
   it('credits a discount with no movement, and never more than is left of the invoice line', async () => {
     const approver = await approverWith(['credit_notes:approve']);
-    const at = await setup({ stock: '1', stockRate: '61250', rate: '80000', sold: '1' });
+    // A day no other test file uses: the dashboard sums the whole company's day, and another file's invoice saved
+    // between the two reads changed the difference.
+    const on = '2026-12-13';
+    const at = await setup({ stock: '1', stockRate: '61250', rate: '80000', sold: '1', on });
     const out = await inBooks(async (ctx) => {
-      // Other tests' invoices share the day, so the dashboard is read as a change (D-042).
+      // The dashboard is read as a change: a rerun on the same database has this day's earlier invoices (D-042).
       const dashboard = async () => {
-        const d = await salesDashboard(ctx, { dates: { from: DATE, to: DATE } });
+        const d = await salesDashboard(ctx, { dates: { from: on, to: on } });
         return [d.total, d.credited, d.byStatus.reversed].map(Number);
       };
       const before = await dashboard();
       const inv = await invoice(ctx, at);
       const { id } = await valueOff(ctx, at, inv, '1000');
       await approve(ctx, id, approver);
-      const entry = await entryOf(ctx, id, DATE);
+      const entry = await entryOf(ctx, id, on);
       // 79,000.00 of taxable value is left: 79,000.01 is refused; all of it clears the tax left too, and then nothing is.
       const over = await failure(valueOff(ctx, at, inv, '79000.01'));
       const stale = await valueOff(ctx, at, inv, '500');

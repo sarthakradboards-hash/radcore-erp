@@ -142,25 +142,25 @@ export function StackedBars({ caption, rowHead, parts, rows, extra, format = for
   const drawn = (v: string) => (dec(v).isNegative() ? dec('0') : dec(v));
   const totals = rows.map((r) => r.values.reduce((s, v) => s.plus(drawn(v)), dec('0')));
   const most = totals.reduce((m, v) => (v.greaterThan(m) ? v : m), dec('0'));
-  const NARROW = W / 2; // it sits in a one-column card
-  const width = (v: string) => (most.isZero() ? 0 : drawn(v).div(most).times(NARROW - 2 * LEFT).toNumber());
+  // In percent of the card, with no viewBox: a wide card draws longer bars, never taller ones or bigger names (RAD-278).
+  const width = (v: string) => (most.isZero() ? 0 : drawn(v).div(most).times(100).toNumber());
   const rowH = 30;
   const height = rows.length * (rowH + 30);
   return (
     <>
       <Legend items={parts} />
-      <svg className="dash-svg" viewBox={`0 0 ${NARROW} ${height}`} aria-hidden="true" focusable="false">
+      <svg className="dash-bars" width="100%" height={height} aria-hidden="true" focusable="false">
         {rows.map((r, i) => {
-          let x = LEFT;
+          let x = 0;
           const top = i * (rowH + 30) + 20;
           return (
             <g key={r.name}>
-              <text className="dash-tick" x={LEFT} y={top - 6}>{r.name}</text>
+              <text className="dash-tick" x="0" y={top - 6}>{r.name}</text>
               {r.values.map((v, j) => {
                 const w = width(v);
                 const at = x;
                 x += w;
-                return w > 0 ? <rect key={j} className={`dash-tone-${parts[j]!.tone}`} x={at} y={top} width={w} height={rowH} /> : null;
+                return w > 0 ? <rect key={j} className={`dash-tone-${parts[j]!.tone}`} x={`${at}%`} y={top} width={`${w}%`} height={rowH} /> : null;
               })}
             </g>
           );

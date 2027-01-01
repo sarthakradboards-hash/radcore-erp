@@ -101,7 +101,7 @@ export async function requestApproval<V extends ApprovalVersion>(ctx: Ctx, spec:
  * Closes the record's pending request as superseded: a new request replaces it, or its maker throws the draft away
  * (the architect on RAD-114). Its decision then answers not_pending. The caller holds the record's lock.
  */
-export async function withdrawPending<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string): Promise<void> {
+export async function withdrawPending(ctx: Ctx, spec: Pick<ApprovalSpec, 'kind'>, recordId: string): Promise<void> {
   await platformTx(ctx).update(approvals).set({ status: 'superseded', decidedAt: new Date() })
     .where(and(eq(approvals.kind, spec.kind), eq(approvals.recordId, recordId), isNull(approvals.decidedAt)));
 }
@@ -157,11 +157,6 @@ export async function rejectionOf<V extends ApprovalVersion>(ctx: Ctx, spec: App
     .where(and(eq(approvals.kind, spec.kind), eq(approvals.recordId, recordId))).orderBy(desc(approvals.createdAt)).limit(1);
   return latest?.status === 'rejected' && latest.decidedAt !== null ? { reason: latest.reason, at: latest.decidedAt.toISOString() } : null;
 }
-
-/** Which of these records a request of this kind was ever approved for (RAD-141). Sound only for a spec whose approved()
- * makes its record final; one that can be asked about again needs the latest request's status (backend on #367). */
-export const approvedFor = <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordIds: readonly string[]) =>
-  recordsWhere(ctx, spec.kind, eq(approvals.status, 'approved'), recordIds);
 
 /** A request with the record as it is now: `changed` when it no longer hashes to the version requested. */
 export async function showApproval<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, id: string) {

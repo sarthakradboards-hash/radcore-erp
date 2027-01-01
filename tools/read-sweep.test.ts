@@ -45,6 +45,7 @@ import { apiRoutes } from '../apps/api/src/routes.ts';
 import { postedDelivery } from './delivered-fixture.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { checker } from './second-person.ts';
 
 const supplierGstin = `27QRSTA0001A1Z${gstinCheckChar('27QRSTA0001A1Z')}`; // made up, under letters of this file's own
 const url = process.env['TEST_DATABASE_URL'];
@@ -144,8 +145,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       c.release();
     }
   }
-  const runAs = (who: Principal, settings?: Settings) => <T>(fn: (ctx: Ctx) => Promise<T>) =>
-    runInTransaction(db, WRITE, who, randomUUID(), (ctx) => fn(settings === undefined ? ctx : { ...ctx, settings }));
+  const runAs = (who: Principal) => <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, who, randomUUID(), fn);
 
   /** One of each kind of document, through the services, and the ids each /:id route is called with. A step that fails
    * is recorded, not thrown, so the rest still seed and the sweep still runs; the test then fails on it. */
@@ -177,17 +177,17 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const item = async (serialised: boolean) => (await addItem(ctx, { sku: `W-${tag()}`, name: serialised ? 'Scooter' : 'Brake pad', categoryId, hsn,
         unit: 'NOS', barcode: null, serialised, hasChassis: false, purchasePrice: r('100') })).id;
       const [plain, serial] = [await item(false), await item(true)];
-      const place = async (kind: 'stores' | 'store' | 'rejected' | 'franchisee' | 'job_work', partyId: string | null = null) =>
+      const place = async (kind: 'stores' | 'store' | 'rejected' | 'job_work', partyId: string | null = null) =>
         (await addPlace(ctx, { code: `L${tag()}`, name: `${kind} ${tag()}`, kind, partyId })).id;
-      const [stores, store, rejects, franchisee, jobWork] = [await place('stores'), await place('store'), await place('rejected'),
-        await place('franchisee'), await place('job_work', jobWorker)];
+      const [stores, store, rejects, jobWork] = [await place('stores'), await place('store'), await place('rejected'),
+        await place('job_work', jobWorker)];
       const serials = [`S-${tag()}`, `S-${tag()}`, `S-${tag()}`];
       await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [
         { itemId: plain, locationId: stores, qty: q('40'), rate: r('100'), batches: [{ batchNo: 'B1', qty: q('40') }] },
         { itemId: serial, locationId: stores, qty: q('3'), rate: r('1000'), batches: [{ batchNo: 'S1', qty: q('3') }],
           units: serials.map((serialNo) => ({ serialNo })) },
       ] });
-      return { customer, supplier, jobWorker, plain, serial, stores, store, rejects, franchisee, jobWork, serials, hsn };
+      return { customer, supplier, jobWorker, plain, serial, stores, store, rejects, jobWork, serials, hsn };
     });
     const batchOf = async (itemId: string) => (await su.query<{ id: string }>('select id from radcore.batches where item_id = $1 order by batch_no',
       [itemId])).rows[0]?.id ?? '';
@@ -279,17 +279,15 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       add(['GET /approvals/expense-cash/:id'], asked.rows[0]?.id);
     });
 
-    // Stock: a transfer posted, one cancelled, one into a franchisee waiting for approval; a count and an adjustment
+    // Stock: a transfer posted and one cancelled; a count and an adjustment
     // waiting for approval.
     await step('stock', async () => {
-      const move = (fromId: string, toId: string, settings?: Settings) => runAs(who, settings)((ctx) => addTransfer(ctx, { fromId, toId,
+      const move = (fromId: string, toId: string) => run((ctx) => addTransfer(ctx, { fromId, toId,
         businessDate: DATE, reason: 'Sweep', lines: [{ itemId: base.plain, qty: q('2'), batches: [{ batchId: b1, qty: q('2') }], serials: [] }] }));
       const posted = await move(base.stores, base.store);
       const undone = await move(base.stores, base.store);
       await run((ctx) => cancelTransferNow(ctx, { id: undone.id, businessDate: DATE, reason: 'Sent in error' }));
-      const waiting = await move(base.stores, base.franchisee, new Settings([{ key: 'stock.franchisee_transfer_approval', value: true }]));
-      add(['GET /stock/transfers/:id'], posted.id, undone.id, waiting.id);
-      add(['GET /approvals/stock-transfer/:id'], waiting.approval?.id);
+      add(['GET /stock/transfers/:id'], posted.id, undone.id);
       const counted = await run(async (ctx) => {
         const { id } = await addCount(ctx, { locationId: base.store, countedAt: '2026-11-15T12:00:00.000Z', businessDate: DATE, reason: 'Month end',
           lines: [{ itemId: base.plain, batchId: b1, qty: q('3'), serials: [] }] });
@@ -322,7 +320,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         rejectsLocationId: base.rejects, supplierRef: null, notes: null, lines: [{ orderLineId: lineId, received: q(received) }] }));
       const inspect = async (id: string, batches: { batchNo: string | null; accepted: string; rejected: string }[], reason: string | null) => {
         const line = (await run((ctx) => getReceiptById(ctx, { id }))).lines[0]?.id ?? '';
-        await run((ctx) => postReceipt(ctx, { id, lines: [{ lineId: line, batches: batches.map((b) => ({ batchNo: b.batchNo, accepted: q(b.accepted),
+        await run((ctx) => postReceipt(checker(ctx), { id, lines: [{ lineId: line, batches: batches.map((b) => ({ batchNo: b.batchNo, accepted: q(b.accepted),
           rejected: q(b.rejected) })), serials: [], rejectReason: reason }] }));
       };
       const posted = await arriveOn('3');
@@ -666,7 +664,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
 
   it('answers every GET route without a 5xx, on one of each kind of document', async () => {
     const who = await person('100000000');
-    const buyer = await person();
+    const buyer = await person('0');
     const seedFailures: string[] = [];
     const ids = await seed(who, buyer, seedFailures);
     const routes = (await apiList()).filter((x) => x.contract.method === 'GET');
@@ -731,13 +729,13 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         'sales-order-override': ['name', 'date', 'amount'], 'sales-delivery-override': ['name', 'ref', 'date', 'amount'],
         'sales-invoice-override': ['name', 'date', 'amount'], 'credit-note': ['name', 'ref', 'date', 'amount', 'note'],
         'purchase-order': ['name', 'date', 'amount'], 'purchase-bill': ['name', 'ref', 'date', 'amount'], 'expense-cash': ['date', 'amount'],
-        'cash-limit': ['name', 'date', 'amount'], 'stock-transfer': ['name', 'date'], 'stock-count': ['name', 'date'],
+        'cash-limit': ['name', 'date', 'amount'], 'stock-count': ['name', 'date'],
         'stock-adjustment': ['name', 'date'], 'price-list': ['name'], 'period-unlock': ['date'], 'gst-filing-undo': ['date'],
         'opening-balances': ['date'], 'salary-change': ['name', 'date', 'amount'], 'bank-change': ['name', 'date'],
       };
       // Their own-scope key can be held over one's own records only; the rest are all-or-nothing.
       const SCOPED = ['sales-order-override', 'sales-delivery-override', 'sales-invoice-override', 'credit-note', 'purchase-order',
-        'purchase-bill', 'expense-cash', 'stock-transfer', 'stock-count', 'stock-adjustment'];
+        'purchase-bill', 'expense-cash', 'stock-count', 'stock-adjustment'];
       const wrong: string[] = [];
       for (const path of lists) {
         const kind = path.slice('/approvals/'.length);

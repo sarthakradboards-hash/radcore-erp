@@ -123,7 +123,9 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense', 
   await expect(box2('55\\.00')).toBeVisible();
 
   await page.goto(`/accounts/to-pay/${supplierId}`);
-  await expect(card(page, 'Owed')).toHaveText('₹40.00');
+  // Owed is what's open on the bills: the ₹15.00 still unapplied is shown beside it, never taken off (D-048).
+  await expect(card(page, 'Owed')).toHaveText('₹55.00');
+  await expect(card(page, 'Advances with suppliers')).toHaveText('₹15.00');
   await expect(bill(page, second)).toContainText('₹55.00');
   // At a desk and on the narrowest phone, with a picture of each for the reviewers (e2e.yml keeps e2e/pictures).
   for (const width of [1366, 320]) {
@@ -172,8 +174,11 @@ test.describe('a return’s credit', () => {
     const receipt = await api<{ id: string }>(r, 'post', '/purchasing/receipts', { orderId: order.id, businessDate: today, locationId, rejectsLocationId,
       supplierRef: null, notes: null, lines: [{ orderLineId: poLineId, received: '2.000' }] });
     const receiptLineId = (await api<{ lines: { id: string }[] }>(r, 'get', `/purchasing/receipts/${receipt.id}`)).lines[0]!.id;
-    await api(r, 'post', `/purchasing/receipts/${receipt.id}/post`, { lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: '1.000', rejected: '1.000' }],
+    // A second person checks the goods (D-029).
+    const checker = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+    await api(checker.request, 'post', `/purchasing/receipts/${receipt.id}/post`, { lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: '1.000', rejected: '1.000' }],
       rejectReason: 'Dented', serials: [] }] });
+    await checker.close();
     const batchId = (await api<{ lines: { batches: { batchId: string }[] }[] }>(r, 'get', `/purchasing/receipts/${receipt.id}`)).lines[0]!.batches[0]!.batchId;
     const theirs = async (number: string, lines: unknown[], statedTotal: string) => {
       const { id } = await api<{ id: string }>(r, 'post', '/purchasing/bills', { supplierId: party, businessDate: today, supplierInvoiceNumber: number,
