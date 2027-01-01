@@ -242,7 +242,9 @@ test.describe('stores', () => {
     await linked(page).getByRole('link', { name: 'Delivery', exact: true }).click();
     await page.getByLabel('Deliver from').selectOption({ label: STORE });
     const delivering = page.getByRole('group', { name: /^Line 1\b/ });
-    await delivering.getByRole('checkbox', { name: new RegExp(CHASSIS[0]!) }).check();
+    // The booked unit starts ticked (D-020), and no batch box asks for what the tick says (D-063).
+    await expect(delivering.getByRole('checkbox', { name: new RegExp(CHASSIS[0]!) })).toBeChecked();
+    await expect(delivering.getByLabel(/^From batch /)).toHaveCount(0);
     await expect(delivering.getByLabel('Quantity to deliver')).toHaveValue('1');
     await btn(page, 'Save the delivery').click();
     await expect(page).toHaveURL(/\/sales\/deliveries\/[0-9a-f-]{36}$/);
