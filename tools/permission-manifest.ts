@@ -466,6 +466,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /search/find': 'session:read',
   'GET /home-numbers': 'session:read',
   'GET /service/units/:id': 'stock:read',
+  'POST /service/units/:id/rider': 'units:register',
   'GET /jobs/:id': 'jobs:read',
   'GET /jobs/:id/pdf': 'jobs:read',
   // Technicians and the new-job alarm (RAD-182): set up and reassigned under jobs:assign; a technician's own alarm under jobs:work.
@@ -1259,6 +1260,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /search/find': SEARCH,
   'GET /home-numbers': SEARCH,
   'GET /service/units/:id': SERVICE,
+  'POST /service/units/:id/rider': SERVICE,
   'GET /jobs/:id': SERVICE_DESK,
   'GET /jobs/:id/pdf': SERVICE_DESK,
   'GET /service/technicians': SERVICE_DESK,
