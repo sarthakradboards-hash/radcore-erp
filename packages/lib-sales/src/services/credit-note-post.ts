@@ -103,12 +103,12 @@ async function postNote(ctx: Ctx, id: string): Promise<void> {
     ins: figures.map((f) => ({ itemId: f.itemId, locationId: note.locationId ?? '', sourceLineId: lineIds.get(f.lineNo) ?? null,
       qty: quantityString().parse(f.line.qty), value: f.cost, rate: roundRate(dec(f.cost).div(dec(f.line.qty ?? '1'))), batches: f.line.batches ?? [],
       units: (f.line.serials ?? []).map((serialNo) => ({ serialNo })), unitEvent: 'returned' as const })) });
-  // A serialised unit came back at its own cost, which the note keeps (D-105).
-  const back = moved.filter((m) => m.direction === 'in');
   // The lines' figures first: once the note is posted, its lines are fixed (guard_document_line).
   for (const f of figures) {
     await tx.update(creditNoteLines).set({ taxable: f.taxable, gstRate: f.gstRate, gstRateSource: f.gstRateSource, supplyKind: f.supplyKind, hsn: f.hsn,
-      cgst: f.cgst, sgst: f.sgst, igst: f.igst, lineTotal: f.lineTotal, cost: back[figures.indexOf(f)]?.value ?? f.cost })
+      cgst: f.cgst, sgst: f.sgst, igst: f.igst, lineTotal: f.lineTotal,
+      // What the goods came back at is their movement's (D-105); a value credit moves none.
+      cost: moved.find((m) => m.direction === 'in' && m.sourceLineId === lineIds.get(f.lineNo))?.value ?? f.cost })
       .where(and(eq(creditNoteLines.creditNoteId, id), eq(creditNoteLines.lineNo, f.lineNo)));
   }
   const entry = await postEntry(ctx, { kind: 'credit_note', businessDate: note.businessDate, source: { table: 'credit_notes', id },

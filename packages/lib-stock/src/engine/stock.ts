@@ -98,7 +98,7 @@ export type StockPosting = {
 /** What one movement posted: the journal engine's Stock in Hand line for it comes from its item, location and value.
  * A `revalue` (a receipt into negative stock) carries a signed value and no quantity. */
 export type PostedMovement = { readonly id: string; readonly itemId: string; readonly locationId: string;
-  readonly direction: 'in' | 'out' | 'revalue'; readonly qty: Quantity; readonly value: Money };
+  readonly direction: 'in' | 'out' | 'revalue'; readonly qty: Quantity; readonly value: Money; readonly sourceLineId: string | null };
 
 const key = (itemId: string, locationId: string) => `${itemId} ${locationId}`;
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -213,7 +213,7 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
   rows: readonly { batchId: string | null; qty: Quantity }[]) => {
     const id = await insertMovement(ctx, { ...base, itemId: m.itemId, locationId: m.locationId, sourceLineId: m.sourceLineId ?? null,
       direction: m.direction, qty: m.qty, value: m.value, rate: m.rate ?? null }, rows);
-    posted.push({ id, itemId: m.itemId, locationId: m.locationId, direction: m.direction, qty: m.qty, value: m.value });
+    posted.push({ id, itemId: m.itemId, locationId: m.locationId, direction: m.direction, qty: m.qty, value: m.value, sourceLineId: m.sourceLineId ?? null });
   };
   for (const t of transfers) {
     const average = await issueValue(ctx, t.itemId, t.from, t.qty, p.businessDate, false); // its checks hold for every item
@@ -335,7 +335,7 @@ export async function reverseStock(ctx: Ctx, p: { sourceTable: string; sourceId:
     const id = await insertMovement(ctx, { ...base, itemId: m.itemId, locationId: m.locationId, sourceLineId: m.sourceLineId, direction, qty, value,
       rate: direction === 'in' ? roundRate(dec(value).div(dec(qty))) : null, reversesMovementId: m.id }, rows.filter((b) => b.movementId === m.id), GONE);
     mirrors.set(m.id, id);
-    posted.push({ id, itemId: m.itemId, locationId: m.locationId, direction, qty, value });
+    posted.push({ id, itemId: m.itemId, locationId: m.locationId, direction, qty, value, sourceLineId: m.sourceLineId });
   }
   const undone: UnitEventRow[] = [];
   for (const e of events) {
