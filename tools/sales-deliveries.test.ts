@@ -474,10 +474,12 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(checked.problems.filter((p) => p.itemId === at.itemId || p.locationId === at.placeId)).toEqual([]);
   });
 
-  // RAD-244 (ADR-005 §7b): the courier sits beside the delivery, so a posted one takes it with its own row unchanged.
   it('marks a couriered delivery delivered on a day from its own to today, and the order dispatched until then (D-058)', async () => {
     const at = await setup({ stock: '2', rate: '30', ordered: '1' });
-    const { id } = await deliver(at, '1');
+    const { id } = await draft(at, '1');
+    await expect(run((ctx) => saveDeliveryCourier(ctx, { id, courier: { name: 'DTDC', trackingNumber: null, deliveredOn: dateString().parse(DATE) } })))
+      .rejects.toMatchObject({ code: 'wrong_status' });
+    await run((ctx) => postDeliveryNow(ctx, { id }));
     const { orderId } = await run((ctx) => getDeliveryById(ctx, { id }));
     const inTransit = async () => (await run((ctx) => getOrderById(ctx, { id: orderId }))).inTransit;
     const save = (deliveredOn?: string | null) => run((ctx) => saveDeliveryCourier(ctx, { id, courier: { name: 'DTDC', trackingNumber: null,
@@ -493,6 +495,7 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect([await inTransit(), (await run((ctx) => getDeliveryById(ctx, { id }))).courier?.deliveredOn]).toEqual([false, DATE]);
   });
 
+  // RAD-244 (ADR-005 §7b): the courier sits beside the delivery, so a posted one takes it with its own row unchanged.
   it('adds, changes and removes courier details after posting, each in the audit, the challan as before', async () => {
     const at = await setup({ stock: '2', rate: '30', ordered: '1' });
     const { id } = await deliver(at, '1');

@@ -1,12 +1,12 @@
 // What an order shows beside its status (RAD-256, ADR-007 §1), worked out on read and never stored: how much is delivered and billed, from
 // delivered.ts's per-line figures, and whether there's free stock now for what's still to go. The stock word is a hint, not a reservation.
-import { deliveries, deliveryCouriers, salesOrderLines, salesTx } from '@radcore/db/sales';
+import { salesOrderLines, salesTx } from '@radcore/db/sales';
 import { dec } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
 import { freeStock } from '@radcore/lib-stock';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import type { OrderProgress } from '../contract.ts';
-import { invoicedOf, netDelivered } from './delivered.ts';
+import { invoicedOf, netDelivered, ordersInTransit } from './delivered.ts';
 
 type Order = Readonly<{ id: string; status: string }>;
 type Line = { id: string; orderId: string; itemId: string; qty: string };
@@ -28,10 +28,7 @@ export async function withProgress<T extends Order>(ctx: Ctx, orders: readonly T
     if (mine.every((l) => dec(done.get(l.id) ?? '0').gte(l.qty))) return 'all';
     return mine.every((l) => dec(done.get(l.id) ?? '0').lte('0')) ? 'none' : 'part';
   };
-  // D-058: the orders with a posted delivery a courier still has.
-  const away = new Set((shown.length === 0 ? [] : await salesTx(ctx).selectDistinct({ id: deliveries.orderId }).from(deliveries)
-    .innerJoin(deliveryCouriers, eq(deliveryCouriers.deliveryId, deliveries.id))
-    .where(and(inArray(deliveries.orderId, shown.map((o) => o.id)), eq(deliveries.status, 'posted'), isNull(deliveryCouriers.deliveredOn)))).map((d) => d.id));
+  const away = await ordersInTransit(ctx, shown.map((o) => o.id));
   const byOrder = Map.groupBy(lines, (l) => l.orderId);
   return orders.map((o) => {
     const mine = byOrder.get(o.id) ?? [];
