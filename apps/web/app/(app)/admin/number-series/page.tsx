@@ -48,18 +48,18 @@ export default function NumberSeriesPage() {
     <>
       <h1>{t('admin.series.title')}</h1>
       <p>{t('admin.series.intro', { year: thisYear.label })}</p>
-      <Table caption={t('admin.series.title')} rows={data.series} rowKey={(s) => s.key} columns={[
+      <Table stack caption={t('admin.series.title')} rows={data.series} rowKey={(s) => s.key} columns={[
         { header: t('admin.series.col.series'), cell: (s) => s.label },
         { header: t('admin.series.col.thisYear', { year: thisYear.label }), cell: (s) => s.prefixThisYear },
         { header: t('admin.series.col.nextYear', { year: nextYear.label }), cell: (s) => s.prefixNextYear },
         { header: t('admin.series.col.next'), cell: (s) => s.next },
         mayWrite && { header: t('admin.users.col.actions'), cell: (s) => (
-          <>
+          <div className="kit-actions">
             {s.yearly && <button type="button" className="kit-button" onClick={() => setChanging(s)}
               aria-label={t('admin.series.changeFor', { name: s.label })}>{t('admin.series.change')}</button>}
             {s.settable && <button type="button" className="kit-button" onClick={() => setMoving(s)}
               aria-label={t('admin.series.nextFor', { name: s.label })}>{t('admin.series.next')}</button>}
-          </>
+          </div>
         ) },
       ]} />
 

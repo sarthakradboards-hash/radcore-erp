@@ -42,4 +42,9 @@ test('Enter on a number nobody has saves nothing, and starts New party with it i
   const found = await page.request.post('/api/parties/find', { headers: { origin: new URL(baseURL!).origin }, data: { filter: { search: phone }, limit: 5 } });
   expect(found.status(), await found.text()).toBe(200);
   expect(((await found.json()) as { items: unknown[] }).items).toEqual([]);
+  // One digit short is still no name.
+  await page.goto('/sales/quotes/new');
+  await page.getByRole('combobox', { name: 'Customer' }).fill(phone.slice(1));
+  await expect(page.getByRole('option', { name: 'Create and edit…' })).toBeVisible();
+  await expect(page.getByRole('option', { name: `Create “${phone.slice(1)}”` })).toHaveCount(0);
 });

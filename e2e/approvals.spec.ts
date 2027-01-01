@@ -235,7 +235,7 @@ test('a person who may only approve payroll reaches Pay approvals from the menu,
   };
   await open('appr_month');
   await expect(page.getByRole('table', { name: 'Payroll months waiting' })).toBeVisible();
-  await expect(page.getByRole('table')).toHaveCount(1);
+  await expect(page.getByRole('table')).toHaveCount(3); // salaries and banks are approved with payroll:approve too (D-109)
   await open('appr_month_blind');
   await expect(page.getByText(/needs pay-reading rights/)).toBeVisible();
   await expect(page.getByRole('table')).toHaveCount(0);
