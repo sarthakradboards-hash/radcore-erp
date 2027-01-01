@@ -1,5 +1,6 @@
 // Inviting, deactivating and reactivating people (RAD-36, M1-14, M1-18, RC-033), under the same rule as a role change:
-// nobody gives a role, or acts on someone in one, whose keys they don't all hold, and only an admin does it for admin.
+// nobody but the owner gives a role, or acts on someone in one, whose keys they don't all hold, and only an admin or the
+// owner does it for admin or owner.
 // Nobody deactivates themselves or the last admin. Deactivating ends every session and spends every open invite and
 // reset link, so a disabled person can't get back in by any route. Each change is audited through the users trigger,
 // and a reason the contract asks for is kept with its audit rows by the handler.

@@ -94,7 +94,7 @@ export const journalEntries = radcoreTable('journal_entries', {
   foreignKey({ name: 'fk_journal_entries_reverses', columns: [t.reversesEntryId, t.kind], foreignColumns: [t.id, t.kind] }),
   foreignKey({ name: 'fk_journal_entries_fy_start', columns: [t.fyStart], foreignColumns: [financialYears.start] }),
   // The day book's keyset page (RAD-160, ADR-009 §13).
-  index('ix_journal_entries_business_date').on(t.businessDate, t.id),
+  index('ix_journal_entries_business_date').on(t.businessDate, t.postedAt, t.id),
   index('ix_journal_entries_reverses').on(t.reversesEntryId, t.kind),
   index('ix_journal_entries_fy_start').on(t.fyStart),
 ]);
@@ -139,8 +139,8 @@ export const journalLines = radcoreTable('journal_lines', {
   index('ix_journal_lines_fy_start').on(t.fyStart),
   index('ix_journal_lines_party_id').on(t.partyId),
   // The ledgers' keyset pages and the aggregates before a page (RAD-160, ADR-009 §13).
-  index('ix_journal_lines_account_date').on(t.accountId, t.businessDate, t.id),
-  index('ix_journal_lines_party_date').on(t.partyId, t.businessDate, t.id).where(isNotNull(t.partyId)),
+  index('ix_journal_lines_account_date').on(t.accountId, t.businessDate, t.postedAt, t.id),
+  index('ix_journal_lines_party_date').on(t.partyId, t.businessDate, t.postedAt, t.id).where(isNotNull(t.partyId)),
 ]);
 
 /** The documents a write touched, each checked once at commit by a deferred trigger (ADR-005 §2); empty between
