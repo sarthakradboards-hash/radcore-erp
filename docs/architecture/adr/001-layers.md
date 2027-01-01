@@ -633,14 +633,17 @@ codes.
 always six bullets, so it doesn't give away the length.
 - `pii(schema)` is masked whole. `pii(schema, 'last4')`, for an identifier like a phone or PAN, keeps the last 4
   characters (`"••••••3210"`) when the value has at least 8.
-- Salaries and bank details carry `pii(schema, 'pay')`, masked whole. It needs `pay:read`, which only admin and owner
-  hold (D-20, Sarthak, 6 Nov 2026), so a role with `pii:read` still gets them masked (M1-22).
+- Salaries and bank details carry `pii(schema, 'pay')`, masked whole. It needs `pay:read`, which only admin, owner and
+  HR hold (D-20, changed by Sarthak on 1 Jan, RAD-278), so a role with `pii:read` still gets them masked (M1-22).
 - A `piiRecord` may name one more key that shows its own `whole` and `last4` fields:
   `piiRecord('parties', schema, { seenWith: 'parties:contact' })` (RAD-90). It reaches that record's fields only,
   never a record nested in it or pay, and every look is logged as usual. Exports don't take it: a file unmasks
   `pii()` columns only with `pii:read`, so contacts can be seen on a screen without being downloaded as a list. Such a
   key is granted at `all` scope only, and the catalogue marks it `unmasks`, so the matrix warns of it. The manifest
   test refuses a record seen with a key not so marked, and a mark no record uses.
+  - **Customers' and suppliers' contacts are two keys** (Sarthak, 1 Jan, RAD-278): `parties:contact` shows customers,
+    dealers and franchisees, `suppliers:contact` suppliers, and either shows a party that is both. So a party's
+    `seenWith` is chosen per record, and finding a party by phone finds only the kinds the person may see.
 - A notification's text (RAD-121) is built with the viewer's keys but a sight that shows nothing: it describes only
   records the viewer may see, every personal field in it is masked (an identifier keeps its last 4), and it logs no
   look. The record's own page shows the field, and logs the look there.
@@ -781,8 +784,11 @@ unless:
     changed. It's the built-in role by its key, read in the transaction, and held since before the request. It isn't a
     permission, since admin holds every permission and still needs a second person. Every other check here stands, and
     so does all that posting refuses. The request and the decision both keep the Owner's name.
-  - **Five kinds still need a second person, the Owner's included,** until Sarthak is asked about them: `salary-change`,
-    `bank-change` and `payroll-month` (ADR-014 §3, §6), `period-unlock` and `gst-filing-undo` (D-06, ADR-009);
+  - **Five kinds still need a second person, the Owner's included:** `salary-change`, `bank-change` and `payroll-month`
+    (ADR-014 §3, §6), `period-unlock`, which is now only reopening a year, and `gst-filing-undo` (ADR-009);
+  - **Rules that name the Owner check that same role, not a permission** (RAD-278): approving a supplier payment over
+    the limit (ADR-009 §9) and back-dating an invoice (ADR-007 §4). Admin must hold every permission of a role to
+    give it, so one only the Owner held would stop an admin from making the first Owner;
 - **the approver's account was created before the request** (`approver_too_new`), so a requester can't invite a
   fresh account to approve it;
 - **the version is the one the approver saw** (`version_changed`). It's a SHA-256 over sorted-key JSON of what the
