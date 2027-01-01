@@ -126,13 +126,16 @@ export async function decide(ctx: Ctx, { id, decision, reason }: In<typeof decid
     return {};
   }
   const [type] = await tx.select().from(leaveTypes).where(eq(leaveTypes.id, req.typeId));
-  const held = await balanceOf(ctx, req.employeeId, req.typeId);
-  let unpaid = type?.paid === false ? req.halves : 0;
-  if (type?.paid && req.halves > held) {
-    if (ctx.settings.get(LEAVE_OVER_BALANCE) === 'refuse') throw new AppError('leave_short', 'That is more than their balance now');
-    unpaid = req.halves - Math.max(held, 0);
-  }
+  // Counted again from the days as they are now: a holiday or a weekly off may have moved since the ask.
   const days = await workingDays(ctx, req.employeeId, req.fromDay, req.toDay);
+  if (days.length === 0) throw new AppError('no_working_days', 'Those days are now weekly offs or holidays: reject the request');
+  const halves = req.half ? 1 : days.length * 2;
+  const held = await balanceOf(ctx, req.employeeId, req.typeId);
+  let unpaid = type?.paid === false ? halves : 0;
+  if (type?.paid && halves > held) {
+    if (ctx.settings.get(LEAVE_OVER_BALANCE) === 'refuse') throw new AppError('leave_short', 'That is more than their balance now');
+    unpaid = halves - Math.max(held, 0);
+  }
   await refuseIfClosed(ctx, days, req.employeeId);
   // A day already marked (a clock-in, HR's mark) is never overwritten without a correction: correct it first (RAD-216).
   const marked = await tx.select({ status: attendanceDays.status }).from(attendanceDays)
@@ -140,7 +143,7 @@ export async function decide(ctx: Ctx, { id, decision, reason }: In<typeof decid
   // Half a day of leave may sit beside a worked half (a clock-in, or HR's present or half day); nothing else is overwritten.
   if (marked.some((m) => (req.half ? !['absent', 'present', 'half_day'].includes(m.status) : m.status !== 'absent'))) throw new AppError('day_marked', 'Some of those days are already marked in the register: correct them first');
   // Only the paid halves are debited: the unpaid ones are recorded on the request for payroll, never lost twice.
-  let left = req.halves - unpaid;
+  let left = halves - unpaid;
   const rows = [];
   const unpaidOn = new Map<string, number>();
   for (const day of days) {
@@ -167,7 +170,7 @@ export async function decide(ctx: Ctx, { id, decision, reason }: In<typeof decid
     await tx.insert(attendanceDays).values({ employeeId: req.employeeId, day, status: 'leave', source: 'hr', unpaidHalves })
       .onConflictDoUpdate({ target: [attendanceDays.employeeId, attendanceDays.day], set: { status: 'leave', late: false, source: 'hr', unpaidHalves, leaveHalves: 0 } });
   }
-  await tx.update(leaveRequests).set({ status: 'approved', unpaidHalves: unpaid }).where(eq(leaveRequests.id, id));
+  await tx.update(leaveRequests).set({ status: 'approved', halves, unpaidHalves: unpaid }).where(eq(leaveRequests.id, id));
   return {};
 }
 

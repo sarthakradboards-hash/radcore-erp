@@ -1,7 +1,7 @@
 'use client';
 // A person's own weekly off and leave days a year (D-090): what differs from the company's. employees:write changes them.
 import { formatDate } from '@radcore/lib-common';
-import { setLeaveDays, setWeeklyOff, timeOff, WEEKDAYS } from '@radcore/lib-hr/contract';
+import { OWN_OFF, setLeaveDays, setWeeklyOff, timeOff } from '@radcore/lib-hr/contract';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -15,7 +15,7 @@ import { HR_MESSAGES } from '../../shared.ts';
 
 type Data = z.output<typeof timeOff.output>;
 const day = (d: string | null) => t(`hr.timeOff.day.${d ?? 'none'}` as MessageKey);
-const offSchema = z.object({ fromDay: setWeeklyOff.input.shape.fromDay, weekday: z.enum([...WEEKDAYS, 'none'], t('hr.timeOff.pick')) });
+const offSchema = z.object({ fromDay: setWeeklyOff.input.shape.fromDay, weekday: z.enum([...OWN_OFF, 'none'], t('hr.timeOff.pick')) });
 const daysSchema = z.object({ days: z.string().trim().regex(/^([0-9]{1,3})?$/, t('hr.timeOff.number'))
   .transform((v) => (v === '' ? null : Number(v))).pipe(setLeaveDays.input.shape.days) });
 
@@ -53,7 +53,7 @@ export function TimeOffSection({ id, name }: { id: string; name: string }) {
         }}>
         <TextField name="fromDay" label={t('hr.timeOff.from')} type="date" />
         <SelectField name="weekday" label={t('hr.timeOff.weeklyOff')} placeholder={t('hr.timeOff.pick')}
-          options={[...WEEKDAYS, 'none' as const].map((d) => ({ value: d, label: day(d) }))} />
+          options={[...OWN_OFF, 'none' as const].map((d) => ({ value: d, label: day(d) }))} />
       </FormDialog>
 
       <FormDialog open={type !== null} onOpenChange={(open) => { if (!open) setType(null); }} title={t('hr.timeOff.days.title', { type: type?.name ?? '', name })}

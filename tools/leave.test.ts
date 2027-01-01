@@ -167,30 +167,58 @@ describe.skipIf(!url || !superUrl)('attendance', () => {
     expect(through).toBe(90);
   });
 
-  it("follows a person's own weekly off and leave days (D-090), and refuses a change into a closed month", async () => {
+  it("follows a person's own weekly off and leave days (D-090), and refuses your own and a closed month", async () => {
     const hrPerson = await staff('hr');
     const worker = await staff('stores', hrPerson.employee);
     const earned = await grant(worker.employee);
     const url = `/hr/employees/${worker.employee}`;
     await serve(hrPerson.principal, async (call) => {
-      expect((await call('POST', `${url}/weekly-off`, { fromDay: '2026-03-01', weekday: 'wednesday' })).status).toBe(200);
+      expect((await call('POST', `/hr/employees/${hrPerson.employee}/weekly-off`, { fromDay: '2026-12-01', weekday: 'tuesday' })).body['code']).toBe('own_time_off');
+      expect((await call('POST', `/hr/employees/${hrPerson.employee}/leave-days`, { typeId: earned, days: 366 })).body['code']).toBe('own_time_off');
+      expect((await call('POST', `${url}/weekly-off`, { fromDay: '2026-12-01', weekday: 'wednesday' })).status).toBe(200);
       expect((await call('POST', `${url}/leave-days`, { typeId: earned, days: 24 })).status).toBe(200);
-      expect((await call('GET', `${url}/time-off${q({ id: worker.employee })}`)).body['offs']).toEqual([{ fromDay: '2026-03-01', weekday: 'wednesday' }]);
+      expect((await call('GET', `${url}/time-off${q({ id: worker.employee })}`)).body['offs']).toEqual([{ fromDay: '2026-12-01', weekday: 'wednesday' }]);
     });
-    // 2026-03-04 is a Wednesday, now off; Sunday the 8th is a working day.
+    // 2026-12-02 is a Wednesday, now off; Sunday the 6th is a working day.
     await serve(worker.principal, async (call) => {
       const ask = (day: string) => call('POST', '/me/leave', { typeId: earned, fromDay: day, toDay: day, half: false });
-      expect((await ask('2026-03-04')).body['code']).toBe('no_working_days');
-      expect((await ask('2026-03-08')).status).toBe(200);
-      const days = (await call('GET', `/hr/attendance/days${q({ employeeId: worker.employee, month: '2026-03' })}`)).body['days'] as { day: string; status: string }[];
-      expect(['2026-03-01', '2026-03-04', '2026-03-08'].map((d) => days.find((x) => x.day === d)?.status)).toEqual(['absent', 'weekly_off', 'absent']);
+      expect((await ask('2026-12-02')).body['code']).toBe('no_working_days');
+      expect((await ask('2026-12-06')).status).toBe(200);
+      const days = (await call('GET', `/hr/attendance/days${q({ employeeId: worker.employee, month: '2026-12' })}`)).body['days'] as { day: string; status: string }[];
+      expect(['2026-12-02', '2026-12-06'].map((d) => days.find((x) => x.day === d)?.status)).toEqual(['weekly_off', 'absent']);
     });
     await runInTransaction(db, WRITE, { kind: 'system', name: 'test', permissions: [] }, randomUUID(), (ctx) => accrueMonth(ctx, '2026-11-30'));
     const got = await su.query<{ halves: number }>(`select halves from radcore.leave_ledger where employee_id = $1 and type_id = $2 and period = '2026-11'`, [worker.employee, earned]);
     expect(got.rows[0]?.halves).toBe(4);
     await su.query(`with p as (select set_config('app.principal', 'system:test', true))
-      insert into radcore.month_locks (month, closed, employee_id) select '2026-05', true, $1 from p`, [worker.employee]);
+      insert into radcore.month_locks (month, closed, employee_id) select '2026-12', true, $1 from p
+      on conflict (month, employee_id) where employee_id is not null do update set closed = true`, [worker.employee]);
     await serve(hrPerson.principal, async (call) =>
-      expect((await call('POST', `${url}/weekly-off`, { fromDay: '2026-04-01', weekday: null })).body['code']).toBe('month_closed'));
+      expect((await call('POST', `${url}/weekly-off`, { fromDay: '2026-12-15', weekday: null })).body['code']).toBe('month_closed'));
+  });
+
+  it('counts leave again at approval when the weekly off has moved, and `company` follows the company day', async () => {
+    const hrPerson = await staff('hr');
+    const worker = await staff('stores', hrPerson.employee);
+    const earned = await grant(worker.employee);
+    const ask = (fromDay: string, toDay: string) => serve(worker.principal, async (call) =>
+      (await call('POST', '/me/leave', { typeId: earned, fromDay, toDay, half: false })).body['id'] as string);
+    const off = (fromDay: string, weekday: string) => serve(hrPerson.principal, async (call) =>
+      expect((await call('POST', `/hr/employees/${worker.employee}/weekly-off`, { fromDay, weekday })).status).toBe(200));
+    const approve = (id: string) => serve(hrPerson.principal, async (call) => (await call('POST', `/hr/leave/${id}/decision`, { decision: 'approve' })).body);
+    const saved = async (id: string) => (await su.query('select halves, unpaid_halves from radcore.leave_requests where id = $1', [id])).rows[0];
+
+    // Friday to Sunday with Sunday off is 2 days; the off moves to Wednesday, so it is 3, all from the balance.
+    const more = await ask('2028-03-03', '2028-03-05');
+    await off('2028-03-01', 'wednesday');
+    expect(await approve(more)).toEqual({});
+    expect(await saved(more)).toEqual({ halves: 6, unpaid_halves: 0 });
+    // Back to the company's Sunday: fewer days, and none at all for a Sunday alone.
+    const fewer = await ask('2028-04-07', '2028-04-09');
+    const none = await ask('2028-04-16', '2028-04-16');
+    await off('2028-04-01', 'company');
+    expect(await approve(fewer)).toEqual({});
+    expect(await saved(fewer)).toEqual({ halves: 4, unpaid_halves: 0 });
+    expect((await approve(none))['code']).toBe('no_working_days');
   });
 });

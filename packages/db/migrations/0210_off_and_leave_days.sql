@@ -19,7 +19,7 @@ CREATE TABLE "radcore"."employee_weekly_offs" (
 	"employee_id" uuid NOT NULL,
 	"from_day" date NOT NULL,
 	"weekday" text,
-	CONSTRAINT "ck_employee_weekly_offs_weekday" CHECK ("radcore"."employee_weekly_offs"."weekday" in ('sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'))
+	CONSTRAINT "ck_employee_weekly_offs_weekday" CHECK ("radcore"."employee_weekly_offs"."weekday" in ('sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'company'))
 );
 --> statement-breakpoint
 ALTER TABLE "radcore"."employee_leave_days" ADD CONSTRAINT "employee_leave_days_employee_id_employees_id_fk" FOREIGN KEY ("employee_id") REFERENCES "radcore"."employees"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint

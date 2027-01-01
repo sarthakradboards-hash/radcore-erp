@@ -1,5 +1,5 @@
 {
-  "id": "1a3ce2d2-0773-4b79-9564-3ccbed968ecb",
+  "id": "967022cf-7b48-4b65-8f28-ffd0a815276f",
   "prevId": "1b85c2f4-01a2-46d7-9fe1-7df941246375",
   "version": "7",
   "dialect": "postgresql",
@@ -36855,7 +36855,7 @@
       "checkConstraints": {
         "ck_employee_weekly_offs_weekday": {
           "name": "ck_employee_weekly_offs_weekday",
-          "value": "\"radcore\".\"employee_weekly_offs\".\"weekday\" in ('sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday')"
+          "value": "\"radcore\".\"employee_weekly_offs\".\"weekday\" in ('sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'company')"
         }
       },
       "isRLSEnabled": false
