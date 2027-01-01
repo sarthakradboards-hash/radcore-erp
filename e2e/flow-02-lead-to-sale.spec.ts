@@ -126,6 +126,8 @@ test.describe('sales: the enquiry, the ride, the quote and order, the booking', 
     for (const width of [1366, 320]) {
       await page.setViewportSize({ width, height: 700 });
       await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click({ trial: true });
+      const text = (await dialog(page).locator('.crm-reply-text').boundingBox())!;
+      expect((await dialog(page).getByRole('button', { name: 'Copy the text' }).boundingBox())!.y - (text.y + text.height)).toBeGreaterThanOrEqual(8);
     }
     await page.setViewportSize(size);
     await dialog(page).getByRole('button', { name: 'Close' }).first().click();
@@ -285,10 +287,10 @@ test.describe('stores', () => {
 test.describe('sales, the checklist', () => {
   test.use({ storageState: stateFor('sales') });
 
-  test('sees the courier on the delivery, with no way to add or change it', async ({ page }) => {
+  test('sees the courier on the delivery, and may change it, as sales delivers too (RAD-278)', async ({ page }) => {
     await page.goto(run.deliveryPath);
     await expect(courier(page)).toContainText(TRACKING);
-    await expect(page.getByRole('button', { name: /courier details/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Change courier details' })).toBeVisible();
   });
 
   test('the booking is delivered and its checklist is filled in with a photo and a signed note', async ({ page, pageProblems }) => {

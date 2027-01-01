@@ -123,5 +123,5 @@ test('the desk takes a device in and finds it in the queue', async ({ page }) =>
   const tile = page.getByRole('region', { name: 'Waiting for you' }).getByRole('link', { name: /Overdue jobs/ });
   await expect(tile).toHaveAttribute('href', '/workshop/jobs?show=overdue');
   await tile.click();
-  await expect(page.getByRole('link', { name: 'All jobs' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Overdue only/, pressed: true })).toBeVisible();
 });

@@ -57,7 +57,7 @@ export default function PurchaseOrderLimitsPage() {
           <button type="button" className="kit-button kit-button-primary" onClick={() => setAdding(true)}>{t('purchases.limits.add')}</button>
         </div>
       ) : null}
-      <Table caption={t('purchases.limits.title')} rows={rows} rowKey={(r) => r.role ?? ''} columns={[
+      <Table stack caption={t('purchases.limits.title')} rows={rows} rowKey={(r) => r.role ?? ''} columns={[
         { header: t('purchases.limits.role'), cell: (r) => r.name },
         { header: t('purchases.limits.max'), numeric: true, cell: (r) => formatMoney(r.current) },
         mayApprove && { header: t('admin.users.col.actions'), cell: (r) => (

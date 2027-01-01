@@ -64,10 +64,11 @@ export function ChartCard({ title, children, wide = false }: { title: string; ch
 }
 
 /** Grouped bars: one group per category, one bar per series. */
-export function Bars({ caption, categoryHead, categories, series, narrow = false, format = formatMoney }: {
+export function Bars({ caption, categoryHead, categories, series, narrow = false, thin = false, format = formatMoney }: {
   caption: string; categoryHead: string; categories: readonly string[]; series: readonly Series[];
   /** How a figure is written in the table: money by default, or a count's own. */ format?: (value: string) => string;
   /** Drawn half as wide, so its labels stay readable in a one-column card. */ narrow?: boolean;
+  /** Many long labels (dates): a phone shows every fourth, larger. */ thin?: boolean;
 }) {
   const { y, zero } = scale(series.flatMap((s) => s.values));
   const right = narrow ? W / 2 - LEFT : RIGHT;
@@ -76,7 +77,7 @@ export function Bars({ caption, categoryHead, categories, series, narrow = false
   return (
     <>
       <Legend items={series} />
-      <svg className="dash-svg" viewBox={`0 0 ${right + LEFT} ${H}`} aria-hidden="true" focusable="false">
+      <svg className={thin ? 'dash-svg dash-thin' : 'dash-svg'} viewBox={`0 0 ${right + LEFT} ${H}`} aria-hidden="true" focusable="false">
         <line className="dash-axis" x1={LEFT} x2={right} y1={zero} y2={zero} />
         {categories.map((c, i) => {
           const x0 = LEFT + slot * i + (slot - bar * series.length) / 2;
@@ -87,7 +88,7 @@ export function Bars({ caption, categoryHead, categories, series, narrow = false
                 return <rect key={s.name} className={`dash-tone-${s.tone}`} x={x0 + j * bar} width={bar - 3}
                   y={Math.min(v, zero)} height={Math.abs(zero - v)} rx="4" />;
               })}
-              <text className="dash-tick" x={LEFT + slot * i + slot / 2} y={H - 6} textAnchor="middle">{c}</text>
+              <text className="dash-tick" x={LEFT + slot * i + slot / 2} y={H - 6} textAnchor="middle" data-thin={thin && i % 4 !== 1 ? true : undefined}>{c}</text>
             </g>
           );
         })}
@@ -133,10 +134,10 @@ export function Area({ caption, categoryHead, categories, series }: {
 }
 
 /** One horizontal bar per row, its parts stacked; parts below zero aren't drawn, but the table has every figure. */
-export function StackedBars({ caption, rowHead, parts, rows, extra }: {
+export function StackedBars({ caption, rowHead, parts, rows, extra, format = formatMoney }: {
   caption: string; rowHead: string; parts: readonly { name: string; tone: Tone }[];
   rows: readonly { name: string; values: readonly string[]; extra: readonly string[] }[];
-  extra: readonly string[];
+  extra: readonly string[]; format?: (value: string) => string;
 }) {
   const drawn = (v: string) => (dec(v).isNegative() ? dec('0') : dec(v));
   const totals = rows.map((r) => r.values.reduce((s, v) => s.plus(drawn(v)), dec('0')));
@@ -166,7 +167,7 @@ export function StackedBars({ caption, rowHead, parts, rows, extra }: {
         })}
       </svg>
       <DataTable caption={caption} head={[rowHead, ...parts.map((p) => p.name), ...extra]}
-        rows={rows.map((r) => [r.name, ...r.values.map((v) => formatMoney(v)), ...r.extra.map((v) => formatMoney(v))])} />
+        rows={rows.map((r) => [r.name, ...r.values.map((v) => format(v)), ...r.extra.map((v) => format(v))])} />
     </>
   );
 }

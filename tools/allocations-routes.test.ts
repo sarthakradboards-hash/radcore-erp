@@ -5,7 +5,7 @@
 // it; it carries the who-and-when and audit triggers and a CHECK, as a document's own migration would.
 import { randomUUID } from 'node:crypto';
 import { openFinancialYear, recordPayment } from '@radcore/lib-accounts';
-import { allocatePaymentContract, cancelPaymentContract, recordPaymentContract, reverseAllocationContract } from '@radcore/lib-accounts/contract';
+import { allocatePaymentContract, applyCreditContract, cancelPaymentContract, recordPaymentContract, reverseAllocationContract } from '@radcore/lib-accounts/contract';
 import { moneyString, requestFor, type Contract } from '@radcore/lib-common';
 import { loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -104,6 +104,16 @@ describe.skipIf(!url || !superUrl)('allocations over the real routes', { timeout
   const allocate = (id: string, doc: string, amount: string) => ({ id, businessDate: DAY, lines: lines(doc, amount) });
   const undo = (id: string | undefined, businessDate = DAY) => ({ id, businessDate, reason: 'Applied to the wrong invoice' });
 
+  it('refuses an amount of 0 or less on an allocation and a credit before the database does', async () => {
+    const id = randomUUID();
+    await api(async (server) => {
+      for (const amount of ['0', '-5']) {
+        const credit = { creditTable: DOCS, creditId: id, documentTable: DOCS, documentId: id, amount, businessDate: DAY };
+        expect([await send(allocatePaymentContract, allocate(id, id, amount), server), await send(applyCreditContract, credit, server)])
+          .toEqual([[400, 'invalid_input'], [400, 'invalid_input']]);
+      }
+    });
+  });
   it('answers an allocation past what’s left on a document with 422 exceeds_document, found at commit', async () => {
     const p = await party();
     const inv = await invoice(p, '100.00');

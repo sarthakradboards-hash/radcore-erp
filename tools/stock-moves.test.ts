@@ -191,6 +191,17 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
       await draft({ itemId: at.itemId, direction: 'in', qty: q('1'), condition: null, batches: [],
         serials: [{ serialNo: `N-${tag()}`, chassisNo: null }] }),
     ]).toEqual(['serials_mismatch', 'condition_required']);
+    // A unit found under a serial written without the hyphen the books have is the same number, not a new unit (D-065).
+    const held = `HY-${tag()}`;
+    const hy = await setup(['store'], { stock: '1', rate: '100', serials: [held] });
+    const found = (...serialNos: string[]) => code(run((ctx) => addAdjustment(ctx, { locationId: hy.places[0] as string, businessDate: DATE, reason: 'Test',
+      lines: [{ itemId: hy.itemId, direction: 'in', qty: q(String(serialNos.length)), condition: 'new', batches: [], serials: serialNos.map((serialNo) => ({ serialNo, chassisNo: null })) }] })));
+    expect([await found(held.replace('-', '')), await found('N-1', 'N1')]).toEqual(['serial_written_differently', 'serial_twice']);
+    // Typed exactly: in stock it is to be moved, and sold it comes back on a return; neither is left to the database's 500.
+    const inStock = await found(held);
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, outs: [{ itemId: hy.itemId,
+      locationId: hy.places[0] as string, qty: q('1'), sourceLineId: randomUUID(), batches: [{ batchId: hy.batchId, qty: q('1') }], units: [{ serialNo: held }] }] }));
+    expect([inStock, await found(held)]).toEqual(['serial_elsewhere', 'serial_sold']);
   });
 
   // backend's owner read on #367: approvedFor answers only records with an approved request, not one pending, refused
@@ -374,6 +385,62 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     await decide(countApprovalSpec, boss, await run((ctx) => askCountApproval(ctx, { id })));
     const posted = await run((ctx) => getCountById(ctx, { id }));
     expect([posted.status, await onHand(at.itemId, store)]).toEqual(['posted', { qty: '6', value: '1200.00' }]);
+  });
+
+  // RAD-278 D-031 (ADR-008 §10): the approver sees each difference's value before approving; and a count where every
+  // line matches posts nothing.
+  it('shows a draft’s values as they would post, and posts a count with nothing differing', async () => {
+    const boss = await approver();
+    const at = await setup(['store'], { stock: '7', rate: '200' });
+    const [store] = at.places as [string];
+    const countedAt = await countedAfter(at.itemId);
+    const count = (qty: string) => run((ctx) => addCount(ctx, { locationId: store, countedAt, businessDate: DATE, reason: 'Month end',
+      lines: [{ itemId: at.itemId, batchId: at.batchId, qty: q(qty), serials: [] }] }));
+    const short = await count('5');
+    const found = await run((ctx) => addAdjustment(ctx, { locationId: store, businessDate: DATE, reason: 'Found',
+      lines: [{ itemId: at.itemId, direction: 'in', qty: q('3'), batches: [{ batchId: at.batchId, qty: q('3') }], serials: [], condition: null }] }));
+    const [c, a] = [await run((ctx) => getCountById(ctx, { id: short.id })), await run((ctx) => getAdjustmentById(ctx, { id: found.id }))];
+    expect([c.lines[0]?.value, a.lines[0]?.value]).toEqual(['400.00', '600.00']);
+    const same = await count('7');
+    await decide(countApprovalSpec, boss, await run((ctx) => askCountApproval(ctx, { id: same.id })));
+    expect((await run((ctx) => getCountById(ctx, { id: same.id }))).status).toBe('posted');
+  });
+
+  // The shortages go out first, so gains of another batch meet an empty place and take the last rate in, not the average.
+  it('shows a gain at the rate it will post at when the shortages empty the place', async () => {
+    const boss = await approver();
+    const at = await setup(['store', 'demo'], { stock: '7', rate: '200' });
+    const [store, demo] = at.places as [string, string];
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: at.itemId, locationId: demo,
+      qty: q('1'), rate: unitPriceString().parse('300'), batches: [{ batchNo: 'B2', qty: q('1') }] }] }));
+    const other = (await pool.query<{ id: string }>("select id from radcore.batches where item_id = $1 and batch_no = 'B2'", [at.itemId])).rows[0]?.id ?? '';
+    const countedAt = await countedAfter(at.itemId);
+    const { id } = await run((ctx) => addCount(ctx, { locationId: store, countedAt, businessDate: DATE, reason: 'Month end',
+      lines: [{ itemId: at.itemId, batchId: other, qty: q('3'), serials: [] }] }));
+    const values = async () => (await run((ctx) => getCountById(ctx, { id }))).lines.map((l) => `${l.difference} ${String(l.value)}`).toSorted();
+    const shown = await values();
+    await decide(countApprovalSpec, boss, await run((ctx) => askCountApproval(ctx, { id })));
+    expect([shown, await values()]).toEqual([['-7.000 1400.00', '3.000 900.00'], ['-7.000 1400.00', '3.000 900.00']]);
+  });
+
+  // Posting takes the shortages one by one off what's left, then rates the gain from that: the preview does the same, to the paisa.
+  it('shows values that post to the paisa, shortages one after another and then the gain', async () => {
+    const boss = await approver();
+    const at = await setup(['store', 'demo'], { stock: '3', rate: '33.333333', batches: ['B1', 'B2', 'B3'].map((batchNo) => ({ batchNo, qty: '1' })) });
+    const [store, demo] = at.places as [string, string];
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: at.itemId, locationId: demo,
+      qty: q('1'), rate: unitPriceString().parse('300'), batches: [{ batchNo: 'B4', qty: q('1') }] }] }));
+    const found = (await pool.query<{ id: string }>("select id from radcore.batches where item_id = $1 and batch_no = 'B4'", [at.itemId])).rows[0]?.id ?? '';
+    const [b1, b2, b3] = at.batchIds as [string, string, string];
+    const countedAt = await countedAfter(at.itemId);
+    const line = (batchId: string, qty: string) => ({ itemId: at.itemId, batchId, qty: q(qty), serials: [] });
+    const { id } = await run((ctx) => addCount(ctx, { locationId: store, countedAt, businessDate: DATE, reason: 'Month end',
+      lines: [line(b1, '0'), line(b2, '0'), line(b3, '1'), line(found, '3')] }));
+    const values = async () => (await run((ctx) => getCountById(ctx, { id }))).lines.map((l) => `${l.difference} ${String(l.value)}`).toSorted();
+    const shown = await values();
+    await decide(countApprovalSpec, boss, await run((ctx) => askCountApproval(ctx, { id })));
+    const posted = ['-1.000 33.33', '-1.000 33.34', '0.000 0.00', '3.000 99.99'];
+    expect([shown, await values()]).toEqual([posted, posted]);
   });
 
   // §10: a serial found here but booked at another place is a transfer, not a gain here and a loss there.
