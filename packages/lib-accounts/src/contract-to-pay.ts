@@ -13,20 +13,27 @@ const owed = { outstanding: signed(), overdue: moneyString(), dueThisWeek: money
   notOnABill: signed() };
 
 /** GET /to-pay (reports:read): every supplier with a balance or an open bill, most overdue first, then most owed, then
- * by name, and the whole side's totals whatever the filter or page. */
+ * by name, and the whole side's totals whatever the filter or page. In the totals `outstanding` is only what is owed:
+ * the suppliers we've paid more than we owe are added up apart, in `advances` (D-048). */
 export const listToPay = sessionContract('GET', '/to-pay', 'reports:read', {
   tx: snapshot,
   input: listInput(z.object({ due: z.enum(['overdue', 'week']).optional() })),
-  output: listOf(z.object({ partyId: idString(), name: z.string(), ...owed })).extend({ totals: z.object(owed) }),
+  output: listOf(z.object({ partyId: idString(), name: z.string(), ...owed })).extend({ totals: z.object({ ...owed, advances: moneyString() }) }),
 });
 
-/** GET /to-pay/:id (reports:read): one supplier's figures and open bills, the one due first first. A bill's amounts are
- * costs; its supplier's number is null to someone who may not read every such document. */
+/** GET /to-pay/:id (reports:read): one supplier's figures and open bills, the one due first first; its credits with
+ * something left, oldest first; and its credit applications not undone, newest first, 50 at most (RAD-275). Amounts are
+ * costs; a document's supplier number is null to someone who may not read every such document. */
 export const getToPay = sessionContract('GET', '/to-pay/:id', 'reports:read', {
   tx: snapshot,
   input: z.object({ id: idString() }),
   output: z.object({ party: z.object({ id: idString(), name: z.string(), creditDays: z.number().int() }), ...owed,
     bills: z.array(z.object({ table: z.string(), id: idString(), entryNumber: z.string(), number: z.string().nullable(),
       date: dateString(), due: dateString(), overdue: z.boolean(), amount: cost(moneyString()), paid: cost(moneyString()),
-      open: cost(moneyString()) })) }),
+      open: cost(moneyString()) })),
+    credits: z.array(z.object({ table: z.enum(['supplier_returns', 'supplier_credits', 'opening_payments']), id: idString(),
+      entryNumber: z.string(), number: z.string().nullable(), date: dateString(), amount: cost(moneyString()), left: cost(moneyString()) })),
+    applied: z.array(z.object({ id: idString(), creditTable: z.string(), creditId: idString(), creditNumber: z.string().nullable(),
+      creditEntryNumber: z.string(), documentTable: z.string(), documentId: idString(), documentNumber: z.string().nullable(),
+      documentEntryNumber: z.string(), amount: cost(moneyString()), date: dateString() })) }),
 });

@@ -257,6 +257,25 @@ const recorded = async (doc: Doc) => (await api<{ items: unknown[] }>(setup, 'ge
 const submit = (page: Page) => pay(page).getByRole('button', { name: 'Register payment' }).click();
 const amountBox = (page: Page) => pay(page).getByLabel('Amount', { exact: true });
 
+// RAD-274 (auditor-web on #871): a customer's open bills are read from their statement, which the save doesn't read anew.
+test('applying a receipt again offers what is open now, not the list read the first time', async ({ page }) => {
+  test.setTimeout(120_000);
+  const invoice = await invoiceFor(setup, '1');
+  const accounts = await api<{ items: { id: string; cash: boolean }[] }>(setup, 'get', `/money-accounts?input=${enc({})}`);
+  const receipt = await api<{ id: string }>(setup, 'post', '/payments', { kind: 'receipt', partyId: dealerId, businessDate: today, amount: '300.00',
+    accountId: accounts.items.find((a) => !a.cash)!.id });
+  await page.goto(`/accounts/payments/${receipt.id}`);
+  const apply = page.getByRole('button', { name: 'Apply to bills' });
+  const form = page.getByRole('dialog');
+  const box = (left: string) => form.getByLabel(new RegExp(`^Apply to ${invoice.number} .*${left}`));
+  await apply.click();
+  await box('1,050\\.00').fill('100.00');
+  await form.getByRole('button', { name: 'Apply it' }).click();
+  await expect(form).toHaveCount(0);
+  await apply.click();
+  await expect(box('950\\.00')).toBeVisible();
+});
+
 test('on an invoice paid in full while the form is open, the form stays and says nothing is owed', async ({ page, browser, baseURL }) => {
   test.setTimeout(120_000);
   const doc: Doc = { partyId: dealerId, kind: 'receipt', table: 'invoices', id: (await invoiceFor(setup, '1')).id };
