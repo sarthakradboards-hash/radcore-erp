@@ -5,11 +5,12 @@
 // order being placed) is the server's to say; the form is checked with the contract's own schema.
 import { dec } from '@radcore/lib-common';
 import { getPurchaseOrder, listPurchaseOrders } from '@radcore/lib-purchasing/contract';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { ActButton, Form, SubmitButton, useFieldName } from '../../../../components/ui/form/form.tsx';
 import { FailedNote } from '../../../../components/ui/page-state.tsx';
+import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
@@ -99,9 +100,19 @@ export function ArrivalForm({ labelledBy, initial, submit, fixedOrder = false, p
   labelledBy: string; initial: ArrivalInput; submit: string; fixedOrder?: boolean; preset?: string; onSubmit: (values: ArrivalValues) => Promise<unknown>;
 }) {
   const accepted = usePlaceChoices(initial.locationId, 'sellable');
+  // Told once that the supplier's number is on another receipt, saving again with it says it is a different delivery.
+  const warned = useRef<string | null>(null);
+  const save = async (v: ArrivalValues) => {
+    try {
+      await onSubmit(v.supplierRef === warned.current ? { ...v, sameRefOk: true } : v);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === 'same_supplier_ref') warned.current = v.supplierRef;
+      throw e;
+    }
+  };
   if (!accepted.ready) return <p>{t('loading')}</p>;
   return (
-    <Form aria-labelledby={labelledBy} schema={arrivalSchema} saved={false} messages={RECEIPT_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
+    <Form aria-labelledby={labelledBy} schema={arrivalSchema} saved={false} messages={RECEIPT_MESSAGES} defaultValues={initial} onSubmit={save}>
       <p>{t('inward.form.intro')}</p>
       <TextField name="businessDate" label={t('inward.form.date')} type="date" />
       <SelectField name="locationId" label={t('inward.form.place')} placeholder={t('inward.form.place.none')} options={accepted.options} />
