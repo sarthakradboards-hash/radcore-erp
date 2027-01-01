@@ -30,6 +30,8 @@ export async function unitBuyer(ctx: Ctx, deliveryLineId: string): Promise<{ hid
 
 /** The date of the invoice that sold this delivered line to a franchise; null if it isn't billed, or not to one (D-054). */
 export async function franchiseBilledOn(ctx: Ctx, deliveryLineId: string): Promise<string | null> {
+  // Only who records riders, or may read sales, learns a sale was a franchise's.
+  if (!ctx.can('units:register') && !ctx.can('sales:read')) return null;
   const [billed] = await salesTx(ctx).select({ on: invoices.businessDate, partyId: invoices.partyId })
     .from(invoiceLines).innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
     .where(and(eq(invoiceLines.deliveryLineId, deliveryLineId), eq(invoices.status, 'posted'))).orderBy(asc(invoices.businessDate)).limit(1);
