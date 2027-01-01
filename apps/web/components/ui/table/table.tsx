@@ -49,7 +49,7 @@ function fit(el: HTMLElement) {
  * reader it is a table: say each part's role out loud. */
 export function keepRoles(within: HTMLElement) {
   for (const [parts, role] of [['table', 'table'], ['thead, tbody, tfoot', 'rowgroup'], ['tr', 'row'], ['thead th', 'columnheader'],
-    ['tbody th', 'rowheader'], ['td', 'cell']] as const) {
+    ['tbody th, tfoot th', 'rowheader'], ['td', 'cell']] as const) {
     for (const part of within.querySelectorAll(parts)) part.setAttribute('role', role);
   }
   // A card hides some cells but keeps their headings, so a count of what is drawn pairs a value with the wrong one:

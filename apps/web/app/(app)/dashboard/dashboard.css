@@ -42,7 +42,9 @@
 .dash-kpi[data-tint='0'] .kit-form-alert { color: inherit; }
 
 .dash-chart-title { font-weight: 600; margin-bottom: var(--space-2); }
-.dash-svg { display: block; width: 100%; height: auto; }
+/* Capped: in a card as wide as the page a drawing would otherwise grow as tall as it is wide. */
+.dash-svg { display: block; width: 100%; height: auto; max-height: 22rem; }
+.dash-bars { display: block; }
 .dash-axis { stroke: var(--border-field); stroke-width: 1; }
 .dash-tick { fill: var(--text-muted); font-size: 13px; }
 /* A phone draws the chart small: fewer, bigger labels. */
