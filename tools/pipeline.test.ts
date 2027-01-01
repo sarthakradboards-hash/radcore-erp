@@ -77,8 +77,8 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     (await owner<{ id: string }>(`select id from radcore.${table} where ${column} = $1`, [value]))[0]?.id ?? '';
   const price = () => seeded('lead_lost_reasons', 'label', 'Price');
   const newEnquiry = () => seeded('follow_up_plans', 'name', 'New enquiry');
-  const timeline = async (id: string) => (await owner<{ kind: string; stage: string | null; note: string | null }>(
-    'select kind, stage, note from radcore.lead_activities where lead_id = $1 order by created_at, kind', [id]));
+  const timeline = async (id: string) => (await owner<{ kind: string; stage: string | null; note: string | null; subject: string | null }>(
+    'select kind, stage, note, subject from radcore.lead_activities where lead_id = $1 order by created_at, kind', [id]));
   const inbox = (p: Principal) => as(p, (ctx) => myNotificationsPage(ctx, { limit: 50, filter: {} })).then((n) => n.items.map((i) => i.text));
 
   // e2e-2 on dev: GET /leads answered 500 once a lead existed, since the list passed the column's PostgreSQL text
@@ -149,8 +149,8 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     await expect(as(asha, (ctx) => putOnPlan(ctx, { id, planId }))).rejects.toMatchObject({ code: 'wrong_stage' });
     await as(asha, (ctx) => moveLeadStage(ctx, { id, stage: 'interested' }));
     expect(await row(id)).toMatchObject({ stage: 'interested', lost_reason_id: null });
-    expect(await timeline(id)).toEqual([{ kind: 'stage', stage: 'lost', note: 'Went for a cheaper board' },
-      { kind: 'stage', stage: 'interested', note: null }]);
+    expect(await timeline(id)).toEqual([{ kind: 'stage', stage: 'lost', note: 'Went for a cheaper board', subject: 'Price' },
+      { kind: 'stage', stage: 'interested', note: null, subject: null }]);
   });
 
   it('walks a follow-up plan a step at a time, and a date given wins without spending a step', async () => {
@@ -185,10 +185,10 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     expect(await as(asha, (ctx) => quickReplyText(ctx, { id, replyId })))
       .toEqual({ text: 'Hi, thanks for your enquiry. When would be a good time to talk?' });
     expect(await row(id)).toMatchObject({ stage: 'contacted' });
-    expect(await timeline(id)).toEqual([{ kind: 'quick_reply', stage: null, note: 'Thanks for your enquiry' }]);
+    expect(await timeline(id)).toEqual([{ kind: 'quick_reply', stage: null, note: 'Thanks for your enquiry', subject: null }]);
     // The lead's page shows its timeline, newest first, with who did it.
     const page = await as(asha, (ctx) => leadById(ctx, { id }));
-    expect(page.activities).toEqual([{ kind: 'quick_reply', stage: null, note: 'Thanks for your enquiry', at: expect.any(String) as unknown,
+    expect(page.activities).toEqual([{ kind: 'quick_reply', stage: null, note: 'Thanks for your enquiry', subject: null, at: expect.any(String) as unknown,
       by: { kind: 'user', id: asha.kind === 'user' ? asha.userId : '', displayName: expect.stringMatching(/^Sales /) as unknown } }]);
   });
 
@@ -341,6 +341,9 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
       .toEqual(shown);
     await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: null }));
     expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: null }]);
+    // Each hand-over is on the timeline by name; handing to whoever already has it adds nothing (D-079).
+    await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: null }));
+    expect((await timeline(id)).map((a) => [a.kind, a.subject])).toEqual([['owner', ravi?.display_name], ['owner', null]]);
     // A manager's note on an unowned lead is triage and doesn't take it; a salesperson's note does (the architect).
     await as(manager(bossId), (ctx) => updateLeadDetails(ctx, { id, notes: 'Wants the blue one' }));
     expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: null }]);

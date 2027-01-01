@@ -136,7 +136,9 @@ export default function LeadPage() {
                   {lead.activities.map((a, n) => {
                     const what = a.kind === 'follow_up' ? t('crm.activity.follow_up')
                       : a.kind === 'quick_reply' ? t('crm.activity.quick_reply', { title: a.note ?? '' })
-                      : t('crm.activity.stage', { stage: a.stage === null ? '' : stageName(a.stage) });
+                      : a.kind === 'owner' ? (a.subject === null ? t('crm.activity.owner.none') : t('crm.activity.owner', { who: a.subject }))
+                      : a.subject === null ? t('crm.activity.stage', { stage: a.stage === null ? '' : stageName(a.stage) })
+                      : t('crm.activity.stage.why', { stage: a.stage === null ? '' : stageName(a.stage), why: a.subject });
                     return (
                       <li key={n}>
                         <p className="crm-list-head">
