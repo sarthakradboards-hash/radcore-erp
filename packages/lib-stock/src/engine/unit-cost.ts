@@ -70,3 +70,10 @@ export async function revaluedUnits(ctx: Ctx, sourceTable: string, sourceId: str
     .where(and(eq(unitEvents.sourceTable, sourceTable), eq(unitEvents.sourceId, sourceId), eq(unitEvents.kind, 'revalued')));
   return rows.map((r) => ({ itemId: r.itemId, serialNo: r.serialNo, value: r.value ?? '0', locationId: r.ownership === 'ours' ? r.locationId : null }));
 }
+
+/** What a sale naming these units is judged against (§4, D-105): the dearest of their costs, so no unit on the line goes
+ * below its own unwarned; null when none has a cost, and the item's average stands. */
+export async function dearestCost(ctx: Ctx, itemId: string, serials: readonly string[]): Promise<string | null> {
+  const costs = [...(await unitCosts(ctx, serials.map((serialNo) => ({ itemId, serialNo })))).values()];
+  return costs.reduce<string | null>((top, c) => (top === null || dec(c).gt(dec(top)) ? c : top), null);
+}
