@@ -109,12 +109,15 @@ test('a draft count pressed twice saves one', async ({ page }) => {
 });
 
 test('a form that stays open saves again after a change', async ({ page }) => {
-  await page.goto(`/admin/items/${ITEM.id}`);
-  const name = page.getByRole('textbox', { name: /^Name/ });
-  for (const again of ['first', 'second']) {
-    await name.fill(`${ITEM.name} ${again}`);
-    await page.getByRole('button', { name: 'Save item' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: new RegExp(`${ITEM.name} ${again}`) })).toBeVisible();
+  await page.goto('/admin/company');
+  // The second line is optional, and left empty again at the end.
+  for (const line of [`Twice ${u}`, '']) {
+    await page.getByLabel('Address, second line (optional)').fill(line);
+    await page.getByRole('textbox', { name: /^Reason/ }).fill('Pressed twice');
+    const saved = page.waitForResponse((r) => r.url().includes('/api/company') && r.request().method() !== 'GET');
+    await page.getByRole('button', { name: 'Save company' }).click();
+    expect((await saved).status()).toBe(200);
+    await expect(page.getByRole('textbox', { name: /^Reason/ })).toHaveValue('');
   }
 });
 

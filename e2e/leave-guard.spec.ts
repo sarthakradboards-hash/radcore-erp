@@ -102,7 +102,7 @@ test('a filter never asks', async ({ page }) => {
   expect(asked).toEqual([]);
 });
 
-/** A customer of this test's own, so its page has the details form and the credit terms form. */
+/** A customer of this test's own, edited in its page's dialog. */
 async function partyPage(page: Page, baseURL: string) {
   const res = await page.request.post('/api/parties', { headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL).origin }, data: {
     name: `Leave ${randomUUID().slice(0, 8)}`, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null,
@@ -111,24 +111,26 @@ async function partyPage(page: Page, baseURL: string) {
   return `/admin/parties/${((await res.json()) as { id: string }).id}`;
 }
 
-test('two half-filled forms on a page ask once, whichever the answer', async ({ page, baseURL }) => {
-  await page.goto(await partyPage(page, baseURL!));
-  await page.getByLabel('Phone').fill('9800000000');
-  await page.getByLabel('Credit days').fill('30');
-  const link = page.getByRole('navigation', { name: 'You are here' }).getByRole('link', { name: 'Parties' });
+test('two half-filled forms on a page ask once, whichever the answer', async ({ page }) => {
+  await page.goto('/accounts/period');
+  const reason = page.getByRole('textbox', { name: /^Reason/ });
+  await reason.nth(0).fill('Half');
+  await reason.nth(1).fill('Typed');
+  const home = page.locator('header .shell-apps');
   const asked = answers(page, false);
-  await link.click();
+  await home.click();
   expect(asked).toEqual(['confirm']);
   page.removeAllListeners('dialog');
   const again = answers(page, true);
-  await link.click();
-  await expect(page).toHaveURL(/\/admin\/parties$/);
+  await home.click();
+  await expect(page).not.toHaveURL(/\/accounts\/period/);
   expect(again).toEqual(['confirm']);
 });
 
 test('no question after a save', async ({ page, baseURL }) => {
   const asked = answers(page, false);
   await page.goto(await partyPage(page, baseURL!));
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await page.getByLabel('Phone').fill('9800000000');
   await page.getByRole('button', { name: 'Save party' }).click();
   await expect(page.getByText('The party is saved').first()).toBeAttached();
