@@ -174,6 +174,7 @@ export const deliveries = {
   'sales.delivery.form.against': 'Against order {number}, {party}',
   'sales.delivery.form.remove': 'Remove line {n}',
   'sales.delivery.err.pick': 'Pick the serials, or say how many come from which batch',
+  'sales.delivery.err.serials': 'Pick one serial for each piece',
   'sales.delivery.err.qty': 'Enter a quantity with up to 3 decimals',
   'sales.err.mixed_condition': 'A line holds units of one condition only, but this one mixes them. Split it into one line for each condition.',
   'sales.err.unit_damaged': 'A damaged unit can’t be sold here.',

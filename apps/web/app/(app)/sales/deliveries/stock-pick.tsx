@@ -49,7 +49,9 @@ function Units({ index, units, complete, tickedRef }: {
   const first = picked.map((s) => known.get(s)?.condition).find((c) => c !== undefined);
   // The units booked for this order line start ticked (D-020), as many as the line's quantity and none another line has.
   useEffect(() => {
-    if (tickedRef.current || picked.length > 0) return;
+    // Units already on the line (a saved draft's, or the person's own) are the choice: what they untick stays unticked.
+    if (picked.length > 0) tickedRef.current = true;
+    if (tickedRef.current) return;
     const taken = new Set(getValues('lines').flatMap((l) => l.serials));
     const want = getValues(`lines.${index}.qty`).trim();
     const held = units.filter((u) => u.heldForThis && !taken.has(u.serialNo)).slice(0, isQty(want) ? Number(want) : 0);
