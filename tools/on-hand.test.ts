@@ -126,6 +126,12 @@ describe.skipIf(!url || !superUrl)('stock on hand', { timeout: 30_000 }, () => {
     const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => String((e as { code?: string }).code ?? e));
     expect(await code(post({ outs: [{ itemId: at.itemId, locationId: at.showroom, sourceLineId: randomUUID(), qty: q('1'),
       batches: [{ batchId: lot, qty: q('1') }], units: [{ serialNo: damaged ?? '' }] }] }))).toBe('unit_damaged');
+    // The other way round (D-065): typed with a hyphen the recorded serial doesn't have.
+    const plain = `P${tag()}`.replaceAll('-', '');
+    await post({ ins: [{ itemId: at.itemId, locationId: at.stores, qty: q('1'), rate: r('60000'), batches: [{ batchNo: 'B1', qty: q('1') }],
+      units: [{ serialNo: plain, chassisNo: `MA1${tag()}PLAIN` }] }] });
+    const typed = `${plain.slice(0, 1)}-${plain.slice(1)}`;
+    expect((await run((ctx) => listUnitsPage(ctx, { filter: { search: typed }, limit: 5 }))).items.map((u) => u.serialNo)).toEqual([plain]);
   });
 
   // Sarthak on RAD-112: "Setting, default off". On, a damaged unit is offered, marked so, and a delivery may take it. The

@@ -80,9 +80,10 @@ export async function unitsWrittenLike(ctx: Ctx, text: string, anywhere = false)
   const bare = chassisKey(text);
   if (bare === '') return [];
   const pattern = `${anywhere ? '%' : ''}${Array.from(bare, escapeLike).join('%')}%`;
-  // Only keys with a hyphen: the others the plain search already finds. Capped, as one query takes 65,535 values at most.
+  // Typed without a hyphen, only keys with one are needed: the plain search finds the rest. Capped, as one query takes 65,535
+  // values at most.
   const rows = await stockTx(ctx).select({ id: units.id, key: units.serialKey }).from(units)
-    .where(and(like(units.serialKey, pattern), like(units.serialKey, '%-%'))).orderBy(asc(units.serialKey)).limit(20_000);
+    .where(and(like(units.serialKey, pattern), text.includes('-') ? undefined : like(units.serialKey, '%-%'))).orderBy(asc(units.serialKey)).limit(20_000);
   return rows.filter((r) => { const at = r.key.replaceAll('-', '').indexOf(bare); return anywhere ? at >= 0 : at === 0; }).map((r) => r.id);
 }
 

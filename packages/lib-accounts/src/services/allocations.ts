@@ -133,15 +133,15 @@ export async function paidOf(ctx: Ctx, documentTable: string, ids: readonly stri
 }
 
 /** For a document's owner (lib-sales: a job's invoice, RAD-188): the receipts applied to these documents and not since reversed, oldest first. Not record-scoped, as paidOf. */
-export async function receiptsApplied(ctx: Ctx, documentTable: string, ids: readonly string[]): Promise<{ number: string; businessDate: string; amount: Money }[]> {
+export async function receiptsApplied(ctx: Ctx, documentTable: string, ids: readonly string[]): Promise<{ paymentId: string; number: string; businessDate: string; amount: Money }[]> {
   if (ids.length === 0) return [];
   const tx = accountsTx(ctx);
-  const applied = await tx.select({ id: paymentAllocations.id, number: payments.number, businessDate: payments.businessDate, amount: paymentAllocations.amount })
+  const applied = await tx.select({ id: paymentAllocations.id, paymentId: payments.id, number: payments.number, businessDate: payments.businessDate, amount: paymentAllocations.amount })
     .from(paymentAllocations).innerJoin(payments, eq(payments.id, paymentAllocations.paymentId))
     .where(and(eq(paymentAllocations.documentTable, documentTable), inArray(paymentAllocations.documentId, [...ids]), eq(paymentAllocations.direction, 'apply'),
       eq(payments.kind, 'receipt'), eq(payments.status, 'posted')))
     .orderBy(asc(payments.businessDate), asc(payments.number));
   const undone = applied.length === 0 ? [] : await tx.select({ of: paymentAllocations.reversesId }).from(paymentAllocations)
     .where(inArray(paymentAllocations.reversesId, applied.map((a) => a.id)));
-  return applied.filter((a) => !undone.some((u) => u.of === a.id)).map((a) => ({ number: a.number ?? '', businessDate: a.businessDate, amount: a.amount as Money }));
+  return applied.filter((a) => !undone.some((u) => u.of === a.id)).map((a) => ({ paymentId: a.paymentId, number: a.number ?? '', businessDate: a.businessDate, amount: a.amount as Money }));
 }

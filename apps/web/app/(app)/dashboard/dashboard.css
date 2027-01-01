@@ -58,7 +58,7 @@
 /* The dot stays on its name's line; a long name wraps beside it. */
 .dash-name { display: flex; align-items: center; gap: var(--space-1); min-inline-size: 0; }
 
-.dash-donut { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.dash-donut { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); }
 .dash-donut svg { max-width: 100%; height: auto; }
 .dash-ring { fill: none; stroke: var(--border-subtle); stroke-width: 26; }
 .dash-slice { fill: none; stroke-width: 26; }
@@ -66,6 +66,9 @@
 /* nowrap: a wrapping column is as wide as its longest row, whatever the card's width. */
 .dash-legend-list { flex-direction: column; flex-wrap: nowrap; flex: 1 1 10rem; }
 .dash-legend-list b { margin-inline-start: auto; padding-inline-start: var(--space-2); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* Many slices: the legend goes under the ring in as many columns as fit, so the card stays short and every one stays. */
+.dash-donut-many .dash-legend-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); flex-basis: 100%; }
 
 @media (forced-colors: active) {
   .dash-tone-1, .dash-tone-2, .dash-tone-3, .dash-tone-4 { fill: CanvasText; forced-color-adjust: none; }
