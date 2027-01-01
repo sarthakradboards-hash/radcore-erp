@@ -196,17 +196,23 @@ export async function postDeliveryReturnNow(ctx: Ctx, { id }: In<typeof postDeli
   // The lines' figures first: once the return is posted, its lines are fixed (guard_document_line).
   for (const [i, l] of drafted.entries()) {
     const s = shares[i];
-    // The value the goods came back at is the movement's, which the stock engine decides (D-105).
-    const value = moved.find((m) => m.direction === 'in' && m.sourceLineId === l.id)?.value;
-    await tx.update(deliveryReturnLines).set({ value: value ?? '0', taxable: s?.taxable ?? '0', gst: s?.gst ?? '0' })
+    // `value` is what left Goods Delivered Not Invoiced, the line's share: the next invoice and the books check take it
+    // off the delivery's. What the goods came back into stock at is the movement's (D-105).
+    await tx.update(deliveryReturnLines).set({ value: s?.value ?? '0', taxable: s?.taxable ?? '0', gst: s?.gst ?? '0' })
       .where(eq(deliveryReturnLines.id, l.id));
   }
+  // A serialised unit comes back at its own cost, which a part-billed line's share by quantity may not be: Goods
+  // Delivered Not Invoiced takes the share, and the difference goes to Cost of Goods Sold (D-105).
   // The goods' own movements; a revaluation of a place below zero is the engine's, in its own entry (F15).
   const stock: JournalLine[] = moved.filter((m) => m.direction === 'in' && dec(m.value).gt(0))
     .map((m) => ({ account: { system: 'stock' }, itemId: m.itemId, locationId: m.locationId, debit: m.value }));
-  const value = roundMoney(stock.reduce((s, l) => s.plus(dec(l.debit ?? '0')), dec('0')));
-  const entry = stock.length === 0 ? null : await postEntry(ctx, { kind: 'delivery_return', businessDate: r.businessDate,
-    source: { table: 'delivery_returns', id }, lines: [...stock, { account: { system: 'gdni' }, credit: value }] });
+  const value = roundMoney(shares.reduce((s, x) => s.plus(dec(x.value)), dec('0')));
+  const over = dec(value).minus(stock.reduce((s, l) => s.plus(dec(l.debit ?? '0')), dec('0')));
+  const cogs = { account: { system: 'cogs' } } as const;
+  const booked: JournalLine[] = [...stock, ...(over.isZero() ? [] : [over.gt(0) ? { ...cogs, debit: roundMoney(over) } : { ...cogs, credit: roundMoney(over.negated()) }]),
+    ...(dec(value).isZero() ? [] : [{ account: { system: 'gdni' }, credit: value } as const])];
+  const entry = booked.length === 0 ? null : await postEntry(ctx, { kind: 'delivery_return', businessDate: r.businessDate,
+    source: { table: 'delivery_returns', id }, lines: booked });
   const number = await nextNumber(ctx, DELIVERY_RETURN_SERIES, r.businessDate);
   await tx.update(deliveryReturns).set({ status: 'posted', number, postedEntryId: entry?.id ?? null }).where(eq(deliveryReturns.id, id));
   // A line back below what was ordered reopens an order its deliveries closed, so the goods can go again; one a person

@@ -32,3 +32,14 @@ export const taxOrNote = <T>(work: Promise<T>): Promise<T | { note: string }> =>
   if (!(e instanceof AppError) || (e.code !== 'company_profile_incomplete' && e.code !== 'no_gst_rate')) throw e;
   return { note: e.code === 'company_profile_incomplete' ? 'Set the company’s state to work out the GST' : e.message };
 });
+/** Spreads `total` over `weights` by value, to the paisa, the last taking what's left so the shares add up exactly. */
+export function spread(total: Decimal, weights: readonly Decimal[]): Decimal[] {
+  const sum = weights.reduce((s, w) => s.plus(w), zero());
+  let left = total;
+  return weights.map((w, i) => {
+    if (i === weights.length - 1) return left;
+    const share = sum.isZero() ? zero() : dec(roundMoney(total.times(w).div(sum)));
+    left = left.minus(share);
+    return share;
+  });
+}
