@@ -11,7 +11,8 @@ import './record.css';
 
 export function FormView({ actions, more, badge, status, linked, title, fields, tabsLabel, tabs }: {
   actions: ReactNode; more?: readonly MenuItem[]; badge?: string; status: ReactNode; linked?: ReactNode; title: string; fields: ReactNode; tabsLabel: string;
-  tabs: readonly { key: string; label: string; content: ReactNode }[];
+  /** `keep`: stays mounted while another tab shows, so a half-filled form in it isn't lost. */
+  tabs: readonly { key: string; label: string; content: ReactNode; keep?: true }[];
 }) {
   return (
     <>
@@ -24,7 +25,7 @@ export function FormView({ actions, more, badge, status, linked, title, fields, 
           <Tabs.List className="record-tabs" aria-label={tabsLabel}>
             {tabs.map((x) => <Tabs.Trigger key={x.key} value={x.key}>{x.label}</Tabs.Trigger>)}
           </Tabs.List>
-          {tabs.map((x) => <Tabs.Content key={x.key} value={x.key}><TabTitle.Provider value={x.label}>{x.content}</TabTitle.Provider></Tabs.Content>)}
+          {tabs.map((x) => <Tabs.Content key={x.key} value={x.key} forceMount={x.keep}><TabTitle.Provider value={x.label}>{x.content}</TabTitle.Provider></Tabs.Content>)}
         </Tabs.Root>}
       </div>
     </>

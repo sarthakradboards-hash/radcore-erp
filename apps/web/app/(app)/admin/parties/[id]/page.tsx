@@ -59,7 +59,7 @@ export default function PartyPage() {
     ...(permissions.some((k) => HISTORY.includes(k) && (bought || k !== 'purchasing:read')) ? [{ key: 'history', label: t('admin.parties.history'), content: history }] : []),
     ...(permissions.includes('prices:read') ? [{ key: 'prices', label: t('admin.parties.priceList'), content: <PartyPriceList partyId={p.id} partyName={p.name} /> }] : []),
     // TDS is deducted from whom we buy from.
-    ...(permissions.includes('tds:read') && bought ? [{ key: 'tds', label: t('books.partyTds.title'), content: <PartyTds partyId={p.id} /> }] : []),
+    ...(permissions.includes('tds:read') && bought ? [{ key: 'tds', label: t('books.partyTds.title'), content: <PartyTds partyId={p.id} />, keep: true as const }] : []),
   ];
   return (
     <>
