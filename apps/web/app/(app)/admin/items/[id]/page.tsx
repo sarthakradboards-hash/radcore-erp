@@ -16,7 +16,7 @@ import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { askAgain, ConfirmDialog, MESSAGES } from '../../shared.tsx';
-import { asPrice } from '../../decimal.ts';
+import { asPrice, asWritten } from '../../decimal.ts';
 import { costField } from '../cost-field.ts';
 import { editItemSchema, ItemFields } from '../item-fields.tsx';
 import { Pictures } from './pictures.tsx';
@@ -57,6 +57,7 @@ export default function ItemPage() {
             <dt>{t('admin.items.hsn')}</dt><dd>{item.hsn}</dd>
             <dt>{t('admin.items.barcode')}</dt><dd>{item.barcode ?? t('admin.items.none')}</dd>
             <dt>{t('admin.items.purchasePrice')}</dt><dd><Pii value={item.purchasePrice === null ? t('admin.items.none') : isMasked(item.purchasePrice) ? item.purchasePrice : asPrice(item.purchasePrice)} /></dd>
+            <dt>{t('admin.items.minQty')}</dt><dd>{item.minQty === null ? t('admin.items.none') : asWritten(item.minQty)}</dd>
             <dt>{t('admin.items.tracking')}</dt>
             <dd>{t(item.hasChassis ? 'admin.items.tracking.chassis' : item.serialised ? 'admin.items.tracking.serial' : 'admin.items.tracking.none')}</dd>
             <dt>{t('admin.locations.col.status')}</dt><dd>{t(item.active ? 'admin.locations.active' : 'admin.locations.inactive')}</dd>
@@ -71,7 +72,7 @@ export default function ItemPage() {
           // sends, so the type the schema reads (a string) never sees it (cost-field.ts).
           defaultValues={{
             name: item.name, categoryId: item.categoryId, hsn: item.hsn, unit: item.unit, barcode: item.barcode ?? '',
-            serialised: item.serialised, hasChassis: item.hasChassis, ...cost.defaults,
+            serialised: item.serialised, hasChassis: item.hasChassis, minQty: item.minQty === null ? '' : asWritten(item.minQty), ...cost.defaults,
           } as unknown as z.input<typeof editItemSchema>}
           cancel={t('admin.cancel')} action={t('admin.items.save')}
           onSubmit={async (v) => { await save.submit({ id: item.id, ...v }); setEditing(false); later(t('admin.items.saved')); }}>

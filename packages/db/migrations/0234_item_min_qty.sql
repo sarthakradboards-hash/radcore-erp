@@ -1,0 +1,2 @@
+ALTER TABLE "radcore"."items" ADD COLUMN "min_qty" numeric(18, 3);--> statement-breakpoint
+ALTER TABLE "radcore"."items" ADD CONSTRAINT "ck_items_min_qty" CHECK ("radcore"."items"."min_qty" >= 0 and "radcore"."items"."min_qty" <> 'NaN');

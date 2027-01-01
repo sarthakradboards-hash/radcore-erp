@@ -154,4 +154,26 @@ describe.skipIf(!url)('the stock reads', () => {
     const missing = await get<{ code: string }>(operations, `/stock/units/${randomUUID()}`, {});
     expect([missing.status, missing.body.code]).toEqual([404, 'not_found']);
   });
+
+  it('lists the items short of their minimum, counting only what is on hand at sellable places (D-033)', async () => {
+    const t = tag();
+    await run(async (ctx) => {
+      const { id: categoryId } = await addCategory(ctx, { name: `Min ${t}` });
+      const item = async (sku: string, minQty: string | null) => (await addItem(ctx, { sku: `${sku}-${t}`, name: `${sku} ${t}`, categoryId, hsn: '8714',
+        unit: 'NOS', barcode: null, serialised: false, hasChassis: false, minQty: minQty === null ? null : q(minQty) })).id;
+      const place = async (kind: 'stores' | 'rejected') => (await addPlace(ctx, { code: `${kind}${t}`, name: `${kind} ${t}`, kind, partyId: null })).id;
+      const [shelf, rejects] = [await place('stores'), await place('rejected')];
+      const [short, enough] = [await item('SHORT', '3'), await item('ENOUGH', '1')];
+      await item('NONE', '1');
+      await item('UNWATCHED', null);
+      const lot = (itemId: string, locationId: string, qty: string) => ({ itemId, locationId, qty: q(qty), rate: r('10'), batches: [{ batchNo: 'M1', qty: q(qty) }] });
+      await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+        ins: [lot(short, shelf, '1'), lot(short, rejects, '5'), lot(enough, shelf, '1')] });
+    });
+    const read = async (after?: string) => (await get<Page<{ itemId: string; sku: string; qty: string; minQty: string }>>(operations, '/stock/below-minimum',
+      { filter: { search: t }, limit: 1, ...(after === undefined ? {} : { after }) })).body;
+    const first = await read();
+    expect([...first.items, ...(await read(first.next ?? '')).items].map((i) => [i.sku, i.qty, i.minQty]))
+      .toEqual([[`NONE-${t}`, '0.000', '1.000'], [`SHORT-${t}`, '1.000', '3.000']]);
+  });
 });

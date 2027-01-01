@@ -26,6 +26,15 @@ export const listStockOnHand = sessionContract('GET', '/stock/positions', 'stock
   })),
 });
 
+/**
+ * GET /stock/below-minimum (stock:read; D-033): the active items with less on hand than their minimum, by SKU. On hand
+ * counts sellable places only, never a rejects place or a franchisee's, so an item with none anywhere is here too.
+ */
+export const listBelowMinimum = sessionContract('GET', '/stock/below-minimum', 'stock:read', {
+  input: listInput(z.object({ search: searchText().optional() })),
+  output: listOf(z.object({ ...item, unit: z.string(), qty: quantityString({ signed: true }), minQty: quantityString() })),
+});
+
 const valuationFilter = z.object({ asAt: dateString().optional(), itemId: idString().optional(), locationId: idString().optional(),
   search: searchText().optional() });
 

@@ -16,7 +16,7 @@ export const search = sessionContract('POST', '/search/find', 'session:read', {
 });
 
 /** What Home can count, by the name the screen words it under. */
-export const HOME_NUMBER_KEYS = ['jobsOpen', 'tasksOpen', 'tasksOverdue', 'salesDrafts', 'purchasingWaiting'] as const;
+export const HOME_NUMBER_KEYS = ['jobsOpen', 'tasksOpen', 'tasksOverdue', 'belowMinimum', 'salesDrafts', 'purchasingWaiting'] as const;
 
 /** GET /home-numbers: the counts of what waits for this person, only for the areas their role may read. */
 export const getHomeNumbers = sessionContract('GET', '/home-numbers', 'session:read', {

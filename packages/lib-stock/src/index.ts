@@ -13,6 +13,7 @@ export { SHOPIFY_ADMIN_TOKEN, shopifyPushJob, SHOPIFY_PUSH, type ShopifyPushDeps
 export { revaluesOf } from './services/revalues.ts';
 export { dearestCost, receivedUnits, revaluedUnits, shared } from './engine/unit-cost.ts';
 export { getUnitById, listPositions, listUnitsPage, stockValuation } from './services/stock-reads.ts';
+export { listShortItems, shortItemCount } from './services/below-minimum.ts';
 export { stockReportExports } from './services/report-exports.ts';
 export { checkSheetItems, writeSheetItems, type SheetItem } from './services/item-import.ts';
 export {

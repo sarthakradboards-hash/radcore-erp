@@ -39,6 +39,7 @@ const item = z.object({
   barcode: z.string().nullable(), serialised: z.boolean(), hasChassis: z.boolean(), active: z.boolean(),
   // What it costs to buy, per unit: masked without cost:read (RAD-89, ADR-001 §7a).
   purchasePrice: cost(unitPriceString().nullable()),
+  minQty: quantityString().nullable(),
   pictures: z.array(z.object({ fileId: idString(), url: z.url().nullable() })).max(8),
 });
 
@@ -65,6 +66,8 @@ const itemFields = {
   hasChassis: z.boolean(),
   // Setting it needs cost:read as well as items:write (ADR-001 §7a); left out, it isn't changed.
   purchasePrice: unitPriceString().nullable().optional(),
+  // The item is listed as short when less than this is on hand at sellable places (D-033).
+  minQty: quantityString().nullable().optional(),
 };
 const chassisNeedsSerial = { error: 'Only a serialised item can have a chassis number', path: ['hasChassis'] };
 

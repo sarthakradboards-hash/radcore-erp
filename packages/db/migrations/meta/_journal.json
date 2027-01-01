@@ -1513,6 +1513,13 @@
       "when": 1798813674304,
       "tag": "0217_unit_riders",
       "breakpoints": true
+    },
+    {
+      "idx": 216,
+      "version": "7",
+      "when": 1798838126139,
+      "tag": "0234_item_min_qty",
+      "breakpoints": true
     }
   ]
 }

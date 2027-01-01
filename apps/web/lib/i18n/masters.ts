@@ -72,6 +72,8 @@ export const masters = {
   'admin.items.hsn.hint': '4, 6 or 8 digits.',
   'admin.items.unit': 'Unit',
   'admin.items.unit.choose': 'Choose a unit',
+  'admin.items.minQty': 'Minimum quantity',
+  'admin.items.minQty.hint': 'Listed under “Below minimum” when less than this is on the shelf. Leave empty not to watch it.',
   'admin.items.barcode': 'Barcode',
   'admin.items.purchasePrice': 'Purchase price (₹)',
   'admin.items.purchasePrice.hint': 'What one unit costs to buy. Leave it empty if there isn’t one yet.',
