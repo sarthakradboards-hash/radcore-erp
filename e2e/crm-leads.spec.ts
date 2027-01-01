@@ -279,7 +279,7 @@ test('D-080: deactivating a person hands their open leads to the one chosen', as
 });
 
 // D-086: the Edit window sends the version it was filled from, so a save over someone else's change is refused.
-test('a lead changed after its Edit window opened is not saved over', async ({ page }) => {
+test('a lead changed after its Edit window opened is not saved over', async ({ page, pageProblems }) => {
   await quickAdd(page, phone(), `CRM stale ${u}`);
   const id = new URL(page.url()).pathname.split('/').at(-1)!;
   await inMore(page, 'Edit details');
@@ -291,4 +291,5 @@ test('a lead changed after its Edit window opened is not saved over', async ({ p
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog.getByRole('alert')).toContainText('Someone changed this lead after you opened it.');
   await expect(dialog.getByLabel('Notes')).toHaveValue('typed in the window');
+  expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: PATCH .*\/leads\/[0-9a-f-]{36}$/)]);
 });
