@@ -3,7 +3,7 @@
 // a place), and an optional counter refund. The batches and units on offer are the invoice line's own (`goods`): the batches its
 // goods left in and its units still out, each with the batch it left in.
 import type { getOpeningDocument } from '@radcore/lib-accounts/contract';
-import { dec, formatMoney, indiaDate, moneyString, quantityString, sum, type Issue } from '@radcore/lib-common';
+import { asWritten, dec, formatMoney, indiaDate, moneyString, quantityString, sum, type Issue } from '@radcore/lib-common';
 import { createCreditNote, type getInvoice } from '@radcore/lib-sales/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -100,6 +100,22 @@ export const creditLines = (invoice: z.output<typeof getInvoice.output>): Credit
   invoiceLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, invoiced: l.taxable ?? '', taxable: '', qty: '', pick: {}, serials: [],
 }));
 
+/** A paid invoice returned (D-037): every unit still out and every batch coming back. The invoice's total is filled as the
+ * refund only when that is the whole of it and nothing is `credited` yet; else the person says what to refund.
+ * shortcut: batches are as delivered, so after an earlier part return the server refuses until the person lowers them. */
+export function returnAll(invoice: z.output<typeof getInvoice.output>, credited: boolean): CreditInput {
+  const lines = creditLines(invoice).map((line, i) => {
+    const { batches, units } = invoice.lines[i]!.goods;
+    const back = units.length === 0 ? batches.map((b) => [batchKey(b.batchId), dec(b.qty)] as const)
+      : batches.map((b) => [batchKey(b.batchId), dec(String(units.filter((u) => u.batchId === b.batchId).length))] as const);
+    const held = back.filter(([, qty]) => qty.gt(0));
+    return { ...line, qty: held.length === 0 ? '' : sum(held.map(([, qty]) => qty.toString())).toString(),
+      pick: Object.fromEntries(held.map(([key, qty]) => [key, qty.toString()])), serials: units.map((u) => u.serialNo) };
+  });
+  const whole = !credited && lines.every((line, i) => line.qty !== '' && dec(line.qty).eq(invoice.lines[i]!.qty));
+  return { ...NEW_CREDIT, kind: 'goods', invoiceId: invoice.id, refund: { amount: whole ? invoice.total : '', accountId: '' }, lines };
+}
+
 type OpeningDocument = z.output<typeof getOpeningDocument.output>;
 
 /** The lines of an opening invoice that still have something left to credit: none for any other document. */
@@ -108,7 +124,7 @@ export const openingLeft = (d: OpeningDocument) => d.lines.flatMap((l) => (d.typ
 
 /** Those lines as the form starts them: no item picked and nothing credited yet. */
 export const openingLines = (d: OpeningDocument): CreditLineInput[] => openingLeft(d).map((l) => ({
-  invoiceLineId: l.id, itemId: '', label: t('sales.credit.opening.line', { rate: l.gstRate, taxable: formatMoney(l.taxable), tax: formatMoney(l.tax) }),
+  invoiceLineId: l.id, itemId: '', label: t('sales.credit.opening.line', { rate: asWritten(l.gstRate), taxable: formatMoney(l.taxable), tax: formatMoney(l.tax) }),
   invoiced: '', taxable: '', qty: '', pick: {}, serials: [],
 }));
 

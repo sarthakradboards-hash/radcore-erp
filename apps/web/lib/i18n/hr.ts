@@ -261,7 +261,7 @@ export const hr = {
   'hr.st.confirm': 'Confirm', 'hr.st.confirmed': 'Confirmed.', 'hr.st.yes': 'Yes', 'hr.st.optional': 'Leave blank for none',
   'hr.st.f.effectiveFrom': 'From', 'hr.st.f.employeeRate': 'Employee %', 'hr.st.f.employerRate': 'Employer %', 'hr.st.f.employerEpfRate': 'Employer EPF %',
   'hr.st.f.employerEpsRate': 'Employer EPS %', 'hr.st.f.edliRate': 'EDLI %', 'hr.st.f.adminRate': 'Admin %', 'hr.st.f.wageCeiling': 'Wage ceiling',
-  'hr.st.f.wageLimit': 'Wage limit', 'hr.st.f.state': 'State code', 'hr.st.f.grossFrom': 'Gross from', 'hr.st.f.grossTo': 'Gross to',
+  'hr.st.f.wageLimit': 'Wage limit', 'hr.st.f.state': 'State code', 'hr.st.col.state': 'State', 'hr.st.f.grossFrom': 'Gross from', 'hr.st.f.grossTo': 'Gross to',
   'hr.st.f.amount': 'Amount', 'hr.st.f.februaryAmount': 'February amount', 'hr.st.f.employeeAmount': 'Employee amount', 'hr.st.f.employerAmount': 'Employer amount',
   'hr.st.f.months': 'Months (like 6,12)', 'hr.st.f.confirmed': 'Confirmed',
   'hr.pp.title': 'Payroll payments',

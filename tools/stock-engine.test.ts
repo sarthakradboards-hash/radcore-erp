@@ -9,7 +9,7 @@ import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { moneyString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { openFinancialYear, postEntry } from '@radcore/lib-accounts';
-import { addCategory, addItem, addPlace, postStock, type StockPosting } from '@radcore/lib-stock';
+import { addCategory, addItem, addPlace, changeItem, postStock, updatePlace, type StockPosting } from '@radcore/lib-stock';
 import pg from 'pg';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -60,6 +60,17 @@ describe.skipIf(!url || !superUrl)('the stock engine', () => {
     return [Number(rows[0]?.qty).toFixed(0), Number(rows[0]?.value).toFixed(2)];
   };
   const lot = (batchNo: string, qty: string) => ({ batchNo, qty: q(qty) });
+
+  it('asks before switching off an item or a place that still holds stock (RAD-278, D-100, D-069)', async () => {
+    const { itemId, places: [stores = '', empty = ''] } = await setup(['stores', 'demo']);
+    await post({ ins: [{ itemId, locationId: stores, qty: q('4'), rate: r('100'), batches: [lot('S1', '4')] }] });
+    const asked = (fn: (ctx: Ctx) => Promise<unknown>) => run(fn).then(() => 'ok', (e: unknown) => (e as AppError).message);
+    expect(await asked((ctx) => changeItem(ctx, { id: itemId, active: false }))).toMatch(/^This item still has 4 NOS in stock/);
+    expect(await asked((ctx) => updatePlace(ctx, { id: stores, active: false }))).toMatch(/^This place still holds stock of 1 item\./);
+    expect([await asked((ctx) => updatePlace(ctx, { id: empty, active: false })),
+      await asked((ctx) => updatePlace(ctx, { id: stores, active: false, confirmStock: true })),
+      await asked((ctx) => changeItem(ctx, { id: itemId, active: false, confirmStock: true }))]).toEqual(['ok', 'ok', 'ok']);
+  });
 
   // F13: a transfer takes the source's average; demo stock keeps its own (RC-205).
   it('moves a unit to Demo at the Stores average, and a later receipt into Stores leaves the demo unit at its cost', async () => {
