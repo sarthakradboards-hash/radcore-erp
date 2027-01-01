@@ -180,6 +180,19 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(await failure(run((ctx) => cancelOrderNow(ctx, { id: at.orderId, reason: 'Changed mind' })))).toBe('order_delivered');
   });
 
+  it('lets an order’s lines change once its only delivery is cancelled, keeping the line’s id (RAD-278, D-103)', async () => {
+    const at = await setup({ stock: '2', rate: '30', ordered: '2' });
+    const sent = await deliver(at, '1');
+    await run((ctx) => cancelDeliveryNow(ctx, { id: sent.id, businessDate: DATE, reason: 'Wrong customer' }));
+    const order = await run((ctx) => getOrderById(ctx, { id: at.orderId }));
+    const change = (lines: { itemId: string; qty: string }[]) => run((ctx) => changeOrder(ctx, { id: at.orderId, partyId: at.partyId,
+      businessDate: order.businessDate, notes: null, lines: lines.map((l) => ({ itemId: l.itemId, qty: q(l.qty),
+        rate: unitPriceString().parse('50'), discountPercent: percentString({ max: '100' }).parse('0') })) }));
+    await change([{ itemId: at.itemId, qty: '3' }]);
+    const after = await run((ctx) => getOrderById(ctx, { id: at.orderId }));
+    expect(after.lines.map((l) => [l.id, Number(l.qty)])).toEqual([[at.orderLineId, 3]]);
+  });
+
   // A person, made now in a transaction of its own, as the approval engine reads their account's age (RAD-38).
   const newUser = async (permissions: string[]): Promise<Principal> => {
     const { rows } = await pool.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))

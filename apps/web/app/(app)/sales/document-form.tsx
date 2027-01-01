@@ -3,7 +3,7 @@
 // quantity, a rate before GST and a discount. A quote also takes the date it's valid until. The form is checked with the
 // contract's own schema, so it refuses what the server would; credit, price and status are the server's to judge.
 import { findParties } from '@radcore/lib-accounts/contract';
-import { dec, formatMoney, GST_STATES, indiaDate } from '@radcore/lib-common';
+import { dec, formatDate, formatMoney, GST_STATES, indiaDate } from '@radcore/lib-common';
 import { createQuote, getB2cLimit, getSalePrice, quoteLead } from '@radcore/lib-sales/contract';
 import { getItem, listItems } from '@radcore/lib-stock/contract';
 import { useEffect, useRef } from 'react';
@@ -178,9 +178,11 @@ function Lines() {
 }
 
 /** The form. `initial` is what it starts from; `party` is the customer already chosen (an edit). `quote` adds the valid-until
- * date; an order says where its goods go instead (`shipTo`, its own on an edit), and sends it only when it was changed. */
-export function DocumentForm({ labelledBy, initial, party, quote, shipTo, messages, submit, onSubmit }: {
-  labelledBy: string; initial: DocumentInput; party?: { id: string; name: string }; quote: boolean; shipTo?: SavedShip; messages?: Partial<Record<string, string>>;
+ * date; an order says where its goods go instead (`shipTo`, its own on an edit), and sends it only when it was changed.
+ * `fixed`: a confirmed order's customer and date are said, not asked (RAD-278, D-102). */
+export function DocumentForm({ labelledBy, initial, party, quote, shipTo, fixed = false, messages, submit, onSubmit }: {
+  labelledBy: string; initial: DocumentInput; party?: { id: string; name: string }; quote: boolean; shipTo?: SavedShip; fixed?: boolean;
+  messages?: Partial<Record<string, string>>;
   submit: string; onSubmit: (values: Omit<DocumentValues, 'shipTo'> & { shipTo?: ShipBoxes | null }) => Promise<unknown>;
 }) {
   const saved = party === undefined ? undefined : { partyId: party.id, shipTo: shipTo ?? null };
@@ -190,9 +192,11 @@ export function DocumentForm({ labelledBy, initial, party, quote, shipTo, messag
       defaultValues={quote ? initial : { ...initial, shipTo: boxesOf(saved?.shipTo ?? null) }}
       mapIssues={(issues, v) => rowIssues(issues, v.lines)}
       onSubmit={({ shipTo: boxes, ...v }) => onSubmit({ ...v, ...(boxes === undefined ? {} : shipChange(boxes, filled.current)) })}>
-      <PickedField name="partyId" label={t('sales.party')} hint={t('sales.party.hint')} initial={party ?? null}
-        useSearch={useParties} optionLabel={(p) => p.name} masters={customerMasters} />
-      <TextField name="businessDate" label={t('sales.date')} type="date" />
+      {fixed ? <p>{t('sales.order.fixed', { party: party?.name ?? '', date: formatDate(initial.businessDate) })}</p> : <>
+        <PickedField name="partyId" label={t('sales.party')} hint={t('sales.party.hint')} initial={party ?? null}
+          useSearch={useParties} optionLabel={(p) => p.name} masters={customerMasters} />
+        <TextField name="businessDate" label={t('sales.date')} type="date" />
+      </>}
       {quote ? <TextField name="validUntil" label={t('sales.quote.validUntil')} type="date" /> : null}
       {quote ? null : <ShipFields saved={saved} filledRef={filled} />}
       <TextAreaField name="notes" label={t('sales.notes')} />
