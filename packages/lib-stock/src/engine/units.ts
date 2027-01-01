@@ -74,12 +74,15 @@ export async function unitOwners(ctx: Ctx, itemId: string, serials: readonly str
 
 /** The units whose serial, read without its hyphens, starts with what was typed (or holds it, with `anywhere`), for a
  * search (D-027); `serial_key` itself keeps them (ADR-006 §5). Nothing for a text of hyphens alone.
- * shortcut: LIKE narrows and this code judges, with no index; add a generated column when units pass a hundred thousand. */
+ * shortcut: LIKE narrows and this code judges, with no index, and reads the first 20,000 only; add a generated column when units
+ * pass that. */
 export async function unitsWrittenLike(ctx: Ctx, text: string, anywhere = false): Promise<string[]> {
   const bare = chassisKey(text);
   if (bare === '') return [];
   const pattern = `${anywhere ? '%' : ''}${Array.from(bare, escapeLike).join('%')}%`;
-  const rows = await stockTx(ctx).select({ id: units.id, key: units.serialKey }).from(units).where(like(units.serialKey, pattern));
+  // Only keys with a hyphen: the others the plain search already finds. Capped, as one query takes 65,535 values at most.
+  const rows = await stockTx(ctx).select({ id: units.id, key: units.serialKey }).from(units)
+    .where(and(like(units.serialKey, pattern), like(units.serialKey, '%-%'))).orderBy(asc(units.serialKey)).limit(20_000);
   return rows.filter((r) => { const at = r.key.replaceAll('-', '').indexOf(bare); return anywhere ? at >= 0 : at === 0; }).map((r) => r.id);
 }
 

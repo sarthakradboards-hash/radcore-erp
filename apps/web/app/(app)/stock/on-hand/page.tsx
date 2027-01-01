@@ -3,9 +3,11 @@
 // A position's value is kept by item and place, not by batch (ADR-006 §4a), so each row shows its value once and its batches'
 // quantities; the value is cost(), masked without cost:read. Filtered by place and by an item's SKU or name, as the server does.
 import { dec } from '@radcore/lib-common';
-import { listStockOnHand } from '@radcore/lib-stock/contract';
+import { listLocations, listStockOnHand, requalifyStockTransfer } from '@radcore/lib-stock/contract';
+import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
@@ -27,6 +29,11 @@ export default function StockOnHandPage() {
   const [place, setPlace] = useState('');
   const [search, setSearch] = useState('');
   const places = usePlaces(place);
+  // What sits in a rejects place goes back to sale only by re-inspection, which is QC's (RAD-278).
+  const mayReinspect = useMe().permissions.includes(requalifyStockTransfer.perm!);
+  const rejects = new Set(useApiList(listLocations, { filter: { status: 'active', kind: 'rejected' } }, { limit: 200, enabled: mayReinspect }).items.map((l) => l.id));
+  const reinspect: Column<Row> = { id: 'reinspect', header: t('stock.reinspect.title'), cell: (r) => (!rejects.has(r.locationId) ? ''
+    : <Link href={`/stock/transfers/new?reinspect=${r.locationId}&item=${r.itemId}`}>{t('stock.reinspect.title')}<span className="visually-hidden"> {r.name}, {r.locationName}</span></Link>) };
   const list = useApiList(listStockOnHand, { filter: { ...(place === '' ? {} : { locationId: place }), ...(search === '' ? {} : { search }) } });
   return (
     <>
@@ -42,7 +49,7 @@ export default function StockOnHandPage() {
         </label>
         <SearchBox label={t('stock.onHand.search')} action={t('stock.show')} onSearch={setSearch} />
       </div>
-      <DataTable caption={t('stock.onHand.title')} columns={columns} rowKey={(r) => `${r.itemId}:${r.locationId}`} list={list} empty={t('stock.onHand.empty')} />
+      <DataTable caption={t('stock.onHand.title')} columns={mayReinspect ? [...columns, reinspect] : columns} rowKey={(r) => `${r.itemId}:${r.locationId}`} list={list} empty={t('stock.onHand.empty')} />
     </>
   );
 }
