@@ -25,7 +25,8 @@ export function Review({ request, approval = cashLimitApproval }: { request: Pen
   // The version names the party and the account by id; the payment gives their names.
   const payment = useApiQuery(getPaymentContract, { id: request.recordId });
   // A supplier payment past the limit is the Owner's alone (D-050): others may still refuse it.
-  const notTheirs = approval === supplierPaymentApproval && !useMe().user.owner;
+  const { user } = useMe();
+  const notTheirs = approval === supplierPaymentApproval && !user.owner;
   return (
     <ApprovalReview approval={approval} id={request.id} refresh={[getPaymentContract, listPaymentsContract]} p="books.pay.approvals" who={who}
       messages={MESSAGES} link={(id) => <Link href={`/accounts/payments/${id}`}>{t('books.pay.approvals.open')}</Link>} focus

@@ -177,9 +177,13 @@ const isOwner = (ctx: Ctx) => ctx.principal.kind === 'user' && ctx.principal.rol
  * doesn't get round it. The party is held, as for cash. */
 async function pastSupplierLimit(ctx: Ctx, p: { id: string; partyId: string; businessDate: string; amount: Money }) {
   await holdParty(ctx, p.partyId);
-  const earlier = await accountsTx(ctx).select({ amount: payments.amount }).from(payments).where(and(eq(payments.partyId, p.partyId),
-    eq(payments.businessDate, p.businessDate), eq(payments.status, 'posted'), eq(payments.kind, 'payment'), ne(payments.id, p.id)));
-  return dec(sum([...earlier.map((e) => e.amount), p.amount])).gt(ctx.settings.get(SUPPLIER_PAYMENT_LIMIT));
+  const earlier = await accountsTx(ctx).select({ id: payments.id, amount: payments.amount, status: payments.status }).from(payments)
+    .where(and(eq(payments.partyId, p.partyId), eq(payments.businessDate, p.businessDate), inArray(payments.status, ['posted', 'draft']),
+      eq(payments.kind, 'payment'), ne(payments.id, p.id)));
+  // One still waiting counts: its approval would post it. A refused one doesn't.
+  const waiting = await waitingOf(ctx, earlier.filter((e) => e.status === 'draft').map((e) => e.id));
+  const counted = earlier.filter((e) => e.status === 'posted' || waiting.has(e.id));
+  return dec(sum([...counted.map((e) => e.amount), p.amount])).gt(ctx.settings.get(SUPPLIER_PAYMENT_LIMIT));
 }
 
 /** What an owner approves for cash past the limit: the payment's own figures, the row locked while it's checked. The
@@ -218,6 +222,10 @@ export const supplierPaymentSpec: typeof cashLimitSpec = {
     await post(ctx, id);
   },
 };
+
+/** Which of these drafts waits, for cash past the limit or a supplier paid past it (D-050). */
+export const waitingOf = async (ctx: Ctx, ids: readonly string[]) =>
+  new Set([...await awaitingApproval(ctx, cashLimitSpec, ids), ...await awaitingApproval(ctx, supplierPaymentSpec, ids)]);
 
 /** For a document's own service (bookings' key rule, RAD-117; the architect's ruling): what's left of each posted
  * receipt held for `owner`, its amount less its net allocations, its posted refunds and its refunds still waiting for

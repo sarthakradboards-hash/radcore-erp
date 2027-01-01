@@ -3,16 +3,12 @@
 // table, so a role sees every one or none.
 import { accounts, accountsTx, after, onDates, parties, paymentAllocations, payments } from '@radcore/db/accounts';
 import { dec, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
-import { awaitingApproval, cursorOf, DATED_PAGE_KEY, found, isoMoment, pageRows, type Ctx } from '@radcore/lib-platform';
+import { cursorOf, DATED_PAGE_KEY, found, isoMoment, pageRows, type Ctx } from '@radcore/lib-platform';
 import { and, asc, count, desc, eq, inArray, sum as sumOf } from 'drizzle-orm';
 import type { getPaymentContract, getReceiptTotals, listPaymentsContract } from '../contract.ts';
 import { paymentUsed } from './allocations.ts';
 import { listFilterOf } from './list-filter.ts';
-import { cashLimitSpec, supplierPaymentSpec } from './payments.ts';
-
-/** Which of these drafts waits, for cash past the limit or a supplier paid past it (D-050). */
-const waitingOf = async (ctx: Ctx, ids: readonly string[]) =>
-  new Set([...await awaitingApproval(ctx, cashLimitSpec, ids), ...await awaitingApproval(ctx, supplierPaymentSpec, ids)]);
+import { waitingOf } from './payments.ts';
 
 type Row = Out<typeof listPaymentsContract>['items'][number];
 

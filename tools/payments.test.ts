@@ -366,6 +366,18 @@ describe.skipIf(!url || !superUrl)('receipts, payments and refunds', { timeout: 
     const { items } = await run((ctx) => listPaymentsPage(ctx, { limit: 50, filter: { partyId: supplier, status: 'draft' } }));
     expect(items.map((i) => i.awaitingApproval)).toEqual([true, true]);
     expect((await run((ctx) => getPaymentById(ctx, { id: split.id }))).awaitingApproval).toBe(true);
+    // The waiting ones count: even 100.00 more waits. A refused one doesn't, and two at the same moment can't both post.
+    expect((await pay(admin, '100.00')).status).toBe('pending_approval');
+    const bank = await systemId('bank');
+    const to = async (partyId: string, amount: string) => as(admin)((ctx) => recordPayment(ctx, { kind: 'payment', partyId, businessDate: DAY,
+      amount: m(amount), accountId: bank }));
+    const [refused, twice] = [await party(), await party()];
+    const turnedDown = await to(refused, '12000.00');
+    const [no] = (await su.query<{ id: string }>('select id from radcore.approvals where record_id = $1', [turnedDown.id])).rows;
+    await as(owner)((ctx) => decideApproval(ctx, supplierPaymentSpec, no?.id ?? '', { decision: 'reject', reason: 'Not now' }));
+    expect((await to(refused, '100.00')).status).toBe('posted');
+    const both = await Promise.all([to(twice, '6000.00'), to(twice, '6000.00')]);
+    expect(both.map((p) => p.status).sort()).toEqual(['pending_approval', 'posted']);
     const approve = (who: Principal) => code(as(who)((ctx) => decideApproval(ctx, supplierPaymentSpec, asked[0]?.id ?? '',
       { decision: 'approve', versionHash: asked[0]?.version_digest ?? '' })));
     expect([await approve(other), await approve(owner)]).toEqual(['forbidden', 'ok']);
