@@ -73,7 +73,8 @@ test('a quote’s lines in lakhs: a table where it fits, cards where it doesn’
   await expect.poll(columns).toBe(1);
   // In a card an item is named; a section is only its heading.
   const named = (text: string) => page.locator('#main .kit-table-stack tbody tr > :first-child', { hasText: text }).evaluate((cell) => getComputedStyle(cell, '::before').content);
-  expect(await named(ITEM)).toBe('"Item"');
+  // The drawn name's alternative text is empty: a screen reader has it from the column's heading.
+  expect(await named(ITEM)).toBe('"Item" / ""');
   expect(await named('Accessories')).toBe('none');
   // The tab says "Lines", so the caption is for screen readers; a phone's card leaves out a zero IGST, not the CGST.
   await expect(page.locator('#main .kit-table-stack caption')).toHaveClass('visually-hidden');

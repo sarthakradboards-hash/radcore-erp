@@ -197,6 +197,19 @@ describe.skipIf(!url)('roles and the permission matrix', { timeout: 30_000 }, ()
     expect(await run(await mgr.as(), (ctx) => changeUserRole(ctx, { id: p.id, role: to, reason }))).toEqual({ sessionsEnded: 0 });
   });
 
+  it('no longer says the owner manages no users', async () => {
+    expect((await asAdmin<{ description: string }>("select description from radcore.roles where key = 'owner'"))[0]?.description)
+      .toContain('changes anyone’s role');
+  });
+
+  // D-096 changed whose role the owner may set, not what goes into a role.
+  it('still refuses the owner a key they don’t hold in a role’s permissions', async () => {
+    const [lacked] = await asAdmin<{ permission: string }>(`select permission from radcore.role_grants where role = 'counter'
+      and permission not in (select permission from radcore.role_grants where role = 'owner') order by 1 limit 1`);
+    const target = await role({ 'session:read': 'all' });
+    expect(await setGrants(await (await person('owner')).as(), target, ['session:read', lacked?.permission ?? ''])).toBe('permission_not_held');
+  });
+
   // RAD-266 (migration 0200): the owner adds customers, and may give that on.
   it('lets the owner add parties and give parties:write to another role', async () => {
     const o = await (await person('owner')).as();

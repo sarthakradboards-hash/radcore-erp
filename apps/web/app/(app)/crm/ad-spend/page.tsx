@@ -19,6 +19,7 @@ import { useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/que
 import { t } from '../../../../lib/i18n/index.ts';
 import { CRM_MESSAGES } from '../shared.ts';
 import { recordSchema } from './record-schema.ts';
+import { StackBox } from '../../../../components/ui/table/table.tsx';
 
 type Cost = z.output<typeof costPerLead.output>['campaigns'][number];
 type Spend = z.output<typeof listAdSpend.output>['items'][number];
@@ -31,7 +32,7 @@ const rangeSchema = z.object({ fromDate: costPerLead.input.shape.fromDate, toDat
 function CostTable({ caption, rows }: { caption: string; rows: readonly Cost[] }) {
   const captionId = useId();
   return (
-    <div className="kit-table">
+    <StackBox stack>
       <div className="kit-table-scroll" role="region" aria-labelledby={captionId} tabIndex={0}>
         <table>
           <caption id={captionId}>{caption}</caption>
@@ -45,15 +46,15 @@ function CostTable({ caption, rows }: { caption: string; rows: readonly Cost[] }
             {rows.length === 0 ? <tr><td colSpan={4}>{t('crm.adSpend.none')}</td></tr> : rows.map((r) => (
               <tr key={r.id}>
                 <td>{r.name}</td>
-                <td className="kit-numeric">{formatMoney(r.spend)}</td>
-                <td className="kit-numeric">{String(r.enquiries)}</td>
-                <td className="kit-numeric">{r.costPerLead === null ? t('crm.adSpend.noEnquiries') : formatMoney(r.costPerLead)}</td>
+                <td className="kit-numeric" data-label={t('crm.adSpend.col.spend')}>{formatMoney(r.spend)}</td>
+                <td className="kit-numeric" data-label={t('crm.adSpend.col.enquiries')}>{String(r.enquiries)}</td>
+                <td className="kit-numeric" data-label={t('crm.adSpend.col.cpl')}>{r.costPerLead === null ? t('crm.adSpend.noEnquiries') : formatMoney(r.costPerLead)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-    </div>
+    </StackBox>
   );
 }
 
