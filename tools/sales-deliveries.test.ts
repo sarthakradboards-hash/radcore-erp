@@ -202,6 +202,18 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(await waits()).toEqual([1, [sent.id]]);
   });
 
+  // RAD-278: until its cancellation the invoice still bills the goods, so a return dated earlier would take them off twice.
+  it('dates a return no earlier than the cancellation of the invoice that billed the goods', async () => {
+    const at = await setup({ stock: '1', rate: '30', ordered: '1' });
+    const sent = await deliver(at, '1');
+    const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
+    const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
+    await run((ctx) => postInvoiceNow(ctx, { id }), SYSTEM);
+    await run((ctx) => cancelInvoiceNow(ctx, { id, businessDate: today(), reason: 'Billed in error' }), SYSTEM);
+    expect(await failure(takeBack(at, sent.id, '1'))).toBe('date_before_source');
+    expect((await takeBack(at, sent.id, '1', [], today())).number).toMatch(/^DR\//);
+  });
+
   // RC-111 (ADR-007 §4): a delivery is dated neither after today nor before its order.
   it('dates a delivery no earlier than its order and no later than today', async () => {
     const at = await setup({ stock: '1', rate: '30', ordered: '1' });
