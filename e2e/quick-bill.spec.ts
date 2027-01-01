@@ -503,7 +503,7 @@ test('an unknown code does not spoil the next scan', async ({ page }) => {
   await expect(page.getByRole('group', { name: PLAIN }).getByLabel('Quantity')).toHaveValue('1');
 });
 
-test('a quantity of 0 or none is said on its line, and the bill stays on the items', async ({ page }) => {
+test('a quantity of 0 or none is said on its line, and the bill stays on the items', async ({ page, pageProblems }) => {
   await startBill(page, '100.00', '0');
   const quantity = page.getByRole('group', { name: PLAIN }).getByLabel('Quantity');
   await btn(page, 'Go to payment').click();
@@ -523,6 +523,7 @@ test('a quantity of 0 or none is said on its line, and the bill stays on the ite
   await quantity.fill('1');
   await btn(page, 'Go to payment').click();
   await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
+  expect(pageProblems.splice(0).filter((p) => !p.startsWith('HTTP 422: POST'))).toEqual([]); // the 1.5 refusal is meant
 });
 
 test('a press that only moves to payment saves nothing, so it can be made again', async ({ page }) => {
