@@ -28,8 +28,8 @@ const NOW = new Date('2026-11-30T20:00:00Z');
 const m = (s: string) => moneyString().parse(s);
 const CLERK: Principal = { kind: 'user', userId: randomUUID(), ownScope: [], permissions: ['reports:read', 'cost:read', 'expenses:read',
   'expenses:write', 'accounts:write', 'parties:write', 'payments:write'] };
-type Row = { partyId: string; name: string; outstanding: string; overdue: string; dueThisWeek: string; oldestDue: string | null; notOnABill: string };
-type Party = { outstanding: string; overdue: string; notOnABill: string; bills: Bill[]; credits: { left: unknown }[];
+type Row = { partyId: string; name: string; outstanding: string; overdue: string; dueThisWeek: string; oldestDue: string | null; notOnABill: string; advances: string };
+type Party = { outstanding: string; overdue: string; notOnABill: string; advances: string; bills: Bill[]; credits: { left: unknown }[];
   applied: { amount: unknown }[] };
 type List = { items: Row[]; next: string | null; totals: Omit<Row, 'partyId' | 'name'> };
 type Bill = { table: string; id: string; entryNumber: string; number: string | null; due: string; overdue: boolean; open: unknown };
@@ -196,28 +196,31 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     const { mixed, week, later, overpaid, cancelled, named, credited } = made(own.ids);
     const all = (await get<List>(listToPay, { filter: {}, limit: 200 })).body;
     const row = (id: string) => all.items.find((r) => r.partyId === id);
-    expect(row(mixed)).toMatchObject({ outstanding: '80.00', overdue: '60.00', dueThisWeek: '50.00', oldestDue: '2026-11-30', notOnABill: '-30.00' });
+    expect(row(mixed)).toMatchObject({ outstanding: '110.00', overdue: '60.00', dueThisWeek: '50.00', oldestDue: '2026-11-30', notOnABill: '0.00', advances: '30.00' });
     expect(row(week)).toMatchObject({ overdue: '0.00', dueThisWeek: '20.00', oldestDue: '2026-12-07' });
     expect(row(later)).toMatchObject({ overdue: '0.00', dueThisWeek: '0.00', oldestDue: '2026-12-08' });
-    expect(row(overpaid)).toMatchObject({ outstanding: '-25.00', oldestDue: null, notOnABill: '-25.00' });
+    expect(row(overpaid)).toMatchObject({ outstanding: '0.00', oldestDue: null, notOnABill: '0.00', advances: '25.00' });
     expect(row(named)).toMatchObject({ outstanding: '75.00', overdue: '75.00', oldestDue: '2026-03-15' });
     expect(row(cancelled)).toBeUndefined();
-    // Owed 100 less both credits; the bill is down only by the one applied; neither payment changes anything.
-    expect(row(credited)).toMatchObject({ outstanding: '80.00', dueThisWeek: '0.00', overdue: '85.00', notOnABill: '-5.00' });
+    // The bill is down only by the credit applied, so the other is an advance; neither payment changes anything.
+    expect(row(credited)).toMatchObject({ outstanding: '85.00', dueThisWeek: '0.00', overdue: '85.00', notOnABill: '0.00', advances: '5.00' });
     // Most overdue first, then most owed; paid ahead of us comes last.
     expect(all.items.map((r) => r.partyId)).toEqual([credited, named, mixed, week, later, overpaid]);
 
-    for (const column of ['outstanding', 'overdue', 'dueThisWeek', 'notOnABill'] as const) {
+    // The rows add up to the totals.
+    for (const column of ['outstanding', 'overdue', 'dueThisWeek', 'notOnABill', 'advances'] as const) {
       expect(all.items.reduce((t, r) => t.plus(dec(r[column])), dec('0')).toFixed(2)).toBe(all.totals[column]);
     }
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     const aged = await runInTransaction(made(own.db), { readOnly: true, isolation: 'repeatable read' }, CLERK, randomUUID(),
       (ctx) => ageing(ctx, { filter: { side: 'payable' }, limit: 200 })).finally(() => vi.useRealTimers());
-    expect(all.totals.outstanding).toBe(aged.totals.balance);
-    expect(all.items.map((r) => [r.partyId, r.outstanding]).toSorted()).toEqual(aged.items.map((r) => [r.partyId, r.balance]).toSorted());
+    // No advance lowers what is owed (D-048); owed less advances is still the ageing's.
+    expect([all.totals.outstanding, all.totals.advances]).toEqual(['300.00', '60.00']);
+    expect(dec(all.totals.outstanding).minus(dec(all.totals.advances)).toFixed(2)).toBe(aged.totals.balance);
+    expect(all.items.map((r) => [r.partyId, dec(r.outstanding).minus(dec(r.advances)).toFixed(2)]).toSorted()).toEqual(aged.items.map((r) => [r.partyId, r.balance]).toSorted());
     const [ledger] = await owner<{ v: string }>(`select (sum(l.credit) - sum(l.debit))::numeric(18, 2)::text v from radcore.journal_lines l
       join radcore.accounts a on a.id = l.account_id where a.system_key = 'creditors'`);
-    expect(all.totals.outstanding).toBe(ledger?.v);
+    expect(dec(all.totals.outstanding).minus(dec(all.totals.advances)).toFixed(2)).toBe(ledger?.v);
 
     // A filter and a page narrow the rows, never the totals.
     const due = (await get<List>(listToPay, { filter: { due: 'week' }, limit: 1 })).body;
@@ -268,9 +271,10 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     const { id } = await run((ctx) => applyCredit(ctx, { creditTable: 'opening_payments', creditId: advance, documentTable: 'expenses',
       documentId: expense?.id ?? '', amount: m('6.00'), businessDate: '2026-11-30' }));
     const after = await read();
-    // The total owed doesn't move: the bill, what's overdue and what's on no bill do.
-    expect(after).toMatchObject({ outstanding: before.outstanding, overdue: dec(before.overdue).minus(dec('6')).toFixed(2),
-      notOnABill: dec(before.notOnABill).plus(dec('6')).toFixed(2), credits: [{ id: advance, left: '2.00' }],
+    // The balance doesn't move: the bill, what's owed and overdue, and the advance all go down together.
+    const less = (v: string) => dec(v).minus(dec('6')).toFixed(2);
+    expect(after).toMatchObject({ outstanding: less(before.outstanding), overdue: less(before.overdue), advances: less(before.advances),
+      notOnABill: before.notOnABill, credits: [{ id: advance, left: '2.00' }],
       applied: [{ id, creditId: advance, creditNumber: 'MADE-UP-ADV', documentTable: 'expenses', documentNumber: 'MADE-UP-1', amount: '6.00' }] });
     const masked = await read({ kind: 'user', userId: randomUUID(), permissions: ['reports:read'], ownScope: [] });
     expect([isMasked(masked.credits[0]?.left), isMasked(masked.applied[0]?.amount)]).toEqual([true, true]);
