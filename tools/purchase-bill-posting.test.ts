@@ -17,8 +17,10 @@ import {
 } from '@radcore/lib-purchasing';
 import { addCategory, addItem, addPlace, requalifyTransfer } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
+import { sql } from 'drizzle-orm';
 import pg from 'pg';
 import { afterAll, describe, expect, it, vi } from 'vitest';
+import { rawOf } from '../packages/db/src/tx.ts';
 import { turnsHeldBy } from './books-turn.ts';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import purchasingRoutes from '../apps/api/src/routes/purchasing.ts';
@@ -834,11 +836,17 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       await holder.query('begin');
       await holder.query("select pg_advisory_xact_lock(hashtextextended('numbering.' || $1, 0))", [JOURNAL_SERIES.key]);
       const pid = (await holder.query<{ pid: number }>('select pg_backend_pid() pid')).rows[0]?.pid;
-      const posting = code(post(at, id));
-      await vi.waitFor(async () => expect((await su.query<{ n: number }>(
-        // The one that has the bill locked: other files' saves wait for the journal's turn too.
-        `select count(*)::int n from pg_stat_activity a where $1 = any(pg_blocking_pids(a.pid)) and exists (select 1 from pg_locks l
-          where l.pid = a.pid and l.relation = 'radcore.purchase_bills'::regclass and l.mode = 'RowShareLock')`, [pid])).rows[0]?.n).toBeGreaterThan(0), { timeout: 10_000 });
+      let poster: number | undefined;
+      const posting = code(run(async (ctx) => {
+        const { rows } = (await rawOf(ctx.tx).execute(sql`select pg_backend_pid() pid`)) as unknown as { rows: { pid: number }[] };
+        poster = rows[0]?.pid;
+        return postBillNow(ctx, { id });
+      }, at.staff));
+      // Behind the holder itself, or behind another file's save that has a lock this one needs while it too waits for the
+      // journal's turn: the holder lets go only once this posting waits, so a direct wait alone could never come.
+      await vi.waitFor(async () => expect((await su.query<{ behind: boolean }>(`with recursive behind(pid) as (select $1::int
+        union select a.pid from pg_stat_activity a join behind b on b.pid = any(pg_blocking_pids(a.pid)))
+        select $2::int in (select pid from behind) as behind`, [pid, poster ?? 0])).rows[0]?.behind).toBe(true), { timeout: 10_000 });
       await holder.query("select set_config('app.principal', 'system:test', true)");
       await holder.query(`insert into radcore.opening_bills (party_id, business_date, number, document_date, total, due_date, place_of_supply)
         values ($1, $2, $3, $2, 1, $2, '27')`, [at.supplierId, DATE, number]);

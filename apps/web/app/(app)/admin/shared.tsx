@@ -1,5 +1,5 @@
 'use client';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 // Pieces the admin screens share (RAD-57). The server decides who may do what (M1-14 to M1-18): the screens only
 // grey out what its flags say and word its error codes; they hold no permission rule of their own.
 import { AUDIT_RANGE_MAX_DAYS } from '@radcore/lib-platform/contract';
@@ -60,7 +60,8 @@ export const askAgain = (asked: (yes: true) => void) => (e: unknown): never => {
 };
 
 /** Asks before an action that takes no reason (ending sessions). A refusal shows in the dialog, worded. */
-export function ConfirmDialog({ open, onOpenChange, title, body, action, onConfirm, done, keep = false, messages = MESSAGES }: {
+export function ConfirmDialog({ open, onOpenChange, title, body, action, onConfirm, done, keep = false, messages = MESSAGES, children }: {
+  children?: ReactNode;
   open: boolean; onOpenChange: (open: boolean) => void; title: string; body: string; action: string;
   onConfirm: () => Promise<string | void>; done: string; /** The action cancels, deletes or reverses a record, so the way out says "Keep it". */ keep?: boolean; messages?: Partial<Record<string, string>>;
 }) {
@@ -70,6 +71,6 @@ export function ConfirmDialog({ open, onOpenChange, title, body, action, onConfi
         const said = await onConfirm();
         onOpenChange(false);
         later(said ?? done);
-      }} />
+      }}>{children}</FormDialog>
   );
 }
