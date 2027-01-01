@@ -6,6 +6,7 @@
 import { formatDate, formatMoment, formatMoney, indiaDate } from '@radcore/lib-common';
 import { LEAD_STAGES, listLeads } from '@radcore/lib-crm/contract';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -13,17 +14,18 @@ import { Pii } from '../../../../components/ui/masked.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { chooseInUrl } from '../../show-from-url.ts';
 import { ChoiceButtons } from '../../admin/shared.tsx';
 import { ViewSwitch } from '../view-switch.tsx';
 import { leadName, ownerText, stageName, type Stage } from '../shared.ts';
 
 type Row = z.output<typeof listLeads.output>['items'][number];
-type Whose = 'all' | 'me' | 'none';
 
 export default function LeadsPage() {
   const me = useMe();
   const mayWrite = me.permissions.includes('leads:write');
-  const [whose, setWhose] = useState<Whose>('all');
+  // Whose is read from the address: a switch-off or exit window links here with one person's id (RAD-278, D-080).
+  const whose = useSearchParams().get('owner') ?? 'all';
   const [stage, setStage] = useState<Stage | 'all'>('all');
   const [due, setDue] = useState<'any' | 'due'>('any');
   const list = useApiList(listLeads, { filter: {
@@ -46,9 +48,10 @@ export default function LeadsPage() {
       <ViewSwitch on="list" />
       <p>{t('crm.leads.intro')}</p>
       <div className="admin-toolbar">
-        <ChoiceButtons<Whose> label={t('crm.leads.whose')} value={whose} onChange={setWhose} options={[
+        <ChoiceButtons<string> label={t('crm.leads.whose')} value={whose} onChange={(owner) => chooseInUrl({ owner })} options={[
           { value: 'all', label: t('crm.leads.whose.all') }, { value: 'me', label: t('crm.leads.whose.mine') },
           { value: 'none', label: t('crm.leads.whose.none') },
+          ...(['all', 'me', 'none'].includes(whose) ? [] : [{ value: whose, label: t('crm.leads.whose.person') }]),
         ]} />
         {mayWrite ? <Link className="kit-button kit-button-primary" href="/crm/leads/new">{t('crm.leads.new')}</Link> : null}
       </div>

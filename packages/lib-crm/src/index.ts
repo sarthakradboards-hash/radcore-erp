@@ -9,7 +9,7 @@ export {
   addLostReason, addPlan, addQuickReply, changeLostReason, changePlan, changeQuickReply, leadLists,
 } from './services/lead-lists.ts';
 export {
-  assignLeadOwner, followUpDone, followUpDue, followUpsDueWatch, leadCounts, leadHolders, listLeadsPage, moveLeadStage, putOnPlan, quickReplyText,
+  assignLeadOwner, followUpDone, followUpDue, followUpsDueWatch, leadCounts, leadHolders, handOver, heldLeads, listLeadsPage, moveLeadStage, putOnPlan, quickReplyText,
   holdLeadToQuote, linkLeadParty, tellFollowUpsDue, updateLeadDetails, findLeads,
 } from './services/pipeline.ts';
 export { captureEnquiry, leadById, repeatEnquiry, type Capture } from './services/leads.ts';
