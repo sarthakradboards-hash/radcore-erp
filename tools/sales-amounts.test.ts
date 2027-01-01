@@ -261,22 +261,44 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
     expect(after.items.map((i) => i.recordId)).not.toContain(id);
   });
 
-  // e2e-2 on #285 (Part of RAD-113): the approvals list and one request's page are GETs, run read-only, so the invoice
-  // override's version reads the company profile without FOR SHARE there. Both answer the pending request.
-  it('lists and opens a pending invoice override in a read-only transaction', async () => {
-    const at = await setup();
-    const approver = await approverWith(['sales:override']);
-    const invoiceId = await run(async (ctx) => {
+  /** A posted delivery of one, and `bill`: a draft invoice for its line at `rate`. */
+  async function delivered(at: At) {
+    const deliveryLineId = await run(async (ctx) => {
       const { id } = await addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: lines(at) });
       await confirmOrderNow(ctx, { id });
       const orderLineId = (await getOrderById(ctx, { id })).lines[0]?.id ?? '';
       const { id: deliveryId } = await addDelivery(ctx, { orderId: id, locationId: at.placeId, businessDate: DATE, notes: null,
         lines: [{ orderLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] });
       await postDeliveryNow(ctx, { id: deliveryId });
-      const deliveryLineId = (await getDeliveryById(ctx, { id: deliveryId })).lines[0]?.id ?? '';
-      return (await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
-        lines: [{ deliveryLineId, qty: q('1'), rate: unitPriceString().parse('70000') }] })).id;
+      return (await getDeliveryById(ctx, { id: deliveryId })).lines[0]?.id ?? '';
     });
+    const bill = (ctx: Ctx, rate: string) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+      lines: [{ deliveryLineId, qty: q('1'), rate: unitPriceString().parse(rate) }] });
+    return bill;
+  }
+
+  // Another invoice posted for the same delivery line while one waits: the queue still answers, and it can be rejected.
+  it('keeps an override whose delivery got invoiced elsewhere, to be rejected only', async () => {
+    const at = await setup();
+    const approver = await approverWith(['sales:override']);
+    const bill = await delivered(at);
+    const waiting = (await run((ctx) => bill(ctx, '70000'))).id;
+    const asked = await run((ctx) => askInvoiceOverride(ctx, { id: waiting }));
+    await run(async (ctx) => postInvoiceNow(ctx, { id: (await bill(ctx, '80000')).id }));
+    const queue = await run((ctx) => listPendingApprovals(ctx, invoiceOverride, { limit: 500 }), approver);
+    expect(queue.items.find((i) => i.id === asked.id)?.blocked).toContain('still to invoice');
+    expect(await failure(run((ctx) => decideApproval(ctx, invoiceOverride, asked.id, { decision: 'approve', versionHash: asked.versionHash }),
+      approver))).toBe('over_quantity');
+    await run((ctx) => decideApproval(ctx, invoiceOverride, asked.id, { decision: 'reject', reason: 'Billed already' }), approver);
+  });
+
+  // e2e-2 on #285 (Part of RAD-113): the approvals list and one request's page are GETs, run read-only, so the invoice
+  // override's version reads the company profile without FOR SHARE there. Both answer the pending request.
+  it('lists and opens a pending invoice override in a read-only transaction', async () => {
+    const at = await setup();
+    const approver = await approverWith(['sales:override']);
+    const bill = await delivered(at);
+    const invoiceId = (await run((ctx) => bill(ctx, '70000'))).id;
     const asked = await run((ctx) => askInvoiceOverride(ctx, { id: invoiceId }));
     const readOnly = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, { readOnly: true, isolation: 'read committed' }, approver,
       randomUUID(), fn);

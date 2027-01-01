@@ -121,7 +121,9 @@ export const requestInvoiceOverride = sessionContract('POST', '/sales/invoices/:
   input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }), errors: ['wrong_status', 'no_gst_rate'],
 });
 /** The invoice overrides' approval routes (RAD-38). */
-export const invoiceOverrideApproval = approvalContracts('sales-invoice-override', 'sales:override', ['no_gst_rate', 'company_profile_incomplete']);
+export const invoiceOverrideApproval = approvalContracts('sales-invoice-override', 'sales:override',
+  // A draft that can no longer be worked out refuses its approval as saving it would.
+  [...DRAFT_ERRORS, 'no_gst_rate', 'company_profile_incomplete']);
 /** Cancels a posted invoice (ADR-007 §6, F10): its entry mirrored on the cancellation's day, the deliveries it billed
  * open again. Refused while payments or credits are applied to it (RC-126: receipts are never touched), or a credit
  * note stands against it. */

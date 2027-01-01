@@ -108,16 +108,19 @@ export async function withdrawPending(ctx: Ctx, spec: Pick<ApprovalSpec, 'kind'>
 
 type Status = 'pending' | 'approved' | 'rejected' | 'superseded';
 
-/** A record's version, or why its GST can't be worked out now (no rate, no company state). Such a request stays queued and
- * can only be rejected; a read never fails on it. A spec raises these only after its scope check. */
+/** A record's version, or why it can't be worked out now (no GST rate, its delivery already invoiced, say). Such a request
+ * stays queued and can only be rejected; a read never fails on it. A spec raises these only after its scope check. */
 async function versionOrWhy<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string, forUpdate = false): Promise<V | null | AppError> {
   try {
     return await spec.version(ctx, recordId, { forUpdate });
   } catch (e) {
-    if (e instanceof AppError && (e.code === 'no_gst_rate' || e.code === 'company_profile_incomplete')) return e;
+    if (e instanceof AppError) return e;
     throw e;
   }
 }
+
+/** What the queue and the request's page say of one that can't be worked out. */
+const blockedWords = (e: AppError) => (e.code === 'no_gst_rate' || e.code === 'company_profile_incomplete' ? `GST can’t be worked out: ${e.message}` : e.message);
 
 /** The oldest pending requests of a kind whose records are within the principal's scope (version() isn't null). */
 async function pendingInScope<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, limit?: number) {
@@ -143,7 +146,7 @@ export async function listPendingApprovals<V extends ApprovalVersion>(ctx: Ctx, 
   const worked = inScope.flatMap((r) => (r.version instanceof AppError ? [] : [{ ...r, version: r.version }]));
   const about = worked.length === 0 ? undefined : await spec.about?.(ctx, worked);
   return { items: inScope.map((r) => ({ id: r.id, recordId: r.recordId, requestedBy: principal(r.requestedBy), requestedAt: r.requestedAt.toISOString(),
-    about: about?.get(r.recordId) ?? null, blocked: r.version instanceof AppError ? r.version.message : null })), next: null };
+    about: about?.get(r.recordId) ?? null, blocked: r.version instanceof AppError ? blockedWords(r.version) : null })), next: null };
 }
 
 /** How many requests the queue holds in the principal's scope: listPending's rows, all of them (RAD-194).
@@ -191,7 +194,7 @@ export async function showApproval<V extends ApprovalVersion>(ctx: Ctx, spec: Ap
   if (request === undefined) throw notFound();
   const read = await versionOrWhy(ctx, spec, request.recordId);
   if (read === null) throw notFound();
-  const blocked = read instanceof AppError ? read.message : null;
+  const blocked = read instanceof AppError ? blockedWords(read) : null;
   const version = read instanceof AppError ? null : read;
   const current = versionHash(version);
   const principal = await principalsOf(ctx, [request.requestedBy, request.decidedBy ?? '']);
@@ -222,7 +225,7 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
   // lockFirst (the period: ADR-006 §1), the record, then the request: requestApproval locks record and request in the
   // same order, so a request and a decision at once never deadlock (auditor).
   await spec.lockFirst?.(ctx, found.recordId);
-  // With its GST not to be worked out, the record is still locked, and the request can only be rejected.
+  // Where it can't be worked out, the record is still locked, and the request can only be rejected.
   const version = await versionOrWhy(ctx, spec, found.recordId, true);
   if (version instanceof AppError && input.decision === 'approve') throw version;
   // A request closed with its record (a draft thrown away, withdrawPending) is not pending, not missing.

@@ -166,7 +166,6 @@ export const core = {
   'approvals.elsewhere.gone': 'This is no longer waiting for approval.',
   'approvals.asked': 'Asked by {who}, {when}',
   'approvals.hidden': 'You don’t have the right to see these details.',
-  'approvals.blocked': 'GST can’t be worked out: {why}',
   'approvals.why.over_limit': 'Over the credit limit by {amount}',
   'approvals.why.refund': 'Counter refund of {amount}',
   'approvals.why.late': 'Past section 34’s limit',

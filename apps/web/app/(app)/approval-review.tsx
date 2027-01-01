@@ -89,7 +89,7 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
       </H>
       {link === undefined ? null : <p>{link(a.recordId)}</p>}
       {a.changed ? <p role="alert" className="kit-form-alert">{t(`${p}.changed`)}</p> : null}
-      {a.blocked === null ? null : <p role="alert" className="kit-form-alert">{t('approvals.blocked', { why: a.blocked })}</p>}
+      {a.blocked === null ? null : <p role="alert" className="kit-form-alert">{a.blocked}</p>}
       {children?.(a)}
       {a.status !== 'pending' ? <p>{t(`${p}.status.${a.status}`)}</p> : hideActions === true ? null : (
         <div className="kit-actions">
