@@ -39,7 +39,7 @@ export { balanceSheet, profitAndLoss, trialBalanceReport } from './services/repo
 export { accountLedger, cashBook, dayBook, partyLedger } from './services/ledgers.ts';
 export { reportExports } from './services/report-exports.ts';
 export { ageing } from './services/ageing.ts';
-export { profitByBill, profitByCustomer } from './services/profit.ts';
+export { profitByBill, profitByCustomer, swapCosts } from './services/profit.ts';
 export { partyReceivable } from './services/receivables.ts';
 export { accountNamesOf, listMoneyAccountsNow } from './services/money-accounts.ts';
 // A receipt for its printout (RAD-120): lib-sales' template prints it.
