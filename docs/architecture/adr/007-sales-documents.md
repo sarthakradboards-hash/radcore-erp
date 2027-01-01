@@ -148,6 +148,11 @@ removal, so a delivery for a sale is invoiced the same day by default:
 - a delivery that isn't a sale (goods on approval, job work, demo) is a stock transfer (M4-06), not a delivery, and
   isn't invoiced.
 
+**Only the Owner back-dates an invoice (D-089, Sarthak, 1 Jan, RAD-278).** Anyone else posting one dated before today is
+refused (`backdate_owner_only`), by the invoice, the quick bill and a job's bill alike. It's judged when the invoice is
+posted, or when its approval is asked, so an invoice sent for approval on its own day may post later on that date.
+Other documents keep their dates, within the period lock.
+
 ### 5. Advances and GST (CA-09)
 
 - **An advance for goods** (a booking, a dealer's prepayment) is a receipt with no invoice yet. It posts Dr Bank or
@@ -228,6 +233,10 @@ removal, so a delivery for a sale is invoiced the same day by default:
   `credit_notes:approve` approves one (admin, owner and accounts; with the second factor, D-19, Sarthak, 20 Nov);
   `credit_notes:cancel` cancels one (admin, owner and accounts); `deliveries:cancel` cancels a delivery
   or a return (admin, owner and stores).
+
+**A returned vehicle is held for inspection (D-036, Sarthak, 1 Jan, RAD-278).** A delivery return or credit note with a
+serialised line brings its goods into a place of kind `rejected`, whole, since a document has one place. They go back on
+sale by a re-inspection (ADR-008 §9).
 
 ### 7. The invoice itself (RC-022, RC-113)
 
