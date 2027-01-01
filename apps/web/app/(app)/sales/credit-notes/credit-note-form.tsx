@@ -17,7 +17,7 @@ import { ActButton, Form, SubmitButton, useBoxError } from '../../../../componen
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { usePlaces } from '../deliveries/shared.tsx';
+import { ReturnPlaceField, usePlaces } from '../deliveries/shared.tsx';
 import { DocPicker, PickedField } from '../picked-field.tsx';
 import { useMoneyAccounts } from '../money-accounts.ts';
 import { CREDIT_MESSAGES, OPENING_CREDIT_MESSAGES } from './shared.tsx';
@@ -182,11 +182,11 @@ function GoodsByAdjustment() {
 }
 
 /** Where goods come back to: shown for goods back only. */
-function PlaceField({ options }: { options: readonly { value: string; label: string }[] }) {
+function PlaceField() {
   const { control } = useFormContext<CreditInput>();
   const kind = useWatch({ control, name: 'kind' });
   return kind === 'goods'
-    ? <SelectField name="locationId" label={t('sales.credit.form.place')} placeholder={t('sales.credit.form.place.none')} options={options} />
+    ? <ReturnPlaceField current="" label={t('sales.credit.form.place')} placeholder={t('sales.credit.form.place.none')} />
     : null;
 }
 
@@ -196,8 +196,7 @@ export function CreditNoteForm({ labelledBy, initial, against, submit, onSubmit 
 }) {
   const opening = against !== undefined;
   const accounts = useMoneyAccounts();
-  // Rejects too, so a damaged one needn't go back where it sells (RAD-278, D-036).
-  const places = usePlaces('', 'rejected');
+  const places = usePlaces('');
   if (!places.ready) return <p>{t('loading')}</p>;
   return (
     <Form<CreditInput, CreditValues> aria-labelledby={labelledBy} schema={opening ? openingCreditSchema : creditSchema} saved={false}
@@ -207,7 +206,7 @@ export function CreditNoteForm({ labelledBy, initial, against, submit, onSubmit 
           <RadioField name="kind" label={t('sales.credit.form.kind')} options={[
             { value: 'value', label: t('sales.credit.kind.value') }, { value: 'goods', label: t('sales.credit.kind.goods') },
           ]} />
-          <PlaceField options={places.options} />
+          <PlaceField />
         </>
       )}
       <TextField name="businessDate" label={t('sales.date')} type="date" />

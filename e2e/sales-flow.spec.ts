@@ -359,8 +359,10 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   // All of it is invoiced, so the server refuses, and the words say what to do instead.
   // A damaged one can go into a rejects place (D-036).
   await expect(page.getByLabel('Return to').locator('option', { hasText: REJECTS })).toHaveCount(1);
-  await page.getByLabel('Return to').selectOption({ label: PLACE });
   await back.getByRole('checkbox', { name: new RegExp(CHASSIS[0]!) }).check();
+  // A returned vehicle goes to a rejects place only.
+  await expect(page.getByLabel('Return to').locator('option', { hasText: PLACE })).toHaveCount(0);
+  await page.getByLabel('Return to').selectOption({ label: REJECTS });
   await back.getByRole('textbox', { name: /^Into / }).first().fill('1');
   await btn(page, 'Save the return').click();
   await expect(page.getByRole('alert').filter({ hasText: 'come back through a credit note' })).toBeVisible();
@@ -398,10 +400,10 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await page.getByRole('combobox', { name: 'Invoice', exact: true }).fill(number);
   await page.getByRole('option', { name: number }).click();
   await btn(page, 'Add its lines').click();
-  await page.getByLabel('Goods come back to').selectOption({ label: PLACE });
   await page.getByLabel('Reason').fill('E2E: refused on purpose');
   const unit = page.getByRole('checkbox', { name: new RegExp(CHASSIS[0]!) });
   await unit.check();
+  await page.getByLabel('Goods come back to').selectOption({ label: REJECTS });
   await page.route('**/api/sales/credit-notes', (route) => route.request().method() !== 'POST' ? route.continue() : route.fulfill({
     status: 422, contentType: 'application/json', body: JSON.stringify({ code: 'not_on_source', message: 'Refused', requestId: 'r1',
       issues: [{ path: ['lines', 0, 'serials', 0], code: 'not_on_source', message: 'This unit is not out on this line' }] }) }));
