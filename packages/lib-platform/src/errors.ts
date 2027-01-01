@@ -45,3 +45,12 @@ export const wrongStatus = (noun: string, status: string, what = 'changed') =>
 export class RecordedRefusal extends AppError {
   override name = 'RecordedRefusal';
 }
+
+/** A save made from an earlier read of a record is refused once the record has been written since (RAD-278, D-086),
+ * instead of the last save winning. `sent` is the `updatedAt.toISOString()` the person's screen read, left out by a
+ * caller with no earlier read of its own; `updatedAt` is the locked row's. */
+export function refuseStale(sent: string | undefined, updatedAt: Date): void {
+  if (sent !== undefined && sent !== updatedAt.toISOString()) {
+    throw new AppError('version_changed', 'Someone changed this after you opened it. Reload to see it.');
+  }
+}
