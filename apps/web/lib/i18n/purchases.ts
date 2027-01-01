@@ -19,7 +19,7 @@ export const purchases = {
   'purchases.limits.add': 'Give a role its own limit',
   'purchases.limits.pick': 'Choose a role',
   'purchases.limits.save': 'Save the limit',
-  'purchases.limits.set': '{name} can now place up to {max} without approval',
+  'purchases.limits.set': '{name} can now place orders below {max} without approval',
   'purchases.limits.cleared': '{name} now takes the default limit',
   'purchases.limits.err.unknown_role': 'That role isn’t in RadCore any more.',
   'purchases.back': 'Back to purchase orders',
