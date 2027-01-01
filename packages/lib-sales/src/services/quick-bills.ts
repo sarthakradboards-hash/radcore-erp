@@ -21,7 +21,7 @@ import { addInvoice, addJobInvoice } from './invoices.ts';
 import { amountsOf } from './document-amounts.ts';
 import { checkedLines, sellingTo } from './document-lines.ts';
 import { heldExposure, orderCheckNow, orderIssues, orderOverride } from './order-checks.ts';
-import { addCounterOrder, askOrderOverride, confirmOrderNow, getOrderById, type JobBill, ORDER_SERIES, priced } from './orders.ts';
+import { addCounterOrder, askOrderOverride, confirmCounterOrder, getOrderById, type JobBill, ORDER_SERIES, priced } from './orders.ts';
 import { holdOf, type PlannedPayment } from './quick-bill-holds.ts';
 import { type Payment, receiptsOf, settle, takeReceipts, walkInPaysInFull } from './quick-bill-receipts.ts';
 
@@ -124,15 +124,12 @@ async function billOf(ctx: Ctx, input: In<typeof createQuickBill>, job?: JobBill
   const receipts = await takeReceipts(ctx, partyId, businessDate, await receiptsOf(ctx, input.payments));
   const order = await counterOrder(ctx, input, partyId, job);
   await walkInPaysInFull(ctx, partyId, order.id, receipts);
-  // The units it names, where confirming reads them (D-105): a hold's picks, gone again once it's confirmed.
-  await salesTx(ctx).insert(quickBillHolds).values({ orderId: order.id, locationId: input.locationId, payments: [], picks: picksOf(input) });
-  const confirmed = await confirmOrderNow(ctx, order).catch((e: unknown) => {
+  const confirmed = await confirmCounterOrder(ctx, order.id, picksOf(input)).catch((e: unknown) => {
     // The order check's refusal in the counter's words: a quick bill is held for its approval, never an order confirmed
     // later (e2e-playwright on #325).
     if (e instanceof AppError && e.code === 'needs_override') throw new AppError('needs_override', `This bill needs someone else’s approval for an override; ${job === undefined ? 'hold it' : 'send it for approval'} to ask for one`, e.issues);
     throw e;
   });
-  await salesTx(ctx).delete(quickBillHolds).where(eq(quickBillHolds.orderId, order.id));
   const b = await deliverAndBill(ctx, { orderId: order.id, partyId, businessDate, locationId: input.locationId, lines: input.lines, job: job !== undefined,
     courier: input.handover?.to === 'sent' ? input.handover.courier : null, dueDate });
   return { order: { id: order.id, number: confirmed.number }, delivery: b.delivery, invoice: b.invoice, total: b.total,
@@ -276,7 +273,7 @@ async function completeBillFor(ctx: Ctx, input: In<typeof completeQuickBill>, jo
       : { method: 'cash', amount: p.amount as Payment['amount'] });
   // Every check that writes nothing first, the card codes too; then the hold goes, and the receipts are taken.
   const taken = await receiptsOf(ctx, payments);
-  // Its payments leave the hold before the receipts are taken, so none counts twice; its units stay till it's confirmed.
+  // Its payments leave the hold before the receipts are taken, so none counts twice; its units stay while the checks read them.
   await salesTx(ctx).update(quickBillHolds).set({ payments: [] }).where(eq(quickBillHolds.orderId, input.orderId));
   const receipts = await takeReceipts(ctx, order.partyId, businessDate, taken);
   // With the receipts taken, the bill is judged as its override was (paidNow at hold): approved on a balance that has
@@ -289,8 +286,8 @@ async function completeBillFor(ctx: Ctx, input: In<typeof completeQuickBill>, jo
   const now = await orderCheckNow(ctx, input.orderId, order);
   // Its delivery and invoice go through on no more than the order's approved figure (the architect on RAD-135).
   const through: ApprovedThrough = { orderId: input.orderId, kinds: now.issues.map((i) => i.code), after: order.approvedAfter ?? now.credit.after };
-  const confirmed = await confirmOrderNow(ctx, { id: input.orderId });
   await salesTx(ctx).delete(quickBillHolds).where(eq(quickBillHolds.orderId, input.orderId));
+  const confirmed = await confirmCounterOrder(ctx, input.orderId, hold.picks);
   const picks = new Map(hold.picks.map((p) => [p.lineNo, p]));
   const lines = (await getOrderById(ctx, { id: input.orderId })).lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate,
     discountPercent: l.discountPercent, batches: picks.get(l.lineNo)?.batches ?? [], serials: picks.get(l.lineNo)?.serials ?? [] })) as Lines;

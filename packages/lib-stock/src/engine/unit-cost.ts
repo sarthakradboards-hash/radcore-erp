@@ -62,12 +62,3 @@ export async function dearestCost(ctx: Ctx, itemId: string, serials: readonly st
   const costs = [...(await unitCosts(ctx, serials.map((serialNo) => ({ itemId, serialNo })))).values()];
   return costs.reduce<string | null>((top, c) => (top === null || dec(c).gt(dec(top)) ? c : top), null);
 }
-
-/** The serials held for each order line (a booking's, RC-122): the units its confirmation names. */
-export async function promisedSerials(ctx: Ctx, orderLineIds: readonly string[]): Promise<Map<string, string[]>> {
-  const rows = orderLineIds.length === 0 ? [] : await stockTx(ctx).select({ line: units.promisedTo, serialNo: units.serialNo }).from(units)
-    .where(inArray(units.promisedTo, [...orderLineIds]));
-  const held = new Map<string, string[]>();
-  for (const r of rows) held.set(r.line ?? '', [...held.get(r.line ?? '') ?? [], r.serialNo]);
-  return held;
-}

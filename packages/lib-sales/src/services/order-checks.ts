@@ -6,30 +6,29 @@
 import { deliveries, priceListVersions, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { asPrice, asWritten, dec, roundRate } from '@radcore/lib-common';
 import { AppError, versionHash, type Ctx } from '@radcore/lib-platform';
-import { itemLabels, promisedSerials } from '@radcore/lib-stock';
+import { itemLabels } from '@radcore/lib-stock';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { checkSale, overridden, overrideApproval, toldTo, type ApprovedThrough, type SaleCheck, type SaleCheckResult } from './checks.ts';
 import { deliveredNotInvoiced } from './delivered.ts';
 import { amountsOf, type Amounts } from './document-amounts.ts';
 import { listRateBeforeTax, netRate } from './document-rules.ts';
-import { heldPaid, holdOf } from './quick-bill-holds.ts';
+import { heldPaid, holdOf, type HeldPicks } from './quick-bill-holds.ts';
 
 type Order = { partyId: string; businessDate: string; createdBy: string };
 type Line = { itemId: string; qty: string; rate: string; discountPercent: string; listRate: string | null; listTaxInclusive: boolean | null; warranty?: boolean;
   serials?: string[] };
 
 // Each line with its list rate as priced and whether its version includes GST.
-const storedLines = (ctx: Ctx, orderId: string) => salesTx(ctx).select({ id: salesOrderLines.id, itemId: salesOrderLines.itemId, qty: salesOrderLines.qty,
+const storedLines = (ctx: Ctx, orderId: string) => salesTx(ctx).select({ itemId: salesOrderLines.itemId, qty: salesOrderLines.qty,
   rate: salesOrderLines.rate, discountPercent: salesOrderLines.discountPercent, listRate: salesOrderLines.listRate, warranty: salesOrderLines.warranty,
   listTaxInclusive: priceListVersions.taxInclusive }).from(salesOrderLines)
   .leftJoin(priceListVersions, eq(priceListVersions.id, salesOrderLines.listVersionId))
   .where(eq(salesOrderLines.orderId, orderId)).orderBy(asc(salesOrderLines.lineNo));
-// Each with the units it names: a held quick bill's picks, else the units booked for it (D-105).
-const linesOf = async (ctx: Ctx, orderId: string) => {
+// Each with the units a quick bill names for it (D-105): the ones being billed, else a held bill's picks.
+const linesOf = async (ctx: Ctx, orderId: string, billed?: HeldPicks) => {
   const lines = await storedLines(ctx, orderId);
-  const picks = new Map((await holdOf(ctx, orderId))?.picks.map((p) => [p.lineNo, p.serials]));
-  const booked = await promisedSerials(ctx, lines.map((l) => l.id));
-  return lines.map((l, i) => ({ ...l, serials: picks.get(i + 1) ?? booked.get(l.id) ?? [] }));
+  const picks = new Map((billed ?? (await holdOf(ctx, orderId))?.picks)?.map((p) => [p.lineNo, p.serials]));
+  return lines.map((l, i) => ({ ...l, serials: picks.get(i + 1) ?? [] }));
 };
 
 // An online order (RC-139): where its goods go, which decides its place of supply, and what was paid in the store, which its
@@ -171,8 +170,9 @@ export async function orderIssues(ctx: Ctx, o: Order, lines: readonly Line[], pa
  * `needs_override`, naming each, unless an override was approved for exactly this order and these issues. Answers the
  * amounts, for the caller to store.
  */
-export async function checkOrder(ctx: Ctx, orderId: string, o: Order & { overrideVersion: string | null; overrideAfter: string | null }): Promise<Amounts> {
-  const lines = await linesOf(ctx, orderId);
+export async function checkOrder(ctx: Ctx, orderId: string, o: Order & { overrideVersion: string | null; overrideAfter: string | null },
+  billed?: HeldPicks): Promise<Amounts> {
+  const lines = await linesOf(ctx, orderId, billed);
   const online = await onlineOf(ctx, orderId);
   const a = await amountsOf(ctx, o.partyId, o.businessDate, lines, online.state);
   const sale = await saleOf(ctx, o, lines, a, online.paid);

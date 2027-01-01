@@ -34,7 +34,7 @@ export type SaleLine = Readonly<{
   rate: DecimalInput | null;
   /** The list rate on the same basis; null: no list price, so no discount is judged. */
   listRate: DecimalInput | null;
-  /** The serialised units the line names (a quick bill's, or a booking's): judged against their own cost, not the
+  /** The serialised units a quick bill's line names: judged against their own cost, not the
    * average (ADR-006 §4, D-105). */
   serials?: readonly string[];
 }>;
