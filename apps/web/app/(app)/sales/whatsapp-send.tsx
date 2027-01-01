@@ -41,14 +41,14 @@ export function WhatsappSend({ title, phone, text, failed }: { title: string; ph
   return (
     <section aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`}>{title}</h3>
-      <label>
-        {t('sales.wa.phone')}
-        <input ref={box} type="tel" inputMode="tel" autoComplete="off" value={number} aria-invalid={invalid || undefined} aria-describedby={`${id}-hint`}
+      <div className="kit-field">
+        <label htmlFor={`${id}-phone`}>{t('sales.wa.phone')}</label>
+        <input id={`${id}-phone`} ref={box} type="tel" inputMode="tel" autoComplete="off" value={number} aria-invalid={invalid || undefined} aria-describedby={`${id}-hint`}
           onChange={(e) => { setNumber(e.target.value); setAddress(null); setInvalid(false); }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } }} />
-      </label>
-      <p id={`${id}-hint`} className="kit-field-hint">{t('sales.wa.phone.hint')}</p>
-      <div className="kit-actions">
+        <p id={`${id}-hint`} className="kit-field-hint">{t('sales.wa.phone.hint')}</p>
+      </div>
+      <div className="kit-actions kit-actions-stack">
         <button type="button" className="kit-button" aria-disabled={busy || undefined} onClick={go}>{t('sales.wa.make')}</button>
         {address === null ? null : (
           <a className="kit-button kit-button-primary" href={address} target="_blank" rel="noopener noreferrer" onClick={() => setOpened(true)}>
