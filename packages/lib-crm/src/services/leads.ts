@@ -100,11 +100,12 @@ export async function captureEnquiry(ctx: Ctx, c: Capture): Promise<{ id?: strin
   if (id === undefined) {
     // The number has a lead. This update locks its row, so a second repeat at the same time waits for this one.
     const [lead] = await tx.update(leads).set({ lastEnquiryAt: receivedAt.toISOString() }).where(eq(leads.phone, phone))
-      .returning({ id: leads.id, owner: leads.owner, followUpOn: leads.followUpOn });
+      .returning({ id: leads.id, owner: leads.owner, followUpOn: leads.followUpOn, stage: leads.stage });
     if (lead === undefined) throw new Error('a lead held the number and is gone: leads are never deleted');
     // The update above holds the row, so taking an unowned lead here can't race another taker.
     const takes = lead.owner === null && me !== null && ctx.can('leads:unassigned');
-    const sooner = lead.followUpOn === null || lead.followUpOn > on;
+    // A converted lead with no date is a booked or sold one: enquiring again brings no reminder (the owner is told).
+    const sooner = lead.followUpOn === null ? lead.stage !== 'converted' : lead.followUpOn > on;
     // What they want now replaces what was wanted before, only on a lead this person may open.
     const wants = c.modelWanted !== undefined && (takes || ctx.can('leads:read', { owner: lead.owner ?? '' }));
     if (sooner || takes || wants) {

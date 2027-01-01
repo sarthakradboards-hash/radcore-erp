@@ -249,6 +249,8 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     // Another's lead, unowned now, tells nobody.
     const free = await newLead(sales(raviId));
     await owner("update radcore.leads set owner = null, follow_up_on = '2020-01-06' where id = $1", [free]);
+    // Converted by a quotation, which keeps its follow-up (D-012): still told, and still followed up.
+    await owner("update radcore.leads set stage = 'converted' where id = $1", [due]);
     const [phone] = await owner<{ phone: string }>('select phone from radcore.leads where id = $1', [due]);
     const told = `Follow up ••••••${phone?.phone.slice(-4) ?? ''}`;
     await as(WATCH, (ctx) => tellFollowUpsDue(ctx));
@@ -257,6 +259,8 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     await owner("update radcore.leads set follow_up_on = '2020-01-07' where id = $1", [due]);
     await as(WATCH, (ctx) => tellFollowUpsDue(ctx));
     expect(await inbox(asha)).toEqual([told, told]);
+    expect(await as(asha, (ctx) => followUpDone(ctx, { id: due }))).toEqual({ followUpOn: null });
+    await expect(as(asha, (ctx) => followUpDone(ctx, { id: due }))).rejects.toMatchObject({ code: 'wrong_stage' });
   });
 
   /** D-11: a salesperson who also sees, and takes, the leads no one owns. */
