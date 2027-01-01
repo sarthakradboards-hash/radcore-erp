@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { inMore } from './more.ts';
 import { apiSignIn, seedOwnScope, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
@@ -213,11 +214,7 @@ test('merges one record into another, shows it under Also, and undoes it', async
   const { id: keptId } = await add(kept);
   const { id: twiceId } = await add(twice);
   await page.goto(`/admin/parties/${twiceId}`);
-  const menu = async (item: string) => {
-    await main(page).getByRole('button', { name: 'More' }).click();
-    await page.getByRole('menuitem', { name: item }).click();
-  };
-  await menu('Merge into another record');
+  await inMore(page, 'Merge into another record');
   const dialog = page.getByRole('dialog', { name: `Merge ${twice} into another record?` });
   await expect(dialog).toContainText(`Orders, leads or jobs still open on ${twice} finish on it.`);
   await dialog.getByRole('combobox', { name: 'Record to keep' }).fill(kept);
@@ -230,7 +227,7 @@ test('merges one record into another, shows it under Also, and undoes it', async
   await expect(page).toHaveURL(new RegExp(keptId));
   await expect(main(page).getByRole('heading', { name: `Also: ${twice}` })).toBeVisible();
   await page.goto(`/admin/parties/${twiceId}`);
-  await menu('Undo merge');
+  await inMore(page, 'Undo merge');
   const undo = page.getByRole('dialog', { name: `Undo the merge of ${twice}?` });
   await undo.getByRole('textbox', { name: 'Reason' }).fill('Two people after all');
   await undo.getByRole('button', { name: 'Undo merge' }).click();
