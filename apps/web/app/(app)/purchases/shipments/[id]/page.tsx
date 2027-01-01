@@ -2,18 +2,21 @@
 // One import shipment (RAD-278, D-001): its costs shared over the goods kept, freight by weight and the rest by value,
 // and below it the boxes to change it. Nothing is posted yet.
 import { formatDate } from '@radcore/lib-common';
-import { getImportShipment, listImportShipments, updateImportShipment } from '@radcore/lib-purchasing/contract';
+import { deleteImportShipment, getImportShipment, listImportShipments, updateImportShipment } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
+import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { Table } from '../../../../../components/ui/table/table.tsx';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../admin/decimal.ts';
-import { costWords, showCost } from '../../shared.tsx';
+import { focusSoon } from '../../../sales/text-rows.tsx';
+import { costWords, PURCHASE_MESSAGES, showCost } from '../../shared.tsx';
 import { ShipmentForm } from '../shipment-form.tsx';
 
 export default function ShipmentPage() {
@@ -24,6 +27,9 @@ export default function ShipmentPage() {
   const save = useApiMutation(updateImportShipment, { invalidates: [getImportShipment, listImportShipments] });
   const s = q.data;
   const [saves, setSaves] = useState(0);
+  const router = useRouter();
+  const remove = useApiMutation(deleteImportShipment, { invalidates: [listImportShipments] });
+  const [deleting, setDeleting] = useState(false);
   const back = <p><Link href="/purchases/shipments">{t('purchases.shipment.back')}</Link></p>;
   if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('purchases.shipment.missing')} error={q.error} retry={q.refetch} />;
   if (s === undefined) return <p>{t('loading')}</p>;
@@ -56,13 +62,17 @@ export default function ShipmentPage() {
       ]} />
       {may ? (
         <>
-          <h2 id="change-shipment">{t('purchases.shipment.change')}</h2>
+          <h2 id="change-shipment" tabIndex={-1}>{t('purchases.shipment.change')}</h2>
           {/* Keyed by saves, so a save shows what the server kept and a background re-read leaves the typing alone. */}
           <ShipmentForm key={saves} labelledBy="change-shipment" initial={{
             businessDate: s.businessDate, reference: s.reference, notes: s.notes ?? '',
             receipts: s.receipts.map((r) => ({ receiptId: r.id, label: r.number ?? '' })),
             costs: s.costs.map((c) => ({ kind: c.kind, amount: typeof c.amount === 'string' ? c.amount : '', note: c.note ?? '' })),
-          }} onSubmit={async (v) => { await save.submit({ id, ...v }); setSaves((n) => n + 1); later(t('purchases.shipment.saved')); }} />
+          }} onSubmit={async (v) => { await save.submit({ id, ...v }); setSaves((n) => n + 1); later(t('purchases.shipment.saved')); focusSoon('#change-shipment'); }} />
+          <p><button type="button" className="kit-button" onClick={() => setDeleting(true)}>{t('purchases.shipment.delete')}</button></p>
+          <ConfirmDialog open={deleting} onOpenChange={setDeleting} messages={PURCHASE_MESSAGES} title={t('purchases.shipment.delete.title')}
+            body={t('purchases.shipment.delete.body')} action={t('purchases.shipment.delete')} keep done={t('purchases.shipment.deleted')}
+            onConfirm={async () => { await remove.submit({ id }); router.push('/purchases/shipments'); }} />
         </>
       ) : null}
     </>

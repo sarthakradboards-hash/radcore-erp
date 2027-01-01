@@ -9,7 +9,7 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addOrder, addReceipt, addShipment, cancelOrder, changeShipment, changeOrder, closeOrder, dropOrder, getOrderById, getReceiptById, getShipmentById, shareOut, listOrderLimits, listOrdersPage, orderApproval, placeOrder,
+  addOrder, addReceipt, addShipment, cancelOrder, cancelReceiptNow, changeShipment, dropShipment, changeOrder, closeOrder, dropOrder, getOrderById, getReceiptById, getShipmentById, shareOut, listOrderLimits, listOrdersPage, orderApproval, placeOrder,
   postReceipt, purchaseOrderPrint, purchasingCounts, setOrderLimit,
 } from '@radcore/lib-purchasing';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
@@ -183,6 +183,40 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
 
   it('shares a cost to the paisa, so the shares add up to it', () => {
     expect(shareOut(dec('100'), [dec('1'), dec('1'), dec('1')]).map((x) => x.toFixed(2))).toEqual(['33.33', '33.34', '33.33']);
+  });
+
+  it('shares freight by weight and duty by value, drops a cancelled receipt and deletes a draft shipment (D-001)', async () => {
+    const [a, b] = [await setup(), await setup()];
+    for (const [id, kg] of [[a.itemId, '1'], [b.itemId, '3']]) {
+      await su.query("with p as (select set_config('app.principal', 'system:test', true)) update radcore.items set weight_kg = $2 from p where id = $1", [id, kg]);
+    }
+    const { id: abroad } = await run((ctx) => addParty(ctx, { name: `Cells abroad ${tag()}`, kinds: ['supplier'], gstin: null, pan: null,
+      composition: false, overseas: true, stateCode: '96', country: 'China', currency: 'USD', phone: null, email: null, addressLine1: null,
+      addressLine2: null, city: null, pincode: null }));
+    const buyer = await placer('500000');
+    const { id: orderId } = await run((ctx) => addOrder(ctx, { supplierId: abroad, businessDate: DATE, expectedBy: null, notes: null, currency: 'USD',
+      fxRate: '83.5', lines: [line(a.itemId, '1', '300'), line(b.itemId, '1', '100')] }), buyer);
+    await run((ctx) => placeOrder(ctx, { id: orderId }), buyer);
+    const storekeeper = await newUser([...KEYS, 'inward:write', 'inward:qc'], await role());
+    const checker = await newUser([...KEYS, 'inward:write', 'inward:qc'], await role());
+    const places = await run(async (ctx) => ({ stores: (await addPlace(ctx, { code: `S${tag()}`, name: `Stores ${tag()}`, kind: 'stores' })).id,
+      rejects: (await addPlace(ctx, { code: `R${tag()}`, name: `Rejected ${tag()}`, kind: 'rejected' })).id }));
+    const ordered = (await run((ctx) => getOrderById(ctx, { id: orderId }), buyer)).lines;
+    const { id: receiptId } = await run((ctx) => addReceipt(ctx, { orderId, businessDate: DATE, locationId: places.stores, rejectsLocationId: places.rejects,
+      supplierRef: null, notes: null, lines: ordered.map((l) => ({ orderLineId: l.id, received: quantityString().parse('1') })) }), storekeeper);
+    const arrived = (await run((ctx) => getReceiptById(ctx, { id: receiptId }), storekeeper)).lines;
+    await run((ctx) => postReceipt(ctx, { id: receiptId, lines: arrived.map((l) => ({ lineId: l.id, batches: [{ batchNo: null,
+      accepted: quantityString().parse('1'), rejected: quantityString().parse('0') }], rejectReason: null, serials: [] })) }), checker);
+    const shipment = { businessDate: DATE, reference: `BL-${tag()}`, notes: null, receiptIds: [receiptId],
+      costs: [{ kind: 'freight' as const, amount: moneyString().parse('100.00'), note: null }, { kind: 'duty' as const, amount: moneyString().parse('50.00'), note: null }] };
+    const { id } = await run((ctx) => addShipment(ctx, shipment), buyer);
+    const read = () => run((ctx) => getShipmentById(ctx, { id }), buyer);
+    expect((await read()).lines).toMatchObject([{ freight: '25.00', others: '37.50' }, { freight: '75.00', others: '12.50' }]);
+    await run((ctx) => cancelReceiptNow(ctx, { id: receiptId, businessDate: DATE, reason: 'Entered in error' }), checker);
+    expect((await read()).lines).toEqual([]);
+    expect(await code(run((ctx) => changeShipment(ctx, { ...shipment, id }), buyer))).toBe('receipt_cancelled');
+    await run((ctx) => dropShipment(ctx, { id }), buyer);
+    expect(await code(read())).toBe('not_found');
   });
 
   // D-001: what is approved is the dollars as much as the rupees.

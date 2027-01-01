@@ -7,7 +7,7 @@ import { dec, roundMoney, type Decimal, type In, type Out } from '@radcore/lib-c
 import { AppError, cursorOf, DATED_PAGE_KEY, insertOne, listScope, pageRows, rowOf, today, type Ctx } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
-import type { createImportShipment, getImportShipment, listImportShipments, updateImportShipment } from '../contract.ts';
+import type { createImportShipment, getImportShipment, listImportShipments, updateImportShipment, deleteImportShipment } from '../contract.ts';
 import { at, labelOf, needCost, pageKey, sumOf, zero } from './shared.ts';
 import { supplierNames } from './suppliers.ts';
 
@@ -44,7 +44,8 @@ async function check(ctx: Ctx, input: Input, except?: string): Promise<void> {
     if (!dec(c.amount).gt(0)) throw refuse('amount_not_positive', 'Enter an amount above 0', ['costs', n, 'amount']);
   });
   // Locked, so two shipments saved at once can't both take a receipt.
-  const rows = await purchasingTx(ctx).select().from(goodsReceipts).where(inArray(goodsReceipts.id, [...input.receiptIds])).for('update');
+  const rows = await purchasingTx(ctx).select().from(goodsReceipts).where(inArray(goodsReceipts.id, [...input.receiptIds]))
+    .orderBy(asc(goodsReceipts.id)).for('update');
   const orders = await purchasingTx(ctx).select({ id: purchaseOrders.id, currency: purchaseOrders.currency }).from(purchaseOrders)
     .where(inArray(purchaseOrders.id, rows.map((r) => r.orderId)));
   const taken = new Set((await purchasingTx(ctx).select({ receiptId: importShipmentReceipts.receiptId }).from(importShipmentReceipts)
@@ -58,6 +59,7 @@ async function check(ctx: Ctx, input: Input, except?: string): Promise<void> {
     try { ctx.see('purchasing:read', { owner: r.createdBy }); } catch (e) { at(path)(e); }
     if (seen.has(id)) throw refuse('receipt_twice', 'That goods receipt is named twice', path);
     seen.add(id);
+    if (r.status === 'cancelled') throw refuse('receipt_cancelled', `${r.number} was cancelled: remove it`, path);
     if (r.status !== 'posted') throw refuse('receipt_not_posted', 'Post that goods receipt first', path);
     if (orders.find((o) => o.id === r.orderId)?.currency == null) throw refuse('not_imported', `${r.number}: its order is in rupees, so it wasn’t imported`, path);
     if (taken.has(id)) throw refuse('receipt_in_shipment', `${r.number} is already in another shipment`, path);
@@ -87,6 +89,13 @@ export async function changeShipment(ctx: Ctx, input: In<typeof updateImportShip
   await purchasingTx(ctx).delete(importShipmentReceipts).where(eq(importShipmentReceipts.shipmentId, input.id));
   await purchasingTx(ctx).delete(importShipmentCosts).where(eq(importShipmentCosts.shipmentId, input.id));
   await write(ctx, input.id, input);
+  return {};
+}
+
+/** Nothing is posted from a shipment, so a wrong one is deleted; its receipts and costs go with it. */
+export async function dropShipment(ctx: Ctx, { id }: In<typeof deleteImportShipment>): Promise<Out<typeof deleteImportShipment>> {
+  await shipmentOf(ctx, id, 'bills:write', true);
+  await purchasingTx(ctx).delete(importShipments).where(eq(importShipments.id, id));
   return {};
 }
 

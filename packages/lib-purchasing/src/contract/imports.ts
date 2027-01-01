@@ -34,7 +34,7 @@ const shipment = header.extend({
 });
 
 const ERRORS = ['cost_read_needed', 'date_in_future', 'unknown_receipt', 'receipt_not_posted', 'not_imported', 'receipt_in_shipment', 'receipt_twice',
-  'amount_not_positive'] as const;
+  'amount_not_positive', 'receipt_cancelled'] as const;
 
 /** Import shipments, newest first, a page at a time; the principal's own where that's their scope. */
 export const listImportShipments = sessionContract('GET', '/purchasing/shipments', 'purchasing:read', {
@@ -45,6 +45,9 @@ export const getImportShipment = sessionContract('GET', '/purchasing/shipments/:
 });
 export const createImportShipment = sessionContract('POST', '/purchasing/shipments', 'bills:write', {
   input: shipmentIn, output: z.object({ id: idString() }), errors: [...ERRORS],
+});
+export const deleteImportShipment = sessionContract('DELETE', '/purchasing/shipments/:id', 'bills:write', {
+  input: z.object({ id: idString() }), output: z.object({}),
 });
 /** Rewritten whole. */
 export const updateImportShipment = sessionContract('PUT', '/purchasing/shipments/:id', 'bills:write', {
