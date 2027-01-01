@@ -12,7 +12,7 @@ const amounts = (a: Amounts) => ({ Taxable: shown(a.taxable), CGST: shown(a.cgst
 
 const registerRows = async (ctx: Ctx, filter: { from: string; to: string }) => {
   const r = await purchaseRegister(ctx, filter);
-  const rows: ExportRow[] = r.rows.map((x) => ({ Date: x.date, Document: DOCUMENT[x.kind], Number: x.number, Supplier: x.supplierName, GSTIN: x.supplierGstin,
+  const rows: ExportRow[] = r.rows.map((x) => ({ Date: x.date, Document: x.reversed ? `${DOCUMENT[x.kind]}, cancelled` : DOCUMENT[x.kind], Number: x.number, Supplier: x.supplierName, GSTIN: x.supplierGstin,
     'Supplier number': x.supplierNumber, 'Supplier date': x.supplierDate, ...amounts(x) }));
   rows.push({ Date: null, Document: 'Total', Number: null, Supplier: null, GSTIN: null, 'Supplier number': null, 'Supplier date': null, ...amounts(r.totals) });
   return { items: rows, next: null };

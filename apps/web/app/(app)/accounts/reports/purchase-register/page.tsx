@@ -1,6 +1,6 @@
 'use client';
 // The purchase register over two dates (D-108; ADR-009 §13), under reports:read: posted bills, supplier notes as minus
-// rows, and the totals. Every amount is a cost, masked without cost:read, and the server's.
+// rows, cancellations reversed on their date, and the totals. Every amount is a cost, masked without cost:read, and the server's.
 import { dateString, formatDate, indiaDate } from '@radcore/lib-common';
 import { purchaseRegisterContract, purchaseRegisterExport } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
@@ -40,7 +40,8 @@ function PurchaseRegister() {
         <>
           <ExportButton contract={purchaseRegisterExport} filter={dates} />
           <ReportTable caption={t('reports.register.title')} cols={cols}
-            rows={r.rows.map((x) => ({ key: `${x.kind}:${x.id}`, cells: [number(x), t(`reports.register.${x.kind}`), formatDate(x.date), x.supplierName, x.supplierGstin ?? '',
+            rows={r.rows.map((x) => ({ key: `${x.kind}:${x.id}:${x.reversed}`, cells: [number(x),
+              x.reversed ? `${t(`reports.register.${x.kind}`)}, ${t('reports.register.reversed')}` : t(`reports.register.${x.kind}`), formatDate(x.date), x.supplierName, x.supplierGstin ?? '',
               x.supplierNumber ?? '', x.supplierDate === null ? '' : formatDate(x.supplierDate), ...amountCells(x)] }))}
             foot={[t('reports.total'), '', '', '', '', '', '', ...amountCells(r.totals)]} />
         </>

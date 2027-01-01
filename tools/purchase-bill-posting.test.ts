@@ -33,7 +33,7 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const DATE = '2026-11-15';
 const KEYS = ['purchasing:read', 'purchasing:write', 'inward:write', 'inward:qc', 'bills:write', 'parties:write', 'parties:manage', 'items:write',
   'locations:write', 'cost:read', 'gst:write', 'journal:read', 'stock:read',
-  'supplier_returns:write', 'payments:read', 'payments:write', 'accounts:write'];
+  'supplier_returns:write', 'payments:read', 'payments:write', 'accounts:write', 'reports:read'];
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 const letters = (n: number) => [...randomBytes(n)].map((b) => String.fromCharCode(65 + (b % 26))).join('');
@@ -280,6 +280,18 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     expect([mine[0]?.supplierNumber, mine[0]?.supplierDate]).toEqual([number, DATE]);
     const paise = (v: unknown) => BigInt(String(v).replace('.', ''));
     expect(paise(r.totals.total)).toBe(r.rows.reduce((t, x) => t + paise(x.total), 0n));
+  });
+
+  // A cancelled bill stays in its month, reversed in the month it was cancelled: the two add to nothing.
+  it('keeps a cancelled bill in its month of the purchase register, and reverses it in the month of the cancellation', async () => {
+    const at = await setup({ stock: {}, ordered: '2', received: { accepted: '2', rejected: '0' } });
+    const { id } = await draft(at, { lines: [goods(at, '2', '62000')], total: '130200' });
+    await post(at, id);
+    await run((ctx) => cancelBillNow(ctx, { id, businessDate: '2026-12-10', reason: 'Test' }), at.staff);
+    const month = async (from: string, to: string) => (await run((ctx) => purchaseRegister(ctx, { from, to }), at.staff)).rows
+      .filter((x) => x.id === id).map((x) => [x.date, x.reversed, x.total]);
+    expect(await month('2026-11-01', '2026-11-30')).toEqual([[DATE, false, '130200.00']]);
+    expect(await month('2026-12-01', '2026-12-31')).toEqual([['2026-12-10', true, '-130200.00']]);
   });
 
   // D-105 (ADR-006 §4): a serialised line's difference lands on the units of its own receipt, not on the item by quantity.

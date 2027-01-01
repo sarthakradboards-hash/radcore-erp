@@ -122,6 +122,7 @@ export const reports = {
   'reports.register.bill': 'Bill',
   'reports.register.debit_note': 'Debit note',
   'reports.register.credit_note': 'Credit note',
+  'reports.register.reversed': 'cancelled',
   'reports.hsn.title': 'HSN summary',
   'reports.hsn.intro': 'Outward supplies by HSN, unit and rate between the two dates, net of credit notes, as GSTR-1’s Table 12 sums a month.',
   'reports.hsn.part': 'Buyer',

@@ -16,7 +16,7 @@ const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const DATE = '2026-11-15';
-const KEYS = ['purchasing:read', 'warranty_claims:write', 'parties:write', 'parties:manage', 'items:write', 'gst:write', 'journal:read', 'stock:read', 'cost:read'];
+const KEYS = ['purchasing:read', 'warranty_claims:write', 'parties:write', 'parties:manage', 'items:write', 'gst:write', 'journal:read', 'stock:read', 'cost:read', 'reports:read'];
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const letters = (n: number) => [...randomBytes(n)].map((b) => String.fromCharCode(65 + (b % 26))).join('');
 const gstin = (state: string) => {
