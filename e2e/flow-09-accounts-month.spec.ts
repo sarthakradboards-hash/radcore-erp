@@ -271,6 +271,8 @@ test('every day: the bank’s statement is uploaded, read by the worker, and mat
   await panel.getByRole('radio').first().check();
   await btn(panel, 'Match them').click();
   await expect(matched(NARRATION.out)).toBeVisible({ timeout: 20_000 });
+  // The page puts the cursor on this heading and scrolls to it: a scan begun before that finds a button half under the top bar.
+  await expect(page.getByRole('heading', { name: 'Statement lines', exact: true })).toBeFocused();
   await checkScreen(page, 'the bank statement, matched');
 });
 

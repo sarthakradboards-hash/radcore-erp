@@ -6,7 +6,7 @@ export const sales = {
   'sales.cancel': 'Cancel',
   'sales.reason': 'Reason',
   'sales.party': 'Customer',
-  'sales.party.hint': 'Search by name or GSTIN.',
+  'sales.party.hint': 'Search by name, GSTIN or full phone number.',
   'sales.ship.legend': 'Ship to',
   'sales.ship.hint': 'Filled from the customer’s shipping address. Empty all three to send to the billing address. The state decides the GST. It must be the buyer’s own place.',
   'sales.ship.hidden': 'The shipping address is hidden from you. It stays as it is unless you type another here: it must be the buyer’s own place.',

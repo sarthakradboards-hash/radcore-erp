@@ -74,7 +74,7 @@ export default function PartiesPage() {
           later(t('admin.parties.added', { name: v.name }));
           router.push(`/admin/parties/${id}`);
         }}>
-        <PartyFields />
+        <PartyFields phoneTaken={{}} />
       </FormDialog>
     </>
   );
