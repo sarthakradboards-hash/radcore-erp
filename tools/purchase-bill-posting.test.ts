@@ -286,31 +286,32 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     expect(await costs()).toEqual(['63000.00', '63000.00', '63000.00']);
   });
 
-  it('puts the share on the unit kept when one went back before the bill', async () => {
-    const serials = [1, 2].map((n) => `SG-${n}-${tag()}`);
-    const at = await setup({ stock: {}, ordered: '2', received: { accepted: '2', rejected: '0' }, serials });
+  it('puts the share on the reject kept when the other went back before the bill', async () => {
+    const serials = [1, 2, 3].map((n) => `SG-${n}-${tag()}`);
+    const at = await setup({ stock: {}, ordered: '3', received: { accepted: '1', rejected: '2' }, serials });
     const batchId = await receivedBatch(at);
-    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.stores,
+    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.rejected,
       reason: 'Dented', notes: null, lines: [{ receiptLineId: at.receiptLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }],
-        serials: [serials[0]!] }] }), at.staff);
+        serials: [serials[1]!] }] }), at.staff);
     await run((ctx) => postReturn(ctx, { id: back }), at.staff);
-    const { id } = await draft(at, { lines: [goods(at, '1', '63000')], total: '66150' });
+    const { id } = await draft(at, { lines: [goods(at, '2', '63000')], total: '132300' });
     await post(at, id);
-    expect(await position(at.itemId, at.places.stores)).toEqual({ qty: '1', value: '63000.00' });
+    const costs = await pool.query<{ cost: string }>('select cost::text from radcore.units where item_id = $1 order by serial_no', [at.itemId]);
+    expect(costs.rows.map((r) => r.cost)).toEqual(['63000.00', '62000.00', '63000.00']);
   });
 
   // The unit leaves at what the bill left it worth, not at what it came in at (D-105).
   it('returns a billed unit to the supplier at its cost after the bill', async () => {
     const serials = [1, 2].map((n) => `SR-${n}-${tag()}`);
-    const at = await setup({ stock: {}, ordered: '2', received: { accepted: '2', rejected: '0' }, serials });
+    const at = await setup({ stock: {}, ordered: '2', received: { accepted: '1', rejected: '1' }, serials });
     const { id } = await draft(at, { lines: [goods(at, '2', '63000')], total: '132300' });
     await post(at, id);
     const batchId = await receivedBatch(at);
-    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.stores,
+    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.rejected,
       reason: 'Dented', notes: null, lines: [{ receiptLineId: at.receiptLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }],
-        serials: [serials[0]!] }] }), at.staff);
+        serials: [serials[1]!] }] }), at.staff);
     await run((ctx) => postReturn(ctx, { id: back }), at.staff);
-    expect(await position(at.itemId, at.places.stores)).toEqual({ qty: '1', value: '63000.00' });
+    expect(await position(at.itemId, at.places.rejected)).toEqual({ qty: '0', value: '0.00' });
   });
 
   it('leaves the reject unbilled when only the accepted are billed, and clears GRNB exactly when the reject is billed after', async () => {
