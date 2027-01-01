@@ -1,7 +1,7 @@
 'use client';
 // A manual journal under review (D-106): its own approvals page and Approvals both open it from here.
 import { formatDate, formatMoney } from '@radcore/lib-common';
-import { listAccounts, listJournal, manualJournalApproval } from '@radcore/lib-accounts/contract';
+import { listAccounts, listJournal, listOwnJournalRequests, manualJournalApproval } from '@radcore/lib-accounts/contract';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ApprovalReview, onScreen } from '../../../approval-review.tsx';
@@ -25,7 +25,7 @@ export function Review({ request }: { request: Pending }) {
   const accounts = useApiQuery(listAccounts, {});
   const name = (id: string) => accounts.data?.items.find((a) => a.id === id)?.name ?? id;
   return (
-    <ApprovalReview approval={manualJournalApproval} id={request.id} refresh={[listJournal]} p="books.jv.approvals" who={who}
+    <ApprovalReview approval={manualJournalApproval} id={request.id} refresh={[listJournal, listOwnJournalRequests]} p="books.jv.approvals" who={who}
       messages={MESSAGES} focus refused={(e) => e} mayApprove={(a) => readVersion(a.version) !== null && onScreen(accounts)}>
       {(a) => {
         const v = readVersion(a.version);

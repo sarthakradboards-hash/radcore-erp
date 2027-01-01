@@ -115,7 +115,6 @@ differs from plan.md, this log and the ADR win.
 | 2027-01-01 | **Stock for a franchise is a sale, not a transfer,** franchises get no login, and the warranty starts when the rider buys the vehicle. The CA confirms the document for a franchise with its own GSTIN (CA-31) | Sarthak, via the coordinator (the business rules are decisions) | [ADR-008](architecture/adr/008-buying-and-stock.md) §9 (RAD-278) |
 | 2027-01-01 | **Imports are built before go-live.** Freight is split by weight and duty by value. This replaces D-10. Which costs go into a vehicle is the CA's word (CA-15, CA-16) | Sarthak, via the coordinator (the business rules are decisions) | RAD-278; an ADR before it posts |
 | 2027-01-01 | **Sales agents' commission** is a percentage or a fixed amount per agent, worked out before GST and reversed when the customer returns the vehicle | Sarthak, via the coordinator (the business rules are decisions) | RAD-278; an ADR before it posts |
-| 2027-01-01 | **A manual journal is approved by a second person** before it posts. The Owner's own posts at once | Sarthak, via the coordinator (the business rules are decisions) | [ADR-009](architecture/adr/009-accounts.md) §9 (RAD-278) |
 
 **Still open**, and recorded here when decided:
 - Whether the Vercel test copy fits the Hobby plan's non-commercial terms, or needs Pro (ADR-004 §7).

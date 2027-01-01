@@ -1,6 +1,6 @@
 // The journal's own writes (RC-093, D-106), re-exported by ./contract. Like every contract file it imports only zod and
 // lib-common (D5).
-import { dateString, dec, idString, moneyString, reason, sessionContract } from '@radcore/lib-common';
+import { dateString, dec, idString, momentString, moneyString, reason, sessionContract } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 import { BANK_MATCHED_DB_ERROR, datedReason } from './contract-bank.ts';
@@ -19,6 +19,14 @@ export const postJournal = sessionContract('POST', '/journal', 'journal:post', {
   output: z.object({ id: idString(), status: z.enum(['posted', 'pending_approval']), number: z.string().nullable() }),
   errors: ['control_account', 'unbalanced', 'invalid_line', 'unknown_account', 'account_inactive', 'period_locked',
     'year_not_open'],
+});
+
+/** GET /journal-requests (journal:post): the caller's own journals that haven't posted (D-106), newest first: a
+ * refused one says why, the rest wait. */
+export const listOwnJournalRequests = sessionContract('GET', '/journal-requests', 'journal:post', {
+  input: z.object({}),
+  output: z.object({ items: z.array(z.object({ id: idString(), businessDate: dateString(), reason: z.string(), amount: moneyString(),
+    rejection: z.object({ reason: z.string().nullable(), at: momentString() }).nullable() })) }),
 });
 
 /** POST /journal/:id/reverse (journal:reverse): a manual journal's lines swapped, dated `businessDate`, with the reason.

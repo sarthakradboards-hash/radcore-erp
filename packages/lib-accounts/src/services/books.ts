@@ -2,10 +2,10 @@
 // the engine's own manual journal and reversal: nothing here writes the books except through journal.ts.
 import { accounts, accountsTx, after, journalEntries, journalLines, manualJournals } from '@radcore/db/accounts';
 import { ACCOUNT_TYPES, CONTROL_KINDS, dec, ENTRY_KINDS, roundMoney, type In, type Out } from '@radcore/lib-common';
-import { aboutEach, AppError, cursorOf, found, pageRows, principalId, principalsOf, requestApproval, roleOf, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
-import { and, asc, desc, eq, gte, inArray, lte, sum } from 'drizzle-orm';
+import { aboutEach, AppError, awaitingApproval, cursorOf, found, pageRows, principalId, principalsOf, rejectionOf, requestApproval, roleOf, type ApprovalSpec, type Ctx } from '@radcore/lib-platform';
+import { and, asc, desc, eq, gte, inArray, isNull, lte, sum } from 'drizzle-orm';
 import { z } from 'zod';
-import type { createAccount, getJournal, listAccounts, listJournal, reverseJournal, setAccount } from '../contract.ts';
+import type { createAccount, getJournal, listAccounts, listJournal, listOwnJournalRequests, reverseJournal, setAccount } from '../contract.ts';
 import { postJournal } from '../contract.ts';
 import { judgeManualJournal, lockPeriod, periodLockRow, postManualJournal, reverseEntry, type Posted } from './journal.ts';
 import { refuseIfAnyMatched } from './bank-matching.ts';
@@ -178,6 +178,22 @@ export async function postManual(ctx: Ctx, j: In<typeof postJournal>): Promise<O
   return { id: row.id, status: 'pending_approval', number: null };
 }
 
+/** A waiting journal's amount: its debits. */
+const amountOf = (v: Waiting) => roundMoney(v.lines.reduce((total, l) => total.plus(l['debit'] ?? '0'), dec('0')));
+
+/** GET /journal-requests: the caller's own unposted journals, each waiting or refused with why.
+ * shortcut: the newest 50, refused ones included; give refusals a way to be cleared if they crowd the list. */
+export async function ownJournalRequests(ctx: Ctx): Promise<Out<typeof listOwnJournalRequests>> {
+  const rows = await accountsTx(ctx).select().from(manualJournals)
+    .where(and(isNull(manualJournals.appliedAt), eq(manualJournals.createdBy, principalId(ctx.principal))))
+    .orderBy(desc(manualJournals.createdAt)).limit(50);
+  const waiting = await awaitingApproval(ctx, manualJournalSpec, rows.map((r) => r.id));
+  const items = await Promise.all(rows.map(async (r) => ({ id: r.id, businessDate: r.businessDate, reason: r.reason,
+    amount: amountOf({ ...r, lines: r.lines as Waiting['lines'] }),
+    rejection: waiting.has(r.id) ? null : await rejectionOf(ctx, manualJournalSpec, r.id) })));
+  return { items };
+}
+
 /** A waiting manual journal's approval: it posts as it was asked. A refused one stays unposted. */
 export const manualJournalSpec: ApprovalSpec<Waiting> = {
   kind: 'manual-journal',
@@ -189,7 +205,7 @@ export const manualJournalSpec: ApprovalSpec<Waiting> = {
   },
   async about(ctx, rows) {
     return ctx.can('journal:read') ? aboutEach(rows, true, (v) => ({ date: v.businessDate, note: v.reason, why: [],
-      amount: roundMoney(v.lines.reduce((total, l) => total.plus(l['debit'] ?? '0'), dec('0'))) })) : new Map();
+      amount: amountOf(v) })) : new Map();
   },
   lockFirst: async (ctx) => { await lockPeriod(ctx); },
   async approved(ctx, id) {
