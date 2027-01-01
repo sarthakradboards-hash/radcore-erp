@@ -14,6 +14,7 @@ export const AUDIT_TABLES: Readonly<Record<string, string>> = {
   purchase_orders: 'Purchase order', purchase_order_lines: 'Purchase order line', purchase_order_texts: 'Purchase order note',
   purchase_order_limits: 'Purchase order limit', goods_receipts: 'Goods receipt', goods_receipt_lines: 'Goods receipt line',
   purchase_bills: 'Purchase bill', purchase_bill_lines: 'Purchase bill line', purchase_bill_texts: 'Purchase bill note',
+  import_shipments: 'Import shipment', import_shipment_receipts: 'Shipment’s goods receipt', import_shipment_costs: 'Shipment cost',
   supplier_returns: 'Supplier return', supplier_return_lines: 'Supplier return line', supplier_return_debits: 'Debit note line',
   supplier_credits: 'Supplier credit', supplier_credit_lines: 'Supplier credit line', expenses: 'Expense', expense_lines: 'Expense line',
   expense_categories: 'Expense category', expense_category_accounts: 'Expense category’s account',

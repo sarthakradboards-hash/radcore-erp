@@ -75,6 +75,7 @@ const PAGES = new Map(Object.entries({
   invoices: '/sales/invoices', credit_notes: '/sales/credit-notes', deliveries: '/sales/deliveries', delivery_returns: '/sales/delivery-returns',
   sales_quotes: '/sales/quotes', sales_orders: '/sales/orders', vehicle_bookings: '/sales/bookings', purchase_orders: '/purchases/orders',
   goods_receipts: '/purchases/receipts', purchase_bills: '/purchases/bills', supplier_returns: '/purchases/returns',
+  import_shipments: '/purchases/shipments',
   expenses: '/accounts/expenses', payments: '/accounts/payments', journal_entries: '/accounts/journal', transfers: '/accounts/transfers',
   jobs: '/workshop/jobs', stock_transfers: '/stock/transfers', stock_counts: '/stock/counts', stock_adjustments: '/stock/adjustments',
   job_work_challans: '/stock/job-work', job_work_receipts: '/stock/job-work/receipts', parties: '/admin/parties', items: '/admin/items',

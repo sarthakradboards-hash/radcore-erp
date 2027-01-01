@@ -12,7 +12,7 @@ const LISTS = [
   '/accounts/vyapar/documents', '/accounts/vyapar/opening', '/admin/locations', '/admin/price-approvals', '/admin/price-lists',
   '/admin/discount-limits', '/admin/number-series', '/admin/po-limits', '/admin/settings',
   '/admin/users', '/crm/leads', '/crm/lists', '/crm/sources', '/hr/hiring', '/hr/leave', '/hr/payroll', '/hr/payroll-payments',
-  '/purchases/approvals', '/purchases/bills', '/purchases/bills/approvals', '/purchases/receipts', '/sales/approvals',
+  '/purchases/approvals', '/purchases/shipments', '/purchases/bills', '/purchases/bills/approvals', '/purchases/receipts', '/sales/approvals',
   '/sales/online-orders', '/sales/quick-bill', '/sales/test-rides', '/service/my-jobs', '/service/technicians',
   '/accounts/tds', '/accounts/vyapar/compare', '/admin/gst-rates', '/admin/items', '/admin/parties', '/admin/rcm-rules', '/admin/roles',
   '/crm/campaigns', '/hr/attendance', '/hr/employees', '/purchases/orders', '/purchases/returns', '/sales/bookings',
@@ -78,7 +78,7 @@ accounts/gst/filings accounts/gst/filings/approvals accounts/gst/payments accoun
 accounts/tds accounts/transfers accounts/vyapar/compare accounts/vyapar/documents accounts/vyapar/opening admin/gst-rates admin/locations admin/price-approvals
 admin/price-lists admin/whatsapp admin/workshop admin/workshop/parts approvals crm/campaigns crm/leads crm/set-aside hr/attendance hr/employees hr/hiring
 hr/holidays hr/leave hr/payroll hr/payroll-payments purchases/approvals purchases/bills purchases/bills/approvals purchases/orders purchases/receipts
-purchases/returns sales/approvals sales/bookings sales/credit-notes sales/deliveries sales/delivery-returns sales/invoices sales/online-orders sales/orders
+purchases/returns purchases/shipments sales/approvals sales/bookings sales/credit-notes sales/deliveries sales/delivery-returns sales/invoices sales/online-orders sales/orders
 sales/quick-bill sales/quotes sales/test-rides service/my-jobs service/technicians stock/adjustments stock/counts stock/job-work stock/job-work/receipts
 stock/on-hand stock/online-items stock/transfers stock/units tasks/assets tasks/my-work tasks/routines workshop/counter workshop/jobs workshop/register`.split(/\s+/).map((path) => `/${path}`));
 

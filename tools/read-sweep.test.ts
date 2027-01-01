@@ -339,6 +339,13 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       await run((ctx) => cancelGoodsReceipt(ctx, { id: undone.id, businessDate: DATE, reason: 'Entered in error' }));
       const draft = await arriveOn('1');
       add(['GET /purchasing/receipts/:id'], posted.id, undone.id, draft.id);
+      // Saving one takes an overseas order's receipt; reading one shares over any receipt, so it is written here.
+      const shipmentId = randomUUID();
+      const asTest = "with p as (select set_config('app.principal', 'system:test', true))";
+      await su.query(`${asTest} insert into radcore.import_shipments (id, business_date, reference) select $1, $2, 'BL-SWEEP' from p`, [shipmentId, DATE]);
+      await su.query(`${asTest} insert into radcore.import_shipment_receipts (shipment_id, receipt_id) select $1, $2 from p`, [shipmentId, posted.id]);
+      await su.query(`${asTest} insert into radcore.import_shipment_costs (shipment_id, line_no, kind, amount) select $1, 1, 'duty', 50 from p`, [shipmentId]);
+      add(['GET /purchasing/shipments/:id'], shipmentId);
       // A draft bill on the PO line (a bill names its receipt line from RAD-138's posting PR).
       const bill = await run((ctx) => addBill(ctx, { supplierId: base.supplier, businessDate: DATE, supplierInvoiceNumber: `INV/${tag()}`,
         supplierInvoiceDate: DATE, supplierGstin, statedTotal: m('210'), fileId: null, notes: null,

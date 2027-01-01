@@ -139,6 +139,7 @@ export const PURCHASES_PAGES = [
   { href: '/purchases/receipts', label: 'inward.nav.receipts', perm: 'purchasing:read' },
   { href: '/purchases/bills', label: 'purchases.nav.bills', perm: 'purchasing:read' },
   { href: '/purchases/returns', label: 'purchases.nav.returns', perm: 'purchasing:read' },
+  { href: '/purchases/shipments', label: 'purchases.nav.shipments', perm: 'purchasing:read', menu: 'menu.more' },
   { href: '/purchases/approvals', label: 'purchases.nav.approvals', perm: 'purchasing:approve', menu: 'menu.approvals' },
   { href: '/purchases/bills/approvals', label: 'purchases.nav.billApprovals', perm: 'bills:approve', menu: 'menu.approvals' },
 ] as const satisfies readonly NavPage[];
