@@ -8,7 +8,7 @@
 import {
   after, crmTx, followUpPlanSteps, followUpPlans, leadActivities, leadLostReasons, leads, notInNonEmpty, quickReplies, searchWords,
 } from '@radcore/db/crm';
-import { addDays, type In, maskOf, normaliseEmail, type Out } from '@radcore/lib-common';
+import { addDays, type In, indiaTimeToMoment, maskOf, normaliseEmail, type Out } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, found, holdsKey, isoMoment, type JobContract, listScope, MOMENT_PAGE_KEY, notify, pageRows, peopleHolding,
   principalId, principalsOf, refuseIfOptedOut, roleOf, today,
@@ -16,7 +16,7 @@ import {
 import { and, asc, count, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
-  assignLead, followUpLead, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
+  assignLead, followUpLead, getLeadCounts, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
 } from '../contract.ts';
 import { leadNotice } from './leads.ts';
 import { fillReply } from './reply-rules.ts';
@@ -47,6 +47,13 @@ export async function listLeadsPage(ctx: Ctx, input: In<typeof listLeads>): Prom
       lastEnquiryAt: isoMoment(r.lastEnquiryAt) })),
     next,
   };
+}
+
+/** GET /leads/counts (D-044): leads first made since midnight in India, in the list's scope. A repeat enquiry is not a new lead. */
+export async function leadCounts(ctx: Ctx): Promise<Out<typeof getLeadCounts>> {
+  const [row] = await crmTx(ctx).select({ n: count() }).from(leads).where(and(
+    gte(leads.createdAt, new Date(indiaTimeToMoment(`${today()}T00:00`))), unownedToo(ctx, listScope(ctx, 'leads:read', leads.owner))));
+  return { newToday: row?.n ?? 0 };
 }
 
 /** Search across the app (RAD-261): leads by name only, never a phone or email, within the scope of the leads list. */

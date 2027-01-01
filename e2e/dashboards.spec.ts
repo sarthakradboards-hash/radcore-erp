@@ -66,7 +66,7 @@ test('the owner sees every tile, and each is the report’s own figure', async (
   const api = await apiSession(baseURL!, owner.email);
   try {
     await page.goto('/dashboard');
-    for (const label of ['Income', 'Collections', 'To collect', 'To pay', 'Stock value', 'Cash and bank', 'Open service jobs', 'Service revenue']) {
+    for (const label of ['Income', 'Collections', 'To collect', 'To pay', 'Stock value', 'Cash and bank', 'Open service jobs', 'Service revenue', 'Sales today']) {
       await expect(tile(page, label), label).toBeVisible();
     }
     const pl = await get<{ totals: { income: string } }>(api, '/reports/profit-and-loss', { from: monthStart, to: today });
@@ -107,9 +107,11 @@ test('the sales dashboard is the invoice list’s own sums, and a seller sees on
   await expect(figure(page, `Sales, ${month}`)).toHaveText(/0\.00$/);
   await expect(page.getByText(/0 invoices/).first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'Accounts' })).toHaveCount(0);
+  // The owner summary has one card for them, today's sales at their own scope (D-044), and no period to choose.
   await page.goto('/dashboard');
-  await expect(page.locator('.dash-kpi')).toHaveCount(0);
-  await expect(page.getByText('Your role reads none of the figures the dashboard shows.')).toBeVisible();
+  await expect(page.locator('.dash-kpi')).toHaveCount(1);
+  await expect(figure(page, 'Sales today')).toHaveText(/0\.00$/);
+  await expect(page.getByLabel('Period')).toHaveCount(0);
   await page.goto('/dashboard/stores');
   await expect(page.getByText('Your role cannot see this page.')).toBeVisible();
   for (const label of ['Income', 'Stock value', 'Collections']) await expect(page.getByText(label, { exact: true })).toHaveCount(0);

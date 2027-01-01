@@ -3,7 +3,7 @@
 // the follow-up forward; an outsider's words are kept as written, apart from staff's notes; a lead is seen only within
 // the person's scope. Each test makes its own people and numbers.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { captureEnquiry, leadById, leadLists } from '@radcore/lib-crm';
+import { captureEnquiry, leadById, leadCounts, leadLists } from '@radcore/lib-crm';
 import { myNotificationsPage, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
@@ -61,6 +61,15 @@ describe.skipIf(!url || !superUrl)('lead capture', { timeout: 30_000 }, () => {
     expect(made.repeat).toBe(false);
     expect(await lead(asha, made.id ?? '')).toMatchObject({ phone: `+91${phone}`, name: 'Kiran', owner: { kind: 'user', id: ashaId },
       followUpOn: '2033-03-10', notes: null, enquiries: [{ source: 'walk_in', message: null, receivedAt: '2033-03-10T06:00:00.000Z' }] });
+  });
+
+  it('counts the leads made today within the person’s own scope (D-044)', async () => {
+    const asha = sales(await person());
+    const mine = await as(asha, (ctx) => captureEnquiry(ctx, { phone: mobile(), name: 'Dev', source: 'walk_in', receivedAt: new Date() }));
+    await as(sales(await person()), (ctx) => captureEnquiry(ctx, { phone: mobile(), name: 'Om', source: 'walk_in', receivedAt: new Date() }));
+    expect(await as(asha, leadCounts)).toEqual({ newToday: 1 });
+    await owner("update radcore.leads set created_at = now() - interval '2 days' where id = $1", [mine.id]);
+    expect(await as(asha, leadCounts)).toEqual({ newToday: 0 });
   });
 
   it('joins a repeat to its lead, however the number is typed, tells the owner and brings the follow-up forward (RC-142)', async () => {

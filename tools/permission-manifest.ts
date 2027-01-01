@@ -687,6 +687,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   // Leads (RAD-106): capture by hand or at the counter, and one lead.
   'POST /leads': 'leads:write',
   'GET /leads/:id': 'leads:read',
+  'GET /leads/counts': 'leads:read',
   // The pipeline (RAD-109).
   'GET /leads': 'leads:read',
   'GET /lead-lists': 'leads:read',
@@ -1472,6 +1473,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   // Leads' routes reach lib-crm and, through it, lib-platform (notifications).
   'POST /leads': CRM,
   'GET /leads/:id': CRM,
+  'GET /leads/counts': CRM,
   'GET /leads': CRM,
   'GET /lead-lists': CRM,
   'POST /lead-lists/lost-reasons': CRM,

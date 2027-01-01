@@ -70,6 +70,12 @@ export const listLeads = sessionContract('GET', '/leads', 'leads:read', {
   })),
 });
 
+/** GET /leads/counts (D-044): the leads first made today, India time, within the same scope as the list. */
+export const getLeadCounts = sessionContract('GET', '/leads/counts', 'leads:read', {
+  input: z.object({}),
+  output: z.object({ newToday: z.number().int().nonnegative() }),
+});
+
 const active = z.boolean();
 const lostReason = z.object({ label: z.string().trim().min(1).max(80) });
 const planStep = z.object({ afterDays: z.number().int().min(1).max(365), note: z.string().trim().min(1).max(200).nullable() });

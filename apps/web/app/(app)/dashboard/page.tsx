@@ -4,6 +4,8 @@
 // for the chosen period; receivables, payables and open jobs are as at today (the ageing can't look back); stock and
 // cash are as at the period's last day. Every note says which.
 import { ageingContract, balanceSheetContract, getReceiptTotals, listMoneyAccounts, listToPay, profitAndLossContract } from '@radcore/lib-accounts/contract';
+import { getLeadCounts } from '@radcore/lib-crm/contract';
+import { getSalesDashboard } from '@radcore/lib-sales/contract';
 import { getJobDashboard, getJobRevenue } from '@radcore/lib-service/contract';
 import { stockValuationContract } from '@radcore/lib-stock/contract';
 import { addDays, dec, financialYear, formatDate, formatMoney, indiaDate, isMasked, period, sum, type Masked } from '@radcore/lib-common';
@@ -78,6 +80,22 @@ function Tiles({ r }: { r: Range }) {
   );
 }
 
+/** Today's sales and new leads (D-044): as at today whatever the period, each at the person's own record scope. */
+function Today() {
+  const { permissions } = useMe();
+  const today = indiaDate(new Date());
+  const sales = useApiQuery(getSalesDashboard, { dates: { from: today, to: today } }, { enabled: permissions.includes('sales:dashboard') });
+  const leads = useApiQuery(getLeadCounts, {}, { enabled: permissions.includes('leads:read') });
+  const note = `${t('dash.asAt', { date: formatDate(today) })}`;
+  return (
+    <>
+      {permissions.includes('sales:dashboard') ? <Figure tint={3} label={t('dash.soldToday')} href={`/sales/invoices?status=posted&from=${today}&to=${today}`}
+        note={`${t('dash.withGst')} · ${note}`} q={sales} value={() => formatMoney(dec(sales.data!.total).minus(sales.data!.credited).toFixed(2))} /> : null}
+      {permissions.includes('leads:read') ? <Figure tint={4} label={t('dash.newLeads')} href="/crm/leads" note={note} q={leads} value={() => String(leads.data!.newToday)} /> : null}
+    </>
+  );
+}
+
 function Collections({ r }: { r: Range }) {
   const q = useApiQuery(getReceiptTotals, { dates: r });
   return (
@@ -96,20 +114,21 @@ export default function OwnerDashboardPage() {
   const [which, setWhich] = useState<Which>('month');
   const r = rangeOf(which, today);
   // GST-only or sales-only people land here from an old link: say so, and the tabs lead on.
-  const none = !['reports:read', 'payments:read', 'jobs:read', 'jobs:reports'].some((k) => permissions.includes(k));
+  const periodic = ['reports:read', 'payments:read', 'jobs:read', 'jobs:reports'].some((k) => permissions.includes(k));
+  const none = !periodic && !['sales:dashboard', 'leads:read'].some((k) => permissions.includes(k));
   return (
     <div className="dash">
       <div>
         <h1>{t('dash.title')}</h1>
         <p className="dash-lede">{t('dash.ownerLede', { date: formatDate(today) })}</p>
         <Tabs />
-        {none ? null : <label className="dash-period">{t('dash.period')}
+        {!periodic ? null : <label className="dash-period">{t('dash.period')}
           <select value={which} onChange={(e) => setWhich(e.currentTarget.value as Which)}>
             {PERIODS.map((p) => <option key={p} value={p}>{t(`dash.p.${p}`)}</option>)}
           </select>
         </label>}
       </div>
-      {none ? <p>{t('dash.nothing')}</p> : <section aria-label={t('dash.figures')} className="dash-kpis"><Tiles r={r} /></section>}
+      {none ? <p>{t('dash.nothing')}</p> : <section aria-label={t('dash.figures')} className="dash-kpis"><Today /><Tiles r={r} /></section>}
       {permissions.includes('payments:read') ? <section aria-label={t('dash.charts')} className="dash-charts"><Collections r={r} /></section> : null}
     </div>
   );
