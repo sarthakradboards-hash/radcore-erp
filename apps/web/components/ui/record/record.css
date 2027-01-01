@@ -80,6 +80,7 @@
 }
 /* What follows the facts, such as a balance, stands clear of them. */
 .record-fields { display: grid; gap: var(--space-3); min-inline-size: 0; }
+.record-fields > p { margin-block: 0; }
 .record-sheet [role="tabpanel"][data-state="inactive"] { display: none; }
 @media (min-width: 64rem) {
   .record-fields > dl { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
