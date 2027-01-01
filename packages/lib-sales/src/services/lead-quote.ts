@@ -3,7 +3,7 @@
 // ux_sales_quotes_live_lead backs that. A declined or expired quote isn't live, so the
 // lead can be quoted again.
 import { salesQuotes, salesTx } from '@radcore/db/sales';
-import { addParty, companyForInvoice, partiesWithPhone, partyWithGstin } from '@radcore/lib-accounts';
+import { addParty, companyForInvoice, partiesWithPhone, samePerson, partyWithGstin } from '@radcore/lib-accounts';
 import type { In, Out } from '@radcore/lib-common';
 import { holdLeadToQuote, leadConverted, linkLeadParty } from '@radcore/lib-crm';
 import { AppError, type Ctx } from '@radcore/lib-platform';
@@ -38,7 +38,9 @@ export async function quoteFromLead(ctx: Ctx, { id, partyId, gstin, stateCode, n
     return { quoteId: made.id, partyId: made.partyId, partyCreated: false, existing: true };
   }
   const holder = gstin === undefined ? null : await partyWithGstin(ctx, gstin);
-  let party = partyId ?? lead.partyId ?? holder ?? await phoneParty(ctx, lead.phone);
+  // A lead of a record since merged is quoted to the customer kept (D-073).
+  const linked = lead.partyId === null ? null : (await samePerson(ctx, lead.partyId)).person;
+  let party = partyId ?? linked ?? holder ?? await phoneParty(ctx, lead.phone);
   // A typed GSTIN is never dropped silently: a party found that doesn't hold it is for the person to choose.
   if (partyId === undefined && gstin !== undefined && party !== null && party !== holder) {
     throw new AppError('choose_party', 'The party found doesn’t have this GSTIN: choose one',

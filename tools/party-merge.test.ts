@@ -1,17 +1,21 @@
 // RAD-278 D-073: two records of one customer merged. The other record is switched off and points at the one kept;
 // nothing posted is rewritten. On a real PostgreSQL as the runtime login; every name, number and phone is the test's own.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { changeParty, mergeParty, openFinancialYear, partiesWithPhone, partyMerges, partyWithPhone, recordPayment } from '@radcore/lib-accounts';
-import { moneyString } from '@radcore/lib-common';
+import { changeParty, mergeParty, openFinancialYear, partiesWithPhone, partyMerges, partyWithPhone, postEntry, recordPayment, setCompanyProfile } from '@radcore/lib-accounts';
+import { addInvoice, addOrder, postInvoiceNow } from '@radcore/lib-sales';
+import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PERMISSIONS } from '../packages/lib-platform/src/permissions.ts';
+import { postedDelivery } from './delivered-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
-const AS: Principal = { kind: 'user', userId: randomUUID(), permissions: ['parties:manage', 'payments:write'] };
+const AS: Principal = { kind: 'user', userId: randomUUID(), permissions: PERMISSIONS.map((p) => p.key) };
 const DAY = '2026-11-12';
 const m = (s: string) => moneyString().parse(s);
 const phone = () => `+9198${String(randomBytes(4).readUInt32BE() % 100_000_000).padStart(8, '0')}`;
@@ -25,7 +29,7 @@ describe.skipIf(!url || !superUrl)('merging two records of one customer', { time
   const su = new pg.Pool({ connectionString: superUrl, max: 1 });
   const db = createDatabase(pool);
   afterAll(async () => { await Promise.all([pool.end(), su.end()]); });
-  const as = (p: Principal) => <R>(fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db, WRITE, p, randomUUID(), fn);
+  const as = (p: Principal) => <R>(fn: (ctx: Ctx) => Promise<R>) => runInTransaction(db, WRITE, p, randomUUID(), fn, { settings: testSettings() });
   const run = as(AS);
   const code = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)));
   const owned = async (sql: string, values: unknown[]) => {
@@ -52,7 +56,35 @@ describe.skipIf(!url || !superUrl)('merging two records of one customer', { time
     return run((ctx) => recordPayment(ctx, { kind: 'receipt', partyId, businessDate: DAY, amount: m(amount), tds: m('0.00'), accountId }));
   };
 
-  beforeAll(async () => { await run((ctx) => openFinancialYear(ctx, DAY)); });
+  beforeAll(async () => {
+    await run(async (ctx) => {
+      await openFinancialYear(ctx, DAY);
+      await setCompanyProfile(ctx, { legalName: 'Radboards Test Private Limited', gstin: '27AAPFU0939F1ZV', addressLine1: '1 Test Road',
+        addressLine2: null, city: 'Pune', pincode: '411001', reason: 'A test' });
+    });
+  });
+
+  it('finishes work open on the merged record, and takes no new order for it', async () => {
+    const d = await postedDelivery(run, su, DAY);
+    const into = await party();
+    await merge(d.partyId, into);
+    const line = { itemId: d.itemId, qty: quantityString().parse('1'), rate: unitPriceString().parse('80000'),
+      discountPercent: percentString({ max: '100' }).parse('0') };
+    expect(await code(run((ctx) => addOrder(ctx, { partyId: d.partyId, businessDate: DAY, notes: null, lines: [line] })))).toBe('not_a_customer');
+    const { id } = await run((ctx) => addInvoice(ctx, { partyId: d.partyId, businessDate: DAY, notes: null,
+      lines: [{ deliveryLineId: d.deliveryLineId, qty: quantityString().parse('1') }] }));
+    await run((ctx) => postInvoiceNow(ctx, { id }));
+    // Its unpaid invoice now keeps it from being merged again.
+    await merge(d.partyId, null);
+    expect(await code(merge(d.partyId, into))).toBe('merge_refused');
+  });
+
+  it('refuses a record with an unused credit', async () => {
+    const credited = await party();
+    await run((ctx) => postEntry(ctx, { kind: 'credit_note', businessDate: DAY, source: { table: 'credit_notes', id: randomUUID() },
+      lines: [{ account: { system: 'sales' }, debit: m('100.00') }, { account: { system: 'debtors' }, partyId: credited, credit: m('100.00') }] }));
+    expect(await code(merge(credited, await party()))).toBe('merge_refused');
+  });
 
   it('switches the other record off, keeps the pointer, refuses switching it on, and undoes both', async () => {
     const [from, into] = [await party(), await party()];

@@ -959,6 +959,8 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /parties': ['lib-accounts', 'lib-platform'],
   'PATCH /parties/:id': ['lib-accounts', 'lib-platform'],
   'PUT /parties/:id/credit': ['lib-accounts', 'lib-platform'],
+  'GET /parties/:id/merged': ['lib-accounts', 'lib-platform'],
+  'PUT /parties/:id/merge': ['lib-accounts', 'lib-platform'],
   'PUT /parties/:id/tds': ['lib-accounts', 'lib-platform'],
   'GET /parties/:id/tds': ['lib-accounts', 'lib-platform'],
   'GET /accounts': ['lib-accounts', 'lib-platform'],

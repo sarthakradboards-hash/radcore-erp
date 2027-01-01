@@ -296,7 +296,8 @@ export async function ordersShipTo(ctx: Ctx, partyId: string, deliveryLineIds: r
  * old one stale. Answers its id. */
 async function drafted(ctx: Ctx, id: string | null, input: InvoiceIn, viaJob = false): Promise<string> {
   checkDate(input.businessDate, today());
-  await sellingTo(ctx, input.partyId);
+  // An invoice bills deliveries already made (D-073).
+  await sellingTo(ctx, input.partyId, true);
   const priceListId = await priceListOf(ctx, input.partyId);
   if (!viaJob) await refuseJobDeliveries(ctx, input.lines.map((l) => l.deliveryLineId));
   const lines = await checkedLines(ctx, input.partyId, input.lines, { priceListId, on: input.businessDate });

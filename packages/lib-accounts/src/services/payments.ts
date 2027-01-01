@@ -157,15 +157,18 @@ async function pastCashLimit(ctx: Ctx, p: { id: string; kind: string; partyId: s
   const out = p.kind !== 'receipt';
   // ADR-006 §1 step 3: the party, after the payment's own row, so two cash saves for one party take turns and neither
   // sums without the other. NO KEY UPDATE: each one's insert already holds the party's KEY SHARE (the auditor on RAD-116).
-  // A customer merged from two records is one person (D-073): the party kept is held, and the day sums them all.
-  const { person, ids } = await samePerson(ctx, p.partyId);
-  await holdParty(ctx, person);
+  // Money out is a supplier's, never a merged customer's: only its own row, as the kept record's would come after the
+  // stock and series locks a credit note's refund holds.
+  if (out) await holdParty(ctx, p.partyId);
+  // A customer merged from two records is one person (D-073): the record kept is held, then the records are read again.
+  else await holdParty(ctx, (await samePerson(ctx, p.partyId)).person);
   // The Counter customer isn't one person: every walk-in shares it, so a quick bill's cash for it is judged one bill at
   // a time, never by the day (the architect on RAD-115); a quick bill takes its cash as one receipt. Only the quick
   // bill's own receipt is (recordCounterReceipt, auditor-2 on #304): any other sums the day, as for any party.
   // Cash out is one figure per supplier per day with their cash expenses (section 40A(3); the architect on #435).
   if (out) return dec(p.amount).plus(await cashPaidOn(ctx, p.partyId, p.businessDate, { payment: p.id })).gt(ctx.settings.get(CASH_PAYMENT_LIMIT));
   const [party] = counter ? await accountsTx(ctx).select({ key: parties.systemKey }).from(parties).where(eq(parties.id, p.partyId)).limit(1) : [];
+  const { ids } = await samePerson(ctx, p.partyId);
   const cash = accountsTx(ctx).select({ id: accounts.id }).from(accounts).where(eq(accounts.systemKey, 'cash'));
   const earlier = party?.key === 'walk_in' ? [] : await accountsTx(ctx).select({ amount: payments.amount }).from(payments).where(and(inArray(payments.partyId, ids),
     eq(payments.businessDate, p.businessDate), eq(payments.status, 'posted'), inArray(payments.accountId, cash), ne(payments.id, p.id),

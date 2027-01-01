@@ -1,7 +1,7 @@
 // What quotes and orders share (M3-08, RAD-112): their party (one we sell to), their lines (items that exist, in
 // quantities their units allow), their dates (ADR-007 §4).
 import { dec } from '@radcore/lib-common';
-import { getPartyById, SELLS_TO_KINDS, systemPartyId } from '@radcore/lib-accounts';
+import { getPartyById, samePerson, SELLS_TO_KINDS, systemPartyId } from '@radcore/lib-accounts';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { batchNumbers, checkQuantity, itemLabels, serialKey } from '@radcore/lib-stock';
 import { pickedBatchKey, type Picks, type Returned } from './delivered.ts';
@@ -17,15 +17,17 @@ export async function refuseCounterCustomer(ctx: Ctx, partyId: string): Promise<
   }
 }
 
-/** The party, if it's one we sell to and switched on: a customer, dealer or franchisee. Answers its name. */
-export async function sellingTo(ctx: Ctx, partyId: string): Promise<string> {
+/** The party, if it's one we sell to and switched on: a customer, dealer or franchisee. Answers its name. `open`: for
+ * work it already has, which finishes on a record merged into another, off as that is (D-073). */
+export async function sellingTo(ctx: Ctx, partyId: string, open = false): Promise<string> {
   const party = await getPartyById(ctx, { id: partyId }).catch((e: unknown) => {
     if (e instanceof AppError && e.code === 'not_found') {
       throw new AppError('unknown_party', 'There is no such party', [{ path: ['partyId'], code: 'unknown', message: 'Choose a party' }]);
     }
     throw e;
   });
-  if (!party.active || !party.kinds.some((k) => (SELLS_TO_KINDS as readonly string[]).includes(k))) {
+  const off = !party.active && !(open && (await samePerson(ctx, partyId)).person !== partyId.toLowerCase());
+  if (off || !party.kinds.some((k) => (SELLS_TO_KINDS as readonly string[]).includes(k))) {
     throw new AppError('not_a_customer', `${party.name} isn’t a customer, dealer or franchisee we sell to`,
       [{ path: ['partyId'], code: 'not_a_customer', message: party.active ? 'Choose a party we sell to' : 'This party is switched off' }]);
   }
