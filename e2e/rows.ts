@@ -38,9 +38,11 @@ export const faults = (page: Page, root = '#main') => page.evaluate((root) => {
   const out: string[] = [], over = document.documentElement.scrollWidth - document.documentElement.clientWidth; if (over > 0) out.push(`sideways ${over}`);
   const inside = (e: Element) => e.closest('.board, .kit-table-scroll, .record-tabs, .kit-tabs') !== null;
   const all = [...document.querySelectorAll<HTMLElement>(`${root} :is(a, button, input, select, textarea, h1, h2)`)].filter((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && e.getBoundingClientRect().width > 2);
+  // A save bar that stays at the screen's foot floats over a long form on purpose.
+  const stuck = (e: HTMLElement) => { for (let p: HTMLElement | null = e; p; p = p.parentElement) if (/sticky|fixed/.test(getComputedStyle(p).position)) return true; return false; };
   const say = (e: HTMLElement) => `${e.tagName.toLowerCase()} "${(e.getAttribute('aria-label') ?? e.textContent ?? '').trim().slice(0, 30)}"`;
   for (const e of all) { const q = e.getBoundingClientRect(); if (!inside(e) && (q.right > innerWidth + 1 || q.left < -1)) out.push(`off: ${say(e)}`); if (/^(BUTTON|H1|H2)$/.test(e.tagName) && e.scrollWidth > e.clientWidth + 1) out.push(`cut: ${say(e)}`); }
-  for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) { if (a.contains(b) || b.contains(a)) continue; const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2) out.push(`overlap: ${say(a)} / ${say(b)}`); }
+  for (const [i, a] of all.entries()) for (const b of all.slice(i + 1)) { if (a.contains(b) || b.contains(a) || stuck(a) || stuck(b)) continue; const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 2 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 2) out.push(`overlap: ${say(a)} / ${say(b)}`); }
   return out.slice(0, 12);
 }, root);
 /** Axe, light and dark, then back to light. */

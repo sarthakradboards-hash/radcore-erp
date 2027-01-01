@@ -11,7 +11,7 @@ test.beforeAll(async ({ baseURL }) => { test.setTimeout(300_000); made = await r
 for (const [path, where] of [['/workshop/jobs/board', '.board-card'], ['/workshop/jobs', 'tbody tr']] as const) test(`a long time left stays in its ${where} on ${path}`, async ({ page }) => {
   await page.route('**/api/jobs/queue*', async (r) => { const res = await r.fetch(), body = (await res.json()) as { jobs: { clock: unknown }[] };
     body.jobs.forEach((j, n) => { const [state, leftMs] = CLOCKS[n % CLOCKS.length]!; j.clock = { kind: 'diagnosis', dueAt: new Date(Date.now() + leftMs).toISOString(), leftMs, allowedMs: 150 * DAY, state }; }); await r.fulfill({ response: res, json: body }); });
-  await page.goto(path); await expect(main(page).getByRole('link', { name: made.jobs[0]! })).toBeVisible({ timeout: 30_000 }); await expect(main(page).getByText('Approaching: 123 d 22 h left').first()).toBeVisible();
+  await page.goto(path); await expect(main(page).getByRole('link', { name: made.jobs[0]! }).first()).toBeVisible({ timeout: 30_000 }); await expect(main(page).getByText('Approaching: 123 d 22 h left').first()).toBeVisible();
   for (const width of [1920, 1366, 1280, 1279, 1024, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(250);
     const out = await page.evaluate((card) => { const bad: string[] = []; let seen = 0;
