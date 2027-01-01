@@ -13,6 +13,7 @@ import { DataTable, type Column } from '../../../../components/ui/table/data-tab
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
+import { ChoiceSelect } from '../../admin/shared.tsx';
 import { usePlaces, Value } from '../shared.tsx';
 
 type Row = z.output<typeof listStockOnHand.output>['items'][number];
@@ -39,17 +40,11 @@ export default function StockOnHandPage() {
     <>
       <h1>{t('stock.onHand.title')}</h1>
       <p>{t('stock.onHand.intro')}</p>
-      <div className="admin-toolbar">
-        <label className="kit-field">
-          <span>{t('stock.place')}</span>
-          <select className="kit-select" value={place} onChange={(e) => setPlace(e.currentTarget.value)}>
-            <option value="">{t('stock.onHand.everyPlace')}</option>
-            {places.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
-          </select>
-        </label>
-        <SearchBox label={t('stock.onHand.search')} action={t('stock.show')} onSearch={setSearch} />
-      </div>
-      <DataTable caption={t('stock.onHand.title')} columns={mayReinspect ? [...columns, reinspect] : columns} rowKey={(r) => `${r.itemId}:${r.locationId}`} list={list} empty={t('stock.onHand.empty')} />
+      <DataTable main caption={t('stock.onHand.title')} columns={mayReinspect ? [...columns, reinspect] : columns} rowKey={(r) => `${r.itemId}:${r.locationId}`}
+        list={list} empty={t('stock.onHand.empty')} rowFilter={false} filtersOn={place !== ''} tools={<>
+          <SearchBox compact label={t('stock.onHand.search')} action={t('stock.show')} onSearch={setSearch} />
+          <ChoiceSelect label={t('stock.place')} value={place} onChange={setPlace} options={[{ value: '', label: t('stock.onHand.everyPlace') }, ...places]} />
+        </>} />
     </>
   );
 }
