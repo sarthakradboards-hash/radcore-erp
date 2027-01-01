@@ -25,6 +25,7 @@ function Line({ r }: { r: Row }) {
     <span className="to-pay-line">
       <span>{t('books.toPay.col.overdue')} {formatMoney(r.overdue)}</span> · <span>{t('books.toPay.line.week')} {formatMoney(r.dueThisWeek)}</span>
       {dec(r.notOnABill).isZero() ? null : <> · <span>{t('books.toPay.notOnBill')} {formatMoney(r.notOnABill)}</span></>}
+      {dec(r.advances).isZero() ? null : <> · <span>{t('books.toPay.line.advances')} {formatMoney(r.advances)}</span></>}
       {r.oldestDue === null ? null : <> · <span>{t('books.toPay.line.oldest')} {formatDate(r.oldestDue)}</span></>}
     </span>
   );
@@ -36,6 +37,7 @@ const columns: Column<Row>[] = [
   { id: 'overdue', header: t('books.toPay.col.overdue'), numeric: true, minor: true, cell: (r) => formatMoney(r.overdue) },
   { id: 'week', header: t('books.toPay.col.week'), numeric: true, minor: true, cell: (r) => formatMoney(r.dueThisWeek) },
   { id: 'notOnBill', header: t('books.toPay.notOnBill'), numeric: true, minor: true, cell: (r) => formatMoney(r.notOnABill) },
+  { id: 'advances', header: t('books.toPay.advances'), numeric: true, minor: true, cell: (r) => formatMoney(r.advances) },
   { id: 'date', header: t('books.toPay.col.oldest'), minor: true, cell: (r) => (r.oldestDue === null ? '' : formatDate(r.oldestDue)) },
   { id: 'line', header: t('books.toPay.col.details'), cell: (r) => <Line r={r} /> },
 ];

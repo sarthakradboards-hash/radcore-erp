@@ -16,7 +16,7 @@ const UNIT_KEY = z.object({ serialKey: z.string().max(80), id: z.uuid() });
 const kindOf = z.enum(LOCATION_KIND_CODES);
 const ownershipOf = z.enum(UNIT_OWNERSHIPS);
 const conditionOf = z.enum(UNIT_CONDITIONS);
-const eventKindOf = z.enum(UNIT_EVENT_KINDS);
+const eventKindOf = z.enum(UNIT_EVENT_KINDS).exclude(['revalued']);
 const pairKey = (itemId: string, locationId: string) => `${itemId} ${locationId}`;
 
 /**
@@ -158,7 +158,7 @@ export async function getUnitById(ctx: Ctx, { id }: In<typeof getStockUnit>): Pr
   const events = await stockTx(ctx).select({ id: unitEvents.id, kind: unitEvents.kind, businessDate: unitEvents.businessDate, postedAt: unitEvents.postedAt,
     locationId: unitEvents.locationId, locationName: locations.name, condition: unitEvents.condition, sourceTable: unitEvents.sourceTable,
     sourceId: unitEvents.sourceId }).from(unitEvents).leftJoin(locations, eq(locations.id, unitEvents.locationId))
-    .where(eq(unitEvents.unitId, id)).orderBy(asc(unitEvents.postedAt), asc(unitEvents.id));
+    .where(and(eq(unitEvents.unitId, id), ne(unitEvents.kind, 'revalued'))).orderBy(asc(unitEvents.postedAt), asc(unitEvents.id));
   return { ...unitOut(u), events: events.map((e) => ({ id: e.id, kind: eventKindOf.parse(e.kind), businessDate: e.businessDate,
     postedAt: e.postedAt.toISOString(), locationId: e.locationId, locationName: e.locationName,
     condition: e.condition === null ? null : conditionOf.parse(e.condition), source: { table: e.sourceTable, id: e.sourceId } })) };

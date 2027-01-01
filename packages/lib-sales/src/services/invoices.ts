@@ -2,10 +2,10 @@
 // their lines. A draft is changed and thrown away freely; posting is invoice-post.ts's. A line bills no more of a
 // delivery line than is still out (not taken back, not already invoiced), at its order line's rate and discount unless
 // the person sets another.
-import { after, deliveries, deliveryLines, invoiceAmendments, invoiceEmails, invoiceLines, invoices, invoiceTexts, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
+import { after, creditNotes, deliveries, deliveryLines, invoiceAmendments, invoiceEmails, invoiceLines, invoices, invoiceTexts, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { vDocumentPaid } from '@radcore/db/views';
 import { companyForInvoice, listFilterOf, paymentStatusOf, paymentStatusWhere, receiptsApplied } from '@radcore/lib-accounts';
-import { dec, type In, type Money, type Out } from '@radcore/lib-common';
+import { dec, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, principalsOf, rowOf, today, wrongStatus,
   resolvedTexts,
@@ -126,6 +126,19 @@ export async function checkedLines(ctx: Ctx, partyId: string, lines: readonly Li
 }
 
 
+/** The posted credit notes against these invoices, and what each invoice has been credited by them. A note's owner is its invoice's. */
+async function noteCreditsOf(ctx: Ctx, invoiceIds: readonly string[]) {
+  const notes = invoiceIds.length === 0 ? [] : await salesTx(ctx).select({ id: creditNotes.id, number: creditNotes.number, invoiceId: creditNotes.invoiceId,
+    total: creditNotes.total, taxable: creditNotes.taxable, of: invoices.taxable }).from(creditNotes)
+    .innerJoin(invoices, eq(invoices.id, creditNotes.invoiceId)).where(and(inArray(creditNotes.invoiceId, [...invoiceIds]), eq(creditNotes.status, 'posted'),
+    listScope(ctx, 'sales:read', creditNotes.owner))).orderBy(asc(creditNotes.number));
+  return (id: string) => {
+    const own = notes.filter((n) => n.invoiceId === id);
+    return { credited: roundMoney(sum(own.map((n) => n.total ?? '0'))),
+      fullyCredited: own.length > 0 && sum(own.map((n) => n.taxable ?? '0')).gte(dec(own[0]?.of ?? '0')), creditNotes: own.map((n) => ({ id: n.id, number: n.number ?? '' })) };
+  };
+}
+
 /** GET /sales/invoices (sales:read): newest first, a page at a time, the principal's own when that's their scope. */
 export async function listInvoicesPage(ctx: Ctx, input: In<typeof listInvoices>): Promise<Out<typeof listInvoices>> {
   const key = cursorOf(DATED_PAGE_KEY, input.after);
@@ -145,7 +158,8 @@ export async function listInvoicesPage(ctx: Ctx, input: In<typeof listInvoices>)
     after([invoices.businessDate, invoices.createdAt, invoices.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(invoices.businessDate), desc(invoices.createdAt), desc(invoices.id)).limit(input.limit + 1);
   const { items, next } = await datedPage(ctx, rows, input.limit);
-  return { items: items.map(({ is: states, ...r }) => ({ ...r, status: r.status as Status, paymentStatus: paymentStatusOf(r.status, states) })), next };
+  const credits = await noteCreditsOf(ctx, items.map((r) => r.id));
+  return { items: items.map(({ is: states, ...r }) => ({ ...r, status: r.status as Status, paymentStatus: paymentStatusOf(r.status, states), credited: credits(r.id).credited, fullyCredited: credits(r.id).fullyCredited })), next };
 }
 
 /** Each delivery line's batches as its goods left, with their numbers, and its units still out (ui-2 on #298). */
@@ -235,7 +249,7 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
     emailedAt: mail?.at?.toISOString() ?? null, emailedBy: mail?.by == null ? null : who(mail.by),
     id: r.id, number: r.number, partyId: r.partyId, partyName: await partyName(ctx, r.partyId), businessDate: r.businessDate,
     status: r.status as Status, notes: r.notes, total: r.total as Money, ...issuedParts(r),
-    paymentStatus: paymentStatusOf(r.status, settled?.is ?? {} as never), deliveries: await billedOf(ctx, id),
+    paymentStatus: paymentStatusOf(r.status, settled?.is ?? {} as never), deliveries: await billedOf(ctx, id), ...(await noteCreditsOf(ctx, [id]))(id),
     receipts: ctx.can('payments:read') ? [...new Map((await receiptsApplied(ctx, 'invoices', [id])).map((p) => [p.paymentId, { id: p.paymentId, number: p.number }])).values()] : [],
     approvedBy: await approvedBy(ctx, r.overrideVersion, (await salesTx(ctx).select({ id: deliveries.orderId }).from(deliveryLines)
       .innerJoin(deliveries, eq(deliveries.id, deliveryLines.deliveryId)).where(inArray(deliveryLines.id, lines.map((l) => l.deliveryLineId)))).map((o) => o.id)),
