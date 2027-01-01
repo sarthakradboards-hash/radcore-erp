@@ -4,7 +4,7 @@
 // and a look logged with it (RAD-40); and a party switched off, never deleted. Every name and GSTIN is the test's own.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, changeParty, getPartyById, listPartiesPage, setCreditTerms } from '@radcore/lib-accounts';
-import { getParty } from '@radcore/lib-accounts/contract';
+import { getParty, updateParty } from '@radcore/lib-accounts/contract';
 import { gstinCheckChar, maskOutput, moneyString, piiPlan, requestFor, sightOf } from '@radcore/lib-common';
 import { AppError, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -184,6 +184,24 @@ describe.skipIf(!url)('parties', { timeout: 30_000 }, () => {
     expect(await code(as(['parties:contact'], id, { kinds: ['customer', 'supplier'] }))).toBe('ok');
     expect(await code(as(accounts, id, { kinds: ['supplier'] }))).toBe('ok');
   });
+  // A hand-made PATCH has no Sec-Fetch-Site: the refusal is by keys, not by what the request would be shown.
+  it('refuses the same change over the real route without Sec-Fetch-Site, both ways round (D-110)', async () => {
+    const cfg = loadConfig(testSettings(), 'api');
+    for (const [key, has, adds] of [['suppliers:contact', 'customer', 'supplier'], ['parties:contact', 'supplier', 'customer']] as const) {
+      const { id } = await add({ kinds: [has] });
+      const user: Principal = { kind: 'user', userId: randomUUID(), permissions: ['parties:read', 'parties:write', key] };
+      const server = await listen(createApp(cfg, { info: vi.fn(), error: vi.fn() }, { db, authenticate: async () => user, routes: accounts }), 0, '127.0.0.1');
+      try {
+        const sent = requestFor(updateParty, { id, kinds: [has, adds] });
+        const res = await fetch(`http://127.0.0.1:${server.port}${sent.path}`, { method: sent.method, body: sent.body ?? null,
+          headers: { 'content-type': 'application/json', origin: cfg.publicOrigin, 'idempotency-key': randomUUID() } });
+        expect([res.status, ((await res.json()) as { code?: string }).code]).toEqual([422, 'contacts_hidden']);
+      } finally {
+        await server.stop();
+      }
+    }
+  });
+
   it('finds by phone only the parties of the kinds whose phones this person sees', async () => {
     const phone = `97${String(randomBytes(4).readUInt32BE() % 100_000_000).padStart(8, '0')}`;
     const customer = await add({ name: `Kind C ${letters(4)}`, phone, kinds: ['customer'] });

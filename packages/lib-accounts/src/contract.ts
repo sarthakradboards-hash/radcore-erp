@@ -108,12 +108,9 @@ export function partyTaxIssues(p: { gstin: string | null; pan: string | null; st
   return issues;
 }
 
-/** Which key shows a party's contact details, by what it is. */
 export const CONTACT_KEYS = { customer: 'parties:contact', dealer: 'parties:contact', franchisee: 'parties:contact', supplier: 'suppliers:contact' } as const;
-/** A party as it's answered: phone, email and address are personal data, masked unless the person holds pii:read or
- * the key for what the party is, parties:contact for customers, dealers and franchisees and suppliers:contact for
- * suppliers, either for one who is both (D-110; #182's seenWith); each record shown unmasked is logged as a look.
- * The name is a business's, on every document. */
+/** A party as it's answered: phone, email and address are masked unless the person holds pii:read or the key for what the
+ * party is (CONTACT_KEYS; D-110, #182's seenWith), and each unmasked record is logged. The name is a business's. */
 const party = piiRecord('parties', z.object({
   id: idString(), name: z.string(), kinds: z.array(z.enum(PARTY_KINDS)), gstin: z.string().nullable(),
   pan: z.string().nullable(), composition: z.boolean(), overseas: z.boolean(), stateCode: z.string(),
