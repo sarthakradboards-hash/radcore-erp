@@ -30,7 +30,8 @@ export const arrivalSchema = z.object({
   lines: z.array(line).min(1, t('inward.form.lines.none')).max(200, t('inward.form.lines.max')),
 });
 export type ArrivalInput = z.input<typeof arrivalSchema>;
-export type ArrivalValues = z.output<typeof arrivalSchema>;
+// `sameRefOk`: said on saving again once told the supplier's number is on another receipt.
+export type ArrivalValues = z.output<typeof arrivalSchema> & { sameRefOk?: boolean };
 export type ArrivalLine = ArrivalInput['lines'][number];
 
 /** What a new arrival starts from: today, nothing chosen. */

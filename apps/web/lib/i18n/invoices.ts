@@ -159,6 +159,7 @@ export const invoices = {
   'sales.send.cancelled': 'The link is cancelled. It no longer works.',
   'sales.send.cancel.err': 'The link couldn’t be cancelled. Check the connection and try again.',
   'sales.invoice.creditNote': 'Credit note',
+  'sales.invoice.return': 'Return goods',
   'sales.invoice.related.order': 'Order {number}',
   'sales.invoice.related.delivery': 'Delivery {number}',
   'sales.invoice.related.receipt': 'Receipt {number}',

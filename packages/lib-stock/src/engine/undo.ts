@@ -1,7 +1,7 @@
 // Undoing unit events (ADR-006 §5, RC-124, RC-207): what reverseStock writes for each unit a cancelled document moved,
 // and the checks that the unit is still where that document left it. Beside stock.ts, which posts and mirrors.
 import { stockTx, unitEvents, units } from '@radcore/db/stock';
-import { roundMoney, type Money, type UnitCondition } from '@radcore/lib-common';
+import { dec, roundMoney, type Money, type UnitCondition } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { and, desc, eq, isNotNull, lt, or } from 'drizzle-orm';
 import { shared, unitCosts, unitKey } from './unit-cost.ts';
@@ -55,7 +55,8 @@ export async function mirrorValues(ctx: Ctx, events: readonly { id: string; item
   const values = new Map<string, Money>();
   for (const e of events) {
     if (e.inMovementId !== null) {
-      if (e.value === null || costs.get(unitKey(e)) !== roundMoney(e.value)) {
+      const cost = costs.get(unitKey(e));
+      if (e.value === null || cost === undefined || !dec(cost).eq(dec(e.value))) {
         throw new AppError('units_mismatch', `Unit ${e.serialNo}’s cost has changed since, so this can’t be cancelled`);
       }
       values.set(e.id, roundMoney(e.value));
