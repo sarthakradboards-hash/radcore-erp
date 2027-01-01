@@ -107,7 +107,7 @@ const entryColumns = {
   reason: journalEntries.reason, postedAt: journalEntries.postedAt, createdBy: journalEntries.createdBy,
 };
 type EntryRow = { id: string; number: string; kind: string; businessDate: string; sourceTable: string; sourceId: string;
-  reversesEntryId: string | null; reason: string | null; postedAt: Date; createdBy: string };
+  reversesEntryId: string | null; reason: string | null; postedAt: string; createdBy: string };
 
 /** How to answer each of `rows`: its total, the entry reversing it and who posted it, in one query each per page. */
 async function shownOf(ctx: Ctx, rows: readonly EntryRow[]) {
@@ -121,7 +121,7 @@ async function shownOf(ctx: Ctx, rows: readonly EntryRow[]) {
   return (r: EntryRow) => ({
     id: r.id, number: r.number, businessDate: r.businessDate, kind: z.enum(ENTRY_KINDS).parse(r.kind),
     source: { table: r.sourceTable, id: r.sourceId }, total: roundMoney(totals.get(r.id) ?? '0'),
-    reversesEntryId: r.reversesEntryId, reversedBy: reversals.get(r.id) ?? null, postedAt: r.postedAt.toISOString(),
+    reversesEntryId: r.reversesEntryId, reversedBy: reversals.get(r.id) ?? null, postedAt: new Date(r.postedAt).toISOString(),
     postedBy: principal(r.createdBy),
   });
 }

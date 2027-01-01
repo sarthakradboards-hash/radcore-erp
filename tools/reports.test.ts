@@ -174,6 +174,29 @@ describe.skipIf(!url || !superUrl)('the accounts reports', { timeout: 60_000 }, 
     expect(totals?.debit).toBe(totals?.credit);
   });
 
+  // RAD-278 D-045 (ADR-009 §13): a day's entries read in the order they were saved, two of one save included.
+  it('lists a day’s entries in the order they were saved, across pages, in the ledger and the day book', async () => {
+    const [a, b] = await Promise.all(['Order in', 'Order out'].map(async (name) => (await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.accounts (name, type) select $1, 'asset' from p returning id`, [`${name} ${tag()}`])).rows[0]?.id ?? ''));
+    const day = '2027-01-15';
+    const post = (ctx: Ctx, amount: string) => postManualJournal(ctx, { businessDate: day, reason: 'Order test', lines: [dr(a ?? '', amount), cr(b ?? '', amount)] });
+    for (const pair of [['1.00', '2.00'], ['3.00', '4.00'], ['5.00', '6.00']]) {
+      await runInTransaction(db, WRITE, clerk, randomUUID(), async (ctx) => { for (const amount of pair) await post(ctx, amount); });
+    }
+    const filter = { accountId: a ?? '', from: day, to: day };
+    const lines: Awaited<ReturnType<typeof accountLedger>>['items'] = [];
+    for (let after: string | null = null, i = 0; i === 0 || (after !== null && i < 10); i++) {
+      const from: string | null = after;
+      const page: Awaited<ReturnType<typeof accountLedger>> = await read((ctx) => accountLedger(ctx, { filter, limit: 2, ...(from === null ? {} : { after: from }) }));
+      lines.push(...page.items);
+      after = page.next;
+    }
+    expect(lines.map((l) => [l.debit, l.balance])).toEqual([['1.00', '1.00'], ['2.00', '3.00'], ['3.00', '6.00'], ['4.00', '10.00'], ['5.00', '15.00'], ['6.00', '21.00']]);
+    const book = await read((ctx) => dayBook(ctx, { filter: { from: day, to: day }, limit: 50 }));
+    const ours = new Set(lines.map((l) => l.entryId));
+    expect(book.items.filter((e) => ours.has(e.entryId)).map((e) => e.entryId)).toEqual(lines.map((l) => l.entryId));
+  });
+
   it('reads the cash and bank book as a ledger with each entry’s other side, for a money account only', async () => {
     const r = await read((ctx) => cashBook(ctx, { filter: { accountId: seeded.get('bank') ?? '', from: '2026-11-01', to: '2026-12-31' }, limit: 10 }));
     const payer = (await su.query<{ name: string }>('select name from radcore.parties where id = $1', [seeded.get('payer')])).rows[0]?.name;

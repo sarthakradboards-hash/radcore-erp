@@ -196,6 +196,17 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
       await draft({ itemId: at.itemId, direction: 'in', qty: q('1'), condition: null, batches: [],
         serials: [{ serialNo: `N-${tag()}`, chassisNo: null }] }),
     ]).toEqual(['serials_mismatch', 'condition_required']);
+    // A unit found under a serial written without the hyphen the books have is the same number, not a new unit (D-065).
+    const held = `HY-${tag()}`;
+    const hy = await setup(['store'], { stock: '1', rate: '100', serials: [held] });
+    const found = (...serialNos: string[]) => code(run((ctx) => addAdjustment(ctx, { locationId: hy.places[0] as string, businessDate: DATE, reason: 'Test',
+      lines: [{ itemId: hy.itemId, direction: 'in', qty: q(String(serialNos.length)), condition: 'new', batches: [], serials: serialNos.map((serialNo) => ({ serialNo, chassisNo: null })) }] })));
+    expect([await found(held.replace('-', '')), await found('N-1', 'N1')]).toEqual(['serial_written_differently', 'serial_twice']);
+    // Typed exactly: in stock it is to be moved, and sold it comes back on a return; neither is left to the database's 500.
+    const inStock = await found(held);
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, outs: [{ itemId: hy.itemId,
+      locationId: hy.places[0] as string, qty: q('1'), sourceLineId: randomUUID(), batches: [{ batchId: hy.batchId, qty: q('1') }], units: [{ serialNo: held }] }] }));
+    expect([inStock, await found(held)]).toEqual(['serial_elsewhere', 'serial_sold']);
   });
 
   // The architect on RAD-144: a found unit of an item that has never come in anywhere is valued at its purchase price,
