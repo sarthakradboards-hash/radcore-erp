@@ -102,7 +102,6 @@ export const invoices = {
   'sales.invoice.cancel.date': 'Cancellation date',
   'sales.invoice.cancelled': 'Invoice cancelled',
   'sales.invoice.err.date_before_source': 'An invoice can’t be dated before the delivery it bills.',
-  'sales.invoice.err.invoice_too_late': 'This invoice is dated too long after the goods left, so it can’t be issued. Date it nearer the delivery.',
   'sales.invoice.err.cancel_date': 'The cancellation can’t be dated before the invoice.',
   'sales.err.not_on_source': 'A line isn’t on a posted delivery of this customer.',
   'sales.err.over_quantity': 'A line bills more than is left to invoice on its delivery.',

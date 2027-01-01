@@ -19,6 +19,8 @@ export { postSupplierCredit, supplierCreditsOf, type CreditNote } from './servic
 export { buyingFrom, supplierNames } from './services/suppliers.ts';
 export { purchasingCounts } from './services/counts.ts';
 export { findPurchaseDocuments } from './services/find.ts';
+export { purchaseRegister } from './services/register.ts';
+export { purchasingReportExports } from './services/report-exports.ts';
 export { purchaseStockNumbers } from './services/document-numbers.ts';
 
 // This library's settings and number series, for apps/api's catalogue (RAD-132, ADR-001 §8c).

@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 import { freshDatabase } from './test-database.ts';
+import { owners } from './owner-fixture.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -45,6 +46,7 @@ function ownDatabase() {
       const fresh = await freshDatabase(adminUrl ?? '');
       const pool = new pg.Pool({ connectionString: fresh.appUrl, max: 6 });
       const su = new pg.Pool({ connectionString: fresh.superUrl, max: 2 });
+      await owners(su, staff);
       // close()'s forced drop terminates any connection still open on the database (57P01): one still closing, or left
       // broken by a refused save, would otherwise reach pg's 'error' event with no listener and fail the whole run.
       // Only that error is ours to expect; anything else is still thrown.

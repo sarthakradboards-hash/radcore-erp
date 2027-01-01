@@ -7,7 +7,7 @@ import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useMemo, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
-import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
+import { TextAreaField } from '../../../../../components/ui/form/fields.tsx';
 import { PageHead } from '../../../../../components/ui/page/page-head.tsx';
 import { Form } from '../../../../../components/ui/form/form.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
@@ -24,6 +24,7 @@ import { NEW_DIRECT_INVOICE, newInvoiceSchema, type QuickBillInput } from '../..
 import { QUICK_BILL_MESSAGES, QUICK_BILL_NEEDS } from '../../quick-bill/shared.ts';
 import { useBillSave } from '../../quick-bill/use-bill-save.ts';
 import { Sending } from './sending.tsx';
+import { InvoiceDate } from '../../invoice-date.tsx';
 
 
 function Customer() {
@@ -87,7 +88,7 @@ export default function NewDirectInvoicePage() {
             }
           }}>
           <Counter figures={figures}
-            before={<><Customer /><TextField name="businessDate" label={t('sales.date')} type="date" /><PlaceBox options={places.options} /><Sending filledRef={filled} /></>}
+            before={<><Customer /><InvoiceDate label={t('sales.date')} /><PlaceBox options={places.options} /><Sending filledRef={filled} /></>}
             foot={<SubmitLabel figures={figures} save="sales.invoice.save" cancel={<Link className="bill-cancel" href="/sales/invoices">{t('sales.cancel')}</Link>} />}>
             <Preview onFigures={onFigures} schema={schema} />
             <Payments figures={figures} hint="sales.invoice.direct.payments.hint" />

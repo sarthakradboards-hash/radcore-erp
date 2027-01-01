@@ -22,7 +22,7 @@ export async function noSendOnAnothersInvoice(browser: Browser, baseURL: string,
     await notOffered(view, 'Credit note');
     await view.getByRole('navigation', { name: 'Related records' }).getByRole('link', { name: /^Delivery / }).click();
     await expect(view.getByRole('heading', { level: 1 })).toContainText('Delivery');
-    await expect(view.getByRole('link', { name: 'Return', exact: true })).toHaveCount(0);
+    await notOffered(view, 'Return');
   } finally {
     await theirs.close();
     await person.dispose();

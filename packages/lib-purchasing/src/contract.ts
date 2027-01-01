@@ -10,3 +10,5 @@ export * from './contract/bills.ts';
 export * from './contract/returns.ts';
 // Import shipments (RAD-278, D-001).
 export * from './contract/imports.ts';
+// The purchase register (D-108).
+export * from './contract/register.ts';

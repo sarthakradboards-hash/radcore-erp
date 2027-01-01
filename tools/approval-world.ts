@@ -40,17 +40,18 @@ export function approvalWorld(mail: string) {
   const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = staff) => runInTransaction(db, WRITE, as, randomUUID(), fn);
   const failure = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)));
   // A person, made now in a transaction of its own, as the approval engine reads their account's age (RAD-38).
-  const newUser = async (permissions: string[]): Promise<Principal> => {
+  const newUser = async (permissions: string[], role = 'accounts'): Promise<Principal> => {
     const { rows } = await pool.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
-      insert into radcore.users (email, display_name, role) select $1, 'Test person', 'accounts' from p returning id`,
-    [`${mail}-${randomUUID()}@example.test`]);
-    return { kind: 'user', userId: rows[0]?.id ?? '', permissions, role: 'accounts' };
+      insert into radcore.users (email, display_name, role) select $1, 'Test person', $2 from p returning id`,
+    [`${mail}-${randomUUID()}@example.test`, role]);
+    return { kind: 'user', userId: rows[0]?.id ?? '', permissions, role };
   };
 
   /** A customer with a limit of `limit`, an item rated 5% and priced 50.00 on its list, a store with 300 in batch B1, and
    * the maker and approver, made first so the approver is never newer than a request. */
   async function setup(limit: string) {
-    const maker = await newUser(KEYS);
+    // The Owner, who alone posts an invoice dated in the past (D-089).
+    const maker = await newUser(KEYS, 'owner');
     const approver = await newUser(['sales:override']);
     const made = await run(async (ctx) => {
       await openFinancialYear(ctx, DATE);

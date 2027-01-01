@@ -75,6 +75,8 @@ export const dashboard = {
   'dash.invoicedAmount': 'Invoiced {amount}',
   'dash.creditedAmount': 'credit notes {amount}',
   'dash.sales': 'Sales',
+  'dash.soldToday': 'Sales today',
+  'dash.newLeads': 'New leads today',
   'dash.invoiceCount.one': '1 invoice',
   'dash.invoiceCount.other': '{count} invoices',
   'dash.draftInvoices': 'Draft invoices',

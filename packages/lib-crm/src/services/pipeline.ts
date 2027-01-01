@@ -8,15 +8,15 @@
 import {
   after, crmTx, followUpPlanSteps, followUpPlans, leadActivities, leadLostReasons, leads, quickReplies, searchWords,
 } from '@radcore/db/crm';
-import { addDays, type In, maskOf, normaliseEmail, type Out } from '@radcore/lib-common';
+import { addDays, type In, indiaTimeToMoment, maskOf, normaliseEmail, type Out } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, found, holdsKey, isoMoment, type JobContract, listScope, MOMENT_PAGE_KEY, notify, pageRows, peopleHolding,
-  principalId, principalsOf, refuseIfOptedOut, roleOf, today,
+  principalId, principalsOf, refuseIfOptedOut, roleOf, today, refuseStale,
 } from '@radcore/lib-platform';
 import { and, asc, count, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
-  assignLead, followUpLead, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
+  assignLead, followUpLead, getLeadCounts, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
 } from '../contract.ts';
 import { leadNotice, noteOwner } from './leads.ts';
 import { fillReply } from './reply-rules.ts';
@@ -49,6 +49,13 @@ export async function listLeadsPage(ctx: Ctx, input: In<typeof listLeads>): Prom
   };
 }
 
+/** GET /leads/counts (D-044): leads first made since midnight in India, in the list's scope. A repeat enquiry is not a new lead. */
+export async function leadCounts(ctx: Ctx): Promise<Out<typeof getLeadCounts>> {
+  const [row] = await crmTx(ctx).select({ n: count() }).from(leads).where(and(
+    gte(leads.createdAt, new Date(indiaTimeToMoment(`${today()}T00:00`))), unownedToo(ctx, listScope(ctx, 'leads:read', leads.owner))));
+  return { newToday: row?.n ?? 0 };
+}
+
 /** Search across the app (RAD-261): leads by name only, never a phone or email, within the scope of the leads list. */
 export async function findLeads(ctx: Ctx, text: string, limit: number): Promise<{ id: string; title: string; detail: string }[]> {
   const words = searchWords([leads.name], text);
@@ -69,17 +76,20 @@ const unownedToo = (ctx: Ctx, scope: SQL | undefined) =>
 async function leadFor(ctx: Ctx, id: string) {
   const tx = crmTx(ctx);
   const seen = await found(tx.select({ owner: leads.owner }).from(leads).where(eq(leads.id, id)), 'There is no such lead');
+  // `readAt` is the row's last write before this request's own: taking an unowned lead writes it.
+  let readAt: Date | undefined;
   if (seen.owner === null && !ctx.can('leads:write', { owner: '' })) {
     if (ctx.principal.kind !== 'user' || !ctx.can('leads:unassigned')) throw new AppError('not_found', 'There is no such lead');
-    const [taken] = await tx.update(leads).set({ owner: principalId(ctx.principal), followUpToldOn: null })
-      .where(and(eq(leads.id, id), isNull(leads.owner))).returning({ id: leads.id });
-    if (taken === undefined) throw new AppError('lead_taken', 'Someone else has just taken this lead');
+    const [free] = await tx.select({ updatedAt: leads.updatedAt }).from(leads).where(and(eq(leads.id, id), isNull(leads.owner))).for('update');
+    if (free === undefined) throw new AppError('lead_taken', 'Someone else has just taken this lead');
+    readAt = free.updatedAt;
+    await tx.update(leads).set({ owner: principalId(ctx.principal), followUpToldOn: null }).where(eq(leads.id, id));
     await noteOwner(ctx, id, principalId(ctx.principal));
   }
   const lead = await found(tx.select({ name: leads.name, phone: leads.phone, email: leads.email, partyId: leads.partyId, owner: leads.owner, stage: leads.stage, followUpOn: leads.followUpOn,
-    planId: leads.planId, planStep: leads.planStep }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
+    planId: leads.planId, planStep: leads.planStep, updatedAt: leads.updatedAt }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
   ctx.see('leads:write', { owner: lead.owner ?? '' });
-  return lead;
+  return { ...lead, updatedAt: readAt ?? lead.updatedAt };
 }
 
 /** A lead about to be quoted (RAD-229; lib-sales calls these two, no route): locked, and one the person may change, so
@@ -102,8 +112,9 @@ function notPast(field: 'followUpOn' | 'nextOn', day: string | null | undefined,
 const wrongStage = () => new AppError('wrong_stage', 'Move the lead back into the pipeline first');
 
 /** PATCH /leads/:id (leads:write). */
-export async function updateLeadDetails(ctx: Ctx, { id, email, ...rest }: In<typeof updateLead>): Promise<Out<typeof updateLead>> {
+export async function updateLeadDetails(ctx: Ctx, { id, version, email, ...rest }: In<typeof updateLead>): Promise<Out<typeof updateLead>> {
   const lead = await leadFor(ctx, id);
+  refuseStale(version, lead.updatedAt);
   notPast('followUpOn', rest.followUpOn, lead.followUpOn);
   const set = Object.fromEntries(Object.entries({ ...rest, email: email === null || email === undefined ? email : normaliseEmail(email) })
     .filter(([, v]) => v !== undefined));

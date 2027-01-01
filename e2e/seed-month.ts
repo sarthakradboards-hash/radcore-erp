@@ -27,7 +27,7 @@ export async function seedMonthSales(date: string, taxable: readonly [string, st
   const su = new pg.Pool({ connectionString: SEED_URL, max: 1 });
   const db = createDatabase(pool);
   const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope: [] };
-  const run = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, { readOnly: false, isolation: 'read committed' }, staff, randomUUID(), fn);
+  const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = staff) => runInTransaction(db, { readOnly: false, isolation: 'read committed' }, as, randomUUID(), fn);
   const q = (s: string) => quantityString().parse(s);
   try {
     const hsn = `8507${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
@@ -64,7 +64,8 @@ export async function seedMonthSales(date: string, taxable: readonly [string, st
         const { id } = await addInvoice(ctx, { partyId, businessDate: date, notes: null,
           lines: delivery.lines.map((l) => ({ deliveryLineId: l.id, qty: q(l.qty) })) });
         return postInvoiceNow(ctx, { id });
-      });
+        // Dated in the past, which a person who isn't the Owner can't post (D-089).
+      }, { kind: 'system', name: 'e2e', permissions: KEYS });
       return { number: invoice.number, total: invoice.total, partyId, buyer, gstin };
     };
     // Digits differ on every call: two specs seed a month, and a GSTIN is held by one party.

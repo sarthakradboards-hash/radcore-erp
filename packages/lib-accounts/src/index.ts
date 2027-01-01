@@ -24,7 +24,7 @@ export {
   cancelPayment, cashLimitSpec, supplierPaymentSpec, DEFAULT_CREDIT_DAYS, heldLeft, holdHeld, moneyAccount, moneyAccountRefusal, PAYMENT_SERIES, RECEIPT_SERIES,
   recordCounterReceipt, recordHeldReceipt, recordPayment, refundCredit, refundHeld, systemAccountId,
 } from './services/payments.ts';
-export { getPaymentById, listPaymentsPage, receiptTotals } from './services/payment-reads.ts';
+export { getPaymentById, listPaymentsPage, moneyReceivedByAccount, receiptTotals } from './services/payment-reads.ts';
 export { cancelTransfer, recordTransfer, TRANSFER_SERIES, transferById, transfersPage } from './services/transfers.ts';
 export {
   importStatement, markStatementUnreadable, readStatementFile, statementFileReader, statementFormatOf, statementImportById, statementImportJob, statementImportsPage, statementLinesPage, storeStatement, undoStatementImport,
