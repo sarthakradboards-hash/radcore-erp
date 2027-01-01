@@ -2,7 +2,7 @@
 // reason, goods damaged, lost or found. Nothing changes until someone else approves (stock:approve), and approving posts
 // it. A found serialised unit names its serial, its condition and, where the item keeps one, its chassis number, and is
 // `received` with the adjustment's number as its batch. An adjustment is its maker's (created_by).
-import { stockAdjustmentLines, stockAdjustments, stockTx, units } from '@radcore/db/stock';
+import { stockAdjustmentLines, stockAdjustments, stockTx } from '@radcore/db/stock';
 import { holdPeriod, JOURNAL_SERIES, lockPeriod } from '@radcore/lib-accounts';
 import { dec, type In, type Out, formatDate, quantityString, type UnitCondition } from '@radcore/lib-common';
 import {

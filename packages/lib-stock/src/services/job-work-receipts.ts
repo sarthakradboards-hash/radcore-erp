@@ -39,7 +39,7 @@ async function receiptOf(ctx: Ctx, id: string, permission: string, forUpdate = f
 
 /** Each line's parts judged against its challan line, before anything is written (§11). */
 async function checkReceipt(ctx: Ctx, input: In<typeof createJobWorkReceipt>,
-  challanLines: ReadonlyMap<string, { itemId: string; qty: string; picks: unknown }>): Promise<void> {
+  challanLines: ReadonlyMap<string, { qty: string; picks: unknown }>): Promise<void> {
   const asked = new Map<string, Quantity>();
   for (const [n, l] of input.lines.entries()) {
     const line = challanLines.get(l.challanLineId);
@@ -77,14 +77,12 @@ async function checkReceipt(ctx: Ctx, input: In<typeof createJobWorkReceipt>,
     }
   }
   await checkLines(ctx, input.lines.flatMap((l) => (l.made === null ? [] : [{ itemId: l.made.itemId, qty: l.made.qty }])));
-  await checkMadeSerials(ctx, input.lines, challanLines);
+  await checkMadeSerials(ctx, input.lines);
 }
 
 /** The goods made are new units: none the books hold in stock or sold (the database would refuse it, unworded), and none written
  * like another of the same receipt or of the books but for its hyphens (D-065). */
-async function checkMadeSerials(ctx: Ctx, lines: In<typeof createJobWorkReceipt>['lines'], challanLines: ReadonlyMap<string, { itemId: string }>): Promise<void> {
-  // A unit this receipt uses up may come back as one made under its own serial (sent out for painting): it is scrapped first.
-  const usedUp = new Set(lines.flatMap((l) => l.used.serials.map((s) => `${challanLines.get(l.challanLineId)?.itemId ?? ''} ${serialKey(s)}`)));
+async function checkMadeSerials(ctx: Ctx, lines: In<typeof createJobWorkReceipt>['lines']): Promise<void> {
   const made = lines.flatMap((l, n) => (l.made?.serials ?? []).map((serialNo, s) => ({ itemId: l.made!.itemId, serialNo, path: [...at(n, 'made'), 'serials', s] })));
   const spelled = await otherSpellings(ctx, made);
   const owners = new Map<string, string>();
@@ -98,10 +96,10 @@ async function checkMadeSerials(ctx: Ctx, lines: In<typeof createJobWorkReceipt>
     if (seen.has(bare)) throw new AppError('serial_twice', 'A serial is named once', [{ path, code: 'serial_twice', message: `${serialNo} is named twice` }]);
     seen.add(bare);
     const owner = owners.get(`${itemId} ${serialKey(serialNo)}`);
-    if ((owner === 'ours' || owner === 'customer') && !usedUp.has(`${itemId} ${serialKey(serialNo)}`)) {
-      const [code, message] = owner === 'ours' ? ['serial_in_stock', `${serialNo} is already in stock`] as const
-        : ['serial_sold', `${serialNo} has been sold: it can’t come in as new goods`] as const;
-      throw new AppError(code, message, [{ path, code, message }]);
+    if (owner === 'ours' || owner === 'customer') {
+      const said = (message: string, code: 'serial_in_stock' | 'serial_sold') => [message, [{ path, code, message }]] as const;
+      if (owner === 'ours') throw new AppError('serial_in_stock', ...said(`${serialNo} is already in stock`, 'serial_in_stock'));
+      throw new AppError('serial_sold', ...said(`${serialNo} has been sold: it can’t come in as new goods`, 'serial_sold'));
     }
     const as = spelled(itemId, serialNo);
     if (as !== undefined) throw new AppError('serial_written_differently', spelledOtherwise(as), [{ path, code: 'serial_written_differently', message: spelledOtherwise(as) }]);

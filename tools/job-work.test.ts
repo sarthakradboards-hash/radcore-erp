@@ -174,12 +174,13 @@ describe.skipIf(!url || !superUrl)('job work', () => {
       .toEqual(['serial_written_differently', 'serial_twice', 'serial_in_stock', 'ok']);
   });
 
-  // auditor-backend on #1059: a unit sent out and used up comes back as made under its own serial.
-  it('takes a used unit back as a made one under the same serial', async () => {
+  // A unit used up can't be made again under its own serial on the same receipt: the commit check (RA007) counts a movement's
+  // units by the batch each is in now, so the used movement would no longer add up. Refused by name, not at commit.
+  it('refuses a used unit made again under the same serial', async () => {
     const serial = `P-${tag()}`;
     const at = await setup({ kits: '1', serials: [serial] });
     const sent = await send(at, '1', { serials: [serial] });
-    expect(await code(receive(at, sent.id, await challanLine(sent.id), { made: { qty: '1', serials: [serial], itemId: at.kit }, used: '1', usedSerials: [serial] }))).toBe('ok');
+    expect(await code(receive(at, sent.id, await challanLine(sent.id), { made: { qty: '1', serials: [serial], itemId: at.kit }, used: '1', usedSerials: [serial] }))).toBe('serial_in_stock');
   });
 
   it('refuses more than a challan line has left, a line not on it, and inputs used or goods made alone', async () => {
