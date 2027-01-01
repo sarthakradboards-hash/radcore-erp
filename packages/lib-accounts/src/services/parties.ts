@@ -2,10 +2,10 @@
 // the personal fields for a principal without pii:read and logs the looks (RAD-40); these services read and write the
 // stored values. A phone is kept as E.164 and an email in lower case, so a party is found the same way however it was
 // typed. Every write is audited by the table's trigger, with the personal columns redacted.
-import { accountsTx, after, parties, searchWords } from '@radcore/db/accounts';
+import { accountsTx, after, escapeLike, parties, searchWords } from '@radcore/db/accounts';
 import { normaliseEmail, normalisePhone, type In, type Out } from '@radcore/lib-common';
 import { AppError, cursorOf, found, insertOne, pageRows, type Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, isNull, ne, not, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { BUYS_FROM_KINDS, PARTY_KINDS, partyTaxIssues, SELLS_TO_KINDS, type createParty, type getParty, type findParties, type setPartyCredit, type updateParty } from '../contract.ts';
 import { companyForInvoice } from './company.ts';
@@ -49,9 +49,22 @@ const gstinOnce = <T>(write: Promise<T>): Promise<T> => write.catch((e: unknown)
     ? new AppError('gstin_taken', 'Another party already has this GSTIN', [{ path: ['gstin'], code: 'taken', message: 'Check the GSTIN' }]) : e;
 });
 
-/** GET /parties and POST /parties/find: by name, then id, so a page key is unique and paging never skips or repeats. */
+/** What a search finds, the likeliest first, so Enter in a picker takes the right one (RAD-278 D-049): the name or GSTIN typed
+ * exactly, then names that start with it, then the rest. */
+export function searchTiers(search: string | undefined) {
+  const text = (search ?? '').trim();
+  if (text === '') return [undefined];
+  const gstin = text.toUpperCase();
+  const exact = ilike(parties.name, escapeLike(text));
+  const starts = ilike(parties.name, `${escapeLike(text)}%`);
+  const neither = and(not(exact), or(isNull(parties.gstin), ne(parties.gstin, gstin)));
+  return [or(exact, eq(parties.gstin, gstin)), and(starts, neither), and(not(starts), neither)];
+}
+
+/** GET /parties and POST /parties/find: by name, then id, within each of searchTiers, so a page key is unique and paging never
+ * skips or repeats. */
 export async function listPartiesPage(ctx: Ctx, input: In<typeof findParties>): Promise<Out<typeof findParties>> {
-  const key = cursorOf(z.object({ name: z.string().max(200), id: z.uuid() }), input.after);
+  const key = cursorOf(z.object({ tier: z.number().int().min(0).max(2).default(0), name: z.string().max(200), id: z.uuid() }), input.after);
   const { search, kind, active, sellsTo, buysFrom, phone } = input.filter;
   // A phone is pii(): someone who sees it masked can't find people by it (RAD-103).
   if (phone !== undefined && !ctx.shows('whole', 'parties:contact')) {
@@ -61,21 +74,26 @@ export async function listPartiesPage(ctx: Ctx, input: In<typeof findParties>): 
   // A phone that isn't one matches no party.
   if (byPhone === null) return { items: [], next: null };
   const words = searchWords([parties.name], search);
-  const rows = await accountsTx(ctx).select(columns).from(parties)
-    .where(and(
-      words === undefined ? undefined : or(words, eq(parties.gstin, (search ?? '').trim().toUpperCase())),
-      kind === undefined ? undefined : eq(parties[kind], true),
-      // A system party (the Counter customer) isn't one to pick: quotes and orders refuse it, the quick bill names it
-      // itself (auditor-2 on #311 and #304).
-      byPhone === undefined ? undefined : eq(parties.phone, byPhone),
-      sellsTo === undefined ? undefined : and(or(...SELLS_TO_KINDS.map((k) => eq(parties[k], true))), isNull(parties.systemKey)),
-      buysFrom === undefined ? undefined : and(or(...BUYS_FROM_KINDS.map((k) => eq(parties[k], true))), isNull(parties.systemKey)),
-      active === undefined ? undefined : eq(parties.active, active),
-      after([parties.name, parties.id], key && [key.name, key.id], 'asc'),
-    ))
-    .orderBy(asc(parties.name), asc(parties.id)).limit(input.limit + 1);
-  const { page, next } = pageRows(rows, input.limit, (r) => ({ name: r.name, id: r.id }));
-  return { items: page.map(answer), next };
+  const matches = and(
+    words === undefined ? undefined : or(words, eq(parties.gstin, (search ?? '').trim().toUpperCase())),
+    kind === undefined ? undefined : eq(parties[kind], true),
+    // A system party (the Counter customer) isn't one to pick: quotes and orders refuse it, the quick bill names it
+    // itself (auditor-2 on #311 and #304).
+    byPhone === undefined ? undefined : eq(parties.phone, byPhone),
+    sellsTo === undefined ? undefined : and(or(...SELLS_TO_KINDS.map((k) => eq(parties[k], true))), isNull(parties.systemKey)),
+    buysFrom === undefined ? undefined : and(or(...BUYS_FROM_KINDS.map((k) => eq(parties[k], true))), isNull(parties.systemKey)),
+    active === undefined ? undefined : eq(parties.active, active),
+  );
+  const tiers = searchTiers(search);
+  const rows = [];
+  for (let tier = key?.tier ?? 0; tier < tiers.length && rows.length <= input.limit; tier++) {
+    const got = await accountsTx(ctx).select(columns).from(parties)
+      .where(and(matches, tiers[tier], tier === key?.tier ? after([parties.name, parties.id], [key.name, key.id], 'asc') : undefined))
+      .orderBy(asc(parties.name), asc(parties.id)).limit(input.limit + 1 - rows.length);
+    rows.push(...got.map((row) => ({ tier, row })));
+  }
+  const { page, next } = pageRows(rows, input.limit, ({ tier, row }) => ({ tier, name: row.name, id: row.id }));
+  return { items: page.map(({ row }) => answer(row)), next };
 }
 
 /** GET /parties/:id. */

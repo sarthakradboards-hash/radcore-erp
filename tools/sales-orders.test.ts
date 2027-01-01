@@ -240,6 +240,17 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     expect((await su.query<{ status: string }>('select status from radcore.approvals where id = $1', [request.id])).rows[0]?.status).toBe('superseded');
   });
 
+  it('refuses a save made from a read that another save has since passed (RAD-278, D-086)', async () => {
+    const at = await setup();
+    const input = { partyId: at.partyId, businessDate: DATE, notes: null, lines: [line(at.itemId)] };
+    const { id } = await run((ctx) => addOrder(ctx, input));
+    const { version } = await run((ctx) => getOrderById(ctx, { id }));
+    await run((ctx) => changeOrder(ctx, { id, version, ...input, notes: 'first' }));
+    const second = await run((ctx) => changeOrder(ctx, { id, version, ...input, notes: 'second' })).then(() => null, (e: unknown) => e as AppError);
+    expect(second?.code).toBe('version_changed');
+    expect((await run((ctx) => getOrderById(ctx, { id }))).notes).toBe('first');
+  });
+
   // RC-131: below the item's cost (its purchase price, with nothing on hand) stops a line, whatever the party's credit.
   it('stops a confirmation with a line priced below the item’s cost', async () => {
     // Listed at the line's own rate, so cost is the only thing it fails.
@@ -248,6 +259,11 @@ describe.skipIf(!url || !superUrl)('quotes and orders', () => {
     const { id } = await run((ctx) => addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [cheap] }));
     const refused = await run((ctx) => confirmOrderNow(ctx, { id })).then(() => null, (e: unknown) => e as AppError);
     expect([refused?.code, refused?.issues.map((i) => [i.code, i.path.join('.')])]).toEqual(['needs_override', [['below_cost', 'lines.0']]]);
+    // Without cost:read the refusal doesn't say it's the cost, or anyone could find the cost by trying prices (RAD-278, D-095).
+    const seller = await newUser(KEYS.filter((k) => k !== 'cost:read'), await roleWithLimit('5'));
+    const theirs = await run((ctx) => addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [cheap] }), seller);
+    const told = await run((ctx) => confirmOrderNow(ctx, { id: theirs.id }), seller).then(() => null, (e: unknown) => e as AppError);
+    expect([told?.code, told?.issues]).toEqual(['needs_override', []]);
   });
 
   // The architect on RAD-112: an order's discounts are judged by its maker's limit, whoever reads it, so what the

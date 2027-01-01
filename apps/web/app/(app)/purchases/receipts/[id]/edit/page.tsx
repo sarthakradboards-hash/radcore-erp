@@ -18,7 +18,7 @@ export default function EditArrivalPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const mayWrite = useMe().permissions.includes('inward:write');
-  const q = useApiQuery(getGoodsReceipt, { id });
+  const q = useApiQuery(getGoodsReceipt, { id }, { enabled: mayWrite });
   const update = useApiMutation(updateGoodsReceipt, { invalidates: [getGoodsReceipt, listGoodsReceipts] });
   const receipt = q.data;
   // The order's lines say what was ordered and has come in, for the hint under each quantity; the form waits for them, or for their refusal.

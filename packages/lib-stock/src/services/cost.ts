@@ -23,3 +23,9 @@ export async function averageCost(ctx: Ctx, itemId: string, locationId: string |
   for (const r of rows) byPlace.set(r.locationId, [...(byPlace.get(r.locationId) ?? []), r]);
   return averageOf([...byPlace.values()].map((place) => position(place)));
 }
+
+/** What's on hand of an item at a place. */
+export async function positionAt(ctx: Ctx, itemId: string, locationId: string) {
+  return position(await stockTx(ctx).select({ direction: stockMovements.direction, qty: sum(stockMovements.qty), value: sum(stockMovements.value) })
+    .from(stockMovements).where(and(eq(stockMovements.itemId, itemId), eq(stockMovements.locationId, locationId))).groupBy(stockMovements.direction));
+}

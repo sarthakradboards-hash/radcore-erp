@@ -74,7 +74,7 @@ type Amount = string | Masked;
 type Amounts = { placeOfSupply?: string | null; taxable: Amount; cgst: Amount | null; sgst: Amount | null; igst: Amount | null; roundOff: Amount | null; total: Amount | null; note: string | null };
 
 /** Why a draft's tax can't be worked out; a missing rate also says who can put it right. */
-function Note({ text }: { text: string }) {
+export function AmountsNote({ text }: { text: string }) {
   const mayAddRates = useMe().permissions.includes('gst:write');
   // The server words the note; a missing rate is the one it can send that has a screen to go to.
   const rate = text.includes('No GST rate covers');
@@ -92,7 +92,7 @@ export function useNoteStop(note: string | null) {
   const [pressed, setPressed] = useState(false);
   return {
     stop: () => { if (note !== null) setPressed(true); return note !== null; },
-    alert: pressed && note !== null ? <div role="alert"><Note text={note} /></div> : null,
+    alert: pressed && note !== null ? <div role="alert"><AmountsNote text={note} /></div> : null,
   };
 }
 
@@ -107,7 +107,7 @@ export function AmountsSummary({ number, amounts }: { number: string | null; amo
   ];
   return (
     <>
-      {amounts.note === null ? null : <Note text={amounts.note} />}
+      {amounts.note === null ? null : <AmountsNote text={amounts.note} />}
       <dl className="admin-facts record-totals" aria-label={t('sales.amounts.of', { number: numberText(number) })}>
         {rows.filter(([, v]) => v !== null).map(([label, value]) => {
           const grand = label === t('sales.amounts.total') ? 'record-grand' : undefined;

@@ -7,8 +7,8 @@
 // receipts closed opens again and the replacement comes in on the same PO (Sarthak, 23 Nov); a PO closed short stays
 // closed. Cancelling reverses its debit note's applications, then mirrors it.
 // Lock order (§12): period → its POs → its receipts → the return → its bills → stock → the JV, SR and DBN turns → numbers.
-import { after, purchaseOrderLines, purchasingTx, supplierReturnLines, supplierReturns } from '@radcore/db/purchasing';
-import { listFilterOf, creditApplicationsOf, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
+import { after, purchaseBills, purchaseOrderLines, purchasingTx, supplierReturnLines, supplierReturns } from '@radcore/db/purchasing';
+import { listFilterOf, creditApplicationsOf, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, supplierNumbers, type JournalLine } from '@radcore/lib-accounts';
 import { dec, formatDate, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
 import {
   AppError, cursorOf, DATED_PAGE_KEY, defineSeries, holdSeries, insertOne, listScope, nextNumber, pageRows, principalId, rowOf, today, wrongStatus,
@@ -346,7 +346,7 @@ export async function getReturnById(ctx: Ctx, { id }: In<typeof getSupplierRetur
     const worked = draft?.splits?.find((s) => s.lineId === l.id);
     const unbilledQty = l.unbilledQty ?? worked?.unbilledQty.toFixed(3) ?? l.qty;
     return { id: l.id, lineNo: l.lineNo, receiptLineId: l.receiptLineId, receiptId: src?.receiptId ?? null, receiptNumber: src?.receiptNumber ?? null,
-      orderLineId: src?.orderLineId ?? null, itemId: l.itemId, ...labelOf(labels.get(l.itemId)), qty: l.qty,
+      orderLineId: src?.orderLineId ?? null, itemId: l.itemId, ...labelOf(labels.get(l.itemId)), ...(l.itemName === null ? {} : { name: l.itemName }), qty: l.qty,
       batches: p.batches.map((b) => ({ batchId: b.batchId, batchNo: numbers.get(b.batchId)?.batchNo ?? '', qty: b.qty })), serials: p.serials,
       rate, unbilledQty, unbilledValue: (l.unbilledValue ?? worked?.unbilledValue ?? roundMoney(dec(unbilledQty).times(dec(rate)))) as Money,
       billed: billedOf(l.id) };
@@ -358,8 +358,18 @@ export async function getReturnById(ctx: Ctx, { id }: In<typeof getSupplierRetur
     : (r.debitNoteNumber === null ? null : { number: r.debitNoteNumber, placeOfSupply: r.placeOfSupply, taxable: r.taxable as Money,
       cgst: r.cgst as Money, sgst: r.sgst as Money, igst: r.igst as Money, roundOff: r.roundOff ?? '0.00', total: r.total as Money });
   const billNumbers = new Map(stored.map((d) => [d.billId, d.billNumber]));
-  const applications = (await creditApplicationsOf(ctx, SOURCE, id)).map((a) => ({ id: a.id, documentId: a.documentId,
-    documentNumber: billNumbers.get(a.documentId) ?? null, amount: a.amount, businessDate: a.businessDate, reversed: a.reversed }));
+  const applied = await creditApplicationsOf(ctx, SOURCE, id);
+  // What a person applied elsewhere (RAD-275) is named too, so they know where to undo it: a bill by our number, an
+  // expense or an opening bill by the supplier's.
+  const elsewhere = applied.filter((a) => !billNumbers.has(a.documentId));
+  const billIds = elsewhere.filter((a) => a.documentTable === 'purchase_bills').map((a) => a.documentId);
+  for (const b of billIds.length === 0 ? [] : await purchasingTx(ctx).select({ id: purchaseBills.id, number: purchaseBills.number, owner: purchaseBills.createdBy })
+    .from(purchaseBills).where(inArray(purchaseBills.id, billIds))) {
+    if (ctx.can('purchasing:read', { owner: b.owner })) billNumbers.set(b.id, b.number ?? '');
+  }
+  const theirs = await supplierNumbers(ctx, elsewhere.filter((a) => a.documentTable !== 'purchase_bills').map((a) => a.documentId));
+  const applications = applied.map((a) => ({ id: a.id, documentTable: a.documentTable, documentId: a.documentId,
+    documentNumber: billNumbers.get(a.documentId) || theirs(a.documentTable, a.documentId), amount: a.amount, businessDate: a.businessDate, reversed: a.reversed }));
   return { ...(shown as NonNullable<typeof shown>), reason: r.reason, notes: r.notes, lines: out,
     unbilledValue: (r.unbilledValue ?? roundMoney(sumOf(out.map((l) => l.unbilledValue)))) as Money,
     debitNote, amountsNote: draft?.note ?? null, applications, cancelReason: r.cancelReason };

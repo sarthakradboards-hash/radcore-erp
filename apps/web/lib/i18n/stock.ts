@@ -98,6 +98,7 @@ export const stock = {
   'stock.adjustment.missing': 'This adjustment could not be loaded.',
   'stock.adjustment.pickPlace': 'Choose the place first, to pick what goes out.',
   'stock.adjustment.err.pick': 'Name how many come from which batch.',
+  'stock.adjustment.newBatch': 'New batch (named after this adjustment)',
 
   'stock.nav.transfers': 'Transfers',
   'stock.transfers.title': 'Stock transfers',
@@ -282,6 +283,7 @@ export const stock = {
   'stock.onHand.title': 'Stock on hand',
   'stock.onHand.intro': 'What each place holds, item by item, with its batches. The value is at cost, kept by item and place.',
   'stock.onHand.qty': 'On hand',
+  'stock.onHand.held': '{held} held · {free} free',
   'stock.onHand.everyPlace': 'Every place',
   'stock.onHand.search': 'Item’s SKU or name',
   'stock.onHand.empty': 'Nothing on hand here.',

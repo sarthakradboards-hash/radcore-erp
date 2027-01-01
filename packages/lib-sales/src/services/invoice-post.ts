@@ -15,6 +15,7 @@ import { itemLabels, soldCondition } from '@radcore/lib-stock';
 import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { deleteInvoice, postInvoice, requestInvoiceOverride } from '../contract.ts';
+import { applyAdvances, holdAdvances, sameBookings } from './booking-advance.ts';
 import { checkSale, coveredBy, overridden, overrideApproval, type ApprovedThrough, type SaleCheck } from './checks.ts';
 import { notInvoicedLeft, rupeesOf } from './delivered.ts';
 import { checkDate, listRateBeforeTax, netRate, priceNotWorse, shareOf } from './document-rules.ts';
@@ -185,12 +186,15 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   // Its date first, unlocked, for the period lock; then the invoice, locked, still on that date.
   const held = (await invoiceOf(ctx, id, 'invoices:write')).businessDate;
   await holdPeriod(ctx, held);
+  // A booking's receipts before the invoice (RAD-278).
+  const advances = await holdAdvances(ctx, id);
   // The issuer's details it freezes. holdPeriod already holds the profile row FOR SHARE (ADR-006 §1 step 1, #260), so
   // they can't change under it; read here, before the documents, refused while the profile isn't set.
   const company = await companyForInvoice(ctx);
   const inv = await invoiceOf(ctx, id, 'invoices:write', true);
   if (inv.status !== 'draft') throw wrongStatus('invoice', inv.status, 'posted');
   if (inv.businessDate !== held) throw new AppError('version_changed', 'This invoice changed while it was being posted: post it again');
+  await sameBookings(ctx, id, advances);
   checkDate(inv.businessDate, today());
   await sellingTo(ctx, inv.partyId);
   // The deliveries it bills, locked by id, and what's still to invoice on each read again under those locks.
@@ -218,7 +222,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   // Only at prices no worse than the order's the owner saw: a lower rate or a deeper discount asks again.
   const byOrder = approval !== null && coveredBy(approval, result) && w.lines.every((l) => priceNotWorse(l, l.ordered));
   if (byOrder) await tx.update(invoices).set({ overrideVersion: approval.version, overrideAfter: String(approval.after) }).where(eq(invoices.id, id));
-  if (!covered && !byOrder) sayOutgrown(approval, result, () => overridden(inv, figuresOf(inv, w.lines), result, 'invoice', 'posted'));
+  if (!covered && !byOrder) sayOutgrown(approval, result, () => overridden(ctx, inv, figuresOf(inv, w.lines), result, 'invoice', 'posted'));
   // The lines' figures first: once the invoice is posted, its lines are fixed (guard_document_line). Each carries its
   // units' condition when they aren't all new, read now (the architect on RAD-112).
   const conditions = await soldCondition(ctx, w.figures.map((f) => f.deliveryLineId));
@@ -246,6 +250,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
     taxable: w.totals.taxable, cgst: w.totals.cgst, sgst: w.totals.sgst, igst: w.totals.igst, roundOff: w.totals.roundOff,
     total: w.totals.total }).where(eq(invoices.id, id));
   await applyOnlinePayments(ctx, { id, businessDate: inv.businessDate, total: w.totals.total });
+  await applyAdvances(ctx, { id, businessDate: inv.businessDate, total: w.totals.total }, advances);
   return { number, total: w.totals.total };
 }
 

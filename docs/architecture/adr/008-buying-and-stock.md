@@ -103,25 +103,31 @@ the document it comes from (`date_before_source`):
 
 ### 5. Purchase orders and their approval (M4-01)
 
-- **The supplier** is a party that can be bought from. **A foreign supplier can't be made yet (D-10):** a party's
-  state must be one of lib-common's Indian state codes, and imports and foreign currency (M4-08, M4-09) wait for M9.
-  When they come, the party gains a country, and a PO from a foreign party becomes an import then.
+- **The supplier** is a party that can be bought from.
+- **An overseas supplier (D-001, RAD-278; replaces D-10)** has a country and a currency. Its PO takes a currency and
+  `fx_rate`, the rupees one unit of it is; any other supplier's PO refuses both. Each line keeps its rate as ordered
+  (`foreign_rate`) and in rupees (`rate`). Totals, limits, receipts and stock use the rupee rate. It has no GST, and
+  its printout shows only its own currency.
+  - **An approval covers the currency, `fx_rate` and each `foreign_rate`,** not only the rupee figures, so a PO
+    changed while it waits is refused `version_changed`. Once placed, its currency and `fx_rate` are fixed
+    (`fixed_once_placed`).
+  - Its goods can't be billed yet (ADR-010 §4).
 - **Lines** are an item, a quantity and a rate before tax. The tax figures are worked out by lib-gst as a sale's are
   (place of supply from the supplier's state against ours), computed on read while a draft and stored when placed. A supplier with no GSTIN, or on
   composition, charges no GST, so its lines are at 0% (§7a).
 - **Placing.** The PO's total with GST, the figure it shows and what will be paid, is compared with the placer's role
   limit (Sarthak, 22 Nov, "Total with GST"):
-  - **within it,** the PO is placed at once and takes its number;
-  - **above it,** placing requests approval through `defineApproval`, kind `purchase-order`, under
+  - **below it,** the PO is placed at once and takes its number;
+  - **at it or above,** placing requests approval through `defineApproval`, kind `purchase-order`, under
     `purchasing:approve`. The PO stays a draft while the request is pending, and the approval's `approved` step
     places it.
   - **The limit is dynamic:** `purchase_order_limits (role, max_total)` gives a role its own limit, and a role
-    without a row takes `purchasing.order_limit_default`. **Its default is 0, so every PO is approved,** as the
-    discount limit's is (D-21, 18 Nov), until one is set. Sarthak confirmed it (22 Nov, "0 — every PO approved").
+    without a row takes `purchasing.order_limit_default`. **Its default is 5,000:** 5,000 and above need approval
+    (Sarthak, 1 Jan, RAD-278, in place of 0). 0 still sends every PO for approval.
   - **Setting the limits** (RAD-136): `GET /purchasing/order-limits` lists them under `purchasing:read`, and
     `PUT /purchasing/order-limits` sets one under `purchasing:approve`, with a `reason()`, as the discount limits are
     set. A null role sets the default. A null limit removes a role's own, so it takes the default again; given for
-    the default, it resets it to 0.
+    the default, it resets it to 5,000.
   - Placing posts nothing, but `approved` checks the PO's date against the open year and the period lock, so the
     spec declares `lockFirst` (`lockPeriod`), as ADR-001 §8b asks of any spec whose `approved` takes the period lock
     (RAD-136). Its version is the PO's own lines and total.
@@ -244,7 +250,9 @@ document is worked out; what's placed or posted keeps its figures. A bill from o
   - **the billed part** of that receipt line is debited against **the bill that billed it:** Dr Creditors, Cr Stock in
     Hand, Cr Input GST at that bill's rates (ADR-006 §6, F4's variant). It draws a debit-note number (§3), is
     registered as a payable credit, and is applied to its own bill in the same save while the bill has anything
-    open. What's left stays as credit with the supplier;
+    open. What's left stays as credit with the supplier,
+    applied to any of that supplier's open bills from the supplier's To pay page, and undone there. A return can't be
+    cancelled while its credit is on a bill it didn't debit (`still_applied`);
   - **the unbilled part** goes back against Goods Received Not Billed (F4), with no debit note.
   - So only billed rejects are ever debited (RC-129).
 - The goods leave at the rejects place's average. The supplier's side is what the receipt line accrued for them
@@ -287,6 +295,9 @@ document is worked out; what's placed or posted keeps its figures. A bill from o
   transfer are refused (`use_job`).
 - **A transfer can be undone (RC-124).** Cancelling it mirrors it at the same values, dated the cancellation's day.
   It's refused if the goods are no longer where it put them, or a unit on it has moved since (`goods_moved_on`).
+- **Stock for a franchise is sold, not transferred** (D-053, Sarthak, 1 Jan, RAD-278). A transfer into a `franchisee`
+  place is refused (`sell_to_franchise`), and no new place of that kind is made. One out of it still posts, so stock
+  there can come back. This replaces the setting below.
 - **No approval, except into a franchisee's store when an admin turns it on.** Plan flow 7 asks a reason of a transfer
   and an approval of counts and adjustments only. `stock.franchisee_transfer_approval` (yes or no, **default no**,
   Sarthak, 22 Nov, "Setting, default no"):
@@ -406,10 +417,10 @@ The duplicate-bill check is held by its unique index, not by a lock, so two save
 | Key | What it allows | Default grants |
 |---|---|---|
 | `purchasing:read` | see purchase orders, receipts, bills and returns | admin, owner, stores, accounts |
-| `purchasing:write` | draft, place, change, close short and cancel purchase orders | admin, stores |
+| `purchasing:write` | draft, place, change, close short and cancel purchase orders (with `cost:read`, which Stores no longer hold; D-113, RAD-278) | admin, owner, accounts |
 | `purchasing:approve` | approve a purchase order above its placer's limit, and set the limits (§5) | admin, owner |
 | `inward:write` | record goods that arrived (`inward`, not `receipts`, which are payments: `receipts:print`) | admin, stores |
-| `inward:qc` | inspect and post a receipt; re-inspect rejects (§9) | admin, stores |
+| `inward:qc` | inspect and post a receipt someone else recorded (`same_person`, every role; D-029, RAD-278); re-inspect rejects (§9) | admin, stores |
 | `bills:write` | enter, post and cancel supplier bills | admin, accounts |
 | `bills:approve` | approve a bill over the tolerance | admin, owner |
 | `supplier_returns:write` | return rejects, raise debit notes, undo a return | admin, stores, accounts |

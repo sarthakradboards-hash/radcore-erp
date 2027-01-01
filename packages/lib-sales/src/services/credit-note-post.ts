@@ -106,7 +106,9 @@ async function postNote(ctx: Ctx, id: string): Promise<void> {
   // The lines' figures first: once the note is posted, its lines are fixed (guard_document_line).
   for (const f of figures) {
     await tx.update(creditNoteLines).set({ taxable: f.taxable, gstRate: f.gstRate, gstRateSource: f.gstRateSource, supplyKind: f.supplyKind, hsn: f.hsn,
-      cgst: f.cgst, sgst: f.sgst, igst: f.igst, lineTotal: f.lineTotal, cost: f.cost })
+      cgst: f.cgst, sgst: f.sgst, igst: f.igst, lineTotal: f.lineTotal,
+      // What the goods came back at is their movement's (D-105); a value credit moves none.
+      cost: moved.find((m) => m.direction === 'in' && m.sourceLineId === lineIds.get(f.lineNo))?.value ?? f.cost })
       .where(and(eq(creditNoteLines.creditNoteId, id), eq(creditNoteLines.lineNo, f.lineNo)));
   }
   const entry = await postEntry(ctx, { kind: 'credit_note', businessDate: note.businessDate, source: { table: 'credit_notes', id },
