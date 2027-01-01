@@ -1,7 +1,7 @@
 // D-106 (RAD-278): a manual journal waits for a second person. The Owner's own posts at once; Accounts never approve
 // their own. Dated in 2046-47, a year no other test file opens.
 import { randomUUID } from 'node:crypto';
-import { journalEntryById, manualJournalSpec, openFinancialYear, postManual } from '@radcore/lib-accounts';
+import { journalEntryById, manualJournalSpec, openFinancialYear, ownJournalRequests, postManual } from '@radcore/lib-accounts';
 import type { Money } from '@radcore/lib-common';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -32,10 +32,12 @@ describe.skipIf(!url || !superUrl)('a manual journal waits for a second person (
     return as(people[role]!)((ctx) => postManual(ctx, { businessDate: DAY, reason: 'Made-up charge',
       lines: [{ accountId: dr, debit: m('25.00') }, { accountId: cr, credit: m('25.00') }] }));
   };
-  const approve = async (role: string, journal: string) => {
+  const approve = async (role: string, journal: string, reject?: string) => {
     const { rows: [r] } = await admin.query<{ id: string; version_digest: string }>(
       `select id, version_digest from radcore.approvals where record_id = $1 and decided_at is null`, [journal]);
-    return code(as(people[role]!)((ctx) => decideApproval(ctx, manualJournalSpec, r!.id, { decision: 'approve', versionHash: r!.version_digest })));
+    return code(as(people[role]!)((ctx) => decideApproval(ctx, manualJournalSpec, r!.id, reject === undefined
+      ? { decision: 'approve', versionHash: r!.version_digest }
+      : { decision: 'reject', versionHash: r!.version_digest, reason: reject })));
   };
 
   beforeAll(async () => {
@@ -70,6 +72,17 @@ describe.skipIf(!url || !superUrl)('a manual journal waits for a second person (
 
   it('posts the Owner’s own at once', async () => {
     expect(await ask('owner')).toMatchObject({ status: 'posted', number: expect.stringMatching(/^JV\//) });
+  });
+
+  it('lists your own unposted journals: waiting, then refused with why, and gone once approved', async () => {
+    const [kept, refused] = [await ask('accounts'), await ask('accounts')];
+    const mine = async (role: string) => (await as(people[role]!)((ctx) => ownJournalRequests(ctx))).items
+      .filter((i) => i.id === kept.id || i.id === refused.id).map((i) => [i.id, i.rejection?.reason ?? null]);
+    expect(await mine('accounts')).toEqual([[refused.id, null], [kept.id, null]]);
+    expect(await mine('admin')).toEqual([]);
+    expect(await approve('admin', refused.id, 'Wrong account')).toBe('ok');
+    expect(await approve('admin', kept.id)).toBe('ok');
+    expect(await mine('accounts')).toEqual([[refused.id, 'Wrong account']]);
   });
 
   it('refuses a wrong journal when it is asked, not at approval', async () => {
