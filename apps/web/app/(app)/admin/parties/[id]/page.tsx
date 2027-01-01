@@ -46,7 +46,8 @@ export default function PartyPage() {
   const save = useApiMutation(updateParty, refresh);
   const setCredit = useApiMutation(setPartyCredit, refresh);
   const [dialog, setDialog] = useState<'edit' | 'credit' | 'toggle' | 'merge' | null>(null);
-  const merges = useApiQuery(getPartyMerges, { id }).data;
+  const mergesRead = useApiQuery(getPartyMerges, { id });
+  const merges = mergesRead.data;
   const shut = (open: boolean) => { if (!open) setDialog(null); };
   const p = q.data;
 
@@ -87,13 +88,14 @@ export default function PartyPage() {
           </>
         )}
         // A merged record is switched on only by undoing the merge. A supplier can't be merged.
-        more={[...(mayWrite && merged === null ? [toggle] : []),
+        more={[...(mayWrite && merges !== undefined && merged === null ? [toggle] : []),
           ...(mayManage && merges !== undefined && !p.kinds.includes('supplier') ? [merge] : [])]}
         badge={t(p.active ? 'admin.locations.active' : 'admin.locations.inactive')}
         status={null}
         title={p.name}
         fields={(
           <>
+          {mergesRead.error === null ? null : <Missing level={2} back={null} text={t('admin.parties.merges.failed')} error={mergesRead.error} retry={mergesRead.refetch} />}
           {merged === null ? null : <p>{t('admin.parties.mergedInto')} <Link href={`/admin/parties/${merged.id}`}>{merged.name}</Link></p>}
           <dl className="admin-facts" aria-label={t('admin.parties.facts')}>
             <dt>{t('admin.parties.kinds')}</dt><dd>{kindsText(p.kinds)}</dd>

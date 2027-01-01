@@ -231,6 +231,7 @@ export const masters = {
   'admin.parties.merge.action': 'Merge',
   'admin.parties.merged': '{name} is merged',
   'admin.parties.mergedInto': 'Merged into',
+  'admin.parties.merges.failed': 'Whether this record is merged couldn’t be loaded.',
   'admin.parties.unmerge': 'Undo merge',
   'admin.parties.unmerge.title': 'Undo the merge of {name}?',
   'admin.parties.unmerge.body': 'It stops pointing at the other record and is switched back on.',
