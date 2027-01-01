@@ -3,6 +3,7 @@
 // is refused, or goes unpaid by setting; the nightly accrual is exact and once only; and a stranger decides nothing.
 import { randomUUID } from 'node:crypto';
 import { accrueLeave, accrueMonth } from '../packages/lib-hr/src/index.ts';
+import { weeklyOffs } from '../packages/lib-hr/src/services/time-off.ts';
 import { type Principal } from '@radcore/lib-platform';
 import { runInTransaction } from '@radcore/lib-platform/runtime';
 import { describe, expect, it } from 'vitest';
@@ -217,8 +218,14 @@ describe.skipIf(!url || !superUrl)('attendance', () => {
     const fewer = await ask('2028-04-07', '2028-04-09');
     const none = await ask('2028-04-16', '2028-04-16');
     await off('2028-04-01', 'company');
+    // The approver's list shows today's count, not the ask's.
+    const waiting = await serve(hrPerson.principal, async (call) => (await call('GET', `/hr/leave${q({})}`)).body['items'] as { id: string; halves: number }[]);
+    expect([fewer, none].map((id) => waiting.find((w) => w.id === id)?.halves)).toEqual([4, 0]);
     expect(await approve(fewer)).toEqual({});
     expect(await saved(fewer)).toEqual({ halves: 4, unpaid_halves: 0 });
     expect((await approve(none))['code']).toBe('no_working_days');
+    // If the company's day moved to Monday, theirs would too: asked with it, as attendance, leave and payroll ask.
+    const isOff = await runInTransaction(db, WRITE, { kind: 'system', name: 'test', permissions: [] }, randomUUID(), (ctx) => weeklyOffs(ctx, 'monday', [worker.employee]));
+    expect(['2028-04-30', '2028-05-01'].map((d) => isOff(worker.employee, d))).toEqual([false, true]);
   });
 });

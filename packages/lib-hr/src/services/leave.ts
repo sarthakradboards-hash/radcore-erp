@@ -106,8 +106,13 @@ export async function waiting(ctx: Ctx): Promise<Out<typeof waitingLeave>> {
     .innerJoin(leaveTypes, eq(leaveTypes.id, leaveRequests.typeId)).innerJoin(employees, eq(employees.id, leaveRequests.employeeId))
     .where(eq(leaveRequests.status, 'pending')).orderBy(asc(leaveRequests.fromDay), asc(leaveRequests.id)).limit(500);
   const all = ctx.can('leave:approve');
-  return { items: rows.filter((x) => (all || (me !== undefined && x.boss === me.id)) && x.r.employeeId !== me?.id).map(({ r, type, who }) =>
-    ({ id: r.id, employee: who, type, fromDay: r.fromDay, toDay: r.toDay, half: r.half, halves: r.halves, note: r.note })) };
+  const items = [];
+  for (const { r, type, who } of rows.filter((x) => (all || (me !== undefined && x.boss === me.id)) && x.r.employeeId !== me?.id)) {
+    // The days as approving would count them today, which a holiday or a weekly off may have moved since the ask.
+    const halves = r.half ? 1 : (await workingDays(ctx, r.employeeId, r.fromDay, r.toDay)).length * 2;
+    items.push({ id: r.id, employee: who, type, fromDay: r.fromDay, toDay: r.toDay, half: r.half, halves, note: r.note });
+  }
+  return { items };
 }
 
 /** POST /hr/leave/:id/decision. Approving writes the days taken and the `leave` rows of the register in one save. */
