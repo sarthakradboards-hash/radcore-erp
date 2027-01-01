@@ -273,6 +273,32 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     expect(await costs()).toEqual(['62000.00', '62000.00', '62000.00']);
   });
 
+  // A bill of the accepted alone leaves the reject out, even when its serial sorts first.
+  it('keeps the reject’s share off when only the accepted are billed', async () => {
+    const serials = [2, 3, 1].map((n) => `SC-${n}-${tag()}`);
+    const at = await setup({ stock: {}, ordered: '3', received: { accepted: '2', rejected: '1' }, serials });
+    const costs = async () => (await pool.query<{ cost: string }>('select cost::text from radcore.units where item_id = $1 order by serial_no', [at.itemId]))
+      .rows.map((r) => r.cost);
+    const bill = async (qty: string, total: string) => post(at, (await draft(at, { lines: [goods(at, qty, '63000')], total })).id);
+    await bill('2', '132300');
+    expect(await costs()).toEqual(['62000.00', '63000.00', '63000.00']);
+    await bill('1', '66150');
+    expect(await costs()).toEqual(['63000.00', '63000.00', '63000.00']);
+  });
+
+  it('puts the share on the unit kept when one went back before the bill', async () => {
+    const serials = [1, 2].map((n) => `SG-${n}-${tag()}`);
+    const at = await setup({ stock: {}, ordered: '2', received: { accepted: '2', rejected: '0' }, serials });
+    const batchId = await receivedBatch(at);
+    const { id: back } = await run((ctx) => addReturn(ctx, { supplierId: at.supplierId, businessDate: DATE, locationId: at.places.stores,
+      reason: 'Dented', notes: null, lines: [{ receiptLineId: at.receiptLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }],
+        serials: [serials[0]!] }] }), at.staff);
+    await run((ctx) => postReturn(ctx, { id: back }), at.staff);
+    const { id } = await draft(at, { lines: [goods(at, '1', '63000')], total: '66150' });
+    await post(at, id);
+    expect(await position(at.itemId, at.places.stores)).toEqual({ qty: '1', value: '63000.00' });
+  });
+
   // The unit leaves at what the bill left it worth, not at what it came in at (D-105).
   it('returns a billed unit to the supplier at its cost after the bill', async () => {
     const serials = [1, 2].map((n) => `SR-${n}-${tag()}`);
