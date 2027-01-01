@@ -72,6 +72,24 @@ export async function unitOwners(ctx: Ctx, itemId: string, serials: readonly str
   return new Map(rows.map((r) => [r.key, r.ownership]));
 }
 
+/** For goods coming in: the serial a unit of the item already has that is `serialNo` but for its hyphens, whatever
+ * became of that unit; nothing for one the books hold exactly as typed, whose own refusals apply. `serial_key` keeps
+ * the hyphens (the architect on RAD-278).
+ * shortcut: two receipts saving the two spellings at the same instant both pass; a second unique key if that happens. */
+export async function otherSpellings(ctx: Ctx, named: readonly { itemId: string; serialNo: string }[]):
+  Promise<(itemId: string, serialNo: string) => string | undefined> {
+  if (named.length === 0) return () => undefined;
+  const rows = await stockTx(ctx).select({ itemId: units.itemId, serialNo: units.serialNo, key: units.serialKey }).from(units)
+    // The items' units read once and compared here: a LIKE per serial took seconds on a big sheet.
+    .where(inArray(units.itemId, [...new Set(named.map((u) => u.itemId))]));
+  const exact = new Set(rows.map((r) => `${r.itemId} ${r.key}`));
+  const bare = new Map(rows.map((r) => [`${r.itemId} ${chassisKey(r.serialNo)}`, r.serialNo]));
+  return (itemId, serialNo) => (exact.has(`${itemId} ${serialKey(serialNo)}`) ? undefined : bare.get(`${itemId} ${chassisKey(serialNo)}`));
+}
+
+/** What a person is told of one (D-065). */
+export const spelledOtherwise = (held: string): string => `This item already has ${held}. Type it that way if it’s the same unit.`;
+
 /** The chassis numbers of these units, keyed `itemId:serialKey`; a unit with none is left out (a printout's, D-015). */
 export async function chassisNumbers(ctx: Ctx, named: readonly { itemId: string; serialNo: string }[]): Promise<Map<string, string>> {
   if (named.length === 0) return new Map();

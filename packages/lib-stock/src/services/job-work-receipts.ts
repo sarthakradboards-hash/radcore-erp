@@ -12,7 +12,7 @@ import { AppError, type Ctx, defineSeries, holdSeries, insertOne, listScope, nex
 import { and, asc, eq } from 'drizzle-orm';
 import type { cancelJobWorkReceipt, createJobWorkReceipt, getJobWorkReceipt, listJobWorkReceipts } from '../contract.ts';
 import { holdStock, postStock, type PostedMovement } from '../engine/stock.ts';
-import { serialKey } from '../engine/units.ts';
+import { chassisKey, otherSpellings, serialKey, spelledOtherwise, unitOwners } from '../engine/units.ts';
 import { batchNumbers, itemLabels } from './items.ts';
 import { accountedFor } from './job-work-accounted.ts';
 import { challanOf } from './job-work-challans.ts';
@@ -77,6 +77,33 @@ async function checkReceipt(ctx: Ctx, input: In<typeof createJobWorkReceipt>,
     }
   }
   await checkLines(ctx, input.lines.flatMap((l) => (l.made === null ? [] : [{ itemId: l.made.itemId, qty: l.made.qty }])));
+  await checkMadeSerials(ctx, input.lines);
+}
+
+/** The goods made are new units: none the books hold in stock or sold (the database would refuse it, unworded), and none written
+ * like another of the same receipt or of the books but for its hyphens (D-065). */
+async function checkMadeSerials(ctx: Ctx, lines: In<typeof createJobWorkReceipt>['lines']): Promise<void> {
+  const made = lines.flatMap((l, n) => (l.made?.serials ?? []).map((serialNo, s) => ({ itemId: l.made!.itemId, serialNo, path: [...at(n, 'made'), 'serials', s] })));
+  const spelled = await otherSpellings(ctx, made);
+  const owners = new Map<string, string>();
+  for (const id of new Set(made.map((m) => m.itemId))) {
+    const held = await unitOwners(ctx, id, made.filter((m) => m.itemId === id).map((m) => m.serialNo));
+    for (const [key, owner] of held) owners.set(`${id} ${key}`, owner);
+  }
+  const seen = new Set<string>();
+  for (const { itemId, serialNo, path } of made) {
+    const bare = `${itemId} ${chassisKey(serialNo)}`;
+    if (seen.has(bare)) throw new AppError('serial_twice', 'A serial is named once', [{ path, code: 'serial_twice', message: `${serialNo} is named twice` }]);
+    seen.add(bare);
+    const owner = owners.get(`${itemId} ${serialKey(serialNo)}`);
+    if (owner === 'ours' || owner === 'customer') {
+      const said = (message: string, code: 'serial_in_stock' | 'serial_sold') => [message, [{ path, code, message }]] as const;
+      if (owner === 'ours') throw new AppError('serial_in_stock', ...said(`${serialNo} is already in stock`, 'serial_in_stock'));
+      throw new AppError('serial_sold', ...said(`${serialNo} has been sold: it can’t come in as new goods`, 'serial_sold'));
+    }
+    const as = spelled(itemId, serialNo);
+    if (as !== undefined) throw new AppError('serial_written_differently', spelledOtherwise(as), [{ path, code: 'serial_written_differently', message: spelledOtherwise(as) }]);
+  }
 }
 
 /**
