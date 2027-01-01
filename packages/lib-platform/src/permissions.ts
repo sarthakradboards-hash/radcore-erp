@@ -106,6 +106,8 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'prices:approve', module: 'Prices', label: 'Approve another person’s price list, and set discount limits', secondFactor: true },
   { key: 'sales:read', module: 'Sales', label: 'See quotes, orders, deliveries, delivery returns, invoices and credit notes',
     records: sales('salesQuotes', 'salesOrders', 'deliveries', 'deliveryReturns', 'invoices', 'creditNotes') },
+  // Apart from sales:read (RAD-278, D-112): the counter reads its invoices without the company's sales by month.
+  { key: 'sales:dashboard', module: 'Sales', label: 'See the sales dashboard: sales by month' },
   { key: 'sales:write', module: 'Sales', label: 'Draft and send quotes, and draft, confirm and close orders',
     records: sales('salesQuotes', 'salesOrders') },
   { key: 'deliveries:write', module: 'Sales', label: 'Draft and post deliveries, and take delivered goods back before invoicing',
