@@ -2,7 +2,7 @@ import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { z } from 'zod';
-import { SelectField } from './fields.tsx';
+import { plainAmount, SelectField } from './fields.tsx';
 import { Form, requiredNames } from './form.tsx';
 
 // A pick made in the server's HTML went back to the default when the form took over (e2e-playwright on #549).
@@ -24,4 +24,9 @@ it('stars only the fields an untouched form is refused for', () => {
   const blankToNull = z.string().transform((v) => (v === '' ? null : v));
   const schema = z.object({ name: z.string().min(1), kinds: z.array(z.string()).min(1), gstin: blankToNull, composition: z.boolean(), date: z.iso.date() });
   expect([...requiredNames(schema, { name: '', kinds: [], gstin: '', composition: false, date: '2026-12-30' })].sort()).toEqual(['date', 'kinds', 'name']);
+});
+
+it('takes the commas out of a grouped amount, and leaves any other comma to be refused', () => {
+  expect(['1,00,000.50', '100,000', ' ₹ 1,500 ', '-1,000', '1500.5'].map(plainAmount)).toEqual(['100000.50', '100000', '1500', '-1000', '1500.5']);
+  expect(['1,50', '12,3456', '1.500,00'].map(plainAmount)).toEqual(['1,50', '12,3456', '1.500,00']);
 });

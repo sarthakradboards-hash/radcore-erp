@@ -107,6 +107,14 @@ it('starts an opening invoice’s note from the lines with something left, and n
   expect(openingLeft({ ...doc, type: 'bill' } as never)).toEqual([]);
 });
 
+it('refuses a line for nothing, by value or by quantity', () => {
+  const sent = (kind: string, lines: object[]) => createCreditNote.input.safeParse({ invoiceId: id(1), kind, businessDate: '2026-11-20',
+    reason: 'Returned', locationId: kind === 'goods' ? id(9) : null, refund: null, lines }).error?.issues.map((i) => i.path);
+  expect(sent('value', [{ invoiceLineId: id(2), taxable: '0.00' }])).toEqual([['lines', 0, 'taxable']]);
+  expect(sent('goods', [{ invoiceLineId: id(2), qty: '0', batches: [] }])).toEqual([['lines', 0, 'qty']]);
+  expect(sent('value', [{ invoiceLineId: id(2), taxable: '0.01' }])).toBeUndefined();
+});
+
 it('words every refusal a new credit note declares that isn’t the job page’s own', () => {
   // use_job is for goods back on a job's invoice: the server's words say which job.
   expect((createCreditNote.errors ?? []).filter((c) => c !== 'use_job' && CREDIT_MESSAGES[c] === undefined)).toEqual([]);
