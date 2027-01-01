@@ -5,7 +5,7 @@
 // Equity the difference, and the books check finds nothing wrong. In a database of its own (RAD-79's freshDatabase):
 // its cut-over date and its commits are this file's alone. One test, in order, since each phase is the next's state.
 import { randomUUID } from 'node:crypto';
-import { moveLockForward, openFinancialYear } from '@radcore/lib-accounts';
+import { moveLockForward, openFinancialYear, periodState } from '@radcore/lib-accounts';
 import { decideApproval, defineImport, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { checkBooks } from '@radcore/lib-service';
@@ -166,7 +166,7 @@ describe.skipIf(!adminUrl)('the Vyapar account balances step', { timeout: 120_00
     // The books check finds nothing wrong (auditor-2 on #553).
     expect((await as(system, (ctx) => checkBooks(ctx, {}))).problems).toEqual([]);
     // An ordinary period lock is not the close: what's posted still says so, and a step not yet done says the books are locked.
-    await as(system, (ctx) => moveLockForward(ctx, { through: '2026-11-30', reason: 'Month end' }));
+    await as(system, async (ctx) => moveLockForward(ctx, { through: '2026-11-30', was: (await periodState(ctx)).lockedThrough, reason: 'Month end' }));
     expect(await code(start(importer, await upload(HEADER), false))).toBe('opening_posted');
     const [startStock] = defineImport(vyaparOpeningStock);
     expect(await code(as(importer, async (ctx) => startStock?.service(ctx, { fileId: await upload(HEADER), commit: false }, { before: undefined }))))

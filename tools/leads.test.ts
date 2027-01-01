@@ -3,7 +3,7 @@
 // the follow-up forward; an outsider's words are kept as written, apart from staff's notes; a lead is seen only within
 // the person's scope. Each test makes its own people and numbers.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { captureEnquiry, leadById } from '@radcore/lib-crm';
+import { captureEnquiry, leadById, leadLists } from '@radcore/lib-crm';
 import { myNotificationsPage, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
@@ -79,6 +79,24 @@ describe.skipIf(!url || !superUrl)('lead capture', { timeout: 30_000 }, () => {
     await as(sales(ashaId), (ctx) => captureEnquiry(ctx, { phone, source: 'manual', receivedAt: at('2033-03-25') }));
     expect((await lead(sales(ashaId), first.id ?? '')).followUpOn).toBe('2033-03-20');
     expect(await inbox(sales(ashaId))).toHaveLength(1);
+  });
+
+  it('keeps the model wanted, which a repeat replaces only for someone who may open the lead (D-010)', async () => {
+    const [asha, ravi] = [sales(await person()), sales(await person())];
+    const phone = mobile();
+    const take = (p: Principal, modelWanted?: string) => as(p, (ctx) => captureEnquiry(ctx, { phone, source: 'manual', ...(modelWanted === undefined ? {} : { modelWanted }) }));
+    const id = (await take(asha, 'Swift 24')).id ?? '';
+    const now = async () => (await lead(asha, id)).modelWanted;
+    await take(ravi, 'Trail 27');
+    await take(asha);
+    expect(await now()).toBe('Swift 24');
+    await take(asha, 'City 26');
+    expect(await now()).toBe('City 26');
+    // The picker offers the sources an admin added, not a door's own, nor one switched off.
+    const name = `Expo ${letters()}`;
+    await owner("insert into radcore.lead_sources (name, channel, active) values ($1, 'walk_in', true), ($2, 'walk_in', false)", [name, `${name} old`]);
+    const picks = (await as(asha, (ctx) => leadLists(ctx))).sources;
+    expect(picks.filter((x) => x.name.startsWith(name) || x.name === 'Walk-in')).toEqual([{ id: expect.any(String), name, channel: 'walk_in' }]);
   });
 
   it('tells someone whose enquiry joins a lead they may not open only that it was a repeat (the architect on RAD-106)', async () => {

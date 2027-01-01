@@ -112,6 +112,8 @@ export const leads = radcoreTable('leads', {
   /** A repeat moves it, which locks the lead's row while the enquiry is saved. */
   lastEnquiryAt: timestamp({ withTimezone: true, mode: 'string' }).notNull(),
   notes: boundedText({ max: 2000 }),
+  /** The model or product they want, as staff heard it: free text, as it often isn't an item yet (D-010). */
+  modelWanted: boundedText({ max: 120 }),
   stage: text().notNull().default('new'),
   lostReasonId: uuid().references(() => leadLostReasons.id, { onDelete: 'restrict' }),
   value: money(),

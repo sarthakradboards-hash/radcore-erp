@@ -438,6 +438,7 @@ test('the books are locked through the month, and an entry dated in it is refuse
   await field(forward, 'Lock through').fill(LAST);
   await field(forward, 'Reason').fill('E2E: the month is filed and closed');
   await btn(forward, 'Lock the books').click();
+  await dialog(page).getByRole('button', { name: 'Lock the books' }).click();
   await said(page, `The books are locked through ${formatDate(LAST)}`);
   await expect(main(page)).toContainText(formatDate(LAST));
   await checkScreen(page, 'the period lock');
