@@ -32,6 +32,10 @@ const noteIn = z.object({
   // Goods from before the move come back by a stock adjustment (the architect on RAD-166).
   if (opening && n.kind !== 'value') c.addIssue({ code: 'custom', path: ['kind'], message: 'An opening invoice is credited by value: bring goods back with a stock adjustment' });
   for (const [i, l] of n.lines.entries()) {
+    // A note for nothing would still take a CN number that goes into the GST return.
+    for (const at of ['taxable', 'qty'] as const) {
+      if (/^0*\.?0*$/.test(l[at] ?? '-')) c.addIssue({ code: 'custom', path: ['lines', i, at], message: 'Enter more than 0, or leave it empty' });
+    }
     const named = opening ? l.openingInvoiceLineId !== undefined && l.itemId !== undefined && l.invoiceLineId === undefined
       : l.invoiceLineId !== undefined && l.openingInvoiceLineId === undefined && l.itemId === undefined;
     if (!named) c.addIssue({ code: 'custom', path: ['lines', i], message: opening ? 'Name the opening invoice’s line and an item' : 'Name the invoice’s line' });

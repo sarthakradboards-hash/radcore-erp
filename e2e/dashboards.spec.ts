@@ -34,6 +34,8 @@ async function get<T>(api: APIRequestContext, path: string, input: unknown): Pro
 }
 const tile = (page: Page, label: string) => page.locator('.dash-kpi').filter({ has: page.getByText(label, { exact: true }) });
 const figure = (page: Page, label: string) => tile(page, label).locator('.dash-kpi-value');
+// A sales tile's figure is net of credit notes; the link under it is the invoiced amount, which the invoice list adds up to.
+const invoiced = (label: string) => (page: Page) => tile(page, label).getByRole('link', { name: /^Invoiced / });
 
 test.beforeAll(async ({ baseURL }) => {
   await seedRole('dash_owner', 'E2E dashboards, owner', ['session:read', 'reports:read', 'payments:read', 'payments:write', 'cost:read', 'locations:read',
@@ -90,19 +92,19 @@ test('the owner sees every tile, and each is the report’s own figure', async (
 test('the sales dashboard is the invoice list’s own sums, and a seller sees only their own', async ({ page, baseURL }) => {
   await signedIn(page, baseURL!, owner);
   const api = await apiSession(baseURL!, owner.email);
-  const seen = await get<{ total: string; count: number }>(api, '/sales/dashboard', { dates: { from: monthStart, to: today } });
+  const seen = await get<{ total: string; credited: string; count: number }>(api, '/sales/dashboard', { dates: { from: monthStart, to: today } });
   await api.dispose();
   expect(seen.count).toBeGreaterThanOrEqual(2);
   await page.goto('/dashboard/sales');
   const month = new Intl.DateTimeFormat('en-IN', { month: 'short', timeZone: 'UTC' }).format(new Date(`${monthStart}T00:00:00Z`));
-  await expect.poll(async () => num(await figure(page, `Invoiced, ${month}`).textContent())).toBe(num(seen.total));
+  await expect.poll(async () => num(await invoiced(`Sales, ${month}`)(page).textContent())).toBe(num(seen.total));
   await expect(page.getByRole('table', { name: 'Invoices by payment status' })).toBeAttached();
   await expect(page.getByText('Stock value')).toHaveCount(0);
 
   // The seller's role sees only the invoices they own: none of the month's, so none of its money.
   await signedIn(page, baseURL!, seller);
   await page.goto('/dashboard/sales');
-  await expect(figure(page, `Invoiced, ${month}`)).toHaveText(/0\.00$/);
+  await expect(figure(page, `Sales, ${month}`)).toHaveText(/0\.00$/);
   await expect(page.getByText(/0 invoices/).first()).toBeVisible();
   await expect(page.getByRole('link', { name: 'Accounts' })).toHaveCount(0);
   await page.goto('/dashboard');
@@ -252,8 +254,8 @@ test('each linked figure opens a list that adds up to it', async ({ page, baseUR
   await opens(page, '/dashboard', linked('To pay'), after('Owed'));
   await opens(page, '/dashboard', linked('Stock value'), valuation);
   await opens(page, '/dashboard', linked('Open service jobs'), rowsOf('Jobs'));
-  await opens(page, '/dashboard/sales', linked(`Invoiced, ${month}`), (p) => foot(p, 'Invoice total'));
-  await opens(page, '/dashboard/sales', linked('Invoiced, last 6 months'), (p) => foot(p, 'Invoice total'));
+  await opens(page, '/dashboard/sales', invoiced(`Sales, ${month}`), (p) => foot(p, 'Invoice total'));
+  await opens(page, '/dashboard/sales', invoiced('Sales, last 6 months'), (p) => foot(p, 'Invoice total'));
   await opens(page, '/dashboard/sales', linked('Draft invoices'), rowsOf('Invoices'));
   await opens(page, '/dashboard/sales', (p) => tile(p, 'Draft invoices').getByRole('link', { name: /draft deliver/ }), rowsOf('Deliveries'));
   await opens(page, '/dashboard/accounts', linked(`Income, ${month}`), total('Income'));
