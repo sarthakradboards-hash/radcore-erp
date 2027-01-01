@@ -18,6 +18,7 @@ import { createApp, listen } from '../apps/api/src/app.ts';
 import printRoutes from '../apps/api/src/routes/print.ts';
 import stockRoutes from '../apps/api/src/routes/stock.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { renameItem } from './rename-item.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -112,6 +113,9 @@ describe.skipIf(!url || !superUrl)('job work', () => {
     // Everything it sent is accounted for, so the challan is closed.
     const c = await run((ctx) => getChallanById(ctx, { id: sent.id }));
     expect([c.open, c.lines[0]?.left, c.lines[0]?.used, c.lines[0]?.lost]).toEqual([false, '0.000', '3.000', '1.000']);
+    // D-066: the posted challan keeps the name the goods went out under.
+    await run((ctx) => renameItem(ctx, c.lines[0]?.itemId ?? ''));
+    expect((await run((ctx) => getChallanById(ctx, { id: sent.id }))).lines[0]?.name).toBe(c.lines[0]?.name);
   });
 
   // auditor-2's MUST on #381: goods made into negative stock revalue, which the engine posts as its own entry, so the
