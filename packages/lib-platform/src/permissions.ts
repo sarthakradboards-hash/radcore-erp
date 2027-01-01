@@ -111,6 +111,8 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'sales:dashboard', module: 'Sales', label: 'See the sales dashboard: sales by month' },
   { key: 'sales:write', module: 'Sales', label: 'Draft and send quotes, and draft, confirm and close orders',
     records: sales('salesQuotes', 'salesOrders') },
+  { key: 'agents:read', module: 'Sales', label: 'See agents and their commission rates' },
+  { key: 'agents:write', module: 'Sales', label: 'Add agents and set their rates' },
   { key: 'deliveries:write', module: 'Sales', label: 'Draft and post deliveries, and take delivered goods back before invoicing',
     records: sales('deliveries', 'deliveryReturns') },
   // Cancelling a posted delivery or return mirrors its stock and books (RAD-114, the architect's ruling): its own key.
