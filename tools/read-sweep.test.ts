@@ -218,8 +218,11 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const sold = await run(async (ctx) => {
         const { id } = await addInvoice(ctx, { partyId: d1.partyId, businessDate: DATE, notes: null,
           lines: [{ deliveryLineId: d1.deliveryLineId, qty: q('1') }] });
-        await postInvoiceNow(ctx, { id });
-        return { id, lineId: (await getInvoiceById(ctx, { id })).lines[0]?.id ?? '', orderId: (await getDeliveryById(ctx, { id: d1.deliveryId })).orderId };
+        return { id, orderId: (await getDeliveryById(ctx, { id: d1.deliveryId })).orderId };
+      }).then(async ({ id, orderId }) => {
+        // Dated in the past, which a person who isn't the Owner can't post (D-089).
+        await runAs({ kind: 'system', name: 'test', permissions: who.permissions })((ctx) => postInvoiceNow(ctx, { id }));
+        return { id, orderId, lineId: (await run((ctx) => getInvoiceById(ctx, { id }))).lines[0]?.id ?? '' };
       });
       add(['GET /sales/invoices/:id', 'GET /sales/invoices/:id/pdf', 'GET /sales/invoices/:id/links'], sold.id);
       add(['GET /sales/orders/:id'], sold.orderId);
@@ -647,12 +650,14 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       'GET /bank/accounts/:id/reconciliation': { asAt: DATE },
       'GET /reports/profit-and-loss': { from: DATE, to: DATE },
       'GET /reports/hsn-summary': { from: DATE, to: DATE },
+      'GET /reports/purchase-register': { from: DATE, to: DATE },
       'GET /reports/ledger': { filter: { accountId: ids['GET /bank/accounts/:id/reconciliation']?.[0] ?? '', from: DATE, to: DATE }, limit: 50 },
       'GET /reports/party-ledger': { filter: { partyId: party, from: DATE, to: DATE }, limit: 50 },
       'GET /stock/movements': { filter: { itemId: ids['GET /stock/movements']?.[0] ?? '' }, limit: 50 },
       'GET /reports/day-book': { filter: { from: DATE, to: DATE }, limit: 50 },
       'GET /reports/profit-by-bill': { filter: { from: DATE, to: DATE }, limit: 50 },
       'GET /reports/profit-by-customer': { filter: { from: DATE, to: DATE }, limit: 50 },
+      'GET /reports/sales-by': { by: 'product', from: DATE, to: DATE },
       'GET /reports/cash-book': { filter: { accountId: ids['GET /bank/accounts/:id/reconciliation']?.[0] ?? '', from: DATE, to: DATE }, limit: 50 },
       // Today's ageing: a past day is refused (ageing_in_past).
       'GET /reports/ageing': { filter: { side: 'receivable' }, limit: 50 },

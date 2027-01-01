@@ -6,12 +6,12 @@
 import { recordPayment, systemAccountId } from '@radcore/lib-accounts';
 import { unitPriceString } from '@radcore/lib-common';
 import { decideApproval, listPendingApprovals, showApproval, type Ctx } from '@radcore/lib-platform';
-import { addInvoice, askDeliveryOverride, askInvoiceOverride, askOrderOverride, confirmOrderNow, deliveryOverride, getDeliveryById, invoiceOverride, orderOverride } from '@radcore/lib-sales';
+import { addInvoice, askDeliveryOverride, askInvoiceOverride, askOrderOverride, changeInvoice, postInvoiceNow, confirmOrderNow, deliveryOverride, getDeliveryById, invoiceOverride, orderOverride } from '@radcore/lib-sales';
 import { describe, expect, it } from 'vitest';
 import { url, superUrl, DATE, LOW, HIGH, q, m, approvalWorld } from './approval-world.ts';
 
 describe.skipIf(!url || !superUrl)('a credit override holds for its figure', () => {
-  const { su, run, failure, setup, limit, order, draftDelivery, delivered, grow, postDelivery, postInvoice } = approvalWorld('override-after');
+  const { su, run, failure, setup, limit, order, draftDelivery, delivered, grow, postDelivery, postInvoice, newUser } = approvalWorld('override-after');
   type At = Awaited<ReturnType<typeof setup>>;
   const approved = async (at: At, ask: (ctx: Ctx, i: { id: string }) => Promise<{ id: string; versionHash: string }>,
     spec: Parameters<typeof decideApproval>[1], id: string) => {
@@ -57,6 +57,36 @@ describe.skipIf(!url || !superUrl)('a credit override holds for its figure', () 
     await approved(i, askInvoiceOverride, invoiceOverride, invoiceId);
     await grow(i);
     expect(await postInvoice(i, invoiceId)).toBe('version_changed');
+  });
+
+  it('posts on an approval asked on the invoice’s date for someone who isn’t the Owner, until the draft is edited (D-089)', async () => {
+    const asked = async () => {
+      const at = await setup(HIGH);
+      const sent = await delivered(at, '2', LOW);
+      const draft = await run(async (ctx) => {
+        const deliveryLineId = (await getDeliveryById(ctx, { id: sent.deliveryId })).lines[0]?.id ?? '';
+        return { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId, qty: q('2'), rate: unitPriceString().parse('50') }] };
+      }, at.maker);
+      const { id } = await run((ctx) => addInvoice(ctx, draft), at.maker);
+      await approved(at, askInvoiceOverride, invoiceOverride, id);
+      // As though it was asked on the invoice's own date.
+      const c = await su.connect();
+      try {
+        // Past stamp_who_when, which keeps created_at as it was written.
+        await c.query("begin; select set_config('app.principal', 'system:test', true); set local session_replication_role = replica");
+        await c.query('update radcore.approvals set created_at = $2 where record_id = $1', [id, `${DATE}T06:00:00Z`]);
+        await c.query('commit');
+      } finally {
+        c.release();
+      }
+      const clerk = await newUser(['sales:read', 'sales:write', 'invoices:write']);
+      return { id, draft, clerk };
+    };
+    const post = (x: Awaited<ReturnType<typeof asked>>) => failure(run((ctx) => postInvoiceNow(ctx, { id: x.id }), x.clerk));
+    expect(await post(await asked())).toBe('ok');
+    const edited = await asked();
+    await run((ctx) => changeInvoice(ctx, { id: edited.id, ...edited.draft, notes: 'Changed' }), edited.clerk);
+    expect(await post(edited)).toBe('backdate_owner_only');
   });
 
   it('says who and how much a waiting override is about, and the over-limit figure only with receivables:read (RAD-272)', async () => {

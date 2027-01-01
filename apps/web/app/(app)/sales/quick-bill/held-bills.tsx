@@ -17,6 +17,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
 import type { Sold } from './quick-bill-done.tsx';
 import { QUICK_BILL_MESSAGES } from './shared.ts';
+import { InvoiceDate } from '../invoice-date.tsx';
 
 type Held = z.output<typeof listHeldQuickBills.output>['items'][number];
 
@@ -44,7 +45,7 @@ function Complete({ held, onClose, onDone }: { held: Held; onClose: () => void; 
         onClose();
         onDone(sold);
       }}>
-      <TextField name="businessDate" label={t('sales.held.complete.date')} type="date" />
+      <InvoiceDate label={t('sales.held.complete.date')} />
       {cards.map((_, i) => <TextField key={i} name={`codes.${i}`} label={t('sales.held.complete.code', { n: String(i + 1) })} autoComplete="off" />)}
     </FormDialog>
   );

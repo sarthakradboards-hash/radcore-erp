@@ -4,36 +4,40 @@
 // (tools/test-database.ts) and never rewrites it. Every note is approved by someone else, whose decision runs in that same transaction as
 // them (actingAs): the request is the maker's, the approval the approver's, as two requests would be.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   addParty, allocatePayment, applyCredit, cashLimitSpec, JOURNAL_SERIES, journalEntryById, journalPage, openFinancialYear, paidOf, PAYMENT_SERIES,
   recordPayment, reverseCreditApplication, setCreditTerms,
 } from '@radcore/lib-accounts';
-import { moneyString, percentString, quantityString, sightOf, unitPriceString } from '@radcore/lib-common';
+import { dec, moneyString, percentString, quantityString, sightOf, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, principalId, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, cancelCreditNoteNow, listCreditNotesPage, listInvoicesPage, cancelInvoiceNow, confirmOrderNow, CREDIT_NOTE_SERIES,
-  creditNoteApprovalSpec, dropCreditNote, getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, postDeliveryNow, postInvoiceNow, salesDashboard,
+  creditNoteApprovalSpec, dropCreditNote, getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, postDeliveryNow, postInvoiceNow, salesBy, salesDashboard, salesExports,
 } from '@radcore/lib-sales';
 import { getSalesDashboard } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { rawOf } from '../packages/db/src/tx.ts';
 import { mayUse } from '../packages/lib-platform/src/scope.ts';
 import { takeBooksTurn, turnsHeldBy } from './books-turn.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 import { renameItem } from './rename-item.ts';
+import { owners } from './owner-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 // A fixed past day, so no test reads the run date (RC-156); the services bound dates by the real one.
 const DATE = '2026-11-15';
-const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'invoices:cancel', 'credit_notes:write', 'credit_notes:cancel',
+const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'invoices:cancel', 'credit_notes:write', 'credit_notes:cancel', 'reports:read',
   'parties:write', 'parties:manage', 'items:write', 'locations:write', 'cost:read', 'gst:write', 'journal:read', 'company:write',
   'payments:write', 'prices:approve'];
 const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: KEYS };
@@ -56,6 +60,7 @@ const rows = async <T>(ctx: Ctx, query: ReturnType<typeof sql>) => ((await rawOf
 describe.skipIf(!url || !superUrl)('credit notes', () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
   const su = new pg.Pool({ connectionString: superUrl, max: 2 });
+  beforeAll(() => owners(su, staff));
   const db = createDatabase(pool);
   afterAll(async () => {
     await pool.end();
@@ -267,6 +272,33 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       late: [true, ['Sales 1000.00 0.00', 'GST Borne on Late Credit Notes 50.00 0.00', 'Debtors 0.00 1050.00']] });
   });
 
+  // D-094: the sales report is net of credit notes, its cost the lines' own; by payment it's what came in, less refunds.
+  it('reports sales by product and store net of a credit note, and money received by account', async () => {
+    const at = await setup({ stock: '10', stockRate: '800', rate: '1000', sold: '3' });
+    const approver = await approverWith(['credit_notes:approve']);
+    const out = await inBooks(async (ctx) => {
+      const cash = (await rows<{ id: string }>(ctx, sql`select id from radcore.accounts where system_key = 'cash'`))[0]?.id ?? '';
+      const cut = async (by: 'product' | 'store' | 'channel' | 'payment', key: string) =>
+        (await salesBy(ctx, { by, from: DATE, to: DATE })).rows.find((r) => r.key === key);
+      const before = (await cut('payment', cash))?.amount ?? '0';
+      const inv = await invoice(ctx, at);
+      await approve(ctx, (await goodsBack(ctx, at, inv, '1')).id, approver);
+      await recordPayment(ctx, { kind: 'receipt', partyId: at.partyId, businessDate: DATE, amount: m('500'), accountId: cash });
+      const file = join(tmpdir(), `sales-${randomUUID()}.csv`);
+      await salesExports[0]?.write(ctx, { by: 'store', from: DATE, to: DATE }, file, 1000, 100);
+      return { file: await readFile(file, 'utf8'), product: await cut('product', at.itemId), store: await cut('store', at.placeId), channel: await cut('channel', 'in_store'),
+        received: dec((await cut('payment', cash))?.amount ?? '0').minus(dec(before)).toString() };
+    });
+    expect(out.file).toMatch(/Name,Quantity,Amount,Cost,Profit[\s\S]*,2000\.00,[\s\S]*Total,/);
+    const ownOnly: Principal = { kind: 'user', userId: randomUUID(), permissions: ['sales:read'] };
+    expect(await failure(run((ctx) => salesBy(ctx, { by: 'product', from: DATE, to: DATE }), ownOnly))).toBe('forbidden');
+    expect(out.product?.name).toContain('Scooter (');
+    expect(out.product).toMatchObject({ qty: '2', amount: '2000.00', cost: '1600.00', profit: '400.00' });
+    expect(out.store).toMatchObject({ qty: null, amount: '2000.00', cost: '1600.00', profit: '400.00' });
+    expect(out.channel?.name).toBe('In store');
+    expect(out.received).toBe('500');
+  });
+
   // F26, RC-126: one pad of three back at the counter, its share of what they went out at; the note's lines come to
   // 407.10 and its total to 407.00, the round-off a credit. The invoice was paid in cash, so nothing applies, and the
   // refund drafted with the note is paid in the same save: Dr Debtors, Cr Cash, the customer's balance 0.00. A refund
@@ -277,6 +309,8 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
     const out = await inBooks(async (ctx) => {
       const inv = await invoice(ctx, at);
       const cash = (await rows<{ id: string }>(ctx, sql`select id from radcore.accounts where system_key = 'cash'`))[0]?.id ?? '';
+      const inCash = async () => dec((await salesBy(ctx, { by: 'payment', from: DATE, to: DATE })).rows.find((r) => r.key === cash)?.amount ?? '0');
+      const had = await inCash();
       // The RAD-114 note: while the invoice is unpaid, the note settles it and nothing is left to refund, said at draft.
       const unpaid = await goodsBack(ctx, at, inv, '1', { refund: { amount: '1', accountId: cash } }).then(() => 'ok',
         (e: unknown) => (e instanceof AppError ? `${e.code} ${e.issues[0]?.message ?? ''}` : String(e)));
@@ -302,10 +336,12 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       await rawOf(ctx.tx).execute(sql`set transaction read only`);
       const shown = await getCreditNoteById(ctx, { id: next.id });
       const readOnly = [shown.approval, shown.total, (await creditNoteApprovalSpec.version(ctx, next.id, { forUpdate: false }))?.amounts?.total];
-      return { unpaid, notMoney, tooMuch, note: [note.taxable, note.cgst, note.roundOff, note.total], entry: await entryOf(ctx, id, DATE), readOnly,
+      const received = (await inCash()).minus(had).toString();
+      return { received, unpaid, notMoney, tooMuch, note: [note.taxable, note.cgst, note.roundOff, note.total], entry: await entryOf(ctx, id, DATE), readOnly,
         paid: (await paidOf(ctx, 'invoices', [inv.id])).get(inv.id)?.credited, refund: refund?.status, paidOut, balance: balance?.balance };
     });
-    expect(out).toEqual({ unpaid: 'exceeds_credit 0.00 is left to refund', notMoney: 'not_money_account', tooMuch: 'exceeds_credit', note: ['345.00', '31.05', '-0.10', '407.00'],
+    // The sales report by payment: 1,221.00 received, 407.00 of it refunded.
+    expect(out).toEqual({ received: '814', unpaid: 'exceeds_credit 0.00 is left to refund', notMoney: 'not_money_account', tooMuch: 'exceeds_credit', note: ['345.00', '31.05', '-0.10', '407.00'],
       entry: ['Sales 345.00 0.00', 'Output CGST 31.05 0.00', 'Output SGST 31.05 0.00', 'Debtors 0.00 407.00', 'Round Off 0.00 0.10',
         'Stock in Hand 200.00 0.00', 'Cost of Goods Sold 0.00 200.00'], paid: '0.00', refund: 'posted',
       paidOut: ['Debtors 407.00 0.00', 'Cash 0.00 407.00'], balance: '0.00', readOnly: ['pending', '407.00', '407.00'] });

@@ -22,7 +22,7 @@ export {
 } from './auth/sessions.ts';
 export { requestPasswordReset } from './auth/reset-email.ts';
 export {
-  aboutEach, awaitingApproval, awaitingAsIs, readableIds, decideApproval, defineApproval, listPendingApprovals, rejectionOf, requestApproval, showApproval, versionHash,
+  aboutEach, approvedAskedOn, awaitingApproval, awaitingAsIs, readableIds, decideApproval, defineApproval, listPendingApprovals, rejectionOf, requestApproval, showApproval, versionHash,
   withdrawPending,
   type ApprovalSpec,
   type ApprovalVersion, type Decision,

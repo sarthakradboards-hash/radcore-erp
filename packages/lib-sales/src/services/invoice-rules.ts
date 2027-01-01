@@ -19,17 +19,21 @@ export function needsBuyerDetails(t: { total: DecimalInput; taxable: DecimalInpu
 
 /** An invoice's date against the deliveries it bills (ADR-007 §4): not before any of them (`date_before_source`), and
  * at most `lagDays` after the earliest (`invoice_too_late`), so an old challan can't slip through on a new invoice. */
-export function checkInvoiceDate(date: string, deliveryDates: readonly string[], lagDays: number): void {
+export function checkInvoiceDate(date: string, deliveryDates: readonly string[], lagDays: number, owner = false): void {
   const sorted = deliveryDates.toSorted();
   const earliest = sorted[0];
   const latest = sorted.at(-1) ?? date;
+  const tooLate = (said: string) => new AppError('invoice_too_late', said, [{ path: ['businessDate'], code: 'too_late', message: said }]);
+  // No date fits deliveries further apart than the lag, not even the Owner's.
+  if (earliest !== undefined && latest > addDays(earliest, lagDays)) throw tooLate('These deliveries left on different days. Invoice each day’s on its own.');
   if (date < latest) {
     throw new AppError('date_before_source', 'An invoice can’t be dated before a delivery it bills',
       [{ path: ['businessDate'], code: 'before_source', message: `A delivery on it is dated ${formatDate(latest)}` }]);
   }
   if (earliest !== undefined && date > addDays(earliest, lagDays)) {
-    throw new AppError('invoice_too_late', 'This invoice is too long after the goods left',
-      [{ path: ['businessDate'], code: 'too_late', message: `Its earliest delivery is dated ${formatDate(earliest)}: invoice it by ${formatDate(addDays(earliest, lagDays))}` }]);
+    const left = formatDate(latest);
+    throw tooLate(owner ? `These goods left on ${left}. Change the invoice date to ${left} to post it.`
+      : `These goods left on ${left}, so the invoice must carry that date, and only the Owner can date it back. Save it as a draft and ask the Owner to post it.`);
   }
 }
 
