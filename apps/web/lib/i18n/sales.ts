@@ -19,6 +19,7 @@ export const sales = {
   'sales.notes': 'Notes',
   'sales.agent': 'Agent',
   'sales.agent.none': 'No agent',
+  'sales.agent.asOrder': 'As on the order',
   'sales.invoice.otherInfo': 'Other info',
   'sales.noNotes': 'No notes',
   'sales.number': 'Number',

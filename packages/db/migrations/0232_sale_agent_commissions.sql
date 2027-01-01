@@ -12,7 +12,7 @@ SELECT radcore.audit_attach('sales_orders', keep => array['number', 'party_id', 
 SELECT radcore.audit_attach('invoices',
   keep => array['status', 'number', 'party_id', 'agent_id', 'owner', 'price_list_id', 'business_date', 'due_date', 'notes', 'ship_to_name', 'ship_to_state_code', 'issuer_legal_name',
     'issuer_gstin', 'issuer_address_line1', 'issuer_address_line2', 'issuer_city', 'issuer_pincode', 'issuer_state_code', 'buyer_name',
-    'buyer_gstin', 'buyer_state_code', 'place_of_supply', 'ecommerce_gstin', 'taxable', 'cgst', 'sgst', 'igst', 'cess', 'round_off', 'total',
+    'buyer_gstin', 'buyer_state_code', 'place_of_supply', 'ecommerce_gstin', 'to_franchise', 'taxable', 'cgst', 'sgst', 'igst', 'cess', 'round_off', 'total',
     'override_version', 'override_after', 'posted_entry_id', 'cancelled_at', 'cancelled_by', 'cancel_reason', 'cancel_entry_id',
     'irn', 'irn_ack_number', 'irn_ack_date', 'irn_qr', 'irn_cancelled_at'],
   redact => array['ship_to_address', 'buyer_address_line1', 'buyer_address_line2', 'buyer_city', 'buyer_pincode']);

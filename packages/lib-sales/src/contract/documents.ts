@@ -185,7 +185,7 @@ export const createOrder = sessionContract('POST', '/sales/orders', 'sales:write
  * override (`change_over_checks`): only a draft gets one. */
 export const updateOrder = sessionContract('PUT', '/sales/orders/:id', 'sales:write', {
   // `version`: the one `getOrder` answered, which the screen sends so a stale save is refused (RAD-278).
-  input: orderIn.extend({ id: idString(), version: momentString().optional() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'change_over_checks', 'no_gst_rate', 'order_delivered', 'company_profile_incomplete', 'version_changed',
+  input: orderIn.extend({ id: idString(), version: momentString().optional() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'change_over_checks', 'no_gst_rate', 'order_delivered', 'company_profile_incomplete', 'version_changed', 'party_fixed', 'line_named',
     'period_locked', 'month_filed', 'year_not_open', 'booking_live', 'counter_customer_only', 'quick_bill_held', 'not_an_agent'],
 });
 /** A draft order, thrown away. */

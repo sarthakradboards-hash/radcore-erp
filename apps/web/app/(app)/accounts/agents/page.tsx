@@ -3,7 +3,7 @@
 // under agents:read; added, changed and switched off or on under agents:write.
 import { findParties } from '@radcore/lib-accounts/contract';
 import { formatMoney } from '@radcore/lib-common';
-import { listAgents, saveAgent } from '@radcore/lib-sales/contract';
+import { listAgentNames, listAgents, saveAgent } from '@radcore/lib-sales/contract';
 import { useState } from 'react';
 import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -21,7 +21,7 @@ import { Commissions } from './commissions.tsx';
 
 type Agent = z.output<typeof listAgents.output>['items'][number];
 
-const refresh = [listAgents];
+const refresh = [listAgents, listAgentNames];
 const MESSAGES = { version_changed: t('books.agents.err.version_changed') };
 const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
 const earns = (a: Agent) => (a.basis === 'percent' ? t('books.agents.percent', { figure: asWritten(a.figure) })
