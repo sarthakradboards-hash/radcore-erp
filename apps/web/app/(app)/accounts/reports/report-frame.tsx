@@ -11,7 +11,7 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { keepWhole } from '../../../../components/ui/table/keep-whole.tsx';
-import '../../../../components/ui/table/table.css';
+import { StackBox } from '../../../../components/ui/table/table.tsx';
 import { t } from '../../../../lib/i18n/index.ts';
 import { askedDates } from './asked-dates.ts';
 
@@ -63,7 +63,7 @@ export function Loaded<T>({ q, children }: {
   // Try again goes away while the report loads, so focus first moves to this box, which stays (e2e-playwright on #502).
   const box = useRef<HTMLDivElement>(null);
   return (
-    <div ref={box} role="group" aria-label={t('reports.results')} tabIndex={-1}>
+    <div ref={box} className="report-results" role="group" aria-label={t('reports.results')} tabIndex={-1}>
       {q.error !== null ? (
         <FailedNote error={q.error} retry={() => { box.current?.focus(); void q.refetch(); }} />
       ) : q.data === undefined ? <p>{t('loading')}</p> : children(q.data)}
@@ -79,9 +79,9 @@ export function ReportTable({ caption, cols, rows, foot }: {
 }) {
   const id = useId();
   const line = (cells: ReactNode[]) => cells.map((c, i) => (i === 0 ? <th key={i} scope="row">{keepWhole(c)}</th>
-    : <td key={i} className={cols[i]?.numeric ? 'kit-numeric' : undefined}>{keepWhole(c)}</td>));
+    : <td key={i} className={cols[i]?.numeric ? 'kit-numeric' : undefined} data-label={cols[i]?.label}>{keepWhole(c)}</td>));
   return (
-    <div className="kit-table">
+    <StackBox stack>
       <div className="kit-table-scroll" role="region" aria-labelledby={id} tabIndex={0}>
         <table>
           <caption id={id}>{caption}</caption>
@@ -95,7 +95,7 @@ export function ReportTable({ caption, cols, rows, foot }: {
           {foot === undefined ? null : <tfoot><tr>{line(foot)}</tr></tfoot>}
         </table>
       </div>
-    </div>
+    </StackBox>
   );
 }
 
