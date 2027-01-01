@@ -59,6 +59,8 @@ async function deliverAndBill(ctx: Ctx, s: { orderId: string; partyId: string; b
   return { delivery: { id: delivery.id, number: delivered.number }, invoice: { id: invoice.id, number: posted.number }, total: posted.total };
 }
 
+const picksOf = (input: In<typeof createQuickBill>) => input.lines.map((l, i) => ({ lineNo: i + 1, batches: l.batches, serials: l.serials }));
+
 /** Sent goods go to a named customer (RAD-255): never the Counter customer, nor a buyer not yet named. */
 async function refuseSentToNobody(ctx: Ctx, input: In<typeof previewQuickBill>, partyId: string): Promise<void> {
   if (input.handover?.to !== 'sent' || (partyId !== await systemPartyId(ctx, 'walk_in'))) return;
@@ -122,12 +124,15 @@ async function billOf(ctx: Ctx, input: In<typeof createQuickBill>, job?: JobBill
   const receipts = await takeReceipts(ctx, partyId, businessDate, await receiptsOf(ctx, input.payments));
   const order = await counterOrder(ctx, input, partyId, job);
   await walkInPaysInFull(ctx, partyId, order.id, receipts);
+  // The units it names, where confirming reads them (D-105): a hold's picks, gone again once it's confirmed.
+  await salesTx(ctx).insert(quickBillHolds).values({ orderId: order.id, locationId: input.locationId, payments: [], picks: picksOf(input) });
   const confirmed = await confirmOrderNow(ctx, order).catch((e: unknown) => {
     // The order check's refusal in the counter's words: a quick bill is held for its approval, never an order confirmed
     // later (e2e-playwright on #325).
     if (e instanceof AppError && e.code === 'needs_override') throw new AppError('needs_override', `This bill needs someone else’s approval for an override; ${job === undefined ? 'hold it' : 'send it for approval'} to ask for one`, e.issues);
     throw e;
   });
+  await salesTx(ctx).delete(quickBillHolds).where(eq(quickBillHolds.orderId, order.id));
   const b = await deliverAndBill(ctx, { orderId: order.id, partyId, businessDate, locationId: input.locationId, lines: input.lines, job: job !== undefined,
     courier: input.handover?.to === 'sent' ? input.handover.courier : null, dueDate });
   return { order: { id: order.id, number: confirmed.number }, delivery: b.delivery, invoice: b.invoice, total: b.total,
@@ -178,7 +183,7 @@ async function holdBillFor(ctx: Ctx, input: In<typeof holdQuickBill>, job?: JobB
   if (input.buyer !== undefined) await buyerDetailsFor(ctx, input.buyer, order.id);
   await salesTx(ctx).insert(quickBillHolds).values({ orderId: order.id, locationId: input.locationId, payments: planned, dueDate,
     courier: input.handover?.to === 'sent' ? input.handover.courier ?? null : null,
-    picks: input.lines.map((l, i) => ({ lineNo: i + 1, batches: l.batches, serials: l.serials })) });
+    picks: picksOf(input) });
   const version = await orderOverride.version(ctx, order.id, { forUpdate: false });
   if (version === null || version.issues.length === 0) {
     throw new AppError('no_override_needed', 'This bill needs no approval: save it as a quick bill');
@@ -271,7 +276,8 @@ async function completeBillFor(ctx: Ctx, input: In<typeof completeQuickBill>, jo
       : { method: 'cash', amount: p.amount as Payment['amount'] });
   // Every check that writes nothing first, the card codes too; then the hold goes, and the receipts are taken.
   const taken = await receiptsOf(ctx, payments);
-  await salesTx(ctx).delete(quickBillHolds).where(eq(quickBillHolds.orderId, input.orderId));
+  // Its payments leave the hold before the receipts are taken, so none counts twice; its units stay till it's confirmed.
+  await salesTx(ctx).update(quickBillHolds).set({ payments: [] }).where(eq(quickBillHolds.orderId, input.orderId));
   const receipts = await takeReceipts(ctx, order.partyId, businessDate, taken);
   // With the receipts taken, the bill is judged as its override was (paidNow at hold): approved on a balance that has
   // moved since, it's refused by name, to ask again (the architect on RAD-115).
@@ -284,6 +290,7 @@ async function completeBillFor(ctx: Ctx, input: In<typeof completeQuickBill>, jo
   // Its delivery and invoice go through on no more than the order's approved figure (the architect on RAD-135).
   const through: ApprovedThrough = { orderId: input.orderId, kinds: now.issues.map((i) => i.code), after: order.approvedAfter ?? now.credit.after };
   const confirmed = await confirmOrderNow(ctx, { id: input.orderId });
+  await salesTx(ctx).delete(quickBillHolds).where(eq(quickBillHolds.orderId, input.orderId));
   const picks = new Map(hold.picks.map((p) => [p.lineNo, p]));
   const lines = (await getOrderById(ctx, { id: input.orderId })).lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate,
     discountPercent: l.discountPercent, batches: picks.get(l.lineNo)?.batches ?? [], serials: picks.get(l.lineNo)?.serials ?? [] })) as Lines;
@@ -318,7 +325,7 @@ export async function previewBill(ctx: Ctx, input: In<typeof previewQuickBill>):
   const inclusive = new Map(versionIds.length === 0 ? [] : (await salesTx(ctx).select({ id: priceListVersions.id, taxInclusive: priceListVersions.taxInclusive })
     .from(priceListVersions).where(inArray(priceListVersions.id, versionIds))).map((v) => [v.id, v.taxInclusive]));
   const found = await orderIssues(ctx, { partyId, businessDate: input.businessDate, createdBy: principalId(ctx.principal) },
-    lines.map((l) => ({ ...l, listTaxInclusive: l.listVersionId === null ? null : inclusive.get(l.listVersionId) ?? null })), paid);
+    lines.map((l, i) => ({ ...l, serials: input.lines[i]?.serials ?? [], listTaxInclusive: l.listVersionId === null ? null : inclusive.get(l.listVersionId) ?? null })), paid);
   // The Counter customer never carries credit, so a short walk-in is asked for the rest, or for the buyer, as the save and
   // the hold refuse it, never told it's over a limit no approval can lift (auditor-2 on #325).
   const short = partyId === await systemPartyId(ctx, 'walk_in') && dec(paid).lt(a.totals.total);

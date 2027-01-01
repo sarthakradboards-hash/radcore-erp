@@ -13,7 +13,7 @@ import { deliveries, invoices, salesOrders, salesTx } from '@radcore/db/sales';
 import { dec, roundMoney, type DecimalInput, type Money } from '@radcore/lib-common';
 import { DEFAULT_CREDIT_DAYS, getPartyById, partyNames, partyReceivable } from '@radcore/lib-accounts';
 import { aboutEach, AppError, readableIds, roleOf, versionHash, type ApprovalSpec, type ApprovalVersion, type Ctx } from '@radcore/lib-platform';
-import { averageCost, purchasePrices, unstockedItems } from '@radcore/lib-stock';
+import { averageCost, dearestCost, purchasePrices, unstockedItems } from '@radcore/lib-stock';
 import { eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { saleCheck } from '../contract/checks.ts';
@@ -34,6 +34,9 @@ export type SaleLine = Readonly<{
   rate: DecimalInput | null;
   /** The list rate on the same basis; null: no list price, so no discount is judged. */
   listRate: DecimalInput | null;
+  /** The serialised units the line names (a quick bill's, or a booking's): judged against their own cost, not the
+   * average (ADR-006 §4, D-105). */
+  serials?: readonly string[];
 }>;
 
 /** What a stage asks about. */
@@ -75,8 +78,9 @@ export async function checkSale(ctx: Ctx, s: SaleCheck): Promise<SaleCheckResult
     oldestDue: owed.oldestDue, on: s.on });
   const priced = s.lines.filter((l) => l.rate !== null);
   const limit = priced.length === 0 ? '0' : await discountLimitOf(ctx, await roleOf(ctx, s.pricedBy));
-  // The average at the place, else the item's purchase price; each read once per line.
-  const averages = await Promise.all(s.lines.map((l) => (l.rate === null ? null : averageCost(ctx, l.itemId, l.locationId))));
+  // The named units' cost, else the average at the place, else the item's purchase price; each read once per line.
+  const averages = await Promise.all(s.lines.map(async (l) => (l.rate === null ? null
+    : await dearestCost(ctx, l.itemId, l.serials ?? []) ?? await averageCost(ctx, l.itemId, l.locationId))));
   const missing = s.lines.filter((l, i) => l.rate !== null && averages[i] === null).map((l) => l.itemId);
   const prices = missing.length === 0 ? new Map<string, string | null>() : await purchasePrices(ctx, missing);
   // A service item (not stocked, ADR-011 §6) has no cost to fall below: it never needs the cost_unknown override.

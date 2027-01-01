@@ -6,23 +6,31 @@
 import { deliveries, priceListVersions, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { asPrice, asWritten, dec, roundRate } from '@radcore/lib-common';
 import { AppError, versionHash, type Ctx } from '@radcore/lib-platform';
-import { itemLabels } from '@radcore/lib-stock';
+import { itemLabels, promisedSerials } from '@radcore/lib-stock';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { checkSale, overridden, overrideApproval, toldTo, type ApprovedThrough, type SaleCheck, type SaleCheckResult } from './checks.ts';
 import { deliveredNotInvoiced } from './delivered.ts';
 import { amountsOf, type Amounts } from './document-amounts.ts';
 import { listRateBeforeTax, netRate } from './document-rules.ts';
-import { heldPaid } from './quick-bill-holds.ts';
+import { heldPaid, holdOf } from './quick-bill-holds.ts';
 
 type Order = { partyId: string; businessDate: string; createdBy: string };
-type Line = { itemId: string; qty: string; rate: string; discountPercent: string; listRate: string | null; listTaxInclusive: boolean | null; warranty?: boolean };
+type Line = { itemId: string; qty: string; rate: string; discountPercent: string; listRate: string | null; listTaxInclusive: boolean | null; warranty?: boolean;
+  serials?: string[] };
 
 // Each line with its list rate as priced and whether its version includes GST.
-const linesOf = (ctx: Ctx, orderId: string) => salesTx(ctx).select({ itemId: salesOrderLines.itemId, qty: salesOrderLines.qty,
+const storedLines = (ctx: Ctx, orderId: string) => salesTx(ctx).select({ id: salesOrderLines.id, itemId: salesOrderLines.itemId, qty: salesOrderLines.qty,
   rate: salesOrderLines.rate, discountPercent: salesOrderLines.discountPercent, listRate: salesOrderLines.listRate, warranty: salesOrderLines.warranty,
   listTaxInclusive: priceListVersions.taxInclusive }).from(salesOrderLines)
   .leftJoin(priceListVersions, eq(priceListVersions.id, salesOrderLines.listVersionId))
   .where(eq(salesOrderLines.orderId, orderId)).orderBy(asc(salesOrderLines.lineNo));
+// Each with the units it names: a held quick bill's picks, else the units booked for it (D-105).
+const linesOf = async (ctx: Ctx, orderId: string) => {
+  const lines = await storedLines(ctx, orderId);
+  const picks = new Map((await holdOf(ctx, orderId))?.picks.map((p) => [p.lineNo, p.serials]));
+  const booked = await promisedSerials(ctx, lines.map((l) => l.id));
+  return lines.map((l, i) => ({ ...l, serials: picks.get(i + 1) ?? booked.get(l.id) ?? [] }));
+};
 
 // An online order (RC-139): where its goods go, which decides its place of supply, and what was paid in the store, which its
 // credit check takes as paid now, as a held quick bill's planned payments are. Read under the order's own scope.
@@ -47,7 +55,7 @@ async function saleOf(ctx: Ctx, o: Order, lines: readonly Line[], a: Amounts, pa
     stage: 'confirm', partyId: o.partyId, on: o.businessDate, pricedBy: o.createdBy, adds: a.totals.total,
     ...(paidNow === undefined ? {} : { paidNow }),
     notInvoiced: await deliveredNotInvoiced(ctx, o.partyId),
-    lines: lines.map((l, i) => ({ itemId: l.itemId, locationId: null, rate: l.warranty === true ? null : netRate(l.rate, l.discountPercent),
+    lines: lines.map((l, i) => ({ itemId: l.itemId, locationId: null, rate: l.warranty === true ? null : netRate(l.rate, l.discountPercent), serials: l.serials ?? [],
       listRate: l.listRate === null ? null : listRateBeforeTax(l.listRate, l.listTaxInclusive === true, a.lines[i]?.gstRate ?? '0') })),
   };
 }
