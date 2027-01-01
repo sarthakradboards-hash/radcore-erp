@@ -184,7 +184,9 @@ describe.skipIf(!url)('parties', { timeout: 30_000 }, () => {
     const seen = (key: string, party: object) => maskOutput(piiPlan(getParty.output)!, party, sightOf([key])).value as { phone: unknown };
     for (const [key, party, shown] of [['parties:contact', customer, true], ['parties:contact', supplier, false], ['suppliers:contact', supplier, true],
       ['suppliers:contact', customer, false], ['parties:contact', both, true], ['suppliers:contact', both, true]] as const) {
-      expect([key, party.id, typeof seen(key, party).phone === 'string']).toEqual([key, party.id, shown]);
+      // add() answers the id alone: the mask reads the party's kinds, so read it whole.
+      const whole = await run((ctx) => getPartyById(ctx, party));
+      expect([key, party.id, typeof seen(key, whole).phone === 'string']).toEqual([key, party.id, shown]);
     }
   });
 

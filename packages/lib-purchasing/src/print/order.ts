@@ -1,5 +1,5 @@
 // A purchase order's printout (RAD-136, on RAD-120's engine): what we ask the supplier for, at what rates, with its tax.
-// It isn't a tax document, so the supplier's address prints as the screen shows it: with suppliers:contact or pii:read,
+// It isn't a tax document, so the supplier's address prints only with suppliers:contact or pii:read,
 // else "Hidden". A draft has no number yet, so it doesn't print.
 import { getCompanyProfile, getPartyById } from '@radcore/lib-accounts';
 import { amountInWords, dec, formatDate, formatMoney } from '@radcore/lib-common';
