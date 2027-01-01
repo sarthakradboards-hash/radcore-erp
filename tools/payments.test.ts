@@ -5,7 +5,7 @@
 // the limits waits as a draft for an owner's approval (RC-114). A posted payment is frozen, and cancelled only by a
 // mirror entry dated the cancellation's day. Each test uses parties of its own.
 import { randomUUID } from 'node:crypto';
-import { cancelPayment, cashLimitSpec, heldLeft, openFinancialYear, recordHeldReceipt, recordPayment, refundHeld } from '@radcore/lib-accounts';
+import { cancelPayment, cashLimitSpec, supplierPaymentSpec, heldLeft, openFinancialYear, recordHeldReceipt, recordPayment, refundHeld } from '@radcore/lib-accounts';
 import { recordPaymentContract } from '@radcore/lib-accounts/contract';
 import { moneyString, requestFor } from '@radcore/lib-common';
 import { AppError, decideApproval, listPendingApprovals, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -226,7 +226,7 @@ describe.skipIf(!url || !superUrl)('receipts, payments and refunds', { timeout: 
     for (let i = 0; i < 5; i += 1) {
       const id = await party();
       parties.push(id);
-      await run((ctx) => recordPayment(ctx, { kind: 'payment', partyId: id, businessDate: DAY, amount: m('10000.01'), tds: m('0.00'), accountId: cash }));
+      await as({ ...CLERK, role: 'owner' })((ctx) => recordPayment(ctx, { kind: 'payment', partyId: id, businessDate: DAY, amount: m('10000.01'), tds: m('0.00'), accountId: cash }));
     }
     const listed = (permissions: string[]) => as({ kind: 'user', userId: randomUUID(), permissions })((ctx) => listPendingApprovals(ctx, cashLimitSpec, { limit: 200 }));
     const sent = vi.spyOn(pg.Client.prototype, 'query');
@@ -332,5 +332,40 @@ describe.skipIf(!url || !superUrl)('receipts, payments and refunds', { timeout: 
       await c.query('rollback');
       c.release();
     }
+  });
+
+  it('holds a supplier’s payments past the day’s limit for the Owner alone, split or not, cash or not (D-050)', async () => {
+    const person = async (role: string): Promise<Principal> => {
+      const c = await su.connect();
+      try {
+        await c.query('begin');
+        await c.query("set local app.principal = 'system:test'");
+        const { rows } = await c.query<{ id: string }>('insert into radcore.users (email, display_name, role) values ($1, $2, $2) returning id',
+          [`${randomUUID()}@example.test`, role]);
+        await c.query('commit');
+        return { kind: 'user', userId: rows[0]?.id ?? '', permissions: ['payments:write', 'payments:approve'], role };
+      } finally {
+        c.release();
+      }
+    };
+    const [admin, owner, other] = [await person('admin'), await person('owner'), await person('admin')];
+    const supplier = await party();
+    const pay = async (who: Principal, amount: string, account = 'bank') => {
+      const accountId = await systemId(account);
+      return as(who)((ctx) => recordPayment(ctx, { kind: 'payment', partyId: supplier, businessDate: DAY, amount: m(amount), accountId }));
+    };
+    expect(await pay(admin, '6000.00')).toMatchObject({ status: 'posted' });
+    // 6,000 and 4,000.01 are past 10,000 together; in cash and alone past it, only this approval is asked.
+    const split = await pay(admin, '4000.01');
+    const cash = await pay(admin, '12000.00', 'cash');
+    expect([split.status, cash.status]).toEqual(['pending_approval', 'pending_approval']);
+    const asked = (await su.query<{ id: string; kind: string; version_digest: string }>(
+      'select id, kind, version_digest from radcore.approvals where record_id = any($1::uuid[]) order by created_at', [[split.id, cash.id]])).rows;
+    expect(asked.map((a) => a.kind)).toEqual(['supplier-payment', 'supplier-payment']);
+    const approve = (who: Principal) => code(as(who)((ctx) => decideApproval(ctx, supplierPaymentSpec, asked[0]?.id ?? '',
+      { decision: 'approve', versionHash: asked[0]?.version_digest ?? '' })));
+    expect([await approve(other), await approve(owner)]).toEqual(['forbidden', 'ok']);
+    expect(await paymentRow(split.id)).toMatchObject({ status: 'posted' });
+    expect(await pay(owner, '50000.00')).toMatchObject({ status: 'posted' });
   });
 });

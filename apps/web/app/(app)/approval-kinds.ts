@@ -1,6 +1,6 @@
 // Every kind of approval (RAD-253): Home's counts and the Approvals page read this one list, so a new kind is added here once.
 // `perm` decides it; `also` is a second key its own page needs to show what is being decided. Its name is `home.waiting.<key>`.
-import { cashLimitApproval, expenseCashApproval, filingUndoApproval, periodUnlockApproval } from '@radcore/lib-accounts/contract';
+import { cashLimitApproval, expenseCashApproval, filingUndoApproval, periodUnlockApproval, supplierPaymentApproval } from '@radcore/lib-accounts/contract';
 import { bankApproval, monthApproval, salaryApproval } from '@radcore/lib-payroll/contract';
 import type { approvalContracts } from '@radcore/lib-platform/contract';
 import { purchaseBillApproval, purchaseOrderApproval } from '@radcore/lib-purchasing/contract';
@@ -26,6 +26,7 @@ export const APPROVAL_KINDS: readonly ApprovalKind[] = [
   { key: 'stockAdjustment', perm: 'stock:approve', approval: stockAdjustmentApproval, href: '/stock/approvals' },
   { key: 'expenseCash', perm: 'payments:approve', also: 'expenses:read', approval: expenseCashApproval, href: '/accounts/expenses/approvals' },
   { key: 'cashLimit', perm: 'payments:approve', also: 'payments:read', approval: cashLimitApproval, href: '/accounts/payments/approvals' },
+  { key: 'supplierPayment', perm: 'payments:approve', also: 'payments:read', approval: supplierPaymentApproval, href: '/approvals' },
   { key: 'periodUnlock', perm: 'books:unlock', approval: periodUnlockApproval, href: '/accounts/period/approvals' },
   { key: 'filingUndo', perm: 'books:unlock', approval: filingUndoApproval, href: '/accounts/gst/filings/approvals' },
   { key: 'priceList', perm: 'prices:approve', approval: priceListApproval, href: '/admin/price-approvals' },
