@@ -16,7 +16,7 @@ import {
   chassisKey, batchKey, checkPlace, checkQuantity, holdStock, itemFlags, itemLabels, movementBatches, otherSpellings, placeNames, postStock, reverseStock,
   serialKey, spelledOtherwise, type StockIn, unitOwners,
 } from '@radcore/lib-stock';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import type {
   cancelGoodsReceipt, createGoodsReceipt, deleteGoodsReceipt, getGoodsReceipt, listGoodsReceipts, postGoodsReceipt, updateGoodsReceipt,
 } from '../contract.ts';
@@ -93,10 +93,27 @@ const writeLines = async (ctx: Ctx, receiptId: string, a: Arrival, lines: Order[
 const header = (a: Arrival) => ({ businessDate: a.businessDate, locationId: a.locationId, rejectsLocationId: a.rejectsLocationId,
   supplierRef: a.supplierRef, notes: a.notes });
 
+/** One delivery entered twice doubles stock and what is owed (RAD-278 D-098). Suppliers do reuse numbers, so it asks, not
+ * forbids: the same number, capitals and spaces aside, on another of their receipts that isn't cancelled. */
+async function checkSupplierRef(ctx: Ctx, partyId: string, a: Arrival, except?: string): Promise<void> {
+  if (a.supplierRef === null || a.sameRefOk === true) return;
+  const squeeze = (ref: string | null) => ref?.replace(/\s/g, '').toLowerCase();
+  const theirs = await purchasingTx(ctx).select({ ref: goodsReceipts.supplierRef, number: goodsReceipts.number, date: goodsReceipts.businessDate,
+    owner: goodsReceipts.createdBy }).from(goodsReceipts)
+    .where(and(eq(goodsReceipts.partyId, partyId), ne(goodsReceipts.status, 'cancelled'), except === undefined ? undefined : ne(goodsReceipts.id, except)));
+  const other = theirs.find((r) => squeeze(r.ref) === squeeze(a.supplierRef));
+  if (other === undefined) return;
+  // Every receipt counts, but one the person may not read isn't named.
+  const which = ctx.can('purchasing:read', { owner: other.owner }) || ctx.can('inward:write', { owner: other.owner })
+    ? other.number ?? `a receipt draft dated ${formatDate(other.date)}` : 'another receipt';
+  throw refuse('same_supplier_ref', `This number is already on ${which}. If this is a different delivery, save again`, ['supplierRef']);
+}
+
 /** POST /purchasing/receipts (inward:write): what arrived, as a draft. */
 export async function addReceipt(ctx: Ctx, input: In<typeof createGoodsReceipt>): Promise<Out<typeof createGoodsReceipt>> {
   const order = await orderFor(ctx, input.orderId);
   await checkArrival(ctx, input, order, { posting: false });
+  await checkSupplierRef(ctx, order.order.partyId, input);
   const row = await insertOne(purchasingTx(ctx).insert(goodsReceipts).values({ orderId: input.orderId, partyId: order.order.partyId,
     ...header(input) }).returning({ id: goodsReceipts.id }));
   await writeLines(ctx, row.id, input, order.lines);
@@ -109,6 +126,7 @@ export async function changeReceipt(ctx: Ctx, { id, ...input }: In<typeof update
   if (r.status !== 'draft') throw wrongStatus('receipt', r.status, 'changed');
   const order = await orderFor(ctx, r.orderId);
   await checkArrival(ctx, input, order, { except: id, posting: false });
+  if (input.supplierRef !== r.supplierRef) await checkSupplierRef(ctx, r.partyId, input, id);
   const tx = purchasingTx(ctx);
   await tx.update(goodsReceipts).set(header(input)).where(eq(goodsReceipts.id, id));
   await tx.delete(goodsReceiptLines).where(eq(goodsReceiptLines.receiptId, id));

@@ -6,6 +6,7 @@
 import { dateString, indiaDate } from '@radcore/lib-common';
 import {
   cancelPaymentContract, getPaymentContract, listPaymentsContract, recordPaymentContract, reverseAllocationContract,
+  reverseCreditApplicationContract,
 } from '@radcore/lib-accounts/contract';
 import { z } from 'zod';
 import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
@@ -37,14 +38,19 @@ export function CancelPayment({ id, onClose }: { id: string; onClose: () => void
   );
 }
 
-export function ReverseApplication({ allocationId, onClose }: { allocationId: string; onClose: () => void }) {
-  const reverse = useApiMutation(reverseAllocationContract, { invalidates: refresh });
+/** Undoes one application, of a payment or (given its contract, RAD-275) of a supplier's credit: both take a date and a reason. */
+export function ReverseApplication({ allocationId, onClose, contract = reverseAllocationContract, invalidates = refresh,
+  body = t('books.pay.alloc.reverse.body'), messages = PAYMENT_MESSAGES, after }: { allocationId: string; onClose: () => void; body?: string;
+  /** `after` runs once it is undone, not on a close without it. */
+  messages?: Partial<Record<string, string>>; after?: () => void;
+  contract?: typeof reverseAllocationContract | typeof reverseCreditApplicationContract; invalidates?: NonNullable<Parameters<typeof useApiMutation>[1]>['invalidates'] }) {
+  const reverse = useApiMutation(contract as typeof reverseAllocationContract, { invalidates });
   return (
     <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={t('books.pay.alloc.reverse.title')}
-      description={t('books.pay.alloc.reverse.body')} schema={dateAndReason(reverseAllocationContract.input.shape.reason)}
-      defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={PAYMENT_MESSAGES} cancel={t('books.pay.close')}
+      description={body} schema={dateAndReason(reverseAllocationContract.input.shape.reason)}
+      defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }} messages={messages} cancel={t('books.pay.close')}
       action={t('books.pay.alloc.reverse.save')}
-      onSubmit={async (v) => { await reverse.submit({ id: allocationId, ...v }); onClose(); later(t('books.pay.alloc.reversed')); }}>
+      onSubmit={async (v) => { await reverse.submit({ id: allocationId, ...v }); onClose(); later(t('books.pay.alloc.reversed')); after?.(); }}>
       <TextField name="businessDate" label={t('books.pay.alloc.reverse.date')} type="date" />
       <TextAreaField name="reason" label={t('books.pay.cancel.reason')} />
     </FormDialog>
