@@ -86,10 +86,21 @@ function Currency() {
   const party = useApiQuery(getParty, { id }, { enabled: id !== '' }).data;
   // The supplier the boxes and line rates are for: a saved order keeps its own until another is picked.
   const from = useRef(getValues('supplierId'));
+  // The currency shown before a pick whose supplier isn't read yet; null otherwise.
+  const had = useRef<string | null>(null);
   useEffect(() => {
-    if (party === undefined || party.id !== id) return;
-    const was = getValues('currency');
-    const picked = party.id !== from.current;
+    if (party === undefined || party.id !== id) {
+      // Nothing of the old currency is saved with the new supplier while its details are on their way.
+      if (id !== from.current) {
+        had.current ??= getValues('currency');
+        setValue('currency', '');
+        setValue('fxRate', '');
+      }
+      return;
+    }
+    const was = had.current ?? getValues('currency');
+    const picked = party.id !== from.current || had.current !== null;
+    had.current = null;
     // Unticked as overseas since the order was saved: nothing of its currency stays.
     if (!picked && (party.overseas || was === '')) return;
     const now = party.overseas ? party.currency ?? '' : '';

@@ -307,7 +307,6 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updatePu
   // No line below what has come in against it, nor a line receipts name removed or turned into another item (po_received).
   await checkReceived(ctx, id, input.lines);
   const supplier = await buyingFrom(ctx, o.partyId);
-  checkCurrency(supplier, input);
   const lines = inRupees(input, input.lines);
   const amounts = await amountsOf(ctx, supplier, o.businessDate, lines);
   const now = dec(o.total ?? '0');
