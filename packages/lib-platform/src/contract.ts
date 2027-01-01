@@ -73,7 +73,7 @@ export const inviteUser = sessionContract('POST', '/admin/users', 'users:write',
 
 /** A new link for an invited person; the old one stops working. */
 export const resendInvite = sessionContract('POST', '/admin/users/:id/invite', 'users:write', {
-  input: z.object({ id: idString() }), output: z.object({}), errors: ['not_invited'],
+  input: z.object({ id: idString() }), output: z.object({}), errors: ['not_invited', 'role_not_grantable'],
 });
 
 /** Ends that person's sessions (M1-16). Nobody changes their own role (M1-18). */
