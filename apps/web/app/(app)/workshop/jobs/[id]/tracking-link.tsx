@@ -27,7 +27,7 @@ export function useTrackingLink(id: string) {
         }}>{t('service.track.make')}</button>
     ),
     rest: !failed && address === null ? undefined : (
-      <div>
+      <div className="record-full">
       {failed ? <p role="alert" className="kit-form-alert">{t('service.err.unknown')}</p> : null}
       {address === null ? null : (
         <div className="kit-field">

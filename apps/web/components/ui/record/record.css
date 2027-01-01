@@ -24,6 +24,8 @@
 /* The form view and its inline lines (RAD-221). */
 /* A badge and a link keep their own height beside the taller count tiles. */
 .record-linked { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: var(--space-2); }
+/* A field among the linked records, such as a link to copy, takes the row so it can be read. */
+.record-linked > .record-full { flex-basis: 100%; }
 .record-sheet { display: grid; gap: var(--space-3); padding: var(--space-3); background: var(--surface-raised);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); min-inline-size: 0; }
 /* One row that scrolls inside itself, never widening the page or wrapping (RAD-277). */

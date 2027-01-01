@@ -280,6 +280,8 @@ test('the customer opens the tracking link, sees the estimate and declines it', 
   await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
   await page.getByRole('button', { name: 'Make a tracking link' }).click();
   const address = await page.getByLabel('Tracking link').inputValue();
+  // Wide enough to read the address.
+  expect((await page.getByLabel('Tracking link').boundingBox())!.width).toBeGreaterThan(400);
   expect(address).toContain('/l/job#token=');
   // The link is shown once, so it is copied with one press.
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined);
