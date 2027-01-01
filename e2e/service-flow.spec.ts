@@ -88,7 +88,8 @@ async function newJob(page: Page, customer: string, issue: string, warranty: boo
   await expect(box).toHaveValue(customer);
   const unit = page.getByRole('combobox', { name: 'Unit (model)' });
   await unit.fill(`E2E controller ${R}`);
-  await expect(page.getByRole('option')).toHaveCount(0);
+  // The list's own options: the Product type box beside it has options too.
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(0);
   await unit.fill(`E2E scooter ${R}`);
   await page.getByRole('option', { name: new RegExp(`E2E scooter ${R}`) }).click();
   // The warranty is worked out as the serial is typed; a choice made before the answer would be set back by it.
