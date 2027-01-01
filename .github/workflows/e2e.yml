@@ -40,13 +40,13 @@ jobs:
           - { name: webkit-pages-2, browser: webkit, sweep: "pages", shard: "2/2" }
           - { name: webkit-dialogs-1, browser: webkit, sweep: "dialogs lines", shard: "1/2" }
           - { name: webkit-dialogs-2, browser: webkit, sweep: "dialogs lines", shard: "2/2" }
-          # Parts that make their own records, so no journeys first. o1096 needs #1096 merged.
+          # Parts that make their own records, so no journeys first.
           - { name: chromium-menus, browser: chromium, sweep: "more", shard: "1/1", files: "sweep-more.spec" }
-          - { name: chromium-checks, browser: chromium, sweep: "more", shard: "1/1", files: "o930 o981 o1074 o1096 reinspect walk-in-shared-phone new-document-live" }
+          - { name: chromium-checks, browser: chromium, sweep: "more", shard: "1/1", files: "o930 o981 o1074 o1096 o2701 reinspect walk-in-shared-phone new-document-live" }
           - { name: firefox-menus, browser: firefox, sweep: "more", shard: "1/1", files: "sweep-more.spec" }
-          - { name: firefox-checks, browser: firefox, sweep: "more", shard: "1/1", files: "o930 o981 o1074 o1096 reinspect walk-in-shared-phone new-document-live" }
+          - { name: firefox-checks, browser: firefox, sweep: "more", shard: "1/1", files: "o930 o981 o1074 o1096 o2701 reinspect walk-in-shared-phone new-document-live" }
           - { name: webkit-menus, browser: webkit, sweep: "more", shard: "1/1", files: "sweep-more.spec" }
-          - { name: webkit-checks, browser: webkit, sweep: "more", shard: "1/1", files: "o930 o981 o1074 o1096 reinspect walk-in-shared-phone new-document-live" }
+          - { name: webkit-checks, browser: webkit, sweep: "more", shard: "1/1", files: "o930 o981 o1074 o1096 o2701 reinspect walk-in-shared-phone new-document-live" }
     timeout-minutes: 65
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).

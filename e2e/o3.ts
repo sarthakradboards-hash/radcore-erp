@@ -63,7 +63,7 @@ export const focused = (page: Page) => page.evaluate(() => {
 
 export type Doc = { id: string; number: string };
 /** A dealer with an overdue invoice (1,050.00), one not yet due (2,100.00), a cancelled one and a draft; and another customer with one quote. */
-export async function seedSales(browser: Browser, baseURL: string) {
+export async function seedSales(browser: Browser, baseURL: string, gstin: string | null = null) {
   const u = randomUUID().slice(0, 6).toUpperCase();
   const DEALER = `Odoo dealer ${u}`, OTHER = `Odoo other ${u}`;
   const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL });
@@ -77,7 +77,7 @@ export async function seedSales(browser: Browser, baseURL: string) {
       barcode: null, serialised: false, hasChassis: false, purchasePrice: '500' });
     const { id: locationId } = await call<{ id: string }>(r, 'post', '/stock/locations', { code: `OD-${u}`, name: `Odoo store ${u}`, kind: 'store' });
     const batchId = (await receiveStock([{ itemId, qty: '20', rate: '500' }], locationId, earlier))[itemId]!;
-    const party = async (name: string, kinds: string[]) => (await call<{ id: string }>(r, 'post', '/parties', { name, kinds, gstin: null, pan: null, composition: false,
+    const party = async (name: string, kinds: string[]) => (await call<{ id: string }>(r, 'post', '/parties', { name, kinds, gstin: name === DEALER ? gstin : null, pan: null, composition: false,
       stateCode: '27', phone: null, email: null, addressLine1: `${u} Estate`, addressLine2: null, city: 'Pune', pincode: '411001' })).id;
     const dealerId = await party(DEALER, ['customer', 'dealer']);
     const otherId = await party(OTHER, ['customer']);
