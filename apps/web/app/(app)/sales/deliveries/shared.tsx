@@ -15,6 +15,7 @@ import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { SALES_MESSAGES } from '../shared.tsx';
+import { ReadFailed } from '../../purchases/shared.tsx';
 
 export const STATUSES = ['draft', 'posted', 'cancelled'] as const;
 export type DeliveryRow = z.output<typeof listDeliveries.output>['items'][number];
@@ -42,7 +43,12 @@ export function usePlaces(current: string, also?: string, only?: string) {
   const options = places.items.filter((l) => (only === undefined ? kinds.data === undefined || sells.has(l.kind) || l.kind === also : l.kind === only)).map((l) => ({ value: l.id, label: l.name }));
   // A draft's place is offered even if it can't be listed now (switched off, or hidden from this person), so it isn't lost.
   if (only === undefined && current !== '' && !options.some((o) => o.value === current)) options.push({ value: current, label: t('sales.delivery.place.unknown') });
-  return { options, ready: !places.isPending && !kinds.isPending };
+  // A failed read is not "no places": the caller must not clear a saved one on it.
+  const failed = places.error !== null && places.items.length === 0;
+  // `settled`: the first read has ended. A form waits on this, not `ready`: after a failed read, a second reader of the same
+  // list reads again, `ready` drops, and a form that unmounted on it would mount that reader again for ever.
+  const settled = (!places.isPending || places.isFetchedAfterMount) && (!kinds.isPending || kinds.isFetchedAfterMount);
+  return { options, ready: !places.isPending && !kinds.isPending, settled, failed, retry: places.refetch };
 }
 
 /** Where returned goods go. With a serialised unit ticked, only rejects places: a returned vehicle is held there until it
@@ -55,10 +61,19 @@ export function ReturnPlaceField({ current, label, placeholder }: { current: str
   const rejects = usePlaces('', undefined, 'rejected');
   useEffect(() => {
     const now = getValues('locationId');
-    if (held && rejects.ready && now !== '' && !rejects.options.some((o) => o.value === now)) setValue('locationId', '');
+    if (held && rejects.ready && !rejects.failed && now !== '' && !rejects.options.some((o) => o.value === now)) setValue('locationId', '');
   });
-  const hint = !held ? undefined : t(rejects.ready && rejects.options.length === 0 ? 'sales.return.place.none' : 'sales.return.place.held');
-  return <SelectField name="locationId" label={label} placeholder={placeholder} options={held ? rejects.options : any.options} hint={hint} />;
+  const failed = held && rejects.failed;
+  const hint = !held || failed ? undefined : t(rejects.ready && rejects.options.length === 0 ? 'sales.return.place.none' : 'sales.return.place.held');
+  // Also while it is read again: an option that leaves the list, even for a moment, leaves the box's choice with it.
+  const unread = held && (!rejects.ready || rejects.failed);
+  const saved = unread && current !== '' ? [{ value: current, label: t('sales.delivery.place.unknown') }] : [];
+  return (
+    <>
+      <SelectField name="locationId" label={label} placeholder={placeholder} options={unread ? saved : held ? rejects.options : any.options} hint={hint} />
+      {failed ? <ReadFailed message={t('sales.return.place.failed')} retry={rejects.retry} /> : null}
+    </>
+  );
 }
 
 /** A money figure from posting: empty on a draft, a mask when the person may not see a cost. */
