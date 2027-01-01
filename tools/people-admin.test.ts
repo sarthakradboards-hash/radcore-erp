@@ -172,6 +172,7 @@ describe.skipIf(!url)('inviting, deactivating and reactivating people', () => {
     const owner = await (await person('owner')).as();
     if (owner.kind !== 'user') throw new Error('not signed in');
     const adm = await admin();
+    await admin(); // demoting one needs a second active admin, and shuffled tests may have left none
     const invited = await person('admin', 'invited');
     const results = [
       await outcome(run(owner, (ctx) => invitePerson(ctx, { email: `d.${letters()}@example.in`, displayName: 'X', role: 'admin' }))),

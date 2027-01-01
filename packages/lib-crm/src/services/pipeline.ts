@@ -6,7 +6,7 @@
 //   RAD-109).
 // - A follow-up that falls due tells its owner once a day's run finds it (crm.follow_up_due), never the whole number.
 import {
-  after, crmTx, followUpPlanSteps, followUpPlans, leadActivities, leadLostReasons, leads, notInNonEmpty, quickReplies, searchWords,
+  after, crmTx, followUpPlanSteps, followUpPlans, leadActivities, leadLostReasons, leads, quickReplies, searchWords,
 } from '@radcore/db/crm';
 import { addDays, type In, maskOf, normaliseEmail, type Out } from '@radcore/lib-common';
 import {
@@ -18,7 +18,7 @@ import { z } from 'zod';
 import type {
   assignLead, followUpLead, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
 } from '../contract.ts';
-import { leadNotice } from './leads.ts';
+import { leadNotice, noteOwner } from './leads.ts';
 import { fillReply } from './reply-rules.ts';
 
 type Stage = (typeof LEAD_STAGES)[number];
@@ -74,6 +74,7 @@ async function leadFor(ctx: Ctx, id: string) {
     const [taken] = await tx.update(leads).set({ owner: principalId(ctx.principal), followUpToldOn: null })
       .where(and(eq(leads.id, id), isNull(leads.owner))).returning({ id: leads.id });
     if (taken === undefined) throw new AppError('lead_taken', 'Someone else has just taken this lead');
+    await noteOwner(ctx, id, principalId(ctx.principal));
   }
   const lead = await found(tx.select({ name: leads.name, phone: leads.phone, email: leads.email, partyId: leads.partyId, owner: leads.owner, stage: leads.stage, followUpOn: leads.followUpOn,
     planId: leads.planId, planStep: leads.planStep }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
@@ -114,7 +115,7 @@ export async function updateLeadDetails(ctx: Ctx, { id, email, ...rest }: In<typ
 export async function moveLeadStage(ctx: Ctx, { id, stage, lostReasonId, note }: In<typeof moveLead>): Promise<Out<typeof moveLead>> {
   const lead = await leadFor(ctx, id);
   const tx = crmTx(ctx);
-  const [reason] = stage !== 'lost' || lostReasonId === undefined ? [] : await tx.select({ id: leadLostReasons.id })
+  const [reason] = stage !== 'lost' || lostReasonId === undefined ? [] : await tx.select({ id: leadLostReasons.id, label: leadLostReasons.label })
     .from(leadLostReasons).where(and(eq(leadLostReasons.id, lostReasonId), eq(leadLostReasons.active, true)));
   if (stage === 'lost' && reason === undefined) {
     throw new AppError('unknown_reason', 'Choose why the lead was lost', [{ path: ['lostReasonId'], code: 'unknown', message: 'Choose a reason' }]);
@@ -123,14 +124,15 @@ export async function moveLeadStage(ctx: Ctx, { id, stage, lostReasonId, note }:
   const ends = ENDED.includes(stage) ? { followUpOn: null, planId: null, planStep: null }
     : ENDED.includes(lead.stage as Stage) && lead.followUpOn === null ? { followUpOn: today(), followUpToldOn: null } : {};
   await tx.update(leads).set({ stage, lostReasonId: reason?.id ?? null, ...ends }).where(eq(leads.id, id));
-  await tx.insert(leadActivities).values({ leadId: id, kind: 'stage', stage, note: note ?? null });
+  await tx.insert(leadActivities).values({ leadId: id, kind: 'stage', stage, note: note ?? null, subject: reason?.label ?? null });
   return {};
 }
 
 /** POST /leads/:id/follow-up (leads:write). With no `nextOn`, a plan's next step is taken; its last ends the plan. */
 export async function followUpDone(ctx: Ctx, { id, note, nextOn }: In<typeof followUpLead>): Promise<Out<typeof followUpLead>> {
   const lead = await leadFor(ctx, id);
-  if (ENDED.includes(lead.stage as Stage)) throw wrongStage();
+  // A converted lead with a follow-up is one still being quoted (D-012).
+  if (lead.stage === 'lost' || (lead.stage === 'converted' && lead.followUpOn === null)) throw wrongStage();
   notPast('nextOn', nextOn);
   const tx = crmTx(ctx);
   // This step and the one after it, as the plan reads now: a step it no longer has ends the plan.
@@ -193,7 +195,7 @@ export async function leadHolders(ctx: Ctx): Promise<Out<typeof listLeadHolders>
 export async function assignLeadOwner(ctx: Ctx, { id, owner }: In<typeof assignLead>): Promise<Out<typeof assignLead>> {
   if (!ctx.can('leads:write', { owner: '' })) throw new AppError('forbidden', 'Only someone who works every lead may hand one on');
   const tx = crmTx(ctx);
-  await found(tx.select({ id: leads.id }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
+  const was = await found(tx.select({ owner: leads.owner }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
   const to = owner === null ? null : `user:${owner}`;
   if (owner !== null) {
     if (await roleOf(ctx, to ?? '') === undefined) {
@@ -206,6 +208,7 @@ export async function assignLeadOwner(ctx: Ctx, { id, owner }: In<typeof assignL
     }
   }
   await tx.update(leads).set({ owner: to, followUpToldOn: null }).where(eq(leads.id, id));
+  if (to !== was.owner) await noteOwner(ctx, id, to);
   return {};
 }
 
@@ -226,7 +229,7 @@ export const followUpsDueWatch: JobContract<object | null> = {
 export async function tellFollowUpsDue(ctx: Ctx): Promise<void> {
   const tx = crmTx(ctx);
   const due = await tx.select({ id: leads.id, owner: leads.owner, on: leads.followUpOn }).from(leads).where(and(
-    isNotNull(leads.owner), lte(leads.followUpOn, today()), notInNonEmpty(leads.stage, ENDED),
+    isNotNull(leads.owner), lte(leads.followUpOn, today()), ne(leads.stage, 'lost'),
     or(isNull(leads.followUpToldOn), ne(leads.followUpToldOn, leads.followUpOn)),
     listScope(ctx, 'leads:read', leads.owner)));
   for (const d of due) {

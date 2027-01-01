@@ -22,14 +22,14 @@ const locations: ExportSheet = {
 
 const items: ExportSheet = {
   name: 'Items', perm: 'items:read',
-  columns: ['sku', 'name', 'category', 'hsn', 'unit', 'barcode', 'serialised', 'hasChassis', 'active', 'purchasePrice'],
+  columns: ['sku', 'name', 'category', 'hsn', 'unit', 'barcode', 'weightKg', 'serialised', 'hasChassis', 'active', 'purchasePrice'],
   pii: { purchasePrice: 'cost' },
   rows: async (ctx, _filter, page) => {
     const [{ items: rows, next }, { categories }] = await Promise.all([listItemRows(ctx, { filter: {}, ...page }), listCategories(ctx)]);
     const category = new Map(categories.map((c) => [c.id, c.name]));
     return {
       items: rows.map((i): ExportRow => ({ sku: i.sku, name: i.name, category: category.get(i.categoryId) ?? null, hsn: i.hsn,
-        unit: i.unit, barcode: i.barcode, serialised: yesNo(i.serialised), hasChassis: yesNo(i.hasChassis), active: yesNo(i.active),
+        unit: i.unit, barcode: i.barcode, weightKg: i.weightKg, serialised: yesNo(i.serialised), hasChassis: yesNo(i.hasChassis), active: yesNo(i.active),
         // A service's row is never masked (the engine masks the column without cost:read); the type allows it.
         purchasePrice: isMasked(i.purchasePrice) ? null : i.purchasePrice })),
       next,

@@ -57,7 +57,7 @@ export const listCounterForms = sessionContract('GET', '/jobs/counter', 'jobs:in
 export const receiveCounterForm = sessionContract('POST', '/jobs/:id/receive', 'jobs:intake', {
   input: receiveInput,
   output: z.object({ id: idString(), number: z.string(), technician: z.string().nullable() }),
-  errors: ['warranty_override', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete', 'wrong_file_kind', 'not_ready',
+  errors: ['warranty_override', 'rider_needed', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete', 'wrong_file_kind', 'not_ready',
     'upload_refused', 'too_many_files'],
 });
 
