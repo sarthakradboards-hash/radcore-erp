@@ -10,7 +10,7 @@ import { gstinCheckChar, moneyString, percentString, PURCHASE_BILL_STATUSES, qua
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { addBill, addOrder, changeBill, changeOrder, dropBill, getBillById, getOrderById, listBillsPage, overPoRate, purchasingCounts } from '@radcore/lib-purchasing';
+import { addBill, addOrder, changeBill, changeOrder, dropBill, getBillById, getOrderById, listBillsPage, overPoRate, previewBill, purchasingCounts } from '@radcore/lib-purchasing';
 import { addCategory, addItem } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -134,6 +134,33 @@ describe.skipIf(!url || !superUrl)('purchase bills as drafts', () => {
       '106180.00']);
     // 1% of the goods in charges is within the 2% tolerance.
     expect(b.chargesOverTolerance).toBe(false);
+  });
+
+  it('works out an unsaved form’s lines as the saved draft’s read does, only for one who may see cost (RAD-277)', async () => {
+    const at = await setup();
+    await run((ctx) => putGstRate(ctx, { hsn: '9965', effectiveFrom: '2026-04-01', rate: percentString().parse('18'), source: 'Test', note: null,
+      reason: 'Test' })).catch(() => undefined);
+    const lines = [goods(at.poLineId, '2', '50000.55'), freight('1000')];
+    const asked = { supplierId: at.supplierId, supplierInvoiceDate: DATE, lines };
+    const saved = await run(async (ctx) => getBillById(ctx, await addBill(ctx, bill(at, { lines }))));
+    const same = { amounts: saved.amounts, lines: saved.lines.map((l) => l.amounts), mismatch: null, beforeTds: false };
+    expect(await run((ctx) => previewBill(ctx, asked))).toEqual(same);
+    const off = await run((ctx) => previewBill(ctx, { ...asked, statedTotal: moneyString().parse('1') }));
+    expect(off.mismatch).toContain(`works out at ${saved.amounts.total as string}, not the 1`);
+    // Legal services are under reverse charge by a seeded rule: our tax, beside the supplier's total.
+    await run((ctx) => putGstRate(ctx, { hsn: '998211', effectiveFrom: '2026-04-01', rate: percentString().parse('18'), source: 'Test', note: null,
+      reason: 'Test' })).catch(() => undefined);
+    const legal = [{ ...freight('1000'), hsn: '998211' }];
+    const theirs = await run(async (ctx) => getBillById(ctx, await addBill(ctx, bill(at, { lines: legal }))));
+    const ours = await run((ctx) => previewBill(ctx, { ...asked, lines: legal }));
+    expect([ours, ours.amounts.reverseCharge === null]).toEqual([{ amounts: theirs.amounts, lines: theirs.lines.map((l) => l.amounts), mismatch: null, beforeTds: false }, false]);
+    // A job worker's charge is taxed at its own SAC; a SAC with no rate says why and leaves the total out.
+    const work = { kind: 'job_work' as const, qty: quantityString().parse('2'), rate: unitPriceString().parse('100'), hsn: '9965' };
+    expect((await run((ctx) => previewBill(ctx, { ...asked, lines: [work] }))).amounts.total).toBe('236.00');
+    const unrated = await run((ctx) => previewBill(ctx, { ...asked, lines: [{ ...freight('10'), hsn: '98765432' }] }));
+    expect([unrated.amounts.total, unrated.amounts.note === null, unrated.amounts.taxable]).toEqual([null, false, '10.00']);
+    expect(await code(run((ctx) => previewBill(ctx, { ...asked, lines: [goods(randomUUID())] })))).toBe('unknown_po_line');
+    expect(await code(run((ctx) => previewBill(ctx, asked), { ...STAFF, permissions: KEYS.filter((k) => k !== 'cost:read') }))).toBe('cost_read_needed');
   });
 
   it('judges a line against its PO rate: 2.00% over is within the tolerance, 2.01% is past it; a free item billed has no percentage', () => {

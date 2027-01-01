@@ -1,7 +1,7 @@
 'use client';
 // A new expense (RAD-168 on RAD-152's createExpense), saved as a draft under expenses:write; it's posted on its page.
 import { createExpense, listExpenses } from '@radcore/lib-accounts/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';

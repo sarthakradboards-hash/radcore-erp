@@ -44,4 +44,10 @@ test('signed out in another tab: the dialog appears on the next save, and signin
   const stored = await page.evaluate(() => Object.keys(sessionStorage).map((k) => `${k}=${sessionStorage.getItem(k)}`).join('\n'));
   expect(stored).not.toContain(typedNew);
   expect(stored).not.toContain(password());
+
+  // Once the change is in, neither password stays in its box.
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(page.getByText('Your password is changed.')).toBeVisible();
+  await expect(page.getByLabel('Current password')).toHaveValue('');
+  await expect(page.getByLabel('New password')).toHaveValue('');
 });

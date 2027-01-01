@@ -1,7 +1,7 @@
 'use client';
 // A new vehicle booking (RAD-127): a unit held for a customer's order line, with its advance.
 import { createBooking, listBookings } from '@radcore/lib-sales/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';

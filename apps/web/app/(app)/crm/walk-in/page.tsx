@@ -6,7 +6,7 @@
 import { findParties } from '@radcore/lib-accounts/contract';
 import { captureLead, getLeadLists, listLeads, moveLead, updateLead } from '@radcore/lib-crm/contract';
 import { dateString } from '@radcore/lib-common';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../components/ui/page-router.ts';
 import { useEffect, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';

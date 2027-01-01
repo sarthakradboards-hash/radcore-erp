@@ -2,7 +2,8 @@
 // A new delivery (RAD-125): a draft against a confirmed order, which gets its number only when it's posted.
 import { createDelivery, getOrder, listDeliveries } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';

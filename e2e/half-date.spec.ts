@@ -186,3 +186,41 @@ for (const [name, path, press] of [
     expect(sent).toEqual([]);
   });
 }
+
+test('half a month on Attendance is said on the box, and the table stays', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium');
+  await page.goto('/hr/attendance');
+  await expect(page.getByRole('table', { name: 'Attendance' })).toBeVisible();
+  const box = page.getByLabel('Month');
+  await expect(box).toBeEnabled(); // focus() doesn't wait for it
+  await box.focus();
+  await page.keyboard.press('Backspace'); // the month goes, the year stays
+  await expect(box).toHaveAccessibleDescription(/Type both the month and the year\./);
+  await expect(page.getByRole('table', { name: 'Attendance' })).toBeVisible();
+  await expect(page.getByText('Loading…')).toHaveCount(0);
+});
+
+// Firefox and Safari show a plain text box, so a wrong month can be typed whole.
+for (const [path, button] of [['/hr/attendance', null], ['/hr/payroll', 'Prepare the month']] as const) {
+  test(`a wrong month typed on ${path} is said on the box`, async ({ page, browserName }) => {
+    test.skip(browserName === 'chromium');
+    await page.goto(path);
+    const box = page.getByLabel('Month', { exact: true });
+    await box.fill('2026-13');
+    await expect(box).toHaveAccessibleDescription(/Type a real month, as YYYY-MM\./);
+    if (button !== null) await expect(page.getByRole('button', { name: button })).toBeDisabled();
+    await expect(page.getByText('Loading…')).toHaveCount(0);
+  });
+}
+
+test('half a month on Payroll is said on the box, and Prepare stays off', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium');
+  await page.goto('/hr/payroll');
+  const box = page.getByLabel('Month', { exact: true });
+  await expect(box).toBeEnabled(); // focus() doesn't wait for it
+  await box.focus();
+  await page.keyboard.type('1'); // the month only, no year
+  await expect(box).toHaveAccessibleDescription(/Type both the month and the year\./);
+  await expect(page.getByRole('button', { name: 'Prepare the month' })).toBeDisabled();
+});
+

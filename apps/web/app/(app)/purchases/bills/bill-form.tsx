@@ -11,7 +11,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
-import { ActButton, Form, SubmitButton, useBoxError, useFieldName } from '../../../../components/ui/form/form.tsx';
+import { ActButton, Form, useBoxError, useFieldName } from '../../../../components/ui/form/form.tsx';
 import { AddTextButtons } from '../../../../components/ui/record/inline-lines.tsx';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
@@ -23,6 +23,7 @@ import { DocPicker, PickedField } from '../../sales/picked-field.tsx';
 import { focusSoon, rowIssues, rowsAmong, TextRowFieldset } from '../../sales/text-rows.tsx';
 import { priceText } from '../cost-text.ts';
 import { PURCHASE_MESSAGES, ReadFailed } from '../shared.tsx';
+import { BillFoot, GstinField, LineWorked, PreviewProvider, Worked } from './bill-preview.tsx';
 import { billSchema, blankCharge, categoryChoices, type BillInput, type BillLineInput } from './bill-values.ts';
 
 const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
@@ -274,6 +275,7 @@ function Lines() {
               <ChargeCategory index={i} />
             </>
           )}
+          <LineWorked index={i} />
           <button type="button" className="kit-button" onClick={() => removeAt(i)}>{t('purchases.bill.removeLine', { n: numberOf(i) })}</button>
         </fieldset>
       )))}
@@ -292,16 +294,19 @@ export function BillForm({ labelledBy, initial, supplier, submit, onSubmit }: {
   return (
     <Form aria-labelledby={labelledBy} schema={billSchema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={initial} onSubmit={onSubmit}
       mapIssues={(issues, v) => rowIssues(issues, v.lines)}>
+      <PreviewProvider>
       <PickedField name="supplierId" label={t('purchases.order.supplier')} initial={supplier ?? null} useSearch={useSuppliers} optionLabel={(p) => p.name} masters={supplierMasters} />
       <TextField name="supplierInvoiceNumber" label={t('purchases.bill.invoiceNumber')} hint={t('purchases.bill.invoiceNumber.hint')} autoComplete="off" />
       <TextField name="supplierInvoiceDate" label={t('purchases.bill.invoiceDate')} type="date" />
       <TextField name="businessDate" label={t('purchases.bill.date')} hint={t('purchases.bill.date.hint')} type="date" />
-      <TextField name="supplierGstin" label={t('purchases.bill.supplierGstin')} hint={t('purchases.bill.gstin.hint')} autoComplete="off" />
+      <GstinField />
       <TextField name="statedTotal" label={t('purchases.bill.statedTotal')} hint={t('purchases.bill.statedTotal.hint')} inputMode="decimal" autoComplete="off" />
+      <Worked />
       <BillFile />
       <TextAreaField name="notes" label={t('purchases.order.notes')} />
       <Lines />
-      <SubmitButton>{submit}</SubmitButton>
+      <BillFoot submit={submit} />
+      </PreviewProvider>
     </Form>
   );
 }

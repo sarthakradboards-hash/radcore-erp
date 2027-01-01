@@ -5,7 +5,8 @@
 import { dec, indiaDate } from '@radcore/lib-common';
 import { createJobWorkReceipt, getItem, getJobWorkChallan, listItems, listJobWorkChallans, listJobWorkReceipts } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { useRouter } from '../../../../../../components/ui/page-router.ts';
 import { Suspense, useMemo } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import type { z } from 'zod';

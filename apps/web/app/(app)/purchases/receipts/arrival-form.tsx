@@ -9,6 +9,7 @@ import { useEffect, useState } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { ActButton, Form, SubmitButton, useFieldName } from '../../../../components/ui/form/form.tsx';
+import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
@@ -98,13 +99,13 @@ export function ArrivalForm({ labelledBy, initial, submit, fixedOrder = false, p
   labelledBy: string; initial: ArrivalInput; submit: string; fixedOrder?: boolean; preset?: string; onSubmit: (values: ArrivalValues) => Promise<unknown>;
 }) {
   const accepted = usePlaceChoices(initial.locationId, 'sellable');
-  // A select's chosen value is lost if its options arrive after it, so the form waits for the places.
   if (!accepted.ready) return <p>{t('loading')}</p>;
   return (
     <Form aria-labelledby={labelledBy} schema={arrivalSchema} saved={false} messages={RECEIPT_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
       <p>{t('inward.form.intro')}</p>
       <TextField name="businessDate" label={t('inward.form.date')} type="date" />
       <SelectField name="locationId" label={t('inward.form.place')} placeholder={t('inward.form.place.none')} options={accepted.options} />
+      {accepted.error === null ? null : <FailedNote error={accepted.error} retry={accepted.retry} />}
       <TextField name="supplierRef" label={t('inward.form.supplierRef')} hint={t('inward.form.supplierRef.hint')} autoComplete="off" />
       <TextAreaField name="notes" label={t('inward.form.notes')} />
       <Lines fixed={fixedOrder} preset={preset} />
