@@ -21,7 +21,7 @@ function Queue({ approval, caption }: { approval: Approval | typeof monthApprova
 export default function PayApprovalsPage() {
   const perms = useMe().permissions;
   const may = perms.includes('payroll:approve');
-  // The server leaves a month out of the list for anyone who can't read pay, so it isn't shown as an empty queue.
+  // The server leaves pay changes and months out for anyone who can't read pay, so they aren't shown as empty queues.
   const mayReadPay = perms.includes('pay:read');
   return (
     <>
@@ -29,10 +29,13 @@ export default function PayApprovalsPage() {
       <p>{t('hr.payApprovals.intro')}</p>
       {!may ? <p className="admin-notice">{t('hr.payApprovals.none')}</p> : (
         <>
-          {may ? <Queue approval={salaryApproval} caption={t('hr.payApprovals.salaries')} /> : null}
-          {may ? <Queue approval={bankApproval} caption={t('hr.payApprovals.banks')} /> : null}
-          {!may ? null : mayReadPay ? <Queue approval={monthApproval} caption={t('hr.payApprovals.months')} />
-            : <p className="admin-notice">{t('hr.err.pay_read_needed')}</p>}
+          {mayReadPay ? (
+            <>
+              <Queue approval={salaryApproval} caption={t('hr.payApprovals.salaries')} />
+              <Queue approval={bankApproval} caption={t('hr.payApprovals.banks')} />
+              <Queue approval={monthApproval} caption={t('hr.payApprovals.months')} />
+            </>
+          ) : <p className="admin-notice">{t('hr.err.pay_read_needed')}</p>}
         </>
       )}
     </>

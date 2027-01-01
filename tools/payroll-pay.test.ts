@@ -83,6 +83,17 @@ describe.skipIf(!url || !superUrl)('salary history and bank details', () => {
         accountNumber: '123456789012', ifsc: 'sbin0001234' })).body['id'] as string;
       return [a, o, b];
     });
+    // D-20: payroll:approve without pay:read neither opens nor decides a pay change.
+    const blind = { ...checker, permissions: 'permissions' in checker ? checker.permissions.filter((k) => k !== 'pay:read') : [] } as Principal;
+    const seen = await serve(checker, async (call) => {
+      const pending = (await call('GET', `/approvals/salary-change${q({ filter: {}, limit: 200 })}`)).body['items'] as { id: string; recordId: string }[];
+      const id = pending.find((p) => p.recordId === april)?.id ?? '';
+      return { id, versionHash: (await call('GET', `/approvals/salary-change/${id}${q({ id })}`)).body['versionHash'] };
+    });
+    await serve(blind, async (call) => {
+      expect((await call('GET', `/approvals/salary-change/${seen.id}${q({ id: seen.id })}`)).status).toBe(404);
+      expect((await call('POST', `/approvals/salary-change/${seen.id}/decision`, { id: seen.id, decision: 'approve', versionHash: seen.versionHash })).body['code']).toBe('pay_read_needed');
+    });
     await serve(checker, async (call) => {
       expect((await approve(call, 'salary-change', april)).body).toEqual({ status: 'approved' });
       // The bank change waits: still pending until approved.

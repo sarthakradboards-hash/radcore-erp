@@ -69,13 +69,13 @@ export const resendPayslip = sessionContract('POST', '/payroll/payslips/:id/emai
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'no_email', 'address_not_confirmed', 'emailed_recently'],
 });
 
-/** The address a payslip would go to, whole, for the person confirming it (pay:read; shown, so logged as a look). `signIn`: it is their sign-in's
+/** The address a payslip would go to, whole, for the person confirming it (payroll:approve, so never HR, who sets it; shown, so logged as a look). `signIn`: it is their sign-in's
  * address and needs no confirming. */
-export const payslipAddress = sessionContract('GET', '/payroll/employees/:id/payslip-address', 'pay:read', {
+export const payslipAddress = sessionContract('GET', '/payroll/employees/:id/payslip-address', 'payroll:approve', {
   input: z.object({ id: idString() }),
   output: piiRecord('employees', z.object({ id: idString(), code: z.string(), name: z.string(), address: pay(z.string().nullable()), signIn: z.boolean() })),
 });
-/** Confirms the address that was on screen (pay:read): refused if it has changed since (`address_changed`). Only a confirmed address is mailed a payslip. */
-export const confirmPayslip = sessionContract('POST', '/payroll/employees/:id/payslip-email/confirm', 'pay:read', {
+/** Confirms the address that was on screen (payroll:approve): refused if it has changed since (`address_changed`). Only a confirmed address is mailed a payslip. */
+export const confirmPayslip = sessionContract('POST', '/payroll/employees/:id/payslip-email/confirm', 'payroll:approve', {
   input: z.object({ id: idString(), address: z.string().max(254) }), output: z.object({}), errors: ['address_changed', 'has_sign_in'],
 });

@@ -55,13 +55,17 @@ const decided = (table: typeof salaryHistory | typeof bankAccounts, status: 'app
   await payrollTx(ctx).update(table).set(status === 'rejected' ? { status, liveFrom: null } : { status }).where(eq(table.id, id));
 };
 
+async function needsPay(ctx: Ctx): Promise<void> {
+  if (!ctx.can('pay:read')) throw new AppError('pay_read_needed', 'You need pay-reading rights to propose or approve pay changes');
+}
+
 /** What the approver approves: the employee and the figures, exactly. */
 export const salarySpec: ApprovalSpec = {
-  kind: 'salary-change', table: 'salary_history',
+  kind: 'salary-change', table: 'salary_history', lockFirst: needsPay,
   async version(ctx, id, { forUpdate }) {
     const q = payrollTx(ctx).select().from(salaryHistory).where(eq(salaryHistory.id, id));
     const [s] = forUpdate ? await q.for('update') : await q;
-    if (s === undefined) return null;
+    if (s === undefined || !ctx.can('pay:read')) return null; // D-20
     const e = await employeeProfile(ctx, { id: s.employeeId });
     return { employeeId: e.id, code: e.code, name: e.name, fromDate: s.fromDate, basic: s.basic, hra: s.hra,
       otherAllowances: s.otherAllowances, pfOnFullBasic: s.pfOnFullBasic };
@@ -79,11 +83,11 @@ export const salarySpec: ApprovalSpec = {
 
 /** The account by its last 4 digits, with the whole number's hash, so approving approves exactly that number. */
 export const bankSpec: ApprovalSpec = {
-  kind: 'bank-change', table: 'bank_accounts',
+  kind: 'bank-change', table: 'bank_accounts', lockFirst: needsPay,
   async version(ctx, id, { forUpdate }) {
     const q = payrollTx(ctx).select().from(bankAccounts).where(eq(bankAccounts.id, id));
     const [b] = forUpdate ? await q.for('update') : await q;
-    if (b === undefined) return null;
+    if (b === undefined || !ctx.can('pay:read')) return null; // D-20
     const e = await employeeProfile(ctx, { id: b.employeeId });
     return { employeeId: e.id, code: e.code, name: e.name, fromDate: b.fromDate, holder: b.holder, accountEnds: b.accountNumber.slice(-4),
       account: versionHash(b.accountNumber), ifsc: b.ifsc };
@@ -114,6 +118,7 @@ async function openMonth(ctx: Ctx, fromDate: string): Promise<void> {
 
 /** POST /payroll/salaries: a pending salary from a date, sent for approval. */
 export async function newSalary(ctx: Ctx, f: In<typeof proposeSalary>): Promise<Out<typeof proposeSalary>> {
+  await needsPay(ctx);
   await notOwn(ctx, f.employeeId);
   await openMonth(ctx, f.fromDate);
   const [row] = await newDate(payrollTx(ctx).insert(salaryHistory).values({ ...f, liveFrom: f.fromDate }).returning({ id: salaryHistory.id }), 'ux_salary_history_date');
@@ -124,6 +129,7 @@ export async function newSalary(ctx: Ctx, f: In<typeof proposeSalary>): Promise<
 
 /** POST /payroll/bank-accounts: a pending account from a date, sent for approval. */
 export async function newBank(ctx: Ctx, f: In<typeof proposeBank>): Promise<Out<typeof proposeBank>> {
+  await needsPay(ctx);
   await notOwn(ctx, f.employeeId);
   const [row] = await newDate(payrollTx(ctx).insert(bankAccounts).values({ ...f, liveFrom: f.fromDate }).returning({ id: bankAccounts.id }), 'ux_bank_accounts_date');
   if (row === undefined) throw new Error('the insert returned no row');

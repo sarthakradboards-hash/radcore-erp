@@ -346,6 +346,7 @@ export const hr = {
   'hr.payApprovals.banks': 'Bank changes waiting',
   'hr.payApprovals.months': 'Payroll months waiting',
   'hr.payApprovals.slip': '{days} paid days, net {net}',
+  'hr.payApprovals.adjusted': ', adjustment {amount} ({reason})',
   'hr.payApprovals.empty': 'Nothing is waiting.',
   'hr.payApprovals.col.when': 'Sent',
   'hr.payApprovals.col.who': 'Sent by',

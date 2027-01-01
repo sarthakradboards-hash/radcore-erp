@@ -6,7 +6,7 @@ export type Permission = {
   readonly key: string;
   readonly module: string;
   readonly label: string;
-  /** Only these roles may hold it, whatever the matrix says (D-20: only admin and owner see pay). */
+  /** Only these roles may hold it, whatever the matrix says (D-20, D-109: only admin, owner and HR see pay). */
   readonly onlyRoles?: readonly string[];
   /** A role holding it needs the second sign-in factor, whatever its own setting (D-19, RAD-83): keys that move money
    * or reach payroll, HR or user administration. Each such module's keys join with it. */
