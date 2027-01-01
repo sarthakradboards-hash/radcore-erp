@@ -5,7 +5,7 @@
 // bookings:refund_full, part bookings:refund_part, judged under the booking's lock with waiting refunds counted. Each
 // test makes its own party, item, places and units.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addParty, allocatePayment, openFinancialYear, paidOf, reverseAllocation, setCreditTerms } from '@radcore/lib-accounts';
+import { addParty, allocatePayment, openFinancialYear, paidOf, reverseAllocation, setCreditTerms, setCompanyProfile } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { captureEnquiry } from '@radcore/lib-crm';
 import { putGstRate } from '@radcore/lib-gst';
@@ -14,13 +14,13 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import {
   addAdvance, addBooking, addDelivery, addInvoice, addOrder, cancelBookingNow, cancelDeliveryNow, cancelInvoiceNow, cancelOrderNow, changeOrder, closeOrderNow,
   confirmOrderNow, getBookingById, getDeliveryById, getOrderById, listBookingsPage, listTestRidesPage, postDeliveryNow, postInvoiceNow,
-  recordRide, refundBookingNow, saveChecklist, scheduleRide,
+  closeQuoteNow, dropQuote, quoteFromLead, recordRide, refundBookingNow, saveChecklist, scheduleRide, sendQuoteNow,
 } from '@radcore/lib-sales';
 import { addBookingAdvance } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace, postUnitEvents } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import salesRoutes from '../apps/api/src/routes/sales.ts';
 import { priceListFrom } from './price-list-fixture.ts';
@@ -33,6 +33,8 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const DATE = '2026-11-15';
 const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'deliveries:cancel', 'invoices:write', 'bookings:read', 'bookings:write', 'leads:read', 'leads:write',
   'parties:write', 'parties:manage', 'items:write', 'locations:write', 'cost:read', 'gst:write'];
+const COMPANY = { legalName: 'Radboards Pvt Ltd', gstin: '27AAPFU0939F1ZV', addressLine1: 'Plot 4, Bhosari MIDC', addressLine2: null,
+  city: 'Pune', pincode: '411019', reason: 'Bookings in a test' };
 const FULL = 'bookings:refund_full';
 const PART = 'bookings:refund_part';
 const person = (extra: string[] = [], ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: [...KEYS, ...extra], ownScope });
@@ -49,6 +51,10 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
   const pool = new pg.Pool({ connectionString: url, max: 4 });
   const su = new pg.Pool({ connectionString: superUrl, max: 2 });
   const db = createDatabase(pool);
+  // An order is confirmed only once the company's profile is saved; this file's must not depend on another's.
+  beforeAll(async () => {
+    await run((ctx) => setCompanyProfile(ctx, COMPANY));
+  });
   afterAll(async () => {
     await pool.end();
     await su.end();
@@ -216,6 +222,28 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
 
   const stageOf = async (leadId: string) => (await su.query<{ stage: string; follow_up_on: string | null }>(
     'select stage, follow_up_on::text from radcore.leads where id = $1', [leadId])).rows[0];
+
+  it('chases a booked customer quoted again, and stops once the quotation is declined or deleted (ADR-007 §12)', async () => {
+    const serial = `Q-${tag()}`;
+    const at = await setup({ serials: [serial] });
+    const lead = await leadOf(staff);
+    await book(at.lines[0]?.orderLineId ?? '', serial, '1000', { leadId: lead });
+    const quote = () => run((ctx) => quoteFromLead(ctx, { id: lead, partyId: at.partyId, businessDate: DATE, validUntil: null, notes: null,
+      lines: [{ itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('70000'), discountPercent: percentString({ max: '100' }).parse('0') }] }));
+    const due = async () => (await su.query<{ due: boolean }>(
+      "select follow_up_on = (updated_at at time zone 'Asia/Kolkata')::date as due from radcore.leads where id = $1", [lead])).rows[0]?.due;
+
+    const { quoteId } = await quote();
+    expect(await due()).toBe(true);
+    await run((ctx) => sendQuoteNow(ctx, { id: quoteId }));
+    await run((ctx) => closeQuoteNow(ctx, { id: quoteId, outcome: 'declined' }));
+    expect(await stageOf(lead)).toEqual({ stage: 'converted', follow_up_on: null });
+
+    const again = await quote();
+    expect(await due()).toBe(true);
+    await run((ctx) => dropQuote(ctx, { id: again.quoteId }));
+    expect(await stageOf(lead)).toEqual({ stage: 'converted', follow_up_on: null });
+  });
 
   it('books a unit on a line of 1, holds it for the line and takes the advance; refuses what isn’t bookable', async () => {
     const s = [`S-${tag()}`, `S-${tag()}`];

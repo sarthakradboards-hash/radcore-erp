@@ -383,6 +383,15 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     expect(await owner('select owner, notes from radcore.leads where id = $1', [id])).toEqual([{ owner: `user:${raviId}`, notes: 'Calling today' }]);
   });
 
+  it('refuses details saved from an earlier read, and counts taking an unowned lead as no change (D-086)', async () => {
+    const ravi = taker(await person());
+    const id = await newLead(ravi);
+    await as(manager(await person()), (ctx) => assignLeadOwner(ctx, { id, owner: null }));
+    const { version } = await as(ravi, (ctx) => leadById(ctx, { id }));
+    await as(ravi, (ctx) => updateLeadDetails(ctx, { id, version, notes: 'First' }));
+    await expect(as(ravi, (ctx) => updateLeadDetails(ctx, { id, version, notes: 'Second' }))).rejects.toMatchObject({ code: 'version_changed' });
+  });
+
   // lib-platform's peopleHolding is holdsKey's rule for many people (backend's condition on RAD-109): the picker lists
   // exactly whom the hand-on would accept. A salesperson's role sees leads at `own`; an accounts clerk's doesn't at all.
   it('lists as lead holders exactly the people holdsKey passes for leads:read', async () => {

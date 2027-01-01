@@ -47,6 +47,8 @@ export const getLead = sessionContract('GET', '/leads/:id', 'leads:read', {
     // The party in Masters it became when it was quoted (RAD-229).
     partyId: idString().nullable(),
     planStep: z.number().int().nullable(),
+    // What the edit screen sends back, so a save from an earlier read is refused (D-086).
+    version: momentString(),
     // When the customer opted out of WhatsApp (RAD-198), if they have; a quick reply is then refused.
     optedOutAt: momentString().nullable(),
     enquiries: z.array(z.object({ source: z.enum(LEAD_SOURCES), message: z.string().nullable(), receivedAt: momentString() })),
@@ -116,11 +118,11 @@ export const updateQuickReply = sessionContract('PUT', '/lead-lists/quick-replie
 
 /** A lead's details as staff keep them. A field left out is left as it is; null clears it. */
 export const updateLead = sessionContract('PATCH', '/leads/:id', 'leads:write', {
-  input: z.object({ id: idString(), name: z.string().trim().min(1).max(120).nullable().optional(),
+  input: z.object({ id: idString(), version: momentString().optional(), name: z.string().trim().min(1).max(120).nullable().optional(),
     email: emailString().nullable().optional(), value: moneyString().nullable().optional(), score: score.nullable().optional(),
     notes: z.string().trim().min(1).max(2000).nullable().optional(), followUpOn: dateString().nullable().optional(),
     modelWanted: z.string().trim().min(1).max(120).nullable().optional() }),
-  output: z.object({}), errors: ['lead_taken', 'past_follow_up'],
+  output: z.object({}), errors: ['lead_taken', 'past_follow_up', 'version_changed'],
 });
 
 /** Moves a lead to a stage. Lost takes an active lost reason (`unknown_reason` otherwise); converted and lost end its
