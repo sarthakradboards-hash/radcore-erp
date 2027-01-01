@@ -58,7 +58,7 @@ describe.skipIf(!url || !superUrl)('the journal routes', { timeout: 30_000 }, ()
       const { rows } = await admin.query<{ permission: string; roles: string[] }>(`select permission, array_agg(role order by role) roles
         from radcore.${table} where permission like 'journal:%' and role in (select role from radcore.role_templates)
         group by permission order by permission`);
-      expect(rows, table).toEqual(['journal:post', 'journal:read', 'journal:reverse'].map((permission) =>
+      expect(rows, table).toEqual(['journal:approve', 'journal:post', 'journal:read', 'journal:reverse'].map((permission) =>
         ({ permission, roles: ['accounts', 'admin', 'owner'] })));
     }
   });

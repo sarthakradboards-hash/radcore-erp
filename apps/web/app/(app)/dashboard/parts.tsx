@@ -2,7 +2,7 @@
 // What the dashboards share (RAD-211, from RAD-176's page): the card, the failed-card note, the month list and the tabs
 // between the dashboards, each offered only to a role that may open it.
 import { PageState } from '../../../components/ui/page-state.tsx';
-import { addDays, period, type Span } from '@radcore/lib-common';
+import { addDays, formatMoney, period, type Span } from '@radcore/lib-common';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Children, createContext, useContext, useId, type ReactNode } from 'react';
@@ -60,6 +60,11 @@ export function Opens({ href, also, alone, children }: { href: string | undefine
   const self = useId();
   if (href === undefined) return <>{children}</>;
   return <Link id={self} href={href} aria-labelledby={alone ? undefined : [label, also, self].filter(Boolean).join(' ')}>{children}</Link>;
+}
+
+/** Under a sales figure: the invoiced amount, which opens the invoices it adds up, and the credit notes taken off. */
+export function Parts({ of, href }: { of: { total: string; credited: string }; href: string }) {
+  return <Note><Opens alone href={href}>{t('dash.invoicedAmount', { amount: formatMoney(of.total) })}</Opens> · {t('dash.creditedAmount', { amount: formatMoney(of.credited) })}</Note>;
 }
 
 export function Failed() {

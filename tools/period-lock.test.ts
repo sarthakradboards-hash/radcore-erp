@@ -11,7 +11,7 @@ import {
   type JournalLine,
 } from '@radcore/lib-accounts';
 import type { Money } from '@radcore/lib-common';
-import { decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
+import { decideApproval, requestApproval, type ApprovalSpec, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { checkBooks } from '@radcore/lib-service';
 import pg from 'pg';
@@ -90,13 +90,23 @@ describe.skipIf(!adminUrl)('the period lock and year close', { timeout: 60_000 }
     const fees = { id: (await su().query<{ id: string }>("select id from radcore.accounts where name = 'Professional Fees'")).rows[0]?.id ?? '' };
     const close = (start: string, ticks = TICKS, check: BooksCheck = (c, asAt) => checkBooks(c, { asAt }).then((r) => r.problems)) =>
       as(clerk)((ctx) => closeYear(ctx, { start, ticks, reason: 'Year end' }, check));
-    const lock = (through: string) => code(as(clerk)((ctx) => moveLockForward(ctx, { through, reason: 'Month end' })));
+    const lock = async (through: string) => {
+      const was = await lockNow();
+      return code(as(clerk)((ctx) => moveLockForward(ctx, { through, was: was ?? null, reason: 'Month end' })));
+    };
 
     // 2024-25 first: it isn't locked through its 31 March yet, and a lock moves only to a day before today, and forward.
     expect(await code(close('2024-04-01'))).toBe('lock_before_year_end');
     expect(await lock('2099-01-01')).toBe('lock_in_future');
     expect(await lock('2025-03-31')).toBe('ok');
-    expect(await lock('2025-03-01')).toBe('lock_not_forward');
+    expect(await lock('2025-03-31')).toBe('lock_not_forward');
+    // D-104: back again at once under books:lock alone, written as an applied request with no approval to wait for.
+    expect(await lock('2025-03-01')).toBe('ok');
+    expect(await lockNow()).toBe('2025-03-01');
+    expect((await su().query<{ n: number }>("select count(*)::int n from radcore.period_unlock_requests where through = '2025-03-01' and applied_at is not null")).rows[0]?.n).toBe(1);
+    expect(await lock('2025-03-31')).toBe('ok');
+    // A move made from a page that showed another date is refused: it would undo someone's move unseen.
+    expect(await code(as(clerk)((ctx) => moveLockForward(ctx, { through: '2025-03-01', was: null, reason: 'Stale page' })))).toBe('lock_moved');
     // 2025-26 waits for 2024-25; and every checklist item must be ticked.
     expect(await code(close('2025-04-01'))).toBe('lock_before_year_end');
     expect(await code(close('2024-04-01', TICKS.slice(1)))).toBe('checklist_incomplete');
@@ -147,6 +157,8 @@ describe.skipIf(!adminUrl)('the period lock and year close', { timeout: 60_000 }
 
     // Moving back into a closed year, or reopening one with a later one closed, is refused.
     expect(await code(as(clerk)((ctx) => askToUnlock(ctx, { kind: 'move_back', through: '2026-01-31', reason: 'Fix' })))).toBe('year_closed');
+    const seen = await lockNow();
+    expect(await code(as(clerk)((ctx) => moveLockForward(ctx, { through: '2026-01-31', was: seen ?? null, reason: 'Fix' })))).toBe('year_closed');
     expect(await code(as(clerk)((ctx) => askToUnlock(ctx, { kind: 'reopen_year', through: '2025-02-28', reason: 'Fix' }))))
       .toBe('later_year_closed');
 
@@ -240,5 +252,18 @@ describe.skipIf(!adminUrl)('the period lock and year close', { timeout: 60_000 }
       from radcore.journal_entries where source_table = 'bank_matches' and source_id = $1 order by reversal`, [matchId])).rows;
     expect(entries).toEqual([{ date: '2026-11-10', reversal: false }, { date: '2026-11-25', reversal: true }]);
     await setLock(null);
+  });
+
+  // D-041: the Owner deciding their own request meets the same posting checks as anyone.
+  it('holds the Owner’s own approval to the period lock', async () => {
+    const owner = await user('owner');
+    const spec: ApprovalSpec<{ n: string }> = { kind: 'test-own-posting', table: 'accounts', version: () => Promise.resolve({ n: '1' }),
+      approved: async (ctx) => { await postManualJournal(ctx, { businessDate: '2026-01-15', reason: 'Test', lines: [dr(CASH, '1.00'), cr(SALES, '1.00')] }); } };
+    const asked = await as(owner)((ctx) => requestApproval(ctx, spec, randomUUID()));
+    const before = await lockNow() ?? null;
+    await setLock('2026-01-31');
+    const got = await code(as(owner)((ctx) => decideApproval(ctx, spec, asked.id, { decision: 'approve', versionHash: asked.versionHash })));
+    await setLock(before);
+    expect(got).toBe('period_locked');
   });
 });

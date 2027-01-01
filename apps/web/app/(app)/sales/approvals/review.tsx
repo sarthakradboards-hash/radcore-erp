@@ -32,7 +32,7 @@ export const KINDS = [
 export type Kind = (typeof KINDS)[number];
 export type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
 
-const CODES = ['own_request', 'approver_too_new', 'version_changed', 'not_pending', 'credit_not_posted'] as const;
+const CODES = ['own_request', 'approver_too_new', 'version_changed', 'not_pending', 'credit_not_posted', 'not_a_rejects_place'] as const;
 const MESSAGES = { ...SALES_MESSAGES, ...Object.fromEntries(CODES.map((c) => [c, t(`sales.approvals.err.${c}`)])) };
 /** Who sent it, by name; never the raw id. */
 export const who = (p: Pending['requestedBy']) => p.displayName ?? t('admin.audit.unknown');
@@ -111,10 +111,9 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   const a = q.data;
   const credit = kind.key === 'credit';
   const headingId = useId();
-  // A credit note is approved only with its figures on screen, as the purchase and payment kinds are: one that can't be
-  // opened can still be rejected.
-  const figures = useApiQuery(getCreditNote, { id: request.recordId }, { enabled: credit });
-  const unread = credit && !onScreen(figures);
+  // Nothing is approved unseen: Approve waits for the document whose lines and figures show here, and one that can't be
+  // opened can still be rejected. Each kind's first refresh is that read.
+  const unread = !onScreen(useApiQuery(kind.refresh[0], { id: request.recordId }));
   useFocusWhenGone(a !== undefined && !a.changed && !unread, heading);
   if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;

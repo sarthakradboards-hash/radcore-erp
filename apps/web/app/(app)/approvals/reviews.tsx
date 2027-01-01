@@ -1,10 +1,12 @@
 'use client';
 // Which screen's Review decides each kind (RAD-272): the same component its own approvals page opens. A kind with none
 // here is decided on the record's own page.
+import { supplierPaymentApproval } from '@radcore/lib-accounts/contract';
 import { bankApproval, monthApproval, salaryApproval } from '@radcore/lib-payroll/contract';
 import type { ReactNode } from 'react';
 import { Review as ExpenseReview } from '../accounts/expenses/approvals/review.tsx';
 import { Review as UndoReview } from '../accounts/gst/filings/approvals/review.tsx';
+import { Review as JournalReview } from '../accounts/journal/approvals/review.tsx';
 import { Review as CashReview } from '../accounts/payments/approvals/review.tsx';
 import { Review as UnlockReview } from '../accounts/period/approvals/review.tsx';
 import { Review as PriceReview } from '../admin/price-approvals/review.tsx';
@@ -29,6 +31,8 @@ const REVIEWS: Partial<Record<string, (request: Row) => ReactNode>> = {
   stockAdjustment: (r) => <StockReview kind={adjustment} request={r} />,
   expenseCash: (r) => <ExpenseReview request={r} />,
   cashLimit: (r) => <CashReview request={r} />,
+  manualJournal: (r) => <JournalReview request={r} />,
+  supplierPayment: (r) => <CashReview request={r} approval={supplierPaymentApproval} />,
   periodUnlock: (r) => <UnlockReview request={r} />,
   filingUndo: (r) => <UndoReview request={r} />,
   priceList: (r) => <PriceReview request={r} />,
@@ -42,6 +46,7 @@ const RECORDS: Partial<Record<string, (id: string) => string>> = {
   stockCount: count.href, stockAdjustment: adjustment.href,
   purchaseOrder: (id) => `/purchases/orders/${id}`, purchaseBill: (id) => `/purchases/bills/${id}`,
   expenseCash: (id) => `/accounts/expenses/${id}`, cashLimit: (id) => `/accounts/payments/${id}`,
+  supplierPayment: (id) => `/accounts/payments/${id}`,
 };
 export const recordPath = (key: string, recordId: string) => RECORDS[key]?.(recordId);
 

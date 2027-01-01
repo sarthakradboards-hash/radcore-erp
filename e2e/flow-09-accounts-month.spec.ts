@@ -166,7 +166,21 @@ test('every day: a receipt from a customer and a payment to a supplier', async (
   await expect(main(page)).toContainText(/Receipt \S+ recorded\./, { timeout: 20_000 });
   await recordMoney(page, 'payment', SUPPLIER, day(15), '11800');
   await btn(page, 'Record it').click();
-  await expect(main(page)).toContainText(/Payment \S+ recorded\./, { timeout: 20_000 });
+  // Past a supplier's day limit (D-050): it waits; an admin is told why there is no Approve, and the Owner posts it.
+  await expect(main(page)).toContainText('is waiting for an owner’s approval', { timeout: 20_000 });
+  const review = async (who: Who) => {
+    await as(page, who);
+    await open(page, '/approvals');
+    await page.getByRole('row').filter({ hasText: SUPPLIER }).getByRole('button', { name: /^Review: / }).click();
+  };
+  await review('admin');
+  await expect(page.getByText('Only the Owner can approve this payment.')).toBeVisible();
+  await expect(btn(page, 'Approve and post')).toHaveCount(0);
+  await review('owner');
+  await btn(page, 'Approve and post').click();
+  await btn(dialog(page), 'Approve and post').click();
+  await expect(dialog(page)).toHaveCount(0);
+  await as(page, 'accounts');
   await open(page, '/accounts/payments');
   await expect(rowWith(page, sales[0].buyer)).toContainText('23,600.00');
   await expect(rowWith(page, SUPPLIER)).toContainText('11,800.00');
@@ -424,6 +438,7 @@ test('the books are locked through the month, and an entry dated in it is refuse
   await field(forward, 'Lock through').fill(LAST);
   await field(forward, 'Reason').fill('E2E: the month is filed and closed');
   await btn(forward, 'Lock the books').click();
+  await dialog(page).getByRole('button', { name: 'Lock the books' }).click();
   await said(page, `The books are locked through ${formatDate(LAST)}`);
   await expect(main(page)).toContainText(formatDate(LAST));
   await checkScreen(page, 'the period lock');

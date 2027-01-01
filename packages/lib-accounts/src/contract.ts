@@ -245,30 +245,6 @@ export const getJournal = sessionContract('GET', '/journal/:id', 'journal:read',
   })) }),
 });
 
-/** A manual journal's line: one account, and a debit or a credit above zero. */
-const manualLine = z.object({ accountId: idString(), debit: moneyString().optional(), credit: moneyString().optional() })
-  .refine((l) => (l.debit === undefined) !== (l.credit === undefined), 'Enter a debit or a credit, not both')
-  // Judged only once the amount is money: dec() throws on anything else (as recordAdSpend's did, RAD-110).
-  .refine((l) => !moneyString().safeParse(l.debit ?? l.credit ?? '0').success || dec(l.debit ?? l.credit ?? '0').gt(0),
-    'Enter an amount above zero');
-
-/** POST /journal (journal:post): a manual journal on ordinary accounts, with the reason it was made (RC-093). */
-export const postJournal = sessionContract('POST', '/journal', 'journal:post', {
-  input: z.object({ businessDate: dateString(), reason: reason(), lines: z.array(manualLine).min(2, 'Enter two lines or more').max(200) }),
-  output: z.object({ id: idString(), number: z.string() }),
-  errors: ['control_account', 'unbalanced', 'invalid_line', 'unknown_account', 'account_inactive', 'period_locked',
-    'year_not_open'],
-});
-
-/** POST /journal/:id/reverse (journal:reverse): a manual journal's lines swapped, dated `businessDate`, with the reason.
- * A document's entry is reversed by cancelling the document, never here (ADR-006 §3): reverse_through_document. */
-export const reverseJournal = sessionContract('POST', '/journal/:id/reverse', 'journal:reverse', {
-  input: datedReason(),
-  output: z.object({ id: idString(), number: z.string() }),
-  errors: ['reverse_through_document', 'already_reversed', 'reversal_not_reversible', 'period_locked', 'month_filed', 'year_not_open', 'bank_matched'],
-  dbErrors: BANK_MATCHED_DB_ERROR,
-});
-
 // Receipts, payments and refunds (M3-12, RAD-116; ADR-007 §1–§5, §8). Recording and cancelling move money, so
 // payments:write needs the second factor (D-19); cash past a day's limit waits for payments:approve.
 
@@ -320,11 +296,10 @@ export const cancelPaymentContract = sessionContract('POST', '/payments/:id/canc
     ...BANK_MATCHED_DB_ERROR },
 });
 
-/** An owner's override for cash past the day's limit (ADR-007 §8, RC-114): its approval posts the payment, so the
- * decision can meet the engine's refusals. */
-export const cashLimitApproval = approvalContracts('cash-limit', 'payments:approve',
-  ['account_inactive', 'period_locked', 'month_filed', 'year_not_open', 'not_draft', 'receipt_not_posted', 'exceeds_receipt', 'refund_other_party',
-    'date_before_source', 'series_full', ...PAYMENT_TDS_ERRORS, ...CREDIT_REFUND_ERRORS], CREDIT_REFUND_DB_ERRORS);
+/** A payment past a day's limit: in cash (ADR-007 §8, RC-114), or to a supplier (D-050). Approval posts it, so it can meet the engine's refusals. */
+const pastLimit = (kind: string) => approvalContracts(kind, 'payments:approve', ['account_inactive', 'period_locked', 'month_filed', 'year_not_open', 'not_draft',
+  'receipt_not_posted', 'exceeds_receipt', 'refund_other_party', 'date_before_source', 'series_full', ...PAYMENT_TDS_ERRORS, ...CREDIT_REFUND_ERRORS], CREDIT_REFUND_DB_ERRORS);
+export const cashLimitApproval = pastLimit('cash-limit'), supplierPaymentApproval = pastLimit('supplier-payment');
 
 // Allocations and credit applications (M3-12, RAD-116 part 2; ADR-005 §7a). A document is named by its table, one
 // `allocatable_documents` lists, and its id. The rules the database checks at commit answer by name (dbErrors, §9).
@@ -386,6 +361,7 @@ export const reverseCreditApplicationContract = sessionContract('POST', '/credit
 });
 
 export * from './contract-collect.ts';
+export * from './contract-journal.ts';
 export * from './contract-payments.ts';
 export * from './contract-period.ts';
 export * from './contract-expenses.ts';

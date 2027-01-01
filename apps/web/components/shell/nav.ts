@@ -58,6 +58,7 @@ export const GST_PAGES = [
 /** The accounts area's pages (RAD-100): the journal first, as accounts staff read it most. */
 export const ACCOUNTS_PAGES = [
   { href: '/accounts/journal', label: 'books.nav.journal', perm: 'journal:read' },
+  { href: '/accounts/journal/approvals', label: 'books.nav.journalApprovals', perm: 'journal:approve', also: 'journal:read', menu: 'menu.more' },
   { href: '/accounts/chart', label: 'books.nav.chart', perm: 'journal:read', menu: 'menu.config' },
   { href: '/accounts/reports/trial-balance', label: 'reports.nav.trial', perm: 'reports:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/profit-and-loss', label: 'reports.nav.pl', perm: 'reports:read', menu: 'menu.reporting' },
@@ -84,6 +85,7 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/period', label: 'books.nav.period', perm: 'books:lock', menu: 'menu.config' },
   { href: '/accounts/period/approvals', label: 'books.nav.unlocks', perm: 'books:unlock', menu: 'menu.approvals' },
   { href: '/accounts/expense-categories', label: 'books.nav.expenseCategories', perm: 'journal:read', also: 'expenses:read', menu: 'menu.config' },
+  { href: '/accounts/agents', label: 'books.nav.agents', perm: 'agents:read', menu: 'menu.config' },
   { href: '/accounts/vyapar', label: 'books.nav.vyapar', perm: 'migration:write', also: 'import_files:write', menu: 'menu.config' },
   { href: '/accounts/vyapar/opening', label: 'books.nav.opening', perm: 'reports:read', menu: 'menu.config' },
   { href: '/accounts/vyapar/documents', label: 'books.nav.openDocuments', perm: 'reports:read', menu: 'menu.config' },

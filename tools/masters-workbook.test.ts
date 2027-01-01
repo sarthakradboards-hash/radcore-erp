@@ -68,7 +68,7 @@ describe.skipIf(!url || !superUrl)('the masters workbook', () => {
     expect(Object.keys(book)).toEqual(['Locations', 'Items', 'Employees']);
     expect(book['Locations']?.[0]).toEqual(['code', 'name', 'kind', 'active']);
     expect(rowOf(book['Locations'], code)).toEqual([code, 'Workbook stock room', 'Stores (stock room)', 'Yes']);
-    expect(book['Items']?.[0]).toEqual(['sku', 'name', 'category', 'hsn', 'unit', 'barcode', 'serialised', 'hasChassis', 'active',
+    expect(book['Items']?.[0]).toEqual(['sku', 'name', 'category', 'hsn', 'unit', 'barcode', 'weightKg', 'serialised', 'hasChassis', 'active',
       'purchasePrice']);
     expect(rowOf(book['Employees'], code)).toEqual([code, 'Ravi Kumar', '+919123456789', 'ravi.workbook@example.in', null, null, 'Yes']);
   });

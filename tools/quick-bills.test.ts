@@ -173,6 +173,30 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
     expect(out).toEqual(['walk_in_pays_in_full', 'overpaid', 'needs_override: This bill needs someone else’s approval for an override; hold it to ask for one']);
   });
 
+  // D-105 (ADR-006 §4): a quick bill names its unit, so the below-cost check judges that unit's cost, not the average.
+  it('asks for an override when the named unit cost more than the price, though the average is under it', async () => {
+    const at = await setup({ rate: '250' });
+    const { itemId, dear, cheap } = await run(async (ctx) => {
+      const [{ category_id: categoryId, hsn } = { category_id: '', hsn: '' }] = await rowsOf<{ category_id: string; hsn: string }>(
+        'select category_id, hsn from radcore.items where id = $1', [at.itemId]);
+      const { id } = await addItem(ctx, { sku: `S-${tag()}`, name: 'Made-up scooter', categoryId, hsn, unit: 'NOS', barcode: null, serialised: true,
+        hasChassis: false });
+      const serials = [`DEAR-${tag()}`, `CHEAP-${tag()}`] as const;
+      for (const [i, rate] of ['300', '100'].entries()) {
+        await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: id, locationId: at.placeId,
+          qty: q('1'), rate: unitPriceString().parse(rate), batches: [{ batchNo: 'S1', qty: q('1') }], units: [{ serialNo: serials[i] ?? '' }] }] });
+      }
+      return { itemId: id, dear: serials[0], cheap: serials[1] };
+    });
+    const batchId = (await rowsOf<{ id: string }>('select id from radcore.batches where item_id = $1', [itemId]))[0]?.id ?? '';
+    const listId = await priceListFrom(su, DATE, { [itemId]: '250' });
+    const sell = (serialNo: string) => atCounter({ ...at, listId }, (ctx) => failure(quickBill(ctx, { businessDate: DATE, locationId: at.placeId,
+      notes: null, payments: [cash('263')], lines: [{ itemId, qty: q('1'), rate: unitPriceString().parse('250'),
+        discountPercent: percentString({ max: '100' }).parse('0'), batches: [{ batchId, qty: q('1') }], serials: [serialNo] }] })));
+    expect(await sell(cheap)).toBe('ok');
+    expect(await sell(dear)).toContain('needs_override');
+  });
+
   // s.269ST: Rs 2 lakh or more in cash from one person in a day. The Counter customer is everyone at the counter, so its
   // cash is judged a bill at a time (the architect's MUST). Above sales.b2c_details_limit a walk-in would need a named
   // buyer, so the limit is raised on this transaction's ctx.
@@ -496,7 +520,7 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
     });
     expect(out.saved).toEqual(['31.05', '0.00', '407.00']);
     expect(out.preview).toEqual(out.saved);
-    expect(out.courier).toEqual({ name: 'Blue Dart', trackingNumber: 'BD123' });
+    expect(out.courier).toEqual({ name: 'Blue Dart', trackingNumber: 'BD123', deliveredOn: null });
   });
 
   // invoices:extend_due: judged by the server wherever a due date is taken, the save and the hold; no other route takes one.

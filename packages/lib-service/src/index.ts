@@ -3,6 +3,7 @@ import type { Series } from '@radcore/lib-platform';
 import { JOB_SERIES } from './services/numbering.ts';
 
 export { checkBooks, closeYearChecked } from './services/books-check.ts';
+export { stockHistory } from './services/stock-history.ts';
 export { jobById, jobCustomer, jobDevice, jobModels, jobQueue, receiveForm, takeIn } from './services/jobs.ts';
 export { clockOf, daysOpen, movesOf, turnaround } from './services/deadline.ts';
 export { afterFormFilesMoved, counterFormFiles, moveFormFiles } from './services/counter-files.ts';
@@ -26,7 +27,7 @@ export {
 } from './services/setup.ts';
 export { bookCredit, cancelClaim, claimableParts, claimsList, createClaim } from './services/claims.ts';
 export { homeNumbers, searchAll } from './services/find.ts';
-export { serviceUnit } from './services/units.ts';
+export { registerUnitRider, serviceUnit } from './services/units.ts';
 export { settings } from './settings.ts';
 
 /** This library's number series, for apps/api's catalogue (RAD-132, ADR-001 §8c). */

@@ -126,7 +126,7 @@ export const closeQuote = sessionContract('POST', '/sales/quotes/:id/close', 'sa
 });
 
 const progress = z.enum(['none', 'part', 'all']);
-export type OrderProgress = { delivered: z.output<typeof progress> | null; invoiced: z.output<typeof progress> | null; stock: 'ready' | 'waiting' | null };
+export type OrderProgress = { delivered: z.output<typeof progress> | null; invoiced: z.output<typeof progress> | null; stock: 'ready' | 'waiting' | null; inTransit: boolean };
 const order = z.object({
   id: idString(), number: z.string().nullable(), partyId: idString(), partyName: z.string(), quoteId: idString().nullable(),
   businessDate: dateString(), status: z.enum(SALES_ORDER_STATUSES), notes: z.string().nullable(),
@@ -138,6 +138,8 @@ const order = z.object({
   // RAD-256 (ADR-007 §1), worked out on read: null unless the order is confirmed or closed; `stock` is null unless it's confirmed with
   // goods still to go, and is a hint, not a reservation. Only the word is sent, so no stock key is needed.
   delivered: progress.nullable(), invoiced: progress.nullable(), stock: z.enum(['ready', 'waiting']).nullable(),
+  // D-058: a courier has some of what's delivered and no delivered date yet, so the screen says Dispatched.
+  inTransit: z.boolean(),
   // Each line's progress (the architect on RAD-112): delivered, net of goods taken back, and invoiced on posted invoices,
   // worked out on read and never stored.
   lines: z.array(lineOut.extend({ delivered: quantityString(), invoiced: quantityString() })), texts: z.array(textIn),
@@ -166,7 +168,7 @@ export const countOrders = sessionContract('GET', '/sales/order-counts', 'sales:
 });
 /** Drafts waiting to be posted, within the principal's scope as the lists are (Home's waiting counts, RAD-194). */
 export const countSalesDrafts = sessionContract('GET', '/sales/draft-counts', 'sales:read', {
-  input: z.object({}), output: z.object({ invoices: z.number().int().nonnegative(), deliveries: z.number().int().nonnegative() }),
+  input: z.object({}), output: z.object({ invoices: z.number().int().nonnegative(), deliveries: z.number().int().nonnegative(), toInvoice: z.number().int().nonnegative() }),
 });
 /** One order with its lines. */
 export const getOrder = sessionContract('GET', '/sales/orders/:id', 'sales:read', {

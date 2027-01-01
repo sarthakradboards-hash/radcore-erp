@@ -7,7 +7,7 @@ import { vOrderProgress } from '@radcore/db/views';
 import { getPartyById, holdParty, holdPeriod, listFilterOf, shipAddressText } from '@radcore/lib-accounts';
 import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
 import {
-  AppError, awaitingApproval, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
+  AppError, awaitingApproval, awaitingAsIs, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
   today, withdrawPending, refuseStale,
   checkedTexts, resolvedTexts,
 } from '@radcore/lib-platform';
@@ -24,7 +24,7 @@ import { withProgress } from './order-progress.ts';
 import { checkOrder, orderOverride } from './order-checks.ts';
 import { namedLines, refuseWhileBooked } from './booking-holds.ts';
 import { keptLines } from './kept-lines.ts';
-import { holdOf } from './quick-bill-holds.ts';
+import { holdOf, type HeldPicks } from './quick-bill-holds.ts';
 import { listRatesOf, priceListOf } from './party-price-lists.ts';
 import { labelled } from './document-lines.ts';
 
@@ -131,7 +131,7 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
   const [delivered, invoiced] = [await netDelivered(ctx, ids), await invoicedOf(ctx, ids)];
   // Where its override stands (auditor-3 on #278): a request waiting, one approved for it (confirming checks it still
   // fits), or neither. A change clears an approved one.
-  const pending = (await awaitingApproval(ctx, orderOverride, [id])).has(id);
+  const pending = await awaitingAsIs(ctx, orderOverride, id);
   const override = pending ? 'pending' as const : row.overrideVersion !== null ? 'approved' as const : 'none' as const;
   const { source, ship, updatedAt, ...rest } = row;
   const [read] = await withProgress(ctx, [rest]);
@@ -281,7 +281,12 @@ async function dropDraft(ctx: Ctx, id: string, job: boolean): Promise<Out<typeof
 
 /** POST /sales/orders/:id/confirm (sales:write): the credit and price checks (M3-07) first, refused with their issues
  * unless an override was approved for them (sales:override); then its number, drawn as the last step (§3). */
-export async function confirmOrderNow(ctx: Ctx, { id }: In<typeof confirmOrder>): Promise<Out<typeof confirmOrder>> {
+export const confirmOrderNow = (ctx: Ctx, { id }: In<typeof confirmOrder>): Promise<Out<typeof confirmOrder>> => confirmFor(ctx, id);
+
+/** The quick bill's confirm, reached by no route: its price checks judge the units being billed (D-105). */
+export const confirmCounterOrder = (ctx: Ctx, id: string, picks: HeldPicks): Promise<Out<typeof confirmOrder>> => confirmFor(ctx, id, picks);
+
+async function confirmFor(ctx: Ctx, id: string, picks?: HeldPicks): Promise<Out<typeof confirmOrder>> {
   // ADR-006 §1: the period lock first, by the order's date read unlocked; then the order, locked, still on that date, as
   // a delivery's posting does, so a confirmation and a delivery never wait on each other in opposite orders (auditor-2
   // on #247).
@@ -296,7 +301,7 @@ export async function confirmOrderNow(ctx: Ctx, { id }: In<typeof confirmOrder>)
   // ADR-006 §1's step 3: the party, after the order, so two sales to it take turns at the credit check (ADR-007 §9).
   await holdParty(ctx, now.partyId);
   // The checks run on the amounts it then stores: its credit check judges the total it's confirmed at.
-  const a = await checkOrder(ctx, id, now);
+  const a = await checkOrder(ctx, id, now, picks);
   await freezeLines(ctx, id, a);
   const number = await nextNumber(ctx, ORDER_SERIES, now.businessDate);
   await salesTx(ctx).update(salesOrders).set({ status: 'confirmed', number, ...frozenHeader(a) }).where(eq(salesOrders.id, id));

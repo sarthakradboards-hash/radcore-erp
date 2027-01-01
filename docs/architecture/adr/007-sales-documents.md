@@ -323,6 +323,9 @@ owes, `checkSale`'s own figure (Sarthak, 1 Jan, RAD-278).
     at the place (landed cost included; across the sellable places when the line has none), else its purchase
     price, never the last purchase rate. A stock item with neither is `cost_unknown`, and needs approval too. A
     person without `cost:read` sees the warning, never the figure.
+  - **A named unit has its own cost** (D-105): a line naming serialised units is judged against the dearest of theirs.
+    A unit is often chosen after its order is confirmed, so a delivery line naming one is judged against its own cost
+    at posting; only below cost can come of that.
   - **Discount:** the percent off the list rate, judged against **the document maker's limit** (the role of
     `created_by`), never the reader's, in exact decimals. A role with no limit of its own has
     `sales.discount_limit_default`, 0%.
@@ -468,6 +471,9 @@ one transaction, never a copy of it, so any refusal on the way rolls all of it b
   - **When the last live quotation is declined or expires,** and the lead has no live booking or order, the lead goes
     back to `interested` with a follow-up that day. It's judged as a cancelled booking's is: the quotation locked,
     then the lead, under that lock.
+  - **A lead quoted with no follow-up date gets one, due that day,** so a lost lead, or a booked or sold customer, who
+    is quoted again isn't forgotten. If that quotation is declined, expires or is deleted as a draft while a booking
+    keeps the lead converted, the follow-up ends with it. Both are the architect's reading.
   - **"Expires" means someone marks it expired** (the architect's reading). Nothing does so by itself, so a quotation
     past its valid-until date stays live, and keeps its reminders, until it's marked.
 - **Test rides** (`test_rides`) take one of our demo units (else `not_demo`) out for a lead the person may open.

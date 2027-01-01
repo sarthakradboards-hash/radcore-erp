@@ -3,7 +3,7 @@
 // the follow-up forward; an outsider's words are kept as written, apart from staff's notes; a lead is seen only within
 // the person's scope. Each test makes its own people and numbers.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { captureEnquiry, leadById } from '@radcore/lib-crm';
+import { captureEnquiry, leadById, leadCounts, leadLists } from '@radcore/lib-crm';
 import { myNotificationsPage, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import pg from 'pg';
@@ -63,6 +63,34 @@ describe.skipIf(!url || !superUrl)('lead capture', { timeout: 30_000 }, () => {
       followUpOn: '2033-03-10', notes: null, enquiries: [{ source: 'walk_in', message: null, receivedAt: '2033-03-10T06:00:00.000Z' }] });
   });
 
+  it('counts the leads made today within the person’s own scope (D-044)', async () => {
+    const asha = sales(await person());
+    const mine = await as(asha, (ctx) => captureEnquiry(ctx, { phone: mobile(), name: 'Dev', source: 'walk_in', receivedAt: at('2033-03-10') }));
+    await as(sales(await person()), (ctx) => captureEnquiry(ctx, { phone: mobile(), name: 'Om', source: 'walk_in', receivedAt: at('2033-03-10') }));
+    expect(await as(asha, leadCounts)).toEqual({ newToday: 1 });
+    // created_at is stamped by a trigger, so the move is made as a replica, which runs none.
+    const c = await su.connect();
+    try {
+      await c.query('begin');
+      await c.query('set local session_replication_role = replica');
+      await c.query("update radcore.leads set created_at = now() - interval '2 days' where id = $1", [mine.id]);
+      await c.query('commit');
+    } finally {
+      c.release();
+    }
+    // A repeat enquiry to a lead made earlier is not a new lead.
+    const [row] = await owner<{ phone: string }>('select phone from radcore.leads where id = $1', [mine.id]);
+    await as(asha, (ctx) => captureEnquiry(ctx, { phone: row?.phone ?? '', source: 'walk_in', receivedAt: at('2033-03-10') }));
+    expect(await as(asha, leadCounts)).toEqual({ newToday: 0 });
+    // One that no one owns counts only for a holder of leads:unassigned (D-11).
+    const picker: Principal = { ...asha, permissions: ['leads:read', 'leads:unassigned'] };
+    const before = (await as(picker, leadCounts)).newToday;
+    await as(FORM, (ctx) => captureEnquiry(ctx, { phone: mobile(), source: 'form', receivedAt: at('2033-03-10') }));
+    // At least: other files make unowned leads in this database at the same time.
+    expect((await as(picker, leadCounts)).newToday).toBeGreaterThan(before);
+    expect(await as(asha, leadCounts)).toEqual({ newToday: 0 });
+  });
+
   it('joins a repeat to its lead, however the number is typed, tells the owner and brings the follow-up forward (RC-142)', async () => {
     const [ashaId, raviId] = [await person(), await person()];
     const phone = mobile();
@@ -79,6 +107,24 @@ describe.skipIf(!url || !superUrl)('lead capture', { timeout: 30_000 }, () => {
     await as(sales(ashaId), (ctx) => captureEnquiry(ctx, { phone, source: 'manual', receivedAt: at('2033-03-25') }));
     expect((await lead(sales(ashaId), first.id ?? '')).followUpOn).toBe('2033-03-20');
     expect(await inbox(sales(ashaId))).toHaveLength(1);
+  });
+
+  it('keeps the model wanted, which a repeat replaces only for someone who may open the lead (D-010)', async () => {
+    const [asha, ravi] = [sales(await person()), sales(await person())];
+    const phone = mobile();
+    const take = (p: Principal, modelWanted?: string) => as(p, (ctx) => captureEnquiry(ctx, { phone, source: 'manual', ...(modelWanted === undefined ? {} : { modelWanted }) }));
+    const id = (await take(asha, 'Swift 24')).id ?? '';
+    const now = async () => (await lead(asha, id)).modelWanted;
+    await take(ravi, 'Trail 27');
+    await take(asha);
+    expect(await now()).toBe('Swift 24');
+    await take(asha, 'City 26');
+    expect(await now()).toBe('City 26');
+    // The picker offers the sources an admin added, not a door's own, nor one switched off.
+    const name = `Expo ${letters()}`;
+    await owner("insert into radcore.lead_sources (name, channel, active) values ($1, 'walk_in', true), ($2, 'walk_in', false)", [name, `${name} old`]);
+    const picks = (await as(asha, (ctx) => leadLists(ctx))).sources;
+    expect(picks.filter((x) => x.name.startsWith(name) || x.name === 'Walk-in')).toEqual([{ id: expect.any(String), name, channel: 'walk_in' }]);
   });
 
   it('tells someone whose enquiry joins a lead they may not open only that it was a repeat (the architect on RAD-106)', async () => {

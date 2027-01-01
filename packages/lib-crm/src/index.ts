@@ -9,11 +9,11 @@ export {
   addLostReason, addPlan, addQuickReply, changeLostReason, changePlan, changeQuickReply, leadLists,
 } from './services/lead-lists.ts';
 export {
-  assignLeadOwner, followUpDone, followUpDue, followUpsDueWatch, leadHolders, listLeadsPage, moveLeadStage, putOnPlan, quickReplyText,
+  assignLeadOwner, followUpDone, followUpDue, followUpsDueWatch, leadCounts, leadHolders, listLeadsPage, moveLeadStage, putOnPlan, quickReplyText,
   holdLeadToQuote, linkLeadParty, tellFollowUpsDue, updateLeadDetails, findLeads,
 } from './services/pipeline.ts';
 export { captureEnquiry, leadById, repeatEnquiry, type Capture } from './services/leads.ts';
 export { addLeadSource, changeLeadSource, leadSourcesList, setAsidePage } from './services/sources.ts';
 export { addAdSpend, addCampaign, adSpendPage, campaignPath, campaignsPage, costPerLeadIn, endCampaignNow } from './services/campaigns.ts';
-export { bookingCancelled, leadConverted, leadNames, leadOpens } from './services/lead-bookings.ts';
+export { backToInterested, endFollowUps, leadConverted, leadNames, leadOpens } from './services/lead-bookings.ts';
 export { holdLead } from './services/lead-locks.ts';

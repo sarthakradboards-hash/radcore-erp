@@ -41,15 +41,22 @@ function CreditName({ table, id, name }: { table: string; id: string; name: stri
   return table === 'supplier_returns' && may ? <Link href={`/purchases/returns/${id}`}>{name}</Link> : name;
 }
 
-/** Starts the amount at the smaller of what's left of the credit and what's open on the chosen bill. */
-function Amount({ left, bills }: { left: string; bills: Supplier['bills'] }) {
+/** The bill, repeated whole under its box (a box cuts a long name off), and the amount, which starts at the smaller of what's left of the credit and what's open on the chosen bill. */
+function BillAndAmount({ left, bills }: { left: string; bills: Supplier['bills'] }) {
   const { control, setValue } = useFormContext<{ bill: string; amount: string }>();
   const bill = useWatch({ control, name: 'bill' });
   useEffect(() => {
     const open = bills.find((b) => `${b.table}:${b.id}` === bill)?.open;
     if (typeof open === 'string') setValue('amount', dec(open).lt(dec(left)) ? open : left);
   }, [bill, bills, left, setValue]);
-  return <TextField name="amount" label={t('books.pay.amount')} inputMode="decimal" autoComplete="off" />;
+  const options = bills.map((b) => ({ value: `${b.table}:${b.id}`,
+    label: `${b.number ?? b.entryNumber} (${t('books.pay.allocate.due')} ${formatDate(b.due)}, ${t('books.pay.allocate.open')} ${formatMoney(typeof b.open === 'string' ? b.open : '0')})` }));
+  return (
+    <>
+      <SelectField name="bill" label={t('books.toPay.credit.col.bill')} hint={options.find((o) => o.value === bill)?.label} options={options} />
+      <TextField name="amount" label={t('books.pay.amount')} inputMode="decimal" autoComplete="off" />
+    </>
+  );
 }
 
 function Apply({ credit, left, bills: offered, onClose }: { credit: Credit; left: string; bills: Supplier['bills']; onClose: () => void }) {
@@ -71,9 +78,7 @@ function Apply({ credit, left, bills: offered, onClose }: { credit: Credit; left
         const owed = bills.find((b) => `${b.table}:${b.id}` === bill)?.open;
         if (dec(v.amount).gte(dec(left)) || (bills.length === 1 && typeof owed === 'string' && dec(v.amount).gte(dec(owed)))) toHeading();
       }}>
-      <SelectField name="bill" label={t('books.toPay.credit.col.bill')} options={bills.map((b) => ({ value: `${b.table}:${b.id}`,
-        label: `${b.number ?? b.entryNumber} (${t('books.pay.allocate.due')} ${formatDate(b.due)}, ${t('books.pay.allocate.open')} ${formatMoney(typeof b.open === 'string' ? b.open : '0')})` }))} />
-      <Amount left={left} bills={bills} />
+      <BillAndAmount left={left} bills={bills} />
       <TextField name="businessDate" label={t('books.pay.allocate.date')} type="date" />
     </FormDialog>
   );
@@ -105,7 +110,7 @@ export function Credits({ supplier }: { supplier: Supplier }) {
                   <th scope="col">{t('books.collect.bills.col.date')}</th>
                   <th scope="col" className="kit-numeric">{t('books.collect.bills.col.amount')}</th>
                   <th scope="col" className="kit-numeric">{t('books.toPay.credit.col.left')}</th>
-                  <th scope="col">{t('books.toPay.credit.col.action')}</th>
+                  <th scope="col" className="kit-numeric">{t('books.toPay.credit.col.action')}</th>
                   <th scope="col">{t('books.toPay.col.details')}</th>
                 </tr>
               </thead>
@@ -116,7 +121,7 @@ export function Credits({ supplier }: { supplier: Supplier }) {
                     <td data-wide className="kit-date">{formatDate(c.date)}</td>
                     <td data-wide className="kit-numeric">{showCost(c.amount)}</td>
                     <td className="kit-numeric to-pay-figure">{showCost(c.left)}</td>
-                    <td>
+                    <td className="kit-numeric">
                       {!may || typeof c.left !== 'string' || supplier.bills.length === 0 ? null : (
                         <button type="button" className="kit-button" aria-label={t('books.toPay.apply.for', { credit: c.number ?? c.entryNumber })}
                           onClick={() => setApplying(c)}>{t('books.toPay.apply')}</button>
@@ -145,7 +150,7 @@ export function Credits({ supplier }: { supplier: Supplier }) {
                   <th scope="col">{t('books.toPay.credit.col.bill')}</th>
                   <th scope="col">{t('books.collect.bills.col.date')}</th>
                   <th scope="col" className="kit-numeric">{t('books.collect.bills.col.amount')}</th>
-                  <th scope="col">{t('books.toPay.credit.col.action')}</th>
+                  <th scope="col" className="kit-numeric">{t('books.toPay.credit.col.action')}</th>
                   <th scope="col">{t('books.toPay.col.details')}</th>
                 </tr>
               </thead>
@@ -156,7 +161,7 @@ export function Credits({ supplier }: { supplier: Supplier }) {
                     <td data-wide>{doc(a.documentTable, a.documentId, a.documentNumber, a.documentEntryNumber)}</td>
                     <td data-wide className="kit-date">{formatDate(a.date)}</td>
                     <td data-wide className="kit-numeric">{showCost(a.amount)}</td>
-                    <td>
+                    <td className="kit-numeric">
                       {!may || typeof a.amount !== 'string' ? null : (
                         <button type="button" className="kit-button" onClick={() => setUndoing(a.id)}
                           aria-label={t('books.toPay.undo.for', { amount: formatMoney(a.amount), bill: a.documentNumber ?? a.documentEntryNumber })}>

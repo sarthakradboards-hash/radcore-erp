@@ -26,6 +26,7 @@
 .record-linked { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: var(--space-2); }
 /* A field among the linked records, such as a link to copy, takes the row so it can be read. */
 .record-linked > .record-full { flex-basis: 100%; }
+.record-full .kit-field > .kit-button { justify-self: start; }
 .record-sheet { display: grid; gap: var(--space-3); padding: var(--space-3); background: var(--surface-raised);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); min-inline-size: 0; }
 /* One row that scrolls inside itself, never widening the page or wrapping (RAD-277). */
@@ -80,6 +81,7 @@
 }
 /* What follows the facts, such as a balance, stands clear of them. */
 .record-fields { display: grid; gap: var(--space-3); min-inline-size: 0; }
+.record-fields > p { margin-block: 0; }
 .record-sheet [role="tabpanel"][data-state="inactive"] { display: none; }
 @media (min-width: 64rem) {
   .record-fields > dl { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
