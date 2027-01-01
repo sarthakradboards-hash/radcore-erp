@@ -125,9 +125,8 @@ function Lines() {
       {/* A credit note credits one invoice: once its lines are in, another's can't be added until they are removed. */}
       {invoiceId !== '' && fields.length > 0 ? null : <AddInvoice append={append} />}
       {invoiceId !== '' && fields.length > 0 ? <AgainstInvoice id={invoiceId} /> : null}
-      {fields.length > 0
-        ? <p>{t(kind === 'goods' ? 'sales.credit.form.lines.hint.goods' : 'sales.credit.form.lines.hint')}</p>
-        : <p>{t('sales.credit.form.lines.none')}</p>}
+      {fields.length === 0 ? <p>{t('sales.credit.form.lines.none')}</p>
+        : kind === '' ? null : <p>{t(kind === 'goods' ? 'sales.credit.form.lines.hint.goods' : 'sales.credit.form.lines.hint')}</p>}
       {fields.map((f, i) => (
         <fieldset key={f.id}>
           <legend>{t('sales.line', { n: String(i + 1) })}: {f.label}</legend>

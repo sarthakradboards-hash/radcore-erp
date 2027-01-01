@@ -142,5 +142,7 @@ it('starts a return with every unit and batch coming back, needing only a place,
 it('starts with neither value only nor goods back, and refuses to save until one is chosen (D-039); an opening invoice’s note is by value', () => {
   const values = { ...NEW_CREDIT, invoiceId: id(1), reason: 'Returned unused', lines: [line({})] };
   expect(creditSchema.safeParse(values).error?.issues.map((i) => [i.path, i.message])).toEqual([[['kind'], 'Choose value only or goods back']]);
+  // Said with the other boxes on the first save, and starred: both read the schema with its boxes empty.
+  expect(creditSchema.safeParse({ ...values, reason: '' }).error?.issues.map((i) => i.path[0])).toEqual(expect.arrayContaining(['reason', 'kind']));
   expect(openingCreditSchema.parse(values).kind).toBe('value');
 });

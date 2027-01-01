@@ -43,14 +43,13 @@ function refundOf({ refund }: z.output<typeof fields>, ctx: z.RefinementCtx) {
   return named[0] && named[1] ? { amount: moneyString().parse(refund.amount), accountId: refund.accountId } : null;
 }
 
+// Judged on the box itself, so it is starred as required and said with the other boxes on the first save.
+const chosen = fields.extend({ kind: fields.shape.kind.refine((k) => k !== '', t('sales.credit.err.kind')) });
+
 // "Nothing to credit" is said on the first line's box: no box is named `lines`, and the form focuses the one with the error.
-export const creditSchema = fields.transform((v, ctx) => {
+export const creditSchema = chosen.transform((v, ctx) => {
   if (v.invoiceId === '') ctx.addIssue({ code: 'custom', message: t('sales.credit.form.lines.none'), path: ['lines'] });
   const refund = refundOf(v, ctx);
-  if (v.kind === '') {
-    ctx.addIssue({ code: 'custom', message: t('sales.credit.err.kind'), path: ['kind'] });
-    return z.NEVER;
-  }
   if (v.kind === 'value') {
     const lines = v.lines.filter((l) => l.taxable !== '').map((l) => ({ invoiceLineId: l.invoiceLineId, taxable: moneyString().parse(l.taxable) }));
     if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing'), path: ['lines', 0, 'taxable'] });
