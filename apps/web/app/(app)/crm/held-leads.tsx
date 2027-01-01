@@ -20,9 +20,13 @@ export function useHeldLeads(userId: string | null) {
   // The choice belongs to one person: another person's window starts with none.
   const [choice, setChoice] = useState({ of: '', to: '' });
   const to = choice.of === userId ? choice.to : '';
+  // Whose leads have moved: if the switch-off or exit is then refused, the window says so.
+  const [moved, setMoved] = useState('');
   const id = useId();
   const handOn = async () => {
-    if (userId !== null && to !== '') await hand.submit({ owner: userId, to: to === NO_ONE ? null : to });
+    if (userId === null || to === '') return;
+    await hand.submit({ owner: userId, to: to === NO_ONE ? null : to });
+    setMoved(userId);
   };
   const unread = (text: string) => <p role="alert" className="kit-form-alert">{text}</p>;
   let block = null;
@@ -44,5 +48,6 @@ export function useHeldLeads(userId: string | null) {
       </>
     );
   }
+  else if (userId !== null && moved === userId) block = <p role="status">{t('crm.held.done')}</p>;
   return { block, handOn };
 }

@@ -14,7 +14,7 @@ import { Pii } from '../../../../components/ui/masked.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { chooseInUrl } from '../../../../lib/show-from-url.ts';
+import { chooseInUrl } from '../../show-from-url.ts';
 import { ChoiceButtons } from '../../admin/shared.tsx';
 import { ViewSwitch } from '../view-switch.tsx';
 import { leadName, ownerText, stageName, type Stage } from '../shared.ts';
