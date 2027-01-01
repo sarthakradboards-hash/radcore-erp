@@ -5,7 +5,7 @@
 // signatures. The server holds every rule; saving numbers the job and opens it.
 import { findParties } from '@radcore/lib-accounts/contract';
 import { ITEMS_LEFT, WARRANTIES, findJobDevice, listJobModels, takeInJob } from '@radcore/lib-service/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useEffect, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';

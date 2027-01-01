@@ -32,9 +32,10 @@ test('the item list lies over the page, on the screen and clear of the Save bar'
     const before = await below.evaluate((e) => (e as HTMLElement).offsetTop);
     await box.pressSequentially('made');
     const list = page.getByRole('listbox').filter({ visible: true });
+    const over = page.locator('.kit-picker-pop').filter({ visible: true }); // it scrolls; the listbox inside is as tall as its rows
     await expect(list.getByRole('option', { name: /^Made-up/ })).toHaveCount(12);
     expect(await below.evaluate((e) => (e as HTMLElement).offsetTop), `${width}: nothing below moves`).toBe(before);
-    const [l, b, s] = [(await list.boundingBox())!, (await box.boundingBox())!, (await save.boundingBox())!];
+    const [l, b, s] = [(await over.boundingBox())!, (await box.boundingBox())!, (await save.boundingBox())!];
     expect(l.x, `${width}`).toBeGreaterThanOrEqual(0);
     expect(l.x + l.width, `${width}`).toBeLessThanOrEqual(width);
     expect(l.y, `${width}`).toBeGreaterThanOrEqual(0);
@@ -59,8 +60,9 @@ test('the list stays clear of the Save bar held at the foot of the screen', asyn
   await box.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom - document.querySelector('.kit-save-bar')!.getBoundingClientRect().top + 8));
   await box.pressSequentially('made');
   const list = page.getByRole('listbox').filter({ visible: true });
+  const over = page.locator('.kit-picker-pop').filter({ visible: true }); // it scrolls; the listbox inside is as tall as its rows
   await expect(list.getByRole('option', { name: /^Made-up/ })).toHaveCount(12);
-  const [l, b, s] = [(await list.boundingBox())!, (await box.boundingBox())!, (await bar.boundingBox())!];
+  const [l, b, s] = [(await over.boundingBox())!, (await box.boundingBox())!, (await bar.boundingBox())!];
   expect(l.y < b.y ? l.y + l.height <= b.y : l.y + l.height <= s.y, `the list ${l.y}+${l.height}, the box ${b.y}, the bar ${s.y}`).toBe(true);
   await expect(list.getByRole('option').first()).toBeInViewport({ ratio: 1 });
 });

@@ -182,7 +182,7 @@ async function postCount(ctx: Ctx, id: string): Promise<void> {
   refuseUnknownGain(worked.map((w) => ({ ...w.line, found: roundQty(dec(w.book).plus(dec(w.difference)), 3) })),
     new Map(worked.map((w) => [keyOf(w.row.itemId, w.row.batchId), w.book])));
   const outs = [];
-  for (const w of worked.filter((x) => dec(x.difference).isNegative())) {
+  for (const w of worked.filter((x) => dec(x.difference).lt(0))) {
     const qty = roundQty(dec(w.difference).neg(), 3);
     // A serialised shortage names the units the books hold here in this line's batch that weren't found anywhere on the
     // count: written off, `scrapped` (auditor-2 on #339).
@@ -194,7 +194,7 @@ async function postCount(ctx: Ctx, id: string): Promise<void> {
     for (const u of held) if (dec(String(serials.length)).lt(dec(qty))) serials.push(u.serialNo);
     outs.push({ lineId: w.row.id, itemId: w.row.itemId, qty, batches: [{ batchId: w.row.batchId, qty }], serials });
   }
-  const ins = worked.filter((x) => dec(x.difference).isPositive()).map((w) => ({ lineId: w.row.id, itemId: w.row.itemId, qty: w.difference,
+  const ins = worked.filter((x) => dec(x.difference).gt(0)).map((w) => ({ lineId: w.row.id, itemId: w.row.itemId, qty: w.difference,
     batches: [{ batchId: w.row.batchId, qty: w.difference }], units: [] }));
   // A count's gains name no new units (a serial the books don't know is refused), so no batch is named after it.
   const { values, entryId } = await postDifferences(ctx, { sourceTable: 'stock_counts', sourceId: id, businessDate: c.businessDate,

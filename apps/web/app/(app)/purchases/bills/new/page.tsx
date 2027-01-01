@@ -5,7 +5,8 @@
 // price when it posts. With ?receiptId= only that receipt's lines come in.
 import { createPurchaseBill, getPurchaseOrder, listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';

@@ -26,7 +26,6 @@
 .record-linked { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: var(--space-2); }
 .record-sheet { display: grid; gap: var(--space-3); padding: var(--space-3); background: var(--surface-raised);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); min-inline-size: 0; }
-.record-sheet h1 { margin: 0; }
 /* One row that scrolls inside itself, never widening the page or wrapping (RAD-277). */
 .record-tabs { display: flex; overflow-x: auto; overflow-y: hidden; contain: inline-size; gap: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
 .record-tabs button:focus-visible { outline-offset: -2px; }

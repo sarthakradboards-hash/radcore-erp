@@ -152,13 +152,20 @@ test.describe('stores, receiving', () => {
   test.use({ storageState: stateFor('stores') });
 
   test('records the arrival against the order: its lines come in with what is left to come, into the store and the rejects place', async ({ page }) => {
+    const places = (u: URL) => u.pathname === '/api/stock/locations';
+    await page.route(places, (route) => route.abort('aborted'));
     await page.goto('/purchases/receipts/new');
+    // A dropped read of the places says so, and "Try again" keeps what was typed.
+    await page.getByLabel(/^Supplier’s challan/).fill(`DC-${u}`);
+    await page.unroute(places);
+    await btn(page, 'Try again').click();
+    await expect(page.getByLabel('Accepted goods go to').getByRole('option', { name: PLACES.store.name })).toBeAttached();
+    await expect(page.getByLabel(/^Supplier’s challan/)).toHaveValue(`DC-${u}`);
     await pick(page, /^Purchase order$/, run.poNumber);
     await btn(page, 'Bring in its lines').click();
     await expect(page.getByText(`Against purchase order ${run.poNumber} from ${SUPPLIER.name}.`)).toBeVisible();
     await page.getByLabel('Accepted goods go to').selectOption({ label: PLACES.store.name });
     await expect(page.getByLabel('Rejected goods go to'), 'asked only at QC').toHaveCount(0);
-    await page.getByLabel(/^Supplier’s challan/).fill(`DC-${u}`);
     for (const [n, item] of ITEMS.entries()) await expect(lineSet(page, n + 1).getByLabel('Received')).toHaveValue(String(item.qty));
     await expectAccessible(page);
     await btn(page, 'Save the arrival').click();
@@ -175,6 +182,8 @@ test.describe('stores, receiving', () => {
     const onHand = async (itemId: string, locationId: string) =>
       (await api<{ position: string }>(request, `/stock/on-hand?input=${enc({ itemId, locationId, limit: 5 })}`)).position;
     expect(Number(await onHand(ITEMS[0]!.id, PLACES.store.id)), 'nothing in stock before QC').toBe(0);
+    const places = (u: URL) => u.pathname === '/api/stock/locations';
+    await page.route(places, (route) => route.abort('aborted'));
     await page.goto(run.receiptUrl);
     await page.getByRole('link', { name: 'Validate' }).click();
     await expect(page).toHaveURL(/\/qc$/);
@@ -182,6 +191,12 @@ test.describe('stores, receiving', () => {
     await l1.getByLabel('Accepted', { exact: true }).fill('8');
     await l1.getByLabel('Rejected', { exact: true }).fill('2');
     await l1.getByLabel('Why anything was rejected').fill('Cracked cases');
+    // A dropped read of the places says so, and "Try again" keeps what was typed.
+    await page.unroute(places);
+    await btn(page, 'Try again').click();
+    await expect(page.getByLabel('Rejected goods go to').getByRole('option', { name: PLACES.rejects.name })).toBeAttached();
+    await expect(l1.getByLabel('Accepted', { exact: true })).toHaveValue('8');
+    await expect(l1.getByLabel('Why anything was rejected')).toHaveValue('Cracked cases');
     // Something is rejected, so the place is asked, and refused in words at its box until it is said.
     await btn(page, 'Validate').click();
     const rejects = page.getByLabel('Rejected goods go to');

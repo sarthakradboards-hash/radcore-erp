@@ -3,7 +3,7 @@
 // saved. payments:write (which needs the second factor). The accounts come from /money-accounts (money_accounts:read).
 import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { recordTransferContract, listTransfersContract } from '@radcore/lib-accounts/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';

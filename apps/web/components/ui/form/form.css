@@ -113,7 +113,7 @@ a.kit-button-primary { border-color: var(--accent); }
   .kit-form-foot > .kit-button-primary { flex: 1 1 auto; min-inline-size: 0; white-space: normal; }
 }
 .kit-form-cancel { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
-.kit-dialog .kit-form-cancel, .kit-actions .kit-form-cancel, .kit-save-bar .kit-form-cancel { display: none; }
+.kit-dialog .kit-form-cancel, .kit-actions .kit-form-cancel, .kit-save-bar .kit-form-foot .kit-form-cancel { display: none; }
 :root:has(.kit-form-foot) { scroll-padding-block-end: calc(5rem + env(safe-area-inset-bottom)); }
 
 .kit-radios { border: 0; padding: 0; margin: 0; }
