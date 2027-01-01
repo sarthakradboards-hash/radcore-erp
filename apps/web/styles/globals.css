@@ -46,7 +46,7 @@ h1 { font-size: var(--text-xl); line-height: 1.25; }
 /* A sentence among the actions takes its own line, never sharing one with a button. */
 .page-head-actions > p { flex-basis: 100%; }
 /* Its box can be wider than the buttons: they still end at the right edge (RAD-278). */
-@media (min-width: 48.01rem) { .page-head-actions { justify-content: flex-end; } }
+@media (min-width: 48.01rem) { .page-head-actions { justify-content: flex-end; margin-inline-start: auto; } }
 /* Wide, it sits under the buttons and is no wider than them, so a long one cannot push the group under the title (RAD-278). */
 @media (min-width: 48.01rem) { .page-head-actions > p { order: 1; inline-size: 0; min-inline-size: max(100%, 18rem); } }
 .page-intro { margin: var(--space-1) 0 var(--space-4); max-inline-size: 70ch; color: var(--text-muted); font-size: var(--text-sm); }
@@ -108,7 +108,11 @@ h1 { font-size: var(--text-xl); line-height: 1.25; }
   .shell-user { gap: var(--space-2); }
   .shell-app-menus a, .shell-app-menu { padding-inline: var(--space-2); }
   .shell-wordmark { inline-size: 6.5rem; }
+  /* The name would push a long menu to a third row, so it is a screen reader's here; the avatar and its menu say who. */
+  .shell-user-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* Wider, a long name is cut short rather than take the menus' room (RAD-278). */
+.shell-user-name { max-inline-size: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-avatar { flex: none; display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border: 0; padding: 0; cursor: pointer;
   border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 700; font-size: var(--text-sm); }
 /* The profile menu (RAD-207): who, the theme choice, the person's pages, Sign out. */
