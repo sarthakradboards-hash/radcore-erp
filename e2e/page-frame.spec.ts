@@ -4,6 +4,17 @@ import { stateFor } from './people.ts';
 
 test.use({ storageState: stateFor('admin'), viewport: { width: 1366, height: 768 } });
 
+test('the long menus keep to two rows at 1265, 1280 and 1300', async ({ page }) => {
+  // 1265 is a 1280 px screen less a scrollbar.
+  for (const width of [1265, 1280, 1300]) for (const path of ['/accounts/to-pay', '/accounts/gst/gstr1', '/hr/payroll', '/sales/quotes', '/stock/transfers']) {
+    await page.setViewportSize({ width, height: 720 });
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // Two rows of 44 px targets; a third makes it 132 and more.
+    expect((await page.locator('.shell-header').boundingBox())!.height, `${path} at ${width}`).toBeLessThan(110);
+  }
+});
+
 test('the open GST page takes no more rows in the top bar, and its title, button and month hint are right', async ({ page }) => {
   const bar = async (path: string) => {
     await page.goto(path);

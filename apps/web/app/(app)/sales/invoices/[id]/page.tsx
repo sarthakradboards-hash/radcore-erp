@@ -24,7 +24,7 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
-import { SALES_MESSAGES } from '../../shared.tsx';
+import { AmountsNote, SALES_MESSAGES } from '../../shared.tsx';
 import { invoiceSteps } from '../../status.ts';
 import { INVOICE_CANCEL_MESSAGES, INVOICE_MESSAGES, type Invoice } from '../shared.ts';
 import { PrintButtons } from '../../print-buttons.tsx';
@@ -189,6 +189,7 @@ export default function InvoicePage() {
             ...[...new Map(invoice.deliveries.map((d) => [d.orderId, d.orderNumber]))].map(([orderId, number]) =>
               ({ label: t('sales.invoice.related.order', { number }), href: `/sales/orders/${orderId}` })),
             ...invoice.deliveries.map((d) => ({ label: t('sales.invoice.related.delivery', { number: d.number }), href: `/sales/deliveries/${d.id}` })),
+            ...invoice.receipts.map((r) => ({ label: t('sales.invoice.related.receipt', { number: r.number }), href: `/accounts/payments/${r.id}` })),
           ]} />
           <CountCards label={t('sales.counts')} cards={[
             { label: t('sales.count.lines'), value: String(invoice.lines.length) },
@@ -200,7 +201,7 @@ export default function InvoicePage() {
         title={invoice.number === null ? t('sales.invoice.title.draft') : t('sales.invoice.title', { number: invoice.number })}
         fields={<Facts i={invoice} />} tabsLabel={t('sales.lines')}
         tabs={[
-          { key: 'lines', label: t('sales.lines'), content: <><Lines i={invoice} />{worked ? null : <p className="admin-notice">{invoice.note ?? t('sales.invoice.draftAmounts')}</p>}{figures ? <Totals i={invoice} /> : null}</> },
+          { key: 'lines', label: t('sales.lines'), content: <><Lines i={invoice} />{worked ? null : invoice.note === null ? <p className="admin-notice">{t('sales.invoice.draftAmounts')}</p> : <AmountsNote text={invoice.note} />}{figures ? <Totals i={invoice} /> : null}</> },
           { key: 'other', label: t('sales.invoice.otherInfo'), content: <Other i={invoice} /> },
         ]} />
 

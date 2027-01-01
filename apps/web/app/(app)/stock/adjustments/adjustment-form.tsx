@@ -3,9 +3,9 @@
 // each an item in or out. Goods going out are picked from what's on hand, by batch and serial, with the delivery form's
 // picker (ui-2's StockPick, which reads and writes `locationId` and each line's `qty`, `pick` and `serials`). A found
 // serialised unit names its serial, its condition and, where the item keeps one, its chassis number (F22). The server
-// judges stock, batches, serials and chassis numbers again as it posts.
+// judges stock, batches, serials and chassis numbers again as it posts. Goods found may name their batch, or start one under the adjustment's number.
 import { indiaDate, UNIT_CONDITIONS } from '@radcore/lib-common';
-import { createStockAdjustment, getItem, listItems } from '@radcore/lib-stock/contract';
+import { createStockAdjustment, getItem, listItems, listStockOnHand } from '@radcore/lib-stock/contract';
 import { useEffect, useRef } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -24,9 +24,10 @@ const contractLine = shape.lines.element;
  * from the units ticked; in takes the units typed, one a line. */
 const line = z.object({
   itemId: z.string().min(1, t('stock.line.pick')), direction: z.enum(['in', 'out']), qty: z.string(),
-  pick: z.record(z.string(), z.string()), serials: z.array(z.string()), unitsText: z.string(), condition: z.string(),
+  pick: z.record(z.string(), z.string()), serials: z.array(z.string()), unitsText: z.string(), condition: z.string(), batchId: z.string(),
 }).transform((l, ctx) => {
-  const batches = l.direction === 'in' ? [] : Object.entries(l.pick).filter(([, qty]) => qty.trim() !== '')
+  const found = l.batchId === '' ? [] : [{ batchId: l.batchId, qty: l.qty.trim() }];
+  const batches = l.direction === 'in' ? found : Object.entries(l.pick).filter(([, qty]) => qty.trim() !== '')
     .map(([key, qty]) => ({ batchId: key === 'unknown' ? null : key, qty: qty.trim() }));
   if (l.direction === 'out' && batches.length === 0) {
     ctx.addIssue({ code: 'custom', message: t('stock.adjustment.err.pick'), path: ['qty'] });
@@ -38,7 +39,7 @@ const line = z.object({
     condition: l.direction === 'in' && l.condition !== '' ? l.condition : null };
 }).pipe(contractLine);
 
-const adjustmentSchema = z.object({
+export const adjustmentSchema = z.object({
   locationId: z.string().min(1, t('stock.place.pick')).pipe(shape.locationId),
   businessDate: shape.businessDate, reason: shape.reason,
   lines: z.array(line).min(1, t('stock.lines.min')).max(200, t('stock.lines.max')),
@@ -47,10 +48,22 @@ export type AdjustmentInput = z.input<typeof adjustmentSchema>;
 export type AdjustmentValues = z.output<typeof adjustmentSchema>;
 
 const blankAdjustmentLine = (itemId = ''): AdjustmentInput['lines'][number] =>
-  ({ itemId, direction: 'out', qty: '', pick: {}, serials: [], unitsText: '', condition: '' });
+  ({ itemId, direction: 'out', qty: '', pick: {}, serials: [], unitsText: '', condition: '', batchId: '' });
 export const newAdjustment = (): AdjustmentInput => ({ locationId: '', businessDate: indiaDate(new Date()), reason: '', lines: [blankAdjustmentLine()] });
 
 const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
+
+/** The batch goods found come in to: one of the item's with stock anywhere the person may see, or a new one (ADR-006 §4a). */
+function FoundBatch({ index, itemId }: { index: number; itemId: string }) {
+  const current = useWatch({ control: useFormContext<AdjustmentInput>().control, name: `lines.${index}.batchId` });
+  const rows = useApiQuery(listStockOnHand, { filter: { itemId }, limit: 100 }).data?.items;
+  const named = new Map((rows ?? []).flatMap((r) => r.batches).flatMap((b) => (b.batchId === null ? [] : [[b.batchId, b.batchNo ?? '']])));
+  if (current !== '' && !named.has(current)) named.set(current, t('stock.line.batch'));
+  return (
+    <SelectField name={`lines.${index}.batchId`} label={t('stock.line.batch')}
+      options={[{ value: '', label: t('stock.adjustment.newBatch') }, ...[...named].map(([value, label]) => ({ value, label }))]} />
+  );
+}
 
 function LineFields({ index, onSplit }: { index: number; onSplit: () => void }) {
   const { control, setValue } = useFormContext<AdjustmentInput>();
@@ -66,6 +79,7 @@ function LineFields({ index, onSplit }: { index: number; onSplit: () => void }) 
     setValue(`lines.${index}.serials`, []);
     setValue(`lines.${index}.unitsText`, '');
     setValue(`lines.${index}.condition`, '');
+    setValue(`lines.${index}.batchId`, '');
   }, [itemId, direction, index, setValue]);
   const locationId = useWatch({ control, name: 'locationId' });
   const item = useApiQuery(getItem, { id: itemId }, { enabled: itemId !== '' }).data ?? null;
@@ -81,6 +95,7 @@ function LineFields({ index, onSplit }: { index: number; onSplit: () => void }) 
         itemId === '' ? null : locationId === '' ? <p>{t('stock.adjustment.pickPlace')}</p> : <StockPick index={index} itemId={itemId} onSplit={onSplit} />
       ) : (
         <>
+          {item === null || item.serialised ? null : <FoundBatch index={index} itemId={itemId} />}
           <TextAreaField name={`lines.${index}.unitsText`} label={t('stock.line.serials')} hint={t('stock.serials.inHint')} />
           <SelectField name={`lines.${index}.condition`} label={t('stock.adjustment.condition')} options={[
             { value: '', label: t('stock.adjustment.conditionNone') },

@@ -161,6 +161,7 @@ export const invoices = {
   'sales.invoice.creditNote': 'Credit note',
   'sales.invoice.related.order': 'Order {number}',
   'sales.invoice.related.delivery': 'Delivery {number}',
+  'sales.invoice.related.receipt': 'Receipt {number}',
   'sales.credit.invoice.failed': 'The invoice couldn’t be read, so the credit note can’t be filled in. Try again.',
   'sales.public.bad': 'This link doesn’t work. It may have expired, been switched off, or the invoice may have been cancelled. Ask the sender for a new one.',
   'sales.public.issuer': 'Issued by',
