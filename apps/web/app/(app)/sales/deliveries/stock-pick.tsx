@@ -6,7 +6,7 @@
 // for them. The server's own refusal (`mixed_condition`) is worded too, for a line written some other way.
 import { dec, quantityString, UNIT_CONDITIONS, type Issue } from '@radcore/lib-common';
 import { getOnHand } from '@radcore/lib-stock/contract';
-import { useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useController, useFormContext, useWatch } from 'react-hook-form';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
@@ -31,8 +31,10 @@ export const unitsAsSerials = (issues: readonly Issue[]): Issue[] =>
 /** The key a batch's quantity box has in the form: the batch's id, or "unknown" for goods whose batch isn't known. */
 export const batchKey = (batchId: string | null) => batchId ?? 'unknown';
 
-function Units({ index, units, complete }: {
+function Units({ index, units, complete, tickedRef }: {
   index: number;
+  /** Set once the booked units have been ticked, so a unit the person unticks stays unticked. */
+  tickedRef: RefObject<boolean>;
   units: readonly { serialNo: string; chassisNo: string | null; condition: Condition; heldForThis: boolean; batchId: string | null }[];
   /** The whole list is shown (no search, no further page), so a picked unit missing from it isn't on hand here now. */
   complete: boolean;
@@ -45,6 +47,17 @@ function Units({ index, units, complete }: {
   const [known] = useState(() => new Map<string, { condition: Condition; batchId: string | null }>());
   for (const u of units) known.set(u.serialNo, { condition: u.condition, batchId: u.batchId });
   const first = picked.map((s) => known.get(s)?.condition).find((c) => c !== undefined);
+  // The units booked for this order line start ticked (D-020), as many as the line's quantity and none another line has.
+  useEffect(() => {
+    if (tickedRef.current || picked.length > 0) return;
+    const taken = new Set(getValues('lines').flatMap((l) => l.serials));
+    const want = getValues(`lines.${index}.qty`).trim();
+    const held = units.filter((u) => u.heldForThis && !taken.has(u.serialNo)).slice(0, isQty(want) ? Number(want) : 0);
+    if (held.length === 0) return;
+    tickedRef.current = true;
+    field.onChange(held.map((u) => u.serialNo));
+    setValue(`lines.${index}.pick`, pickAfter(getValues(`lines.${index}.pick`), countByBatch(held.map((u) => u.batchId))));
+  }, [units]);
   const toggle = (serialNo: string) => {
     const next = picked.includes(serialNo) ? picked.filter((s) => s !== serialNo) : [...picked, serialNo];
     field.onChange(next);
@@ -102,6 +115,7 @@ export function StockPick({ index, itemId, forDocument, fill = false, onSplit }:
   const locationId = useWatch({ control, name: 'locationId' });
   const picks = useWatch({ control, name: `lines.${index}.pick` });
   const [q, setQ] = useState('');
+  const tickedRef = useRef(false);
   const ready = locationId !== '' && itemId !== '';
   const stock = useApiQuery(getOnHand, {
     itemId, locationId, ...(forDocument === undefined ? {} : { forDocument }), ...(q.trim() === '' ? {} : { q: q.trim() }), limit: 200,
@@ -166,7 +180,11 @@ export function StockPick({ index, itemId, forDocument, fill = false, onSplit }:
       {none ? <StockElsewhere itemId={itemId} locationId={locationId} place={stock.data.locationName} />
         : <p>{t('sales.delivery.form.onHand', { n: asWritten(position) })}</p>}
       {short === null ? null : <p role="status" className="auth-notice">{t('sales.delivery.form.short', { n: asWritten(short.toString()) })}</p>}
-      {batches.length === 0 && !needsUnknown && unlisted.length === 0 ? null : <fieldset>
+      {/* Held for another order, or not fit to sell: on hand, but not in the list below (D-064). */}
+      {units === null || units.next !== null || q.trim() !== '' || dec(position).lte(units.items.length) ? null
+        : <p className="kit-field-hint">{t('sales.delivery.form.serials.unpickable', { n: asWritten(dec(position).minus(units.items.length).toString()) })}</p>}
+      {/* A serialised item's batch numbers follow the units ticked, so they aren't asked for (D-063). */}
+      {(units !== null && unlisted.length === 0) || (batches.length === 0 && !needsUnknown && unlisted.length === 0) ? null : <fieldset>
         <legend>{t('sales.delivery.form.batches')}</legend>
         <p className="kit-field-hint">{t('sales.delivery.form.batches.hint')}</p>
         {batches.map((b) => {
@@ -193,7 +211,7 @@ export function StockPick({ index, itemId, forDocument, fill = false, onSplit }:
             <label htmlFor={`serial-search-${String(index)}`}>{t('sales.delivery.form.serials.search')}</label>
             <input id={`serial-search-${String(index)}`} type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
           </div>
-          {units.items.length === 0 ? <p>{t('sales.delivery.form.serials.none')}</p> : <Units index={index} units={units.items} complete={q.trim() === '' && units.next === null} />}
+          {units.items.length === 0 ? <p>{t('sales.delivery.form.serials.none')}</p> : <Units index={index} units={units.items} complete={q.trim() === '' && units.next === null} tickedRef={tickedRef} />}
           <button type="button" className="kit-button" onClick={onSplit}>{t('sales.delivery.form.serials.split')}</button>
         </fieldset>
       )}

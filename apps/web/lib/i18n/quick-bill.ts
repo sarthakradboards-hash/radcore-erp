@@ -60,7 +60,7 @@ export const quickBill = {
   'sales.quick.line.remove': 'Remove {name}',
   'sales.quick.line.none': 'The ticket is empty. Tap a product to add it.',
   'sales.quick.err.qty': 'Enter a quantity with up to 3 decimals',
-  'sales.quick.err.pick': 'Say how many come from which batch',
+  'sales.quick.err.pick': 'Pick the serials, or say how many come from which batch',
   'sales.quick.payments': 'Payments',
   'sales.quick.payments.hint': 'Split as the customer pays. Whatever is not paid stays on a named customer’s account; the Counter customer pays in full.',
   'sales.quick.payments.none': 'No payment taken: the whole bill stays unpaid.',
