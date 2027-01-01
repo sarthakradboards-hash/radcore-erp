@@ -11,6 +11,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { ChartCard, Donut, type Tone } from '../charts.tsx';
 import { Card, Failed, Gate, Note, Opens, Tabs } from '../parts.tsx';
 import '../dashboard.css';
+import { StackBox } from '../../../../components/ui/table/table.tsx';
 
 const TONES: readonly Tone[] = [1, 2, 3, 4];
 const STOCK = { limit: 1, filter: {} };
@@ -54,13 +55,13 @@ function Positions() {
     <section aria-labelledby="dash-pos-h" className="dash-card">
       <h2 id="dash-pos-h">{t('dash.positions')}</h2>
       {q.error !== null ? <Failed /> : q.data === undefined ? null : (
-        <div className="dash-scroll" role="group" aria-labelledby="dash-pos-h" tabIndex={0}><table className="dash-table">
+        <StackBox stack><div className="kit-table-scroll" role="group" aria-labelledby="dash-pos-h" tabIndex={0}><table>
           <thead><tr><th scope="col">{t('dash.item')}</th><th scope="col">{t('dash.place')}</th><th scope="col">{t('dash.qty')}</th><th scope="col">{t('dash.value')}</th></tr></thead>
           <tbody>{q.data.items.map((r) => (
-            <tr key={`${r.sku}/${r.locationId}`}><th scope="row">{r.sku} {r.name}</th><td>{r.locationName}</td><td>{asWritten(r.qty)} {r.unit}</td>
-              <td><Pii value={typeof r.value === 'string' ? formatMoney(r.value) : r.value} /></td></tr>
+            <tr key={`${r.sku}/${r.locationId}`}><th scope="row">{r.sku} {r.name}</th><td data-label={t('dash.place')}>{r.locationName}</td><td data-label={t('dash.qty')}>{asWritten(r.qty)} {r.unit}</td>
+              <td data-label={t('dash.value')}><Pii value={typeof r.value === 'string' ? formatMoney(r.value) : r.value} /></td></tr>
           ))}</tbody>
-        </table></div>
+        </table></div></StackBox>
       )}
       <p><Link href="/stock/on-hand">{t('dash.allPositions')}</Link></p>
     </section>

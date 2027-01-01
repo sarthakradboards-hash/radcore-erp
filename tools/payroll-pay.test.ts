@@ -48,8 +48,8 @@ describe.skipIf(!url || !superUrl)('salary history and bank details', () => {
       await server.stop();
     }
   }
-  // A real admin or owner: pay:write is theirs only, and an approver's account must predate the request.
-  async function person(role: 'admin' | 'owner'): Promise<Principal> {
+  // A real person in a role that holds pay:write; an approver's account must predate the request.
+  async function person(role: 'admin' | 'owner' | 'hr'): Promise<Principal> {
     const { rows } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
       insert into radcore.users (email, display_name, status, password_hash, password_set_at, role)
       select $1, $2, 'active', '$argon2id$v=19$m=19456,t=2,p=1$x$y', now(), $3 from p returning id`,
@@ -83,6 +83,17 @@ describe.skipIf(!url || !superUrl)('salary history and bank details', () => {
         accountNumber: '123456789012', ifsc: 'sbin0001234' })).body['id'] as string;
       return [a, o, b];
     });
+    // D-20: payroll:approve without pay:read neither opens nor decides a pay change.
+    const blind = { ...checker, permissions: 'permissions' in checker ? checker.permissions.filter((k) => k !== 'pay:read') : [] } as Principal;
+    const seen = await serve(checker, async (call) => {
+      const pending = (await call('GET', `/approvals/salary-change${q({ filter: {}, limit: 200 })}`)).body['items'] as { id: string; recordId: string }[];
+      const id = pending.find((p) => p.recordId === april)?.id ?? '';
+      return { id, versionHash: (await call('GET', `/approvals/salary-change/${id}${q({ id })}`)).body['versionHash'] };
+    });
+    await serve(blind, async (call) => {
+      expect((await call('GET', `/approvals/salary-change/${seen.id}${q({ id: seen.id })}`)).status).toBe(404);
+      expect((await call('POST', `/approvals/salary-change/${seen.id}/decision`, { id: seen.id, decision: 'approve', versionHash: seen.versionHash })).body['code']).toBe('pay_read_needed');
+    });
     await serve(checker, async (call) => {
       expect((await approve(call, 'salary-change', april)).body).toEqual({ status: 'approved' });
       // The bank change waits: still pending until approved.
@@ -97,13 +108,20 @@ describe.skipIf(!url || !superUrl)('salary history and bank details', () => {
       expect(seen['banks']).toEqual([expect.objectContaining({ holder: 'Asha Rao', accountEnds: '9012', ifsc: 'SBIN0001234', status: 'approved' })]);
       expect((await call('GET', `/payroll/bank-accounts/${bank}${q({ id: bank })}`)).body).toEqual({ id: bank, accountNumber: '123456789012' });
     });
-    // HR, even with pii:read, sees every pay figure masked, and can't see an account.
+    // Without pay:read, even with pii:read, every pay figure is masked and no account can be seen.
     await serve(HR, async (call) => {
       const seen = (await pay(call)).body;
       expect((seen['salaries'] as Record<string, unknown>[])[0]).toMatchObject({ basic: { masked: '••••••' }, hra: { masked: '••••••' } });
       expect((seen['banks'] as Record<string, unknown>[])[0]).toMatchObject({ holder: { masked: '••••••' }, accountEnds: { masked: '••••••' } });
       expect((await call('GET', `/payroll/bank-accounts/${bank}${q({ id: bank })}`)).status).toBe(403);
       expect((await call('POST', '/payroll/salaries', salary('2027-01-01', '1.00'))).status).toBe(403);
+    });
+    // D-109: a real HR sees the figures and proposes, and can't open or decide what is waiting.
+    await serve(await person('hr'), async (call) => {
+      expect(((await pay(call)).body['salaries'] as { basic: string }[])[0]?.basic).toBe('25000.00');
+      expect((await call('POST', '/payroll/salaries', salary('2027-01-01', '26000.00'))).status).toBe(200);
+      expect((await call('GET', `/approvals/salary-change${q({ filter: {}, limit: 200 })}`)).status).toBe(403);
+      expect((await call('GET', `/approvals/bank-change${q({ filter: {}, limit: 200 })}`)).status).toBe(403);
     });
     // The audit keeps who and when, never a figure, holder, account or IFSC (RC-036).
     const { rows } = await su.query<{ changed: string }>(`select changed::text from radcore.audit_log
@@ -112,7 +130,7 @@ describe.skipIf(!url || !superUrl)('salary history and bank details', () => {
     expect(rows.map((r) => r.changed).join(' ')).not.toMatch(/20000|25000|8000|Asha Rao|123456789012|9012|SBIN/);
   });
 
-  it('refuses a proposal for your own pay (own_pay), and lets you approve the other pay holder’s proposal for you', async () => {
+  it('refuses to propose or approve a change to your own pay (own_pay), and lets you reject one', async () => {
     const me = await person('admin');
     const other = await person('owner');
     const mine = (await serve(HR, (call) => call('POST', '/hr/employees', { code: `OWN-${tag()}`, name: 'Me' }))).body['id'] as string;
@@ -126,6 +144,12 @@ describe.skipIf(!url || !superUrl)('salary history and bank details', () => {
       expect(bank.body['code']).toBe('own_pay');
     });
     const proposed = (await serve(other, (call) => call('POST', '/payroll/salaries', salary))).body['id'] as string;
-    expect((await serve(me, (call) => approve(call, 'salary-change', proposed))).body).toEqual({ status: 'approved' });
+    await serve(me, async (call) => {
+      expect((await approve(call, 'salary-change', proposed)).body['code']).toBe('own_pay');
+      const pending = (await call('GET', `/approvals/salary-change${q({ filter: {}, limit: 200 })}`)).body['items'] as { id: string; recordId: string }[];
+      const id = pending.find((p) => p.recordId === proposed)?.id ?? '';
+      const shown = (await call('GET', `/approvals/salary-change/${id}${q({ id })}`)).body;
+      expect((await call('POST', `/approvals/salary-change/${id}/decision`, { id, decision: 'reject', reason: 'Not this one', versionHash: shown['versionHash'] })).body).toEqual({ status: 'rejected' });
+    });
   });
 });

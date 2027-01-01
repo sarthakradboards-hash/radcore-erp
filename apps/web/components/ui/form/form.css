@@ -122,7 +122,7 @@ a.kit-button-primary { border-color: var(--accent); }
 .kit-radios legend { font-weight: 600; padding: 0; }
 .kit-radio { display: flex; gap: var(--space-2); align-items: start; min-block-size: var(--tap); padding-block: var(--space-1); }
 .kit-radio > span { display: grid; }
-.kit-radio input { inline-size: 1.25rem; block-size: 1.25rem; margin-block-start: 0.125rem; }
+.kit-radio input { flex: none; inline-size: 1.25rem; block-size: 1.25rem; margin-block-start: 0.125rem; }
 .kit-radio:has(input:disabled) { color: var(--text-muted); }
 
 .kit-search { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }

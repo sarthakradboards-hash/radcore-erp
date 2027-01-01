@@ -373,7 +373,8 @@ one transaction, never a copy of it, so any refusal on the way rolls all of it b
 - **Keys, up front.** The save, the hold and the complete (below) each check `sales:write`, `deliveries:write` and
   `invoices:write` before writing anything, so one refusal names every key missing. Its receipts go through
   lib-accounts' route-less `recordCounterReceipt`, not `payments:write`: receipts only, never a payment out or a
-  refund, at most the bill (`overpaid`), and each applied to the bill's invoice before the save ends.
+  refund, at most the bill (`overpaid`), and each applied to the bill's invoice before the save ends. Sales hold the
+  three keys too (D-011, RAD-278), so they take a bill's payment here as the Counter does.
 - **The order of the save.** First every lock for the whole bill, by ADR-006 §1: the period, a held bill's order
   and its hold (at complete), the party, the stock positions and units, then every series it draws, in that
   section's series order. Then the receipts; the order, confirmed; its whole delivery from one place, posted; its

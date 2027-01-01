@@ -87,7 +87,7 @@ describe('the party contracts', () => {
   });
 
   it('mask the phone keeping its last 4, and the email and address whole, but never the name, unless seen with parties:contact', () => {
-    expect(piiPlan(getParty.output)).toEqual({ table: 'parties', seenWith: 'parties:contact', fields: { phone: { kind: 'last4' }, email: { kind: 'whole' },
+    expect(piiPlan(getParty.output)).toEqual({ table: 'parties', seenWith: { field: 'kinds', keys: { customer: 'parties:contact', dealer: 'parties:contact', franchisee: 'parties:contact', supplier: 'suppliers:contact' } }, fields: { phone: { kind: 'last4' }, email: { kind: 'whole' },
       addressLine1: { kind: 'whole' }, addressLine2: { kind: 'whole' }, city: { kind: 'whole' }, pincode: { kind: 'whole' },
       shipAddressLine1: { kind: 'whole' }, shipAddressLine2: { kind: 'whole' }, shipCity: { kind: 'whole' }, shipPincode: { kind: 'whole' } } });
   });
