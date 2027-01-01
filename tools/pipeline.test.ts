@@ -356,8 +356,7 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     await expect(as(manager(bossId), (ctx) => handOver(ctx, { owner: raviId, to: clerk?.id ?? '' }))).rejects.toMatchObject({ code: 'owner_cannot_see_leads' });
     await expect(as(taker(ashaId), (ctx) => handOver(ctx, { owner: raviId, to: null }))).rejects.toMatchObject({ code: 'forbidden' });
     const [mira] = await owner<{ id: string }>("insert into radcore.users (email, display_name, role, status, password_hash) values ($1, 'Mira', 'sales', 'active', 'test') returning id", [`${letters()}@example.test`]);
-    const lost = await newLead(sales(raviId)); const lostReasonId = (await as(SETUP, (ctx) => addLostReason(ctx, { label: `Held ${letters()}` }))).id;
-    await as(sales(raviId), (ctx) => moveLeadStage(ctx, { id: lost, stage: 'lost', lostReasonId }));
+    const lost = await newLead(sales(raviId)); const lostReasonId = (await as(SETUP, (ctx) => addLostReason(ctx, { label: `Held ${letters()}` }))).id; await as(sales(raviId), (ctx) => moveLeadStage(ctx, { id: lost, stage: 'lost', lostReasonId }));
     await as(manager(bossId), (ctx) => handOver(ctx, { owner: raviId, to: mira?.id ?? '' })); await as(manager(bossId), (ctx) => handOver(ctx, { owner: mira?.id ?? '', to: mira?.id ?? '' }));
     expect([await listedFor(mira?.id ?? ''), await listedFor(raviId)]).toEqual([[id], [lost]]);
     await as(manager(bossId), (ctx) => handOver(ctx, { owner: mira?.id ?? '', to: null }));
@@ -373,9 +372,8 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     expect((await as(manager(bossId), (ctx) => listLeadsPage(ctx, { limit: 200, filter: {} }))).items.find((l) => l.id === id)?.owner) .toEqual(shown);
     await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: null }));
     expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: null }]);
-    // Each hand-over is on the timeline by name; handing to whoever already has it adds nothing (D-079).
+    // Each hand-over is on the timeline by name; handing to whoever already has it adds nothing (D-079); a bulk one writes the same, on the leads it moved only (D-080).
     await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: null }));
-    // The bulk hand-over writes the same lines, on the leads it moved only (D-080).
     expect((await timeline(id)).map((a) => [a.kind, a.subject])).toEqual([['owner', ravi?.display_name], ['owner', 'Mira'], ['owner', null], ['owner', ravi?.display_name], ['owner', null]]);
     expect((await timeline(lost)).filter((a) => a.kind === 'owner')).toEqual([]);
     // A manager's note on an unowned lead is triage and doesn't take it; a salesperson's note does (the architect).
