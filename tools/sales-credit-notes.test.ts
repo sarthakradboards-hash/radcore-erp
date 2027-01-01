@@ -169,15 +169,19 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
   // the invoice.
   it('takes F9’s scooter back at the value it went out at, approved by someone else, and settles the invoice', async () => {
     const approver = await approverWith(['credit_notes:approve']);
+    // Not the Owner, who may decide their own (D-041).
+    const maker = await approverWith(KEYS);
     const at = await setup({ stock: '2', stockRate: '61250', rate: '80000', sold: '1' });
     await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: at.itemId,
       locationId: at.placeId, qty: q('2'), rate: unitPriceString().parse('62375'), batches: [{ batchNo: 'B2', qty: q('2') }] }] }));
     const out = await inBooks(async (ctx) => {
       const inv = await invoice(ctx, at);
       const { id } = await goodsBack(ctx, at, inv, '1');
-      const asked = await askCreditNoteApproval(ctx, { id });
+      const asking = await actingAs(ctx, maker);
+      const asked = await askCreditNoteApproval(asking, { id });
       // The maker can't approve their own note (RC-037).
-      const own = await failure(decideApproval(ctx, creditNoteApprovalSpec, asked.id, { decision: 'approve', versionHash: asked.versionHash }));
+      const own = await failure(decideApproval(asking, creditNoteApprovalSpec, asked.id, { decision: 'approve', versionHash: asked.versionHash }));
+      await actingAs(ctx, ctx.principal);
       const before = await onHand(ctx, at);
       const note = await approve(ctx, id, approver);
       // The invoice says it was credited, on its page and in the list (D-038).
@@ -191,6 +195,16 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       entry: ['Sales 80000.00 0.00', 'Output CGST 2000.00 0.00', 'Output SGST 2000.00 0.00', 'Debtors 0.00 84000.00',
         'Stock in Hand 61250.00 0.00', 'Cost of Goods Sold 0.00 61250.00'],
       after: { qty: '4', value: '247250.00' }, paid: { allocated: '0.00', credited: '84000.00', paid: '84000.00' } });
+  });
+
+  // D-041: the built-in Owner, who holds every key, may decide their own.
+  it('lets the Owner approve their own credit note', async () => {
+    const at = await setup({ stock: '1', stockRate: '61250', rate: '80000', sold: '1' });
+    const out = await inBooks(async (ctx) => {
+      const { id } = await valueOff(ctx, at, await invoice(ctx, at), '1000');
+      return (await approve(ctx, id, { ...staff, permissions: [...KEYS, 'credit_notes:approve'] })).status;
+    });
+    expect(out).toBe('posted');
   });
 
   it('takes a later month’s note off that month, a status’s part there below zero, as the contract allows (D-042)', async () => {

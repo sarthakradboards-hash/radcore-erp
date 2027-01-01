@@ -49,7 +49,7 @@ describe.skipIf(!url || !superUrl)('merging two records of one customer', { time
     [`Test party ${randomUUID()}`, o.supplier ?? false, '29', o.pan ?? null, o.gstin ?? null, o.phone ?? null]);
   const merge = (id: string, into: string | null) => run((ctx) => mergeParty(ctx, { id, into, reason: 'One customer, entered twice' }));
   const row = async (id: string) => (await su.query<{ active: boolean; into: string | null }>(
-    'select active, merged_into into from radcore.parties where id = $1', [id])).rows[0];
+    'select active, merged_into as "into" from radcore.parties where id = $1', [id])).rows[0];
   const cash = async () => (await su.query<{ id: string }>("select id from radcore.accounts where system_key = 'cash'")).rows[0]?.id ?? '';
   const receive = async (partyId: string, amount: string) => {
     const accountId = await cash();
@@ -140,7 +140,8 @@ describe.skipIf(!url || !superUrl)('merging two records of one customer', { time
     const [from, into] = [await party(), await party()];
     await merge(from, into);
     expect((await receive(from, '150000.00')).status).toBe('posted');
-    expect((await receive(into, '60000.00')).status).toBe('draft');
-    expect((await receive(from, '60000.00')).status).toBe('draft');
+    // Over the day's limit: held for approval (RAD-152).
+    expect((await receive(into, '60000.00')).status).toBe('pending_approval');
+    expect((await receive(from, '60000.00')).status).toBe('pending_approval');
   });
 });

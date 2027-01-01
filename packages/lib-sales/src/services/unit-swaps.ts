@@ -1,7 +1,7 @@
 // Putting right a serial after a sale (D-068, RAD-278): the customer has unit B, the sale says unit A. Approving it brings
 // A back into stock and sends B out on the same delivery line, dated that day, each at its own cost (D-105). The invoice
 // keeps every figure; the posted line's picks are read with the swap laid over them (swapped.ts).
-import { deliveries, deliveryLines, invoiceLines, invoices, salesTx, unitSwaps } from '@radcore/db/sales';
+import { deliveries, deliveryLines, salesTx, unitSwaps } from '@radcore/db/sales';
 import { holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, roundMoney, roundQty, roundRate, type In, type Out } from '@radcore/lib-common';
 import {
@@ -10,7 +10,7 @@ import {
 import { holdStock, postStock, serialKey, soldCondition, unitFor } from '@radcore/lib-stock';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { requestUnitSwap } from '../contract.ts';
-import { picksOf, returnedOf } from './delivered.ts';
+import { billOf, picksOf, returnedOf } from './delivered.ts';
 import { deliveryOf } from './deliveries.ts';
 import { swapped } from './swapped.ts';
 
@@ -23,9 +23,7 @@ async function check(ctx: Ctx, d: { id: string; status: string; locationId: stri
     .from(deliveryLines).where(and(eq(deliveryLines.id, s.deliveryLineId), eq(deliveryLines.deliveryId, d.id)));
   const [line] = await swapped(ctx, found);
   if (line === undefined) throw new AppError('not_on_source', 'That line isn’t on this delivery');
-  const [billed] = await salesTx(ctx).select({ id: invoices.id }).from(invoiceLines)
-    .innerJoin(invoices, and(eq(invoices.id, invoiceLines.invoiceId), eq(invoices.status, 'posted')))
-    .where(eq(invoiceLines.deliveryLineId, line.id)).limit(1);
+  const billed = await billOf(ctx, line.id);
   if (billed === undefined) {
     throw new AppError('swap_not_invoiced', 'This line isn’t invoiced yet: cancel the delivery and make it again with the right serial');
   }
@@ -45,7 +43,7 @@ async function check(ctx: Ctx, d: { id: string; status: string; locationId: stri
     throw new AppError('swap_unit_unavailable', 'The right unit must be in stock at the delivery’s place, free, of this item and in the same condition');
   }
   if (b.needsChassis && b.chassisNo === null) throw new AppError('chassis_required', 'Record the right unit’s chassis number first');
-  return { line, invoiceId: billed.id, a, b };
+  return { line, invoiceId: billed, a, b };
 }
 
 export async function askUnitSwap(ctx: Ctx, { id, reason, ...asked }: In<typeof requestUnitSwap>): Promise<Out<typeof requestUnitSwap>> {
