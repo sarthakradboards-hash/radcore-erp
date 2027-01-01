@@ -26,7 +26,7 @@ export const crm = {
   'crm.board.lost.title': 'Why was {name} lost?',
   'crm.board.quickAdd': 'Quick add a lead',
   'crm.action.quote': 'New quotation',
-  'crm.action.won': 'Mark as won',
+  'crm.action.won': 'Mark as converted',
   'crm.action.lost': 'Mark as lost',
   'crm.lead.quote': 'Quotation {number}',
   'crm.lead.order': 'Sales Order {number}',

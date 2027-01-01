@@ -145,7 +145,7 @@ test('the admin sets the first month RadCore files', async ({ page }) => {
   await field(dialog(page), 'Reason').fill('E2E: the first month we file here');
   await btn(dialog(page), 'Save the setting').click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(rowWith(page, LABEL)).toContainText(MONTH);
+  await expect(rowWith(page, LABEL)).toContainText(SAID);
 });
 
 /** Records a receipt or a payment on the screen, dated in the month, through the month's bank account. */

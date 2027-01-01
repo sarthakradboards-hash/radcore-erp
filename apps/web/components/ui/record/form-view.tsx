@@ -1,24 +1,24 @@
 'use client';
-// A document's page (RAD-221): the header (actions left, status bar right), the buttons to linked documents, then the
-// sheet: the title, its fields in two columns, and tabs below. It lays out what the screen gives it and works nothing out.
+// A document's page (RAD-221): the page head (title and status badge; the actions, the main one last, and the rare or risky ones
+// under More), the status bar, then the sheet: links to related documents, fields in two columns, and tabs below. It lays out
+// what the screen gives it and works nothing out.
 import { Tabs } from 'radix-ui';
 import type { ReactNode } from 'react';
+import type { MenuItem } from '../dialog/menu.tsx';
+import { PageHead } from '../page/page-head.tsx';
 import { TabTitle } from '../table/table.tsx';
 import './record.css';
 
-export function FormView({ actions, status, linked, title, fields, tabsLabel, tabs }: {
-  actions: ReactNode; status: ReactNode; linked?: ReactNode; title: string; fields: ReactNode; tabsLabel: string;
+export function FormView({ actions, more, badge, status, linked, title, fields, tabsLabel, tabs }: {
+  actions: ReactNode; more?: readonly MenuItem[]; badge?: string; status: ReactNode; linked?: ReactNode; title: string; fields: ReactNode; tabsLabel: string;
   tabs: readonly { key: string; label: string; content: ReactNode }[];
 }) {
   return (
     <>
-      <div className="record-header">
-        <div className="kit-actions">{actions}</div>
-        {status}
-      </div>
+      <PageHead title={title} actions={actions} more={more} badge={badge === undefined ? undefined : <span className="kit-badge">{badge}</span>} />
+      {status}
       <div className="record-sheet">
         {linked === undefined ? null : <div className="record-linked">{linked}</div>}
-        <h1>{title}</h1>
         <div className="record-fields">{fields}</div>
         <Tabs.Root defaultValue={tabs[0]?.key ?? ''}>
           <Tabs.List className="record-tabs" aria-label={tabsLabel}>

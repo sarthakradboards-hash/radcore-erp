@@ -6,7 +6,7 @@
 // or charges above it as a share of the goods, waits for someone else's approval under bills:approve, which posts it.
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
 import {
-  cost, dateString, gstinString, idString, listFilter, listInput, listOf, moneyString, paymentStatus, quantityString, reason, sessionContract, unitPriceString,
+  cost, dateString, gstinString, idString, listFilter, listInput, listOf, moneyString, paymentStatus, quantityString, READ_TX, reason, sessionContract, unitPriceString,
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
@@ -132,6 +132,17 @@ export const listPurchaseBills = sessionContract('GET', '/purchasing/bills', 'pu
 /** One purchase bill, with its lines, how each stands against its PO rate, and its amounts. */
 export const getPurchaseBill = sessionContract('GET', '/purchasing/bills/:id', 'purchasing:read', {
   input: z.object({ id: idString() }), output: bill,
+});
+/** What a draft with these lines would work out at (RAD-277), before it's saved: the same working as a saved draft's read,
+ * so the form never adds money up itself. Read only. A line needs only what its tax is worked from. */
+export const previewPurchaseBill = sessionContract('POST', '/purchasing/bills/preview', 'bills:write', {
+  tx: READ_TX,
+  input: billShape.pick({ supplierId: true, supplierInvoiceDate: true }).extend({ statedTotal: moneyString().optional(), lines: z.array(z.discriminatedUnion('kind', [
+    goodsIn.pick({ kind: true, poLineId: true, qty: true, rate: true }), chargeIn.pick({ kind: true, hsn: true, amount: true, expenseCategoryId: true, expenseAccountId: true }),
+    jobWorkIn.pick({ kind: true, qty: true, rate: true, hsn: true })])).min(1).max(200) }),
+  // `mismatch`: what posting would say of the typed total; `beforeTds`: a service line has a TDS section, so less may be owed.
+  output: z.object({ amounts, lines: z.array(lineAmounts), mismatch: z.string().nullable(), beforeTds: z.boolean() }),
+  errors: ['cost_read_needed', 'unknown_party', 'not_a_supplier', 'unknown_po_line'],
 });
 /** A new draft bill. */
 export const createPurchaseBill = sessionContract('POST', '/purchasing/bills', 'bills:write', {

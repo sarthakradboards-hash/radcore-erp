@@ -8,6 +8,7 @@ import { ApiError } from '../../lib/api-client.ts';
 import { useApiList, useApiMutation } from '../../lib/api/query.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { announce } from '../ui/live-region.tsx';
+import '../ui/form/form.css'; // .kit-button
 
 const message = (e: Error) => (e instanceof ApiError ? e.envelope.message : t('error.offline'));
 
@@ -29,7 +30,7 @@ export function SessionsList() {
             {s.current
               ? <strong>{t('sessions.thisDevice')}</strong>
               : (
-                <button type="button" disabled={end.isPending} aria-label={t('sessions.endNamed', { device: s.device })}
+                <button type="button" className="kit-button" disabled={end.isPending} aria-label={t('sessions.endNamed', { device: s.device })}
                   onClick={() => void finish(s.id, s.device)}>
                   {t('sessions.end')}
                 </button>
@@ -38,7 +39,7 @@ export function SessionsList() {
         ))}
       </ul>
       {list.hasNextPage
-        ? <button type="button" onClick={list.fetchNextPage} disabled={list.isFetchingNextPage}>{t('sessions.more')}</button>
+        ? <button type="button" className="kit-button" onClick={list.fetchNextPage} disabled={list.isFetchingNextPage}>{t('sessions.more')}</button>
         : null}
       {list.error === null ? null : <FailedNote error={list.error} retry={list.refetch} />}
       {end.error ? <p role="alert">{message(end.error)}</p> : null}

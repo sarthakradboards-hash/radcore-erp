@@ -8,20 +8,24 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 
-export function TrackingLink({ id }: { id: string }) {
+/** The header's button, and what it leaves on the page: the address, or that it failed. */
+export function useTrackingLink(id: string) {
   const may = useMe().permissions.includes('jobs:share');
   const make = useApiMutation(shareJob, {});
   const [address, setAddress] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   if (!may) return null;
-  return (
-    <div>
+  return {
+    button: (
       <button type="button" className="kit-button" aria-disabled={make.isPending}
         onClick={() => {
           if (make.isPending) return;
           setFailed(false);
           make.submit({ id }).then((r) => { setAddress(`${window.location.origin}${r.path}`); later(t('service.track.made')); }, () => setFailed(true));
         }}>{t('service.track.make')}</button>
+    ),
+    rest: !failed && address === null ? undefined : (
+      <div>
       {failed ? <p role="alert" className="kit-form-alert">{t('service.err.unknown')}</p> : null}
       {address === null ? null : (
         <p>
@@ -30,6 +34,7 @@ export function TrackingLink({ id }: { id: string }) {
           <span id="track-once" className="kit-field-hint"> {t('service.track.once')}</span>
         </p>
       )}
-    </div>
-  );
+      </div>
+    ),
+  };
 }

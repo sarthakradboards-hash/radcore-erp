@@ -26,7 +26,7 @@ const money = (x: string | Masked | null) => showCost(x);
 const tax = (a: Bill['lines'][number]['amounts']) => showCosts([a.cgst, a.sgst, a.igst]);
 const percent = (x: string | Masked | null) => showCost(x, (v) => `${asWritten(v)}%`);
 /** The reverse-charge heads that carry tax (IGST, or CGST + SGST), or nothing on a line that isn't under reverse charge. */
-const rcmTax = ({ reverseCharge: r }: Bill['lines'][number]['amounts']) => {
+export const rcmTax = ({ reverseCharge: r }: Bill['lines'][number]['amounts']) => {
   if (r === null) return '';
   const heads = [r.cgst, r.sgst, r.igst].filter((x) => isMasked(x) || !dec(x).isZero());
   return showCosts(heads.length === 0 ? [r.igst] : heads);

@@ -3,6 +3,7 @@
 import { asPrice, asWritten, dateString, dec, formatDate, formatMoment, formatMoney, isMasked, type Masked } from '@radcore/lib-common';
 import { z } from 'zod';
 import { AUDIT_COLUMNS, AUDIT_TABLES } from '../../../../lib/i18n/audit.ts';
+import { monthSaid } from '../../../../lib/month.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 
 const ACRONYMS = new Set(['gst', 'gstin', 'gstr1', 'gstr3b', 'cgst', 'sgst', 'igst', 'rcm', 'hsn', 'sac', 'tds', 'pan', 'sku', 'po',
@@ -127,5 +128,7 @@ export function auditValue(table: string, column: string, v: unknown): string | 
   // document_table and its like hold a table's name.
   if (column.endsWith('_table') && WORD.test(v)) return tableName(v);
   const coded = WORDED.has(column) || CODED_ENDING.test(column) || WORDED_IN.has(`${table}.${column}`) || (table === '' && EVENT_WORDED.has(column));
-  return coded && WORD.test(v) ? plain(v) : v;
+  if (coded && WORD.test(v)) return plain(v);
+  // Only where a month is kept: an invoice number or a SKU may look like one.
+  return column === 'month' || (table === 'settings' && column === 'value') ? monthSaid(v) : v;
 }

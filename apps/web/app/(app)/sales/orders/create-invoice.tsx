@@ -3,7 +3,7 @@
 // order's rates. The person checks it and confirms it on the invoice's own page; the server holds every limit.
 import { indiaDate } from '@radcore/lib-common';
 import { createInvoice, listInvoices, listToInvoice } from '@radcore/lib-sales/contract';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '../../../../components/ui/page-router.ts';
 import { useEffect, useState } from 'react';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';

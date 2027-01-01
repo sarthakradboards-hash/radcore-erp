@@ -6,7 +6,8 @@
 import { dateString, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { cancelGoodsReceipt, deleteGoodsReceipt, getGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
+import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
@@ -16,7 +17,7 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
-import { t } from '../../../../../lib/i18n/index.ts';
+import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { Stale, toHeading } from '../../shared.tsx';
 import { RECEIPT_MESSAGES, ReceiptLines, receiptNumber, receiptSteps } from '../shared.tsx';
@@ -60,22 +61,21 @@ export default function ReceiptPage() {
       <FormView
         actions={(
           <>
+            {held ? <Stale refetch={q.refetch} /> : null}
+            {mayWrite && receipt.status === 'draft' ? <Link className="kit-button" href={`/purchases/receipts/${id}/edit`}>{t('inward.edit')}</Link> : null}
             {mayQc && receipt.status === 'draft' ? (
               <Link className="kit-button kit-button-primary" href={`/purchases/receipts/${id}/qc`}>{t('inward.qc')}</Link>
             ) : null}
-            {held ? <Stale refetch={q.refetch} /> : null}
             {!held && receipt.status === 'posted' && permissions.includes('bills:write') && permissions.includes('cost:read') ? (
               <Link className="kit-button kit-button-primary" href={`/purchases/bills/new?orderId=${receipt.orderId}&receiptId=${id}`}>{t('purchases.order.createBill')}</Link>
             ) : null}
-            {mayWrite && receipt.status === 'draft' ? (
-              <>
-                <Link className="kit-button" href={`/purchases/receipts/${id}/edit`}>{t('inward.edit')}</Link>
-                <button type="button" className="kit-button" onClick={open('delete')}>{t('inward.delete')}</button>
-              </>
-            ) : null}
-            {!held && mayQc && receipt.status === 'posted' ? <button type="button" className="kit-button" onClick={open('cancel')}>{t('inward.cancel')}</button> : null}
           </>
         )}
+        more={[
+          mayWrite && receipt.status === 'draft' ? { label: t('inward.delete'), onSelect: open('delete') } : null,
+          !held && mayQc && receipt.status === 'posted' ? { label: t('inward.cancel'), onSelect: open('cancel') } : null,
+        ].filter((x) => x !== null)}
+        badge={t(`inward.status.${receipt.status}` as MessageKey)}
         status={<StatusBar label={t('inward.status.step')} steps={receiptSteps(receipt.status)} current={receipt.status} />}
         linked={<RelatedRecords label={t('inward.rec.related')} links={[{ label: `${t('inward.rec.order')}: ${receipt.orderNumber ?? ''}`, href: `/purchases/orders/${receipt.orderId}` }]} />}
         title={receipt.number === null ? t('inward.title.draft') : t('inward.title.number', { number: receipt.number })}
