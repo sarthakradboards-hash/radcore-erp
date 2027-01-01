@@ -11,7 +11,7 @@ import type { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
-import { Bars, ChartCard, Donut, type Tone } from '../../dashboard/charts.tsx';
+import { Bars, ChartCard, Donut, StackedBars, type Tone } from '../../dashboard/charts.tsx';
 import { Card, Opens } from '../../dashboard/parts.tsx';
 import '../../../../components/ui/table/table.css';
 import '../../dashboard/dashboard.css';
@@ -36,7 +36,7 @@ function JobList({ title, jobs, empty }: { title: string; jobs: readonly Job[]; 
     <section className="dash-card">
       <h2>{title}</h2>
       {jobs.length === 0 ? <p>{empty}</p> : (
-        <div className="kit-table"><div className="kit-table-scroll" role="region" aria-label={title} tabIndex={0}>
+        <div className="kit-table kit-table-stack"><div className="kit-table-scroll" role="region" aria-label={title} tabIndex={0}>
           <table>
             <caption className="visually-hidden">{title}</caption>
             <thead><tr>
@@ -45,8 +45,8 @@ function JobList({ title, jobs, empty }: { title: string; jobs: readonly Job[]; 
             </tr></thead>
             <tbody>{jobs.map((j) => (
               <tr key={j.id}>
-                <th scope="row"><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
-                <td>{j.customer ?? '—'}</td><td>{j.model}</td><td>{j.daysOpen}</td>
+                <th scope="row" data-label={t('jobs.queue.col.number')}><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
+                <td data-label={t('jobs.queue.col.customer')}>{j.customer ?? '—'}</td><td data-label={t('jobs.queue.col.model')}>{j.model}</td><td data-label={t('jobs.register.col.days')}>{j.daysOpen}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -61,7 +61,7 @@ function AlertList({ alerts }: { alerts: readonly Alert[] }) {
     <section className="dash-card">
       <h2>{t('jobs.dash.alertsList')}</h2>
       {alerts.length === 0 ? <p>{t('jobs.dash.noAlerts')}</p> : (
-        <div className="kit-table"><div className="kit-table-scroll" role="region" aria-label={t('jobs.dash.alertsList')} tabIndex={0}>
+        <div className="kit-table kit-table-stack"><div className="kit-table-scroll" role="region" aria-label={t('jobs.dash.alertsList')} tabIndex={0}>
           <table>
             <caption className="visually-hidden">{t('jobs.dash.alertsList')}</caption>
             <thead><tr>
@@ -70,9 +70,9 @@ function AlertList({ alerts }: { alerts: readonly Alert[] }) {
             </tr></thead>
             <tbody>{alerts.map((j) => (
               <tr key={j.id}>
-                <th scope="row"><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
-                <td>{j.customer ?? '—'}</td><td>{j.model}</td><td>{formatMoment(j.clock.dueAt)}</td>
-                <td>{t(`jobs.clock.state.${j.clock.state}` as MessageKey)}</td>
+                <th scope="row" data-label={t('jobs.queue.col.number')}><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
+                <td data-label={t('jobs.queue.col.customer')}>{j.customer ?? '—'}</td><td data-label={t('jobs.queue.col.model')}>{j.model}</td><td data-label={t('jobs.dash.due')}>{formatMoment(j.clock.dueAt)}</td>
+                <td data-label={t('jobs.queue.col.status')}>{t(`jobs.clock.state.${j.clock.state}` as MessageKey)}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -88,7 +88,7 @@ function OwingList({ jobs }: { jobs: readonly Owing[] }) {
     <section className="dash-card">
       <h2>{t('jobs.dash.unpaidList')}</h2>
       {jobs.length === 0 ? <p>{t('jobs.dash.noUnpaid')}</p> : (
-        <div className="kit-table"><div className="kit-table-scroll" role="region" aria-label={t('jobs.dash.unpaidList')} tabIndex={0}>
+        <div className="kit-table kit-table-stack"><div className="kit-table-scroll" role="region" aria-label={t('jobs.dash.unpaidList')} tabIndex={0}>
           <table>
             <caption className="visually-hidden">{t('jobs.dash.unpaidList')}</caption>
             <thead><tr>
@@ -97,8 +97,8 @@ function OwingList({ jobs }: { jobs: readonly Owing[] }) {
             </tr></thead>
             <tbody>{jobs.map((j) => (
               <tr key={j.id}>
-                <th scope="row"><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
-                <td>{j.customer ?? '—'}</td><td>{formatMoney(j.billed)}</td><td>{formatMoney(j.owed)}</td>
+                <th scope="row" data-label={t('jobs.queue.col.number')}><Link href={`/workshop/jobs/${j.id}`}>{j.number ?? '—'}</Link></th>
+                <td data-label={t('jobs.queue.col.customer')}>{j.customer ?? '—'}</td><td data-label={t('jobs.dash.billed')}>{formatMoney(j.billed)}</td><td data-label={t('jobs.dash.owedCol')}>{formatMoney(j.owed)}</td>
               </tr>
             ))}</tbody>
           </table>
@@ -167,16 +167,17 @@ export default function ServiceDashboardPage() {
           </section>
           <section aria-label={t('dash.charts')} className="dash-charts">
             <ChartCard title={t('jobs.dash.weeks')} wide>
-              <Bars caption={t('jobs.dash.weeks')} categoryHead={t('jobs.dash.week')} format={count}
+              <Bars thin caption={t('jobs.dash.weeks')} categoryHead={t('jobs.dash.week')} format={count}
                 categories={d.weeks.map((w) => formatDate(w.weekStart))} series={[
                   { name: t('jobs.dash.received'), tone: 1, values: d.weeks.map((w) => String(w.received)) },
                   { name: t('jobs.dash.handedBack'), tone: 2, values: d.weeks.map((w) => String(w.handedBack)) },
                 ]} />
             </ChartCard>
             <ChartCard title={t('jobs.dash.stages')}>
-              <Bars caption={t('jobs.dash.stages')} categoryHead={t('jobs.queue.col.status')} format={count} narrow
-                categories={d.stages.map((s) => t(`jobs.status.${s.status}` as MessageKey))}
-                series={[{ name: t('jobs.dash.open'), tone: 1, values: d.stages.map((s) => String(s.n)) }]} />
+              {/* One bar a row, so a stage's name never runs into the next. */}
+              <StackedBars caption={t('jobs.dash.stages')} rowHead={t('jobs.queue.col.status')} format={count} extra={[]}
+                parts={[{ name: t('jobs.dash.open'), tone: 1 }]}
+                rows={d.stages.map((s) => ({ name: t(`jobs.status.${s.status}` as MessageKey), values: [String(s.n)], extra: [] }))} />
             </ChartCard>
             <ChartCard title={t('jobs.dash.types')}>
               <Donut caption={t('jobs.dash.types')} nameHead={t('jobs.dash.type')} valueHead={t('jobs.dash.open')} shareHead={t('jobs.dash.share')}

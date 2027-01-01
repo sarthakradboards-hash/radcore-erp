@@ -15,7 +15,7 @@ import type {
 import { serialKey } from '../engine/units.ts';
 import { batchNumbers, batchOwners, itemLabels } from './items.ts';
 import { checkLines, datedPage, newestFirst, placeNames, placeOf, skuName, stockFilter } from './moves-lines.ts';
-import { notBefore, postDifferences, undoMoves } from './moves-post.ts';
+import { expectedValues, notBefore, postDifferences, undoMoves } from './moves-post.ts';
 
 type Status = 'draft' | 'posted' | 'cancelled';
 type CountIn = In<typeof createStockCount>;
@@ -184,14 +184,7 @@ async function postCount(ctx: Ctx, id: string): Promise<void> {
   const outs = [];
   for (const w of worked.filter((x) => dec(x.difference).lt(0))) {
     const qty = roundQty(dec(w.difference).neg(), 3);
-    // A serialised shortage names the units the books hold here in this line's batch that weren't found anywhere on the
-    // count: written off, `scrapped` (auditor-2 on #339).
-    const found = new Set(worked.filter((x) => x.row.itemId === w.row.itemId).flatMap((x) => x.line.serials.map(serialKey)));
-    const held = (await tx.select({ serialNo: units.serialNo, key: units.serialKey }).from(units).where(and(eq(units.itemId, w.row.itemId),
-      eq(units.locationId, c.locationId), eq(units.ownership, 'ours'), w.row.batchId === null ? isNull(units.batchId) : eq(units.batchId, w.row.batchId)))
-      .orderBy(asc(units.id))).filter((u) => !found.has(u.key));
-    const serials: string[] = [];
-    for (const u of held) if (dec(String(serials.length)).lt(dec(qty))) serials.push(u.serialNo);
+    const serials = await missingUnits(ctx, c.locationId, worked, w);
     outs.push({ lineId: w.row.id, itemId: w.row.itemId, qty, batches: [{ batchId: w.row.batchId, qty }], serials });
   }
   const ins = worked.filter((x) => dec(x.difference).gt(0)).map((w) => ({ lineId: w.row.id, itemId: w.row.itemId, qty: w.difference,
@@ -206,6 +199,17 @@ async function postCount(ctx: Ctx, id: string): Promise<void> {
   // Its number last (ADR-006 §1).
   const number = await nextNumber(ctx, COUNT_SERIES, c.businessDate);
   await tx.update(stockCounts).set({ status: 'posted', number, postedEntryId: entryId }).where(eq(stockCounts.id, id));
+}
+
+/** A serialised shortage names the units the books hold here in this line's batch that weren't found anywhere on the
+ * count: written off, `scrapped` (auditor-2 on #339). The posting and the approver's preview pick the same ones. */
+async function missingUnits(ctx: Ctx, locationId: string, worked: Awaited<ReturnType<typeof workedLines>>, w: Awaited<ReturnType<typeof workedLines>>[number]): Promise<string[]> {
+  const qty = dec(w.difference).neg();
+  const found = new Set(worked.filter((x) => x.row.itemId === w.row.itemId).flatMap((x) => x.line.serials.map(serialKey)));
+  const held = (await stockTx(ctx).select({ serialNo: units.serialNo, key: units.serialKey }).from(units).where(and(eq(units.itemId, w.row.itemId),
+    eq(units.locationId, locationId), eq(units.ownership, 'ours'), w.row.batchId === null ? isNull(units.batchId) : eq(units.batchId, w.row.batchId)))
+    .orderBy(asc(units.id))).filter((u) => !found.has(u.key));
+  return held.filter((_, n) => dec(String(n)).lt(qty)).map((u) => u.serialNo);
 }
 
 /** What the approver approves: the count as found, with its book quantities and differences as at `counted_at`. */
@@ -284,8 +288,10 @@ export async function getCountById(ctx: Ctx, { id }: In<typeof getStockCount>): 
   const [labels, names] = [await itemLabels(ctx, worked.map((w) => w.row.itemId)), await placeNames(ctx, [c.locationId])];
   const batchNos = await batchNumbers(ctx, worked.flatMap((w) => (w.row.batchId === null ? [] : [w.row.batchId])));
   const pending = c.status === 'draft' && (await awaitingApproval(ctx, countApprovalSpec, [id])).has(id);
+  const expected = c.status === 'draft' ? await expectedValues(ctx, c.locationId, await Promise.all(worked.map(async (w) => ({ itemId: w.row.itemId,
+    qty: w.difference, serials: dec(w.difference).lt(0) ? await missingUnits(ctx, c.locationId, worked, w) : [] })))) : null;
   return { id: c.id, number: c.number, locationId: c.locationId, locationName: names.get(c.locationId) ?? '', countedAt: new Date(c.countedAt).toISOString(),
     businessDate: c.businessDate, status: c.status as Status, reason: c.reason, approval: c.status === 'draft' ? (pending ? 'pending' : 'none') : 'approved',
     lines: worked.map((w) => ({ id: w.row.id, lineNo: w.row.lineNo, itemId: w.row.itemId, ...skuName(labels, w.row.itemId), batchId: w.row.batchId, batchNo: w.row.batchId === null ? null : batchNos.get(w.row.batchId) ?? null,
-      found: quantityString().parse(w.row.found), book: w.book, difference: w.difference, serials: w.line.serials, value: w.row.value })) };
+      found: quantityString().parse(w.row.found), book: w.book, difference: w.difference, serials: w.line.serials, value: expected === null ? w.row.value : expected[worked.indexOf(w)] ?? null })) };
 }

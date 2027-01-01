@@ -1,7 +1,7 @@
 // Technicians, the round robin and the new-job alarm (ADR-011 §5, §9, §11; W3, RAD-182), re-exported by contract.ts.
 // A technician's answers hold no price, payment or contact: a job here is its number, model and product type.
 // Like every contract file it imports only zod and lib-common (D5).
-import { idString, reason, sessionContract } from '@radcore/lib-common';
+import { idString, reason, reasonFields, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 import { JOB_STATUSES } from './contract-jobs.ts';
 
@@ -35,12 +35,14 @@ export const removeTechnician = sessionContract('DELETE', '/service/technicians/
 });
 
 /**
- * POST /jobs/:id/technician (jobs:assign): a received open job given to another person whose role works jobs, with a
- * reason, in its history. One the rules wouldn't give it to (switched off, or not set up for its type) is flagged.
+ * POST /jobs/:id/technician (jobs:assign): a received open job given to a person whose role works jobs, in its history.
+ * Moving it from another technician needs a reason (`reason_needed`); a first assignment doesn't. One the rules wouldn't
+ * give it to (switched off, or not set up for its type) is flagged.
  */
 export const reassignJob = sessionContract('POST', '/jobs/:id/technician', 'jobs:assign', {
-  input: z.object({ id: idString(), userId: idString(), reason: reason() }),
-  output: z.object({ outsideRules: z.boolean() }), errors: ['cannot_work_jobs', 'wrong_status', 'same_technician'],
+  // Marked again: the mark does not show through `.optional()`, and the change log keeps a given reason.
+  input: z.object({ id: idString(), userId: idString(), reason: reason().optional().register(reasonFields, { keep: 'change_reason' }) }),
+  output: z.object({ outsideRules: z.boolean() }), errors: ['cannot_work_jobs', 'wrong_status', 'same_technician', 'reason_needed'],
 });
 
 /** GET /jobs/alarm (jobs:work): the person's own new jobs not yet acknowledged; the alarm rings while there are any. */
