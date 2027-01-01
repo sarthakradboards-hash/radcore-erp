@@ -159,7 +159,8 @@ it('offers the dashboard on reports:read, gst:returns or the key of a module das
   const dash = (permissions: string[]) => menuFor(NAV, permissions).find((e) => e.label === 'nav.dashboard')?.href;
   expect(dash(['reports:read'])).toBe('/dashboard');
   expect(dash(['gst:returns'])).toBe('/dashboard/accounts');
-  expect(dash(['sales:read', 'cost:read'])).toBe('/dashboard/sales');
+  expect(dash(['sales:dashboard'])).toBe('/dashboard/sales');
+  expect(dash(['sales:read', 'cost:read'])).toBeUndefined();
   expect(dash(['employees:read'])).toBe('/dashboard/hr');
   expect(dash(['cost:read'])).toBeUndefined();
 });
