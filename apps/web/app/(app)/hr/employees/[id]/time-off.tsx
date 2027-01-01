@@ -8,9 +8,10 @@ import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
-import { DataTable, wholeList, type Column } from '../../../../../components/ui/table/data-table.tsx';
+import { DataTable, type Column } from '../../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
+import { wholeList } from '../../../admin/workshop/shared.ts';
 import { HR_MESSAGES } from '../../shared.ts';
 
 type Data = z.output<typeof timeOff.output>;
