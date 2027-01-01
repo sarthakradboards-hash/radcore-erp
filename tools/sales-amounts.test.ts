@@ -238,6 +238,8 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
   it('opens a waiting order edited to hold an item with no GST rate', async () => {
     const at = await setup({ limit: '1000' });
     const { id } = await run((ctx) => addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: lines(at) }));
+    // Made before the request, so this person may decide it.
+    const approver = await approverWith(['sales:override', 'sales:read']);
     await run((ctx) => askOrderOverride(ctx, { id }));
     const bare = await run(async (ctx) => {
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
@@ -248,10 +250,48 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
       lines: [...lines(at), { ...lines(at)[0]!, itemId: bare }] }));
     const o = await run((ctx) => getOrderById(ctx, { id }));
     expect([o.override, o.amounts.note === null]).toEqual(['none', false]);
-    // The queue leaves it out and still answers.
-    const approver = await approverWith(['sales_orders:approve']);
-    const queue = await run((ctx) => listPendingApprovals(ctx, orderOverride, { limit: 200 }), approver);
-    expect(queue.items.map((i) => i.recordId)).not.toContain(id);
+    // It stays in the queue and its count, says why, and can be rejected but not approved.
+    const queue = await run((ctx) => listPendingApprovals(ctx, orderOverride, { limit: 500 }), approver);
+    const row = queue.items.find((i) => i.recordId === id);
+    expect([row?.about, row?.blocked]).toEqual([null, expect.stringContaining('No GST rate covers')]);
+    const shown = await run((ctx) => showApproval(ctx, orderOverride, row!.id), approver);
+    expect([shown.version, shown.changed, shown.blocked === row?.blocked]).toEqual([null, false, true]);
+    expect(await failure(run((ctx) => decideApproval(ctx, orderOverride, row!.id, { decision: 'approve', versionHash: shown.versionHash }), approver)))
+      .toBe('no_gst_rate');
+    await run((ctx) => decideApproval(ctx, orderOverride, row!.id, { decision: 'reject', reason: 'No rate yet' }), approver);
+    const after = await run((ctx) => listPendingApprovals(ctx, orderOverride, { limit: 500 }), approver);
+    expect(after.items.map((i) => i.recordId)).not.toContain(id);
+  });
+
+  /** A posted delivery of one, and `bill`: a draft invoice for its line at `rate`. */
+  async function delivered(at: At) {
+    const deliveryLineId = await run(async (ctx) => {
+      const { id } = await addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: lines(at) });
+      await confirmOrderNow(ctx, { id });
+      const orderLineId = (await getOrderById(ctx, { id })).lines[0]?.id ?? '';
+      const { id: deliveryId } = await addDelivery(ctx, { orderId: id, locationId: at.placeId, businessDate: DATE, notes: null,
+        lines: [{ orderLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] });
+      await postDeliveryNow(ctx, { id: deliveryId });
+      return (await getDeliveryById(ctx, { id: deliveryId })).lines[0]?.id ?? '';
+    });
+    const bill = (ctx: Ctx, rate: string) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+      lines: [{ deliveryLineId, qty: q('1'), rate: unitPriceString().parse(rate) }] });
+    return bill;
+  }
+
+  // Another invoice posted for the same delivery line while one waits: the queue still answers, and it can be rejected.
+  it('keeps an override whose delivery got invoiced elsewhere, to be rejected only', async () => {
+    const at = await setup();
+    const approver = await approverWith(['sales:override']);
+    const bill = await delivered(at);
+    const waiting = (await run((ctx) => bill(ctx, '70000'))).id;
+    const asked = await run((ctx) => askInvoiceOverride(ctx, { id: waiting }));
+    await run(async (ctx) => postInvoiceNow(ctx, { id: (await bill(ctx, '80000')).id }));
+    const queue = await run((ctx) => listPendingApprovals(ctx, invoiceOverride, { limit: 500 }), approver);
+    expect(queue.items.find((i) => i.id === asked.id)?.blocked).toContain('still to invoice');
+    expect(await failure(run((ctx) => decideApproval(ctx, invoiceOverride, asked.id, { decision: 'approve', versionHash: asked.versionHash }),
+      approver))).toBe('over_quantity');
+    await run((ctx) => decideApproval(ctx, invoiceOverride, asked.id, { decision: 'reject', reason: 'Billed already' }), approver);
   });
 
   // e2e-2 on #285 (Part of RAD-113): the approvals list and one request's page are GETs, run read-only, so the invoice
@@ -259,17 +299,8 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
   it('lists and opens a pending invoice override in a read-only transaction', async () => {
     const at = await setup();
     const approver = await approverWith(['sales:override']);
-    const invoiceId = await run(async (ctx) => {
-      const { id } = await addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: lines(at) });
-      await confirmOrderNow(ctx, { id });
-      const orderLineId = (await getOrderById(ctx, { id })).lines[0]?.id ?? '';
-      const { id: deliveryId } = await addDelivery(ctx, { orderId: id, locationId: at.placeId, businessDate: DATE, notes: null,
-        lines: [{ orderLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] });
-      await postDeliveryNow(ctx, { id: deliveryId });
-      const deliveryLineId = (await getDeliveryById(ctx, { id: deliveryId })).lines[0]?.id ?? '';
-      return (await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
-        lines: [{ deliveryLineId, qty: q('1'), rate: unitPriceString().parse('70000') }] })).id;
-    });
+    const bill = await delivered(at);
+    const invoiceId = (await run((ctx) => bill(ctx, '70000'))).id;
     const asked = await run((ctx) => askInvoiceOverride(ctx, { id: invoiceId }));
     const readOnly = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, { readOnly: true, isolation: 'read committed' }, approver,
       randomUUID(), fn);

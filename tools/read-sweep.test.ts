@@ -747,7 +747,8 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         const res = await fetch(`http://127.0.0.1:${server.port}${sent}`,
           { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } });
         if (res.status >= 500) broken.push(`GET ${path} as ${as.kind}: ${res.status}`);
-        return res.status === 200 ? ((await res.json()) as { items: { about: About }[] }).items.map((i) => i.about) : [];
+        // A request whose GST can't be worked out says why instead of what it's about (another file may hold one).
+        return res.status === 200 ? ((await res.json()) as { items: { about: About; blocked: string | null }[] }).items.filter((i) => i.blocked === null).map((i) => i.about) : [];
       };
       const without = (p: Principal & { kind: 'user' }, keys: readonly string[]) => ({ ...p, permissions: p.permissions.filter((k) => !keys.includes(k)) });
       const full = who.kind === 'user' ? { ...who, permissions: [...who.permissions, 'pay:read'] } : undefined;

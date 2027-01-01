@@ -24,7 +24,7 @@ import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { Balance } from '../../quick-bill/balance.tsx';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
-import { SALES_MESSAGES } from '../../shared.tsx';
+import { AmountsNote, SALES_MESSAGES } from '../../shared.tsx';
 import { deliverySteps } from '../../status.ts';
 import { CreateInvoice } from '../../orders/create-invoice.tsx';
 import { CourierSection } from '../courier.tsx';
@@ -114,7 +114,8 @@ export default function DeliveryPage() {
           </>
         )}
         title={delivery.number === null ? t('sales.delivery.title.draft') : t('sales.delivery.title', { number: delivery.number })}
-        fields={(
+        fields={(<>
+          {delivery.gstNote === null ? null : <AmountsNote text={delivery.gstNote} />}
           <dl className="admin-facts" aria-label={t('sales.facts')}>
             <dt>{t('sales.party')}</dt><dd>{delivery.partyName}</dd>
             <dt>{t('sales.date')}</dt><dd>{formatDate(delivery.businessDate)}</dd>
@@ -123,7 +124,7 @@ export default function DeliveryPage() {
             <dt>{t('sales.notes')}</dt><dd>{delivery.notes ?? t('sales.noNotes')}</dd>
             {delivery.approvedBy === null ? null : <><dt>{t('sales.approvedBy')}</dt><dd><Link href={`/sales/orders/${delivery.approvedBy.id}`}>{delivery.approvedBy.number}</Link></dd></>}
           </dl>
-        )}
+        </>)}
         tabsLabel={t('sales.lines')}
         tabs={[{ key: 'lines', label: t('sales.lines'), content: (
           <>

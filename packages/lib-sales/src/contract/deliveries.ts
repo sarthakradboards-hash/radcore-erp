@@ -60,7 +60,9 @@ export const getDelivery = sessionContract('GET', '/sales/deliveries/:id', 'sale
   input: z.object({ id: idString() }),
   output: piiRecord('deliveries', delivery.extend({ approvedBy: z.object({ id: idString(), number: z.string() }).nullable(), shipTo: shipToOut,
     // True while an invoice must be dated the day the goods left (the lag setting is 0).
-    invoiceSameDay: z.boolean(), waitingApproval: z.boolean() }),
+    invoiceSameDay: z.boolean(), waitingApproval: z.boolean(),
+    // Why a draft's GST can't be worked out, as a draft order's `amounts.note` says it.
+    gstNote: z.string().nullable() }),
     { seenWith: 'parties:contact' }),
 });
 /** A courier's details as a save gives them. */
@@ -93,7 +95,7 @@ export const requestDeliveryOverride = sessionContract('POST', '/sales/deliverie
   input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }), errors: ['wrong_status', 'no_gst_rate'],
 });
 /** The delivery overrides' approval routes (RAD-38). */
-export const deliveryOverrideApproval = approvalContracts('sales-delivery-override', 'sales:override');
+export const deliveryOverrideApproval = approvalContracts('sales-delivery-override', 'sales:override', ['no_gst_rate', 'company_profile_incomplete']);
 
 /** The posted deliveries not yet fully invoiced, oldest first (ADR-007 §4): what's waiting for its invoice. */
 export const listToInvoice = sessionContract('GET', '/sales/deliveries/to-invoice', 'sales:read', {
