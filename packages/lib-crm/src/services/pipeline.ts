@@ -201,7 +201,9 @@ export async function handOver(ctx: Ctx, { owner, to }: In<typeof handOverLeads>
   if (!ctx.can('leads:write', { owner: '' })) throw new AppError('forbidden', 'Only someone who works every lead may hand one on');
   if (to === owner) return {};
   if (to !== null) await mayOwn(ctx, to, 'to');
-  await crmTx(ctx).update(leads).set({ owner: to === null ? null : `user:${to}`, followUpToldOn: null }).where(openLeadsOf(owner));
+  const next = to === null ? null : `user:${to}`;
+  const moved = await crmTx(ctx).update(leads).set({ owner: next, followUpToldOn: null }).where(openLeadsOf(owner)).returning({ id: leads.id });
+  await noteOwner(ctx, moved.map((l) => l.id), next);
   return {};
 }
 

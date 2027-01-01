@@ -123,10 +123,12 @@ export async function captureEnquiry(ctx: Ctx, c: Capture): Promise<{ id?: strin
   return opens ? { id, repeat } : { repeat };
 }
 
-/** A lead's new owner, on its timeline by name (D-079): `to` is the principal, null for no one. */
-export async function noteOwner(ctx: Ctx, leadId: string, to: string | null): Promise<void> {
+/** A new owner, on each lead's timeline by name (D-079): `to` is the principal, null for no one. */
+export async function noteOwner(ctx: Ctx, leadIds: string | readonly string[], to: string | null): Promise<void> {
+  const ids = [leadIds].flat();
+  if (ids.length === 0) return;
   const subject = to === null ? null : (await principalsOf(ctx, [to]))(to).displayName;
-  await crmTx(ctx).insert(leadActivities).values({ leadId, kind: 'owner', subject });
+  await crmTx(ctx).insert(leadActivities).values(ids.map((leadId) => ({ leadId, kind: 'owner' as const, subject })));
 }
 
 /** A WhatsApp message put on the timeline of the number's lead, if it has one, and nothing else: the lead isn't made due,
