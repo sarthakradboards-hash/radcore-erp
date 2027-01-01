@@ -131,6 +131,10 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
   const shipTo = ship?.stateCode == null ? null : { name: ship.name, address: ship.address, stateCode: ship.stateCode };
   return { ...d, shipTo, invoiceSameDay: ctx.settings.get(INVOICE_LAG_DAYS) === 0, status: d.status as Status, courier: (await couriersOf(ctx, [id])).get(id) ?? null, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
     waitingApproval: d.status === 'draft' && await awaitingAsIs(ctx, deliveryOverride, id),
+    gstNote: d.status !== 'draft' ? null : await pricedLines(ctx, d.businessDate, lines).then(() => null, (e: unknown) => {
+      if (e instanceof AppError && e.code === 'no_gst_rate') return e.message;
+      throw e;
+    }),
     lines: await numberedBatches(ctx, (await labelled(ctx, lines)).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks),
       qtyToInvoice: left.get(l.id) ?? '0' }))) };
 }

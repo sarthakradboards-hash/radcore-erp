@@ -166,7 +166,7 @@ describe.skipIf(!url)('maker-checker', () => {
       const shown = await call('GET', `/approvals/${KIND}/${id}`);
       expect([shown.status, await shown.json()]).toEqual([200, expect.objectContaining({ id, status: 'pending', requestedBy: maker, decidedBy: null,
         version: { amount: '2500.00', lines: [{ id: expect.any(String), qty: '2' }] }, versionHash, currentHash: versionHash,
-        changed: false })]);
+        changed: false, blocked: null })]);
     });
   });
 

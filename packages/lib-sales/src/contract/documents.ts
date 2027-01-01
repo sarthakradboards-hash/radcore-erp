@@ -201,7 +201,7 @@ export const requestOrderOverride = sessionContract('POST', '/sales/orders/:id/o
   errors: ['wrong_status', 'no_gst_rate', 'company_profile_incomplete'],
 });
 /** The overrides' approval routes (RAD-38): the pending list, one request, and the decision. */
-export const orderOverrideApproval = approvalContracts('sales-order-override', 'sales:override');
+export const orderOverrideApproval = approvalContracts('sales-order-override', 'sales:override', ['no_gst_rate', 'company_profile_incomplete']);
 /** Closes a confirmed order. With lines undelivered it's closed short, and needs a reason (RC-125). */
 export const closeOrder = sessionContract('POST', '/sales/orders/:id/close', 'sales:write', {
   input: z.object({ id: idString(), reason: reason().optional() }), output: z.object({ short: z.boolean() }),

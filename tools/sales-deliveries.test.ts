@@ -255,6 +255,17 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(await waiting()).toBe(true);
   });
 
+  // A draft whose item has lost its rate says why, as a draft order does.
+  it('says why a draft delivery’s GST can’t be worked out', async () => {
+    const at = await setup({ stock: '1', rate: '30', ordered: '1' });
+    const { id } = await draft(at, '1');
+    const note = async () => (await run((ctx) => getDeliveryById(ctx, { id }))).gstNote;
+    expect(await note()).toBeNull();
+    await su.query(`with p as (select set_config('app.principal', 'system:test', true))
+      update radcore.items set hsn = $2 from p where id = $1`, [at.itemId, `9998${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`]);
+    expect(await note()).toContain('No GST rate covers');
+  });
+
   // The architect on RAD-114: a draft delivery thrown away closes its pending override request, superseded.
   it('closes a draft delivery’s pending override as superseded when the draft is thrown away', async () => {
     const at = await setup({ stock: '2', rate: '30', ordered: '2' });

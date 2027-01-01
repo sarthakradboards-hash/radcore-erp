@@ -236,6 +236,8 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
   it('opens a waiting order edited to hold an item with no GST rate', async () => {
     const at = await setup({ limit: '1000' });
     const { id } = await run((ctx) => addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: lines(at) }));
+    // Made before the request, so this person may decide it.
+    const approver = await approverWith(['sales:override', 'sales:read']);
     await run((ctx) => askOrderOverride(ctx, { id }));
     const bare = await run(async (ctx) => {
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
@@ -246,10 +248,17 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
       lines: [...lines(at), { ...lines(at)[0]!, itemId: bare }] }));
     const o = await run((ctx) => getOrderById(ctx, { id }));
     expect([o.override, o.amounts.note === null]).toEqual(['none', false]);
-    // The queue leaves it out and still answers.
-    const approver = await approverWith(['sales_orders:approve']);
-    const queue = await run((ctx) => listPendingApprovals(ctx, orderOverride, { limit: 200 }), approver);
-    expect(queue.items.map((i) => i.recordId)).not.toContain(id);
+    // It stays in the queue and its count, says why, and can be rejected but not approved.
+    const queue = await run((ctx) => listPendingApprovals(ctx, orderOverride, { limit: 500 }), approver);
+    const row = queue.items.find((i) => i.recordId === id);
+    expect([row?.about, row?.blocked]).toEqual([null, expect.stringContaining('No GST rate covers')]);
+    const shown = await run((ctx) => showApproval(ctx, orderOverride, row!.id), approver);
+    expect([shown.version, shown.changed, shown.blocked === row?.blocked]).toEqual([null, false, true]);
+    expect(await failure(run((ctx) => decideApproval(ctx, orderOverride, row!.id, { decision: 'approve', versionHash: shown.versionHash }), approver)))
+      .toBe('no_gst_rate');
+    await run((ctx) => decideApproval(ctx, orderOverride, row!.id, { decision: 'reject', reason: 'No rate yet' }), approver);
+    const after = await run((ctx) => listPendingApprovals(ctx, orderOverride, { limit: 500 }), approver);
+    expect(after.items.map((i) => i.recordId)).not.toContain(id);
   });
 
   // e2e-2 on #285 (Part of RAD-113): the approvals list and one request's page are GETs, run read-only, so the invoice
