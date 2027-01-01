@@ -16,7 +16,7 @@ const UNIT_KEY = z.object({ serialKey: z.string().max(80), id: z.uuid() });
 const kindOf = z.enum(LOCATION_KIND_CODES);
 const ownershipOf = z.enum(UNIT_OWNERSHIPS);
 const conditionOf = z.enum(UNIT_CONDITIONS);
-const eventKindOf = z.enum(UNIT_EVENT_KINDS);
+const eventKindOf = z.enum(UNIT_EVENT_KINDS).exclude(['revalued']);
 const pairKey = (itemId: string, locationId: string) => `${itemId} ${locationId}`;
 
 /**

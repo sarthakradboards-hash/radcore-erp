@@ -60,7 +60,7 @@ export const listStockUnits = sessionContract('GET', '/stock/units', 'stock:read
 export const getStockUnit = sessionContract('GET', '/stock/units/:id', 'stock:read', {
   input: z.object({ id: idString() }),
   output: unitRow.extend({ events: z.array(z.object({
-    id: idString(), kind: z.enum(UNIT_EVENT_KINDS), businessDate: dateString(), postedAt: momentString(),
+    id: idString(), kind: z.enum(UNIT_EVENT_KINDS).exclude(['revalued']) /* a cost figure: D-105 slice 5 */, businessDate: dateString(), postedAt: momentString(),
     locationId: idString().nullable(), locationName: z.string().nullable(), condition: z.enum(UNIT_CONDITIONS).nullable(),
     source: z.object({ table: z.string(), id: idString() }),
   })) }),
