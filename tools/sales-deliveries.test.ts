@@ -232,11 +232,11 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
   });
 
   // A person, made now in a transaction of its own, as the approval engine reads their account's age (RAD-38).
-  const newUser = async (permissions: string[]): Promise<Principal> => {
+  const newUser = async (permissions: string[], role = 'stores'): Promise<Principal> => {
     const { rows } = await pool.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
-      insert into radcore.users (email, display_name, role) select $1, 'Test person', 'stores' from p returning id`,
-    [`deliveries-${randomUUID()}@example.test`]);
-    return { kind: 'user', userId: rows[0]?.id ?? '', permissions, role: 'stores' };
+      insert into radcore.users (email, display_name, role) select $1, 'Test person', $2 from p returning id`,
+    [`deliveries-${randomUUID()}@example.test`, role]);
+    return { kind: 'user', userId: rows[0]?.id ?? '', permissions, role };
   };
 
   // M3-07 at 'deliver' (RC-061, ADR-007 §9): credit is checked again as the goods go, counting what was delivered and
@@ -547,7 +547,8 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       }
     });
     const approver = await newUser(['sales:override']);
-    const maker = await newUser(KEYS);
+    // The Owner, who alone posts an invoice dated in the past (D-089).
+    const maker = await newUser(KEYS, 'owner');
     const approve = async (id: string) => {
       const request = await run((ctx) => askDeliveryOverride(ctx, { id }), maker);
       await run((ctx) => decideApproval(ctx, deliveryOverride, request.id, { decision: 'approve', versionHash: request.versionHash }), approver);

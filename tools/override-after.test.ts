@@ -70,7 +70,15 @@ describe.skipIf(!url || !superUrl)('a credit override holds for its figure', () 
       const { id } = await run((ctx) => addInvoice(ctx, draft), at.maker);
       await approved(at, askInvoiceOverride, invoiceOverride, id);
       // As though it was asked on the invoice's own date.
-      await su.query('update radcore.approvals set created_at = $2 where record_id = $1', [id, `${DATE}T06:00:00Z`]);
+      const c = await su.connect();
+      try {
+        // Past stamp_who_when, which keeps created_at as it was written.
+        await c.query("begin; select set_config('app.principal', 'system:test', true); set local session_replication_role = replica");
+        await c.query('update radcore.approvals set created_at = $2 where record_id = $1', [id, `${DATE}T06:00:00Z`]);
+        await c.query('commit');
+      } finally {
+        c.release();
+      }
       const clerk = await newUser(['sales:read', 'sales:write', 'invoices:write']);
       return { id, draft, clerk };
     };
