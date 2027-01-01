@@ -7,7 +7,7 @@ import { findParties, getParty } from '@radcore/lib-accounts/contract';
 import { dec, formatDate, indiaDate } from '@radcore/lib-common';
 import { createPurchaseOrder } from '@radcore/lib-purchasing/contract';
 import { getItem, listItems } from '@radcore/lib-stock/contract';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
@@ -84,10 +84,21 @@ function Currency() {
   const { control, getValues, setValue } = useFormContext<PoInput>();
   const id = useWatch({ control, name: 'supplierId' });
   const party = useApiQuery(getParty, { id }, { enabled: id !== '' }).data;
+  // The supplier the boxes and line rates are for: a saved order keeps its own until another is picked.
+  const from = useRef(getValues('supplierId'));
   useEffect(() => {
-    if (party === undefined) return;
-    if (!party.overseas) { setValue('currency', ''); setValue('fxRate', ''); } else if (getValues('currency') === '') setValue('currency', party.currency ?? '');
-  }, [party, getValues, setValue]);
+    if (party === undefined || party.id !== id) return;
+    const was = getValues('currency');
+    const picked = party.id !== from.current;
+    // Unticked as overseas since the order was saved: nothing of its currency stays.
+    if (!picked && (party.overseas || was === '')) return;
+    const now = party.overseas ? party.currency ?? '' : '';
+    // Rates typed for another currency mustn't be read in the new one. The first pick keeps what was typed.
+    if (from.current !== '' && now !== was) getValues('lines').forEach((row, i) => { if (row.kind === 'item') setValue(`lines.${i}.rate`, ''); });
+    from.current = party.id;
+    setValue('currency', now);
+    setValue('fxRate', '');
+  }, [party, id, getValues, setValue]);
   return party?.overseas !== true ? null : (
     <>
       <TextField name="currency" label={t('purchases.order.currency')} hint={t('purchases.order.currency.hint')} autoComplete="off" />
@@ -96,10 +107,11 @@ function Currency() {
   );
 }
 
-/** A row's amount is shown in rupees, so a rate in another currency is turned into them; a half-typed one is left as it is. */
-function inRupees(row: Row | undefined, fxRate: string): Row | undefined {
-  if (row?.kind !== 'item' || fxRate === '') return row;
-  try { return { ...row, rate: dec(row.rate).times(dec(fxRate)).toFixed(6) }; } catch { return row; }
+/** A row's amount is shown in rupees, so a rate in another currency is turned into them; with no whole rate yet, no amount. */
+function inRupees(row: Row | undefined, currency: string, fxRate: string): Row | undefined {
+  if (row?.kind !== 'item' || currency === '') return row;
+  const decimal = /^\d+(\.\d+)?$/;
+  return { ...row, rate: decimal.test(fxRate) && decimal.test(row.rate) ? dec(row.rate).times(dec(fxRate)).toFixed(6) : '' };
 }
 
 function Lines() {
@@ -107,12 +119,13 @@ function Lines() {
   const { fields, append, remove, move } = useFieldArray({ control, name: 'lines' });
   const rows = useWatch({ control, name: 'lines' });
   const fxRate = useWatch({ control, name: 'fxRate' });
+  const currency = useWatch({ control, name: 'currency' });
   const items = rows.filter((r) => r.kind === 'item');
   // A row's number counts those of its own kind before it. After a removal focus goes to the row that took its place.
   const removeAt = (i: number) => { remove(i); focusSoon(fields.length < 2 ? '[data-add]' : `.record-lines [data-row="${Math.min(i, fields.length - 2)}"]`); };
   const numberOf = (i: number) => String(rows.slice(0, i + 1).filter((r) => r.kind === rows[i]?.kind).length);
   return (
-    <InlineLines lines={items.map((r) => inRupees(r, fxRate) as typeof r)} heads={[t('purchases.line.item'), t('purchases.line.qty'), t('purchases.line.rate')]} note={t('purchases.order.rate.note')} actions={(
+    <InlineLines lines={items.map((r) => inRupees(r, currency, fxRate) as typeof r)} heads={[t('purchases.line.item'), t('purchases.line.qty'), t('purchases.line.rate')]} note={t('purchases.order.rate.note')} actions={(
       <>
         {fields.length < 250 ? <button type="button" className="kit-button" onClick={() => append(blankLine)}>{t('purchases.line.add')}</button> : null}
         <AddTextButtons onSection={() => append({ kind: 'section', text: '' })} onNote={() => append({ kind: 'note', text: '' })} />
@@ -129,7 +142,7 @@ function Lines() {
           <TextField name={`lines.${i}.qty`} label={t('purchases.line.qty')} inputMode="decimal" autoComplete="off" />
           <TextField name={`lines.${i}.rate`} label={t('purchases.line.rate')} inputMode="decimal" autoComplete="off" />
           {/* The watched row can still be the one that was here before a move or a removal: no amount for that draw. */}
-          <LineAmount line={rows[i]?.kind === 'item' ? inRupees(rows[i], fxRate) as (typeof items)[number] : undefined} />
+          <LineAmount line={rows[i]?.kind === 'item' ? inRupees(rows[i], currency, fxRate) as (typeof items)[number] : undefined} />
           {items.length > 1 ? (
             <RemoveLine label={t('purchases.line.remove', { n: numberOf(i) })} onClick={() => removeAt(i)} />
           ) : null}

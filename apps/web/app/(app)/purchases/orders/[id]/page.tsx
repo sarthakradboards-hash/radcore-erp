@@ -65,7 +65,7 @@ export default function PurchaseOrderPage() {
   const toReceive = po.lines.some((l) => dec(l.toReceive).gt(0));
   const toBill = po.lines.some((l) => l.toBill.length > 0);
   const receiving = !held && po.status === 'placed' && toReceive && permissions.includes('inward:write');
-  const bill = !held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && sees && toBill ? `/purchases/bills/new?orderId=${id}` : null;
+  const bill = !held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && sees && toBill && po.currency === null ? `/purchases/bills/new?orderId=${id}` : null;
   const after = <T,>(r: T, status: (typeof PURCHASE_ORDER_STATUSES)[number], number: string | null = null, awaiting = false): T => { setTook({ from: read.status, status, number, awaiting }); toHeading(); return r; };
   return (
     <>
@@ -99,6 +99,7 @@ export default function PurchaseOrderPage() {
           <>
             {sees ? null : <p className="admin-notice">{t('purchases.costHidden')}</p>}
             {po.awaitingApproval ? <p className="admin-notice">{t('purchases.order.awaiting')}</p> : null}
+            {po.currency !== null && toBill ? <p className="admin-notice">{t('purchases.order.overseasNoBill')}</p> : null}
             {po.rejection === null || held ? null
               : <p className="admin-notice">{po.rejection.reason === null ? t('purchases.order.rejected.noReason', { when: formatMoment(po.rejection.at) })
                 : t('purchases.order.rejected', { when: formatMoment(po.rejection.at), reason: po.rejection.reason })}</p>}

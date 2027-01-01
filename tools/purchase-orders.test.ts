@@ -138,6 +138,20 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     const page = JSON.stringify(purchaseOrderPrint.layout(await run((ctx) => purchaseOrderPrint.read(ctx, placed.id), buyer), 'a4'));
     for (const there of ['USD 100.00', 'USD 200.00', 'China']) expect(page).toContain(there);
     for (const never of ['₹', '16,700', '8,350', '83.5', 'GST ']) expect(page).not.toContain(never);
+    // Once goods are in, the rate stays (currency_fixed).
+    const storekeeper = await newUser([...KEYS, 'inward:write', 'inward:qc'], await role());
+    const places = await run(async (ctx) => ({ stores: (await addPlace(ctx, { code: `S${tag()}`, name: `Stores ${tag()}`, kind: 'stores' })).id,
+      rejects: (await addPlace(ctx, { code: `R${tag()}`, name: `Rejected ${tag()}`, kind: 'rejected' })).id }));
+    const orderLineId = (await run((ctx) => getOrderById(ctx, { id: placed.id }), buyer)).lines[0]?.id ?? '';
+    const { id: receiptId } = await run((ctx) => addReceipt(ctx, { orderId: placed.id, businessDate: DATE, locationId: places.stores,
+      rejectsLocationId: places.rejects, supplierRef: null, notes: null, lines: [{ orderLineId, received: quantityString().parse('1') }] }), storekeeper);
+    const lineId = (await run((ctx) => getReceiptById(ctx, { id: receiptId }), storekeeper)).lines[0]?.id ?? '';
+    await run((ctx) => postReceipt(ctx, { id: receiptId, lines: [{ lineId, batches: [{ batchNo: null, accepted: quantityString().parse('1'),
+      rejected: quantityString().parse('0') }], rejectReason: null, serials: [] }] }), storekeeper);
+    const again = (fxRate: string) => run((ctx) => changeOrder(ctx, { id: placed.id, supplierId: abroad, businessDate: DATE, expectedBy: null,
+      notes: null, currency: 'USD', fxRate, lines: [{ itemId: at.itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('100') }] }), buyer);
+    expect(await code(again('80'))).toBe('currency_fixed');
+    expect(await code(again('83.500'))).toBe('ok');
   });
 
   // RAD-267: a supplier that can't charge GST has its order at the goods' own value, on the draft, against the placer's

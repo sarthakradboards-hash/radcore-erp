@@ -291,6 +291,13 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updatePu
   }
   // No line below what has come in against it, nor a line receipts name removed or turned into another item (po_received).
   await checkReceived(ctx, id, input.lines);
+  // Goods already valued at the rate mustn't end up beside an order that says another (D-001).
+  const sameRate = (input.currency ?? null) === o.currency
+    && (input.fxRate == null ? o.fxRate === null : o.fxRate !== null && dec(input.fxRate).eq(dec(o.fxRate)));
+  if (!sameRate && [...(await receivedOf(ctx, (await linesOf(ctx, id)).map((l) => l.id), { drafts: false })).values()].some((q) => q.gt(0))) {
+    throw new AppError('currency_fixed', 'Goods have come in at this rate, so the order’s currency and rate stay: close it short and raise another',
+      [{ path: ['fxRate'], code: 'currency_fixed', message: 'This can’t change once goods are in' }]);
+  }
   const supplier = await buyingFrom(ctx, o.partyId);
   checkCurrency(supplier, input);
   const lines = inRupees(input, input.lines);

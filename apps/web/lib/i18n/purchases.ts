@@ -159,6 +159,8 @@ export const purchases = {
   'purchases.order.currency.hint': '3 letters, such as USD. Line rates are in this currency.',
   'purchases.order.fxRate': 'Rupees for 1 unit of the currency',
   'purchases.order.fxRate.hint': 'Amounts and limits are worked out in rupees at this rate.',
+  'purchases.order.overseasNoBill': 'Goods from an overseas supplier can’t be billed here yet.',
+  'purchases.err.currency_fixed': 'Goods have come in at this rate, so the order’s currency and rate stay: close it short and raise another.',
   'purchases.order.rateOf': '{currency} at ₹{rate}',
   'purchases.err.rcm_bill_has_tax': 'This service is under reverse charge: its GST is ours to pay, so ask the supplier for a bill without it.',
   'purchases.err.unknown_item': 'That item isn’t in RadCore.',

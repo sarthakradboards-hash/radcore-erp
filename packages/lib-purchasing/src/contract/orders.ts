@@ -57,7 +57,7 @@ const order = header.extend({
 });
 const orderShape = z.object({ supplierId: idString(), businessDate: dateString(), expectedBy: dateString().nullable(),
   // Both or neither (D-001): an overseas supplier's order takes them, anyone else's doesn't.
-  currency: z.string().trim().toUpperCase().regex(/^(?!INR$)[A-Z]{3}$/, 'Write the currency’s 3 letters, such as USD').nullable().optional(),
+  currency: z.string().trim().toUpperCase().regex(/^(?!INR$)[A-Z]{3}$/, 'Write a foreign currency’s 3 letters, such as USD: rupees need none').nullable().optional(),
   fxRate: z.string().regex(/^(?!0+(\.0+)?$)\d{1,6}(\.\d{1,6})?$/, 'Write what one unit of the currency is in rupees').nullable().optional(),
   notes: z.string().trim().max(500).nullable(), lines: lines(), texts: texts() });
 /** Its expected-by date, when given, isn't before its own (the auditor on #333). Applied to each input: a refined
@@ -105,7 +105,7 @@ export const createPurchaseOrder = sessionContract('POST', '/purchasing/orders',
  */
 export const updatePurchaseOrder = sessionContract('PUT', '/purchasing/orders/:id', 'purchasing:write', {
   input: expectedAfter(orderShape.extend({ id: idString() })), output: z.object({}),
-  errors: [...DRAFT_ERRORS, 'no_gst_rate', 'company_profile_incomplete', 'over_approved', 'fixed_once_placed', 'po_received', 'po_billed'],
+  errors: [...DRAFT_ERRORS, 'no_gst_rate', 'company_profile_incomplete', 'over_approved', 'fixed_once_placed', 'po_received', 'po_billed', 'currency_fixed'],
 });
 /** A draft thrown away: it never had a number, and any request for its approval is closed first. */
 export const deletePurchaseOrder = sessionContract('DELETE', '/purchasing/orders/:id', 'purchasing:write', {

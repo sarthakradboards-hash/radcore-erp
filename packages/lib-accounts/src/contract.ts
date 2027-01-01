@@ -59,7 +59,7 @@ const partyFields = {
   pincode: pincodeString().nullable(),
   // An overseas supplier's only (D-001): where it is, and the currency we pay it in.
   country: z.string().trim().min(2).max(56).nullable().optional(),
-  currency: z.string().trim().toUpperCase().regex(/^(?!INR$)[A-Z]{3}$/, 'Write the currency’s 3 letters, such as USD').nullable().optional(),
+  currency: z.string().trim().toUpperCase().regex(/^(?!INR$)[A-Z]{3}$/, 'Write a foreign currency’s 3 letters, such as USD: rupees need none').nullable().optional(),
   // The shipping address, when it isn't the one above (RAD-254): line 1, city, PIN and state together, or none.
   shipAddressLine1: addressLineString().nullable().optional(),
   shipAddressLine2: addressLineString().nullable().optional(),
