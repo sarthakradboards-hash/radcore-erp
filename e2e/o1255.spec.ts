@@ -6,7 +6,7 @@ import { indiaDate } from '@radcore/lib-common';
 import { expect, test } from './fixtures.ts';
 import { batchId, behind, BUYER, draftDelivery, ids, item, seed } from './o250.ts';
 import { as, call, main, sql } from './o3.ts';
-import { changePerson, stateFor } from './people.ts';
+import { apiSignIn, changePerson, seedPerson, seedRole, stateFor } from './people.ts';
 import { bothThemes, faults } from './rows.ts';
 test.use({ storageState: stateFor('admin'), actionTimeout: 15_000, expectedStatuses: [403, 422] });
 test.describe.configure({ timeout: 400_000 });
@@ -62,4 +62,28 @@ test('an invoice draft whose goods another invoice has billed stays listed, to b
   const panel = page.locator('.approvals-panel'), no = panel.getByRole('button', { name: 'Reject', exact: true }); await row.getByRole('button', { name: /^Review/ }).click(); await expect(no).toBeVisible(); await page.waitForTimeout(1000); say('billed review', (await panel.innerText()).slice(0, 700)); await expect(panel.getByRole('alert')).toHaveCount(1); await expect(panel.getByRole('button', { name: /^Approve/ })).toHaveCount(0); await look(page, 'billed');
   await no.click(); const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog')); await dialog.getByRole('textbox').fill('Already billed'); await dialog.getByRole('button', { name: 'Reject', exact: true }).click(); await expect(dialog).toHaveCount(0); await page.goto('/approvals'); await page.waitForTimeout(2000); await expect(row).toHaveCount(0);
   await behind(browser, baseURL!, (r) => call(r, 'delete', `/sales/invoices/${draft}`, { id: draft }));
+});
+
+test('ordinary waiting orders, deliveries and invoices are listed for the Owner and for another approver, who can approve them', async ({ page, browser, baseURL }) => {
+  await seedRole('appr_sales_other', 'E2E decides sales overrides', ['session:read', 'sales:read', 'sales:override']);
+  const api = await apiSignIn(baseURL!, (await seedPerson('appr_sales_other')).email), other = (await api.storageState()).cookies; await api.dispose();
+  const owner = (JSON.parse(readFileSync(stateFor('owner'), 'utf8')) as { cookies: typeof other }).cookies, plain = item('plain').id, batch = await batchId(plain, 'B1'), customer = `E2E Waiting ${randomUUID().slice(0, 6)}`;
+  // A customer of its own, so only these three are counted.
+  await behind(browser, baseURL!, async (r) => {
+    const was = ids.buyer, { id } = await call<{ id: string }>(r, 'post', '/parties', { name: customer, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null, addressLine1: '1 Road', addressLine2: null, city: 'Pune', pincode: '411001' });
+    ids.buyer = id;
+    try {
+      await limit(r, '1000000.00'); const delivered = await draftDelivery(r, [{ itemId: plain, qty: '1', batch }]); await call(r, 'post', `/sales/deliveries/${delivered}/post`, { id: delivered });
+      const at = await call<{ lines: { id: string }[] }>(r, 'get', `/sales/deliveries/${delivered}?input=${q({ id: delivered })}`), invoice = (await call<{ id: string }>(r, 'post', '/sales/invoices', { partyId: id, businessDate: today, notes: null, shipTo: null, lines: [{ deliveryLineId: at.lines[0]!.id, qty: '1' }] })).id;
+      const delivery = await draftDelivery(r, [{ itemId: plain, qty: '1', batch }]), order = (await call<{ id: string }>(r, 'post', '/sales/orders', { partyId: id, businessDate: today, notes: null, lines: [{ itemId: plain, qty: '1', rate: '100.00', discountPercent: '0' }] })).id;
+      await limit(r, '1.00'); await call(r, 'post', `/sales/orders/${order}/override`, { id: order }); await call(r, 'post', `/sales/deliveries/${delivery}/override`, { id: delivery }); await call(r, 'post', `/sales/invoices/${invoice}/override`, { id: invoice });
+    } finally { ids.buyer = was; }
+  });
+  const row = main(page).getByRole('row').filter({ hasText: customer }), panel = page.locator('.approvals-panel'), yes = panel.getByRole('button', { name: /^Approve/ }), dialog = page.getByRole('dialog').or(page.getByRole('alertdialog'));
+  for (const [who, cookies] of [['owner', owner], ['other', other]] as const) {
+    await changePerson(page, cookies); await page.goto('/approvals'); await expect(row, who).toHaveCount(3, { timeout: 30_000 }); await expect(main(page).getByRole('alert')).toHaveCount(0); say(`waiting, ${who}`, await row.allInnerTexts()); await shot(page, `waiting-${who}`);
+    for (const n of [0, 1, 2]) { await page.goto('/approvals'); await expect(row).toHaveCount(3); await row.nth(n).getByRole('button', { name: /^Review/ }).click(); await expect(panel).toContainText(item('plain').name); await expect(yes, `${who} ${n}`).toBeVisible(); await expect(panel.getByRole('alert')).toHaveCount(0); }
+  }
+  for (const left of [2, 1, 0]) { await page.goto('/approvals'); await expect(row).toHaveCount(left + 1); await row.first().getByRole('button', { name: /^Review/ }).click(); await yes.click(); await dialog.getByRole('button', { name: /^Approve/ }).click(); await expect(dialog).toHaveCount(0); }
+  await page.goto('/approvals'); await page.waitForTimeout(2500); await expect(row).toHaveCount(0);
 });
