@@ -15,6 +15,7 @@ import {
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { checker } from './second-person.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -185,7 +186,7 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
       const { id: receiptId } = await run((ctx) => addReceipt(ctx, { orderId: id, businessDate: DATE, locationId: places.stores, rejectsLocationId: places.rejects,
         supplierRef: null, notes: null, lines: [{ orderLineId, received: quantityString().parse('2') }] }), as);
       const lineId = (await run((ctx) => getReceiptById(ctx, { id: receiptId }), as)).lines[0]?.id ?? '';
-      await run((ctx) => postReceipt(ctx, { id: receiptId, lines: [{ lineId, batches: [{ batchNo: null, accepted: quantityString().parse('2'),
+      await run((ctx) => postReceipt(checker(ctx), { id: receiptId, lines: [{ lineId, batches: [{ batchNo: null, accepted: quantityString().parse('2'),
         rejected: quantityString().parse('0') }], rejectReason: null, serials: [] }] }), as);
       return receiptId;
     };

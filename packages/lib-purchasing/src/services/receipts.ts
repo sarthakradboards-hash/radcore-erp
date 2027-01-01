@@ -241,6 +241,11 @@ export async function postReceipt(ctx: Ctx, { id, lines: qc, rejectsLocationId: 
   const order = await orderFor(ctx, seen.orderId, true);
   const r = await receiptOf(ctx, id, 'inward:qc', true);
   if (r.status !== 'draft') throw wrongStatus('receipt', r.status, 'posted');
+  // D-029: a second person checks the goods, whatever their role.
+  const me = principalId(ctx.principal);
+  if (me === r.createdBy || me === r.updatedBy) {
+    throw refuse('same_person', 'You recorded or last changed this arrival, so someone else has to check the goods', []);
+  }
   const lines = await linesOf(ctx, id);
   await checkArrival(ctx, { ...r, rejectsLocationId: r.rejectsLocationId ?? undefined, lines: lines.map((l) => ({ orderLineId: l.orderLineId, received: l.received as Quantity })) }, order,
     { except: id, posting: true });

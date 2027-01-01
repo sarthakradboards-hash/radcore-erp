@@ -45,6 +45,7 @@ import { apiRoutes } from '../apps/api/src/routes.ts';
 import { postedDelivery } from './delivered-fixture.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { checker } from './second-person.ts';
 
 const supplierGstin = `27QRSTA0001A1Z${gstinCheckChar('27QRSTA0001A1Z')}`; // made up, under letters of this file's own
 const url = process.env['TEST_DATABASE_URL'];
@@ -322,7 +323,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         rejectsLocationId: base.rejects, supplierRef: null, notes: null, lines: [{ orderLineId: lineId, received: q(received) }] }));
       const inspect = async (id: string, batches: { batchNo: string | null; accepted: string; rejected: string }[], reason: string | null) => {
         const line = (await run((ctx) => getReceiptById(ctx, { id }))).lines[0]?.id ?? '';
-        await run((ctx) => postReceipt(ctx, { id, lines: [{ lineId: line, batches: batches.map((b) => ({ batchNo: b.batchNo, accepted: q(b.accepted),
+        await run((ctx) => postReceipt(checker(ctx), { id, lines: [{ lineId: line, batches: batches.map((b) => ({ batchNo: b.batchNo, accepted: q(b.accepted),
           rejected: q(b.rejected) })), serials: [], rejectReason: reason }] }));
       };
       const posted = await arriveOn('3');
