@@ -6,7 +6,7 @@ import { accounts, accountsTx, parties, payments, paymentTds } from '@radcore/db
 import { dec, looksLikeCardNumber, moneyString, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   AppError, awaitingApproval, defineSeries, defineSetting, found, nextNumber, principalId, requestApproval, today, type ApprovalSpec, type Ctx, aboutEach, readableIds } from '@radcore/lib-platform';
-import { and, eq, inArray, ne } from 'drizzle-orm';
+import { and, asc, eq, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { cancelPaymentContract, recordPaymentContract } from '../contract.ts';
 import { dated, madeAdvance, paymentUsed } from './allocations.ts';
@@ -210,6 +210,14 @@ export async function heldLeft(ctx: Ctx, owner: HeldFor): Promise<{ taken: Money
   }
   // `taken`: what the held receipts took in, whatever has since been applied or refunded (a booking's "advance taken").
   return { taken: roundMoney(sum(held.map((h) => h.amount))), left: roundMoney(sum(receipts.map((r) => r.left))), receipts };
+}
+
+/** For lib-sales' invoice posting (RAD-278), reached by no route: the posted receipts held for these documents, locked
+ * by id before the invoice (cancelling a receipt locks it, then takes the journal's series). */
+export async function holdHeld(ctx: Ctx, table: string, ids: readonly string[]): Promise<{ id: string; businessDate: string }[]> {
+  if (ids.length === 0) return [];
+  return accountsTx(ctx).select({ id: payments.id, businessDate: payments.businessDate }).from(payments).where(and(eq(payments.kind, 'receipt'),
+    eq(payments.status, 'posted'), eq(payments.heldForTable, table), inArray(payments.heldForId, [...ids]))).orderBy(asc(payments.id)).for('update');
 }
 
 /** POST /payments: a receipt, payment or refund, posted now, or held as a draft for an owner past the cash limit. */
