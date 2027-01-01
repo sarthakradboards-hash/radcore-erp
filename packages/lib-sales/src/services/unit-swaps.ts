@@ -4,9 +4,11 @@
 import { deliveries, deliveryLines, invoiceLines, invoices, salesTx, unitSwaps } from '@radcore/db/sales';
 import { holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, roundMoney, roundQty, roundRate, type In, type Out } from '@radcore/lib-common';
-import { aboutEach, AppError, type ApprovalSpec, type Ctx, requestApproval, today, wrongStatus } from '@radcore/lib-platform';
+import {
+  aboutEach, AppError, type ApprovalSpec, awaitingApproval, type Ctx, readableIds, requestApproval, today, wrongStatus,
+} from '@radcore/lib-platform';
 import { holdStock, postStock, serialKey, soldCondition, unitFor } from '@radcore/lib-stock';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { requestUnitSwap } from '../contract.ts';
 import { picksOf, returnedOf } from './delivered.ts';
 import { deliveryOf } from './deliveries.ts';
@@ -32,6 +34,10 @@ async function check(ctx: Ctx, d: { id: string; status: string; locationId: stri
   if (out === undefined || back?.serials.get(serialKey(out)) === true) {
     throw new AppError('not_on_source', 'That serial isn’t out on this line');
   }
+  // A unit that went out on this line and came back would be listed twice, and the one still out could never return.
+  if (picksOf(line.picks).serials.some((x) => serialKey(x) === serialKey(s.serialIn))) {
+    throw new AppError('swap_unit_unavailable', 'This line already lists that serial');
+  }
   const a = (await unitFor(ctx, line.itemId, out)).unit;
   const b = (await unitFor(ctx, line.itemId, s.serialIn, { lock: true })).unit;
   const condition = (await soldCondition(ctx, [line.id])).get(line.id) ?? 'new';
@@ -45,6 +51,12 @@ async function check(ctx: Ctx, d: { id: string; status: string; locationId: stri
 export async function askUnitSwap(ctx: Ctx, { id, reason, ...asked }: In<typeof requestUnitSwap>): Promise<Out<typeof requestUnitSwap>> {
   const d = await deliveryOf(ctx, id, 'deliveries:write', true);
   const { invoiceId, a, b } = await check(ctx, d, asked);
+  const open = await salesTx(ctx).select({ id: unitSwaps.id, serialOut: unitSwaps.serialOut }).from(unitSwaps)
+    .where(and(eq(unitSwaps.deliveryLineId, asked.deliveryLineId), isNull(unitSwaps.appliedAt)));
+  const waiting = await awaitingApproval(ctx, unitSwapSpec, open.map((o) => o.id));
+  if (open.some((o) => waiting.has(o.id) && serialKey(o.serialOut) === serialKey(a.serialNo))) {
+    throw new AppError('swap_pending', 'A correction of this serial is already waiting for approval');
+  }
   const [row] = await salesTx(ctx).insert(unitSwaps).values({ deliveryLineId: asked.deliveryLineId, invoiceId, reason,
     serialOut: a.serialNo, serialIn: b.serialNo, batchOutId: a.batchId, batchInId: b.batchId }).returning({ id: unitSwaps.id });
   if (row === undefined) throw new Error('the swap was not stored');
@@ -59,9 +71,10 @@ async function apply(ctx: Ctx, id: string): Promise<void> {
   if (found === undefined) throw new Error(`swap ${id} is gone`);
   const { s } = found;
   const d = await deliveryOf(ctx, found.deliveryId, 'stock:approve', true);
-  const { line, a, b } = await check(ctx, d, s);
-  const serials = [a.serialNo, b.serialNo];
-  await holdStock(ctx, [{ itemId: line.itemId, locationId: d.locationId, serials }]);
+  // The stock's turn before the checks read the units, as every writer of stock takes it.
+  const [held] = await salesTx(ctx).select({ itemId: deliveryLines.itemId }).from(deliveryLines).where(eq(deliveryLines.id, s.deliveryLineId));
+  if (held !== undefined) await holdStock(ctx, [{ itemId: held.itemId, locationId: d.locationId, serials: [s.serialOut, s.serialIn] }]);
+  const { line, invoiceId, a, b } = await check(ctx, d, s);
   const one = roundQty('1', 3);
   const date = today();
   const moved = await postStock(ctx, { sourceTable: 'unit_swaps', sourceId: id, businessDate: date,
@@ -80,7 +93,7 @@ async function apply(ctx: Ctx, id: string): Promise<void> {
   const booked = [...stock('in'), ...stock('out'), ...cogs];
   const entry = booked.length === 0 ? null
     : await postEntry(ctx, { kind: 'unit_swap', businessDate: date, source: { table: 'unit_swaps', id }, lines: booked });
-  await salesTx(ctx).update(unitSwaps).set({ appliedAt: new Date(), appliedOn: date, postedEntryId: entry?.id ?? null }).where(eq(unitSwaps.id, id));
+  await salesTx(ctx).update(unitSwaps).set({ invoiceId, appliedAt: new Date(), appliedOn: date, postedEntryId: entry?.id ?? null }).where(eq(unitSwaps.id, id));
 }
 
 export const unitSwapSpec: ApprovalSpec<{ deliveryId: string; number: string | null; serialOut: string; serialIn: string; reason: string }> = {
@@ -97,8 +110,13 @@ export const unitSwapSpec: ApprovalSpec<{ deliveryId: string; number: string | n
     const { serialOut, serialIn, reason } = found.s;
     return { deliveryId: found.deliveryId, number: delivery.number, serialOut, serialIn, reason };
   },
-  about: async (_ctx, rows) => aboutEach(rows, true,
-    (v) => ({ ref: v.number, note: `${v.serialOut} → ${v.serialIn}. ${v.reason}` })),
+  async about(ctx, rows) {
+    const owned = rows.length === 0 ? [] : await salesTx(ctx).select({ id: deliveries.id, owner: deliveries.owner }).from(deliveries)
+      .where(inArray(deliveries.id, rows.map((r) => r.version.deliveryId)));
+    const may = readableIds(owned, (owner) => ctx.can('sales:read', { owner }));
+    return aboutEach(rows, new Set(rows.filter((r) => may.has(r.version.deliveryId)).map((r) => r.recordId)),
+      (v) => ({ ref: v.number, note: `${v.serialOut} → ${v.serialIn}. ${v.reason}` }));
+  },
   lockFirst: (ctx) => holdPeriod(ctx, today()),
   approved: apply,
 };

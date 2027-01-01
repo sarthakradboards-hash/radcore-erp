@@ -286,8 +286,8 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       const { id: invoiceId } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
       await run((ctx) => postInvoiceNow(ctx, { id: invoiceId }));
-      const swap = async (serialOut: string, serialIn: string) => {
-        const asked = await ask(serialOut, serialIn);
+      const swap = async (serialOut: string, serialIn: string, waiting?: Awaited<ReturnType<typeof ask>>) => {
+        const asked = waiting ?? await ask(serialOut, serialIn);
         await run((ctx) => decideApproval(ctx, unitSwapSpec, asked.id, { decision: 'approve', versionHash: asked.versionHash }), approver);
         return (await su.query<{ id: string }>('select record_id as id from radcore.approvals where id = $1', [asked.id])).rows[0]?.id ?? '';
       };
@@ -298,7 +298,13 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       await hold('promised');
       expect(await failure(ask(a, b))).toBe('swap_unit_unavailable');
       await hold('released');
-      const first = await swap(a, b);
+      const chassis = (on: boolean) => su.query('update radcore.items set has_chassis = $2 where id = $1', [at.itemId, on]);
+      await chassis(true);
+      expect(await failure(ask(a, b))).toBe('chassis_required');
+      await chassis(false);
+      const waiting = await ask(a, b);
+      expect(await failure(ask(a, b))).toBe('swap_pending');
+      const first = await swap(a, b, waiting);
       expect(await entryOf('unit_swaps', first)).toEqual(['stock 30.00 0.00', 'stock 0.00 32.00', 'cogs 2.00 0.00']);
       expect((await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.serials).toEqual([b]);
       expect(await failure(ask(a, b))).toBe('not_on_source');

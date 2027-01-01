@@ -435,6 +435,16 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       add(['GET /approvals/sales-order-override/:id'], asked.order.id);
       add(['GET /approvals/sales-delivery-override/:id'], asked.delivery.id);
       add(['GET /approvals/sales-invoice-override/:id'], asked.invoice.id);
+
+      // A serial correction, waiting (D-068): written as rows, as only the version and the queue read it here.
+      const { rows: [swap] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.unit_swaps (delivery_line_id, invoice_id, serial_out, serial_in, reason)
+        select l.delivery_line_id, l.invoice_id, 'SWEEP-A', 'SWEEP-B', 'Sweep' from p, radcore.invoice_lines l
+        where l.delivery_line_id = $1 limit 1 returning id`, [d.deliveryLineId]);
+      const { rows: [swapAsked] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.approvals (kind, record_id, version_digest, requested_by) select 'unit-swap', $1, repeat('0', 64), 'system:test'
+        from p returning id`, [swap?.id]);
+      add(['GET /approvals/unit-swap/:id'], swapAsked?.id);
     });
 
     // A cash payment past the day's limit (10,000.00 by default) waits for approval.
@@ -741,10 +751,11 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         'cash-limit': ['name', 'date', 'amount'], 'supplier-payment': ['name', 'date', 'amount'], 'stock-count': ['name', 'date'],
         'stock-adjustment': ['name', 'date'], 'price-list': ['name'], 'period-unlock': ['date'], 'gst-filing-undo': ['date'],
         'opening-balances': ['date'], 'salary-change': ['name', 'date', 'amount'], 'bank-change': ['name', 'date'],
+        'unit-swap': ['ref', 'note'],
       };
       // Their own-scope key can be held over one's own records only; the rest are all-or-nothing.
       const SCOPED = ['sales-order-override', 'sales-delivery-override', 'sales-invoice-override', 'credit-note', 'purchase-order',
-        'purchase-bill', 'expense-cash', 'stock-count', 'stock-adjustment'];
+        'purchase-bill', 'expense-cash', 'stock-count', 'stock-adjustment', 'unit-swap'];
       const wrong: string[] = [];
       for (const path of lists) {
         const kind = path.slice('/approvals/'.length);

@@ -10,7 +10,7 @@ import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { SALES_MESSAGES } from '../../shared.tsx';
 
-const CODES = ['swap_not_invoiced', 'not_on_source', 'swap_unit_unavailable', 'chassis_required'] as const;
+const CODES = ['swap_not_invoiced', 'not_on_source', 'swap_unit_unavailable', 'chassis_required', 'swap_pending'] as const;
 const MESSAGES = { ...SALES_MESSAGES, ...Object.fromEntries(CODES.map((c) => [c, t(`sales.swap.err.${c}`)])) };
 const schema = z.object({ unit: z.string().min(1), serialIn: requestUnitSwap.input.shape.serialIn, reason: requestUnitSwap.input.shape.reason });
 

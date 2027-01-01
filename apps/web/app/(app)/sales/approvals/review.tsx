@@ -33,7 +33,8 @@ export const KINDS = [
     refresh: [getDelivery] },
 ] as const;
 export type Kind = (typeof KINDS)[number];
-export type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
+export type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null };
+  about: { ref: string | null } | null };
 
 const CODES = ['own_request', 'approver_too_new', 'version_changed', 'not_pending', 'credit_not_posted', 'not_a_rejects_place'] as const;
 const SWAP = ['swap_not_invoiced', 'not_on_source', 'swap_unit_unavailable', 'chassis_required'] as const;

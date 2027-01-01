@@ -25,6 +25,7 @@ export const approvals = {
   'sales.swap.sent': 'Sent for approval. Nothing has moved yet.',
   'sales.swap.err.swap_not_invoiced': 'This line isn’t invoiced yet: cancel the delivery and make it again with the right serial.',
   'sales.swap.err.not_on_source': 'That serial isn’t out on this line.',
+  'sales.swap.err.swap_pending': 'A correction of this serial is already waiting for approval.',
   'sales.swap.err.swap_unit_unavailable': 'The right unit must be in stock at the delivery’s place, free, of this item and in the same condition.',
   'sales.swap.err.chassis_required': 'Record the right unit’s chassis number first.',
   'sales.approvals.doc.order': 'the order',

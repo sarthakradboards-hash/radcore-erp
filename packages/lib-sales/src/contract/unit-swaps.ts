@@ -10,7 +10,7 @@ const serial = z.string().trim().min(1, 'Enter the serial number').max(60);
 export const requestUnitSwap = sessionContract('POST', '/sales/deliveries/:id/swaps', 'deliveries:write', {
   input: z.object({ id: idString(), deliveryLineId: idString(), serialOut: serial, serialIn: serial, reason: reason() }),
   output: z.object({ id: idString(), versionHash: z.string() }),
-  errors: ['wrong_status', 'swap_not_invoiced', 'not_on_source', 'swap_unit_unavailable', 'chassis_required'],
+  errors: ['wrong_status', 'swap_not_invoiced', 'not_on_source', 'swap_unit_unavailable', 'chassis_required', 'swap_pending'],
 });
 export const unitSwapApproval = approvalContracts('unit-swap', 'stock:approve', [
   'wrong_status', 'swap_not_invoiced', 'not_on_source', 'swap_unit_unavailable', 'chassis_required', 'year_not_open',

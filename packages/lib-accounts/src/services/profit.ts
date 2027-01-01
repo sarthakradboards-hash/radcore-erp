@@ -25,9 +25,10 @@ const out = (f: Figures) => ({ sales: roundMoney(f.sales), cost: roundMoney(f.co
 
 /** Sales (credits less debits) and Cost of Goods Sold (debits less credits) of the bills' lines `where` picks, by
  * `group`'s value ('' for none). */
-async function figures(ctx: Ctx, where: SQL | undefined, group: 'entry' | 'party' | 'none'): Promise<Map<string, Figures>> {
+async function figures(ctx: Ctx, where: SQL | undefined, group: 'entry' | 'party' | 'none',
+  swapWhere?: SQL): Promise<Map<string, Figures>> {
   const at = new Map<string, Figures>();
-  const rows = [...await grouped(ctx, group, where), ...group === 'party' ? await swapsByParty(ctx, where) : []];
+  const rows = [...await grouped(ctx, group, where), ...group === 'party' ? await swapsByParty(ctx, swapWhere) : []];
   for (const r of rows) {
     const k = group === 'none' ? '' : String(r.group ?? '');
     const f = at.get(k) ?? none();
@@ -90,7 +91,7 @@ export async function profitByBill(ctx: Ctx, { filter: { from, to }, after: curs
       const swap = swaps.find((s) => s.id === e.sourceId);
       const who = customers.find((c) => c.entryId === e.id) ?? swap;
       const source = swap === undefined ? { table: billTable.parse(e.table), id: e.sourceId } : { table: 'invoices' as const, id: swap.invoiceId ?? '' };
-      return { source, businessDate: e.date,
+      return { entryId: e.id, source, businessDate: e.date,
         number: swap === undefined ? numbers.find((n) => n.table === e.table && n.id === e.sourceId)?.number ?? null : swap.number,
         partyId: who?.partyId ?? null, partyName: who?.name ?? null, ...out(byEntry.get(e.id) ?? none()) };
     }),
@@ -118,7 +119,9 @@ export async function profitByCustomer(ctx: Ctx, { filter: { from, to }, after: 
   const ids = page.map((p) => p.id);
   const byParty = ids.length === 0 ? new Map<string, Figures>()
     : await figures(ctx, and(inRange(from, to), inArray(journalLines.entryId,
-      tx.select({ id: journalLines.entryId }).from(journalLines).where(inArray(journalLines.partyId, ids)))), 'party');
+      tx.select({ id: journalLines.entryId }).from(journalLines).where(inArray(journalLines.partyId, ids)))), 'party',
+    // A swap's entry names no customer: the view does.
+    and(inRange(from, to), inArray(vUnitSwapBills.partyId, ids)));
   return {
     items: page.map((p) => ({ partyId: p.id, name: p.name, ...out(byParty.get(p.id) ?? none()) })),
     next,
