@@ -1,7 +1,7 @@
 // Flow 2, a lead becomes a sale (RAD-130; plan M3-31), through the real screens, each step by the role that would do it:
 // sales takes the enquiry, sends a quick reply, schedules and records a test ride, quotes it and confirms the order, then
 // books the unit with an advance; stores delivers it; sales fills in the delivery checklist; accounts invoices what was
-// delivered, sets the advance off against it and takes the rest. Every figure to the paisa; the books check ends each test (RAD-95).
+// delivered, which sets the advance off against it, and takes the rest. Every figure to the paisa; the books check ends each test (RAD-95).
 // The setup (item, places, stock, one unit moved to the demo place, a quick reply) is the admin's, through the API.
 import { randomInt, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
@@ -33,7 +33,7 @@ const ADVANCE = '15000.50';
 const LEFT = '74,249.50'; // 89,250.00 - 15,000.50
 const today = () => indiaDate(new Date());
 
-const run = { itemId: '', storeId: '', demoId: '', leadPath: '', orderPath: '', bookingPath: '', deliveryPath: '', invoicePath: '', receiptPath: '' };
+const run = { itemId: '', storeId: '', demoId: '', leadPath: '', orderPath: '', bookingPath: '', deliveryPath: '', invoicePath: '' };
 
 async function api<T>(request: APIRequestContext, method: 'get' | 'post' | 'put', path: string, data?: unknown): Promise<T> {
   const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
@@ -126,6 +126,8 @@ test.describe('sales: the enquiry, the ride, the quote and order, the booking', 
     for (const width of [1366, 320]) {
       await page.setViewportSize({ width, height: 700 });
       await dialog(page).getByRole('button', { name: 'Cancel', exact: true }).click({ trial: true });
+      const text = (await dialog(page).locator('.crm-reply-text').boundingBox())!;
+      expect((await dialog(page).getByRole('button', { name: 'Copy the text' }).boundingBox())!.y - (text.y + text.height)).toBeGreaterThanOrEqual(8);
     }
     await page.setViewportSize(size);
     await dialog(page).getByRole('button', { name: 'Close' }).first().click();
@@ -318,7 +320,7 @@ test.describe('sales, the checklist', () => {
 test.describe('accounts', () => {
   test.use({ storageState: stateFor('accounts') });
 
-  test('invoices what was delivered, sets the advance off against it and takes the rest', async ({ page }) => {
+  test('invoices what was delivered, with the advance already set off, and takes the rest', async ({ page }) => {
     // The customer the quote made already has its address, asked for on the quote (RAD-235): nothing to add by hand before invoicing.
     await page.goto(run.orderPath);
     await btn(page, 'Create invoice').click();
@@ -333,30 +335,10 @@ test.describe('accounts', () => {
     await expect(fact(page, 'SGST')).toHaveText('₹2,125.00');
     await expect(fact(page, 'Round-off')).toHaveText('₹0.10');
     await expect(fact(page, 'Total').last()).toHaveText(`₹${TOTAL}`);
-    await expect(fact(page, 'Amount due')).toHaveText(`₹${TOTAL}`);
-
-    // The booking's advance is a receipt still to be applied: the payment dialog says so and points to it.
-    await btn(page, 'Register payment').click();
-    const pay = page.getByRole('dialog', { name: 'Register payment' });
-    await expect(pay).toContainText('This customer has money not yet applied');
-    await expect(pay).toContainText('₹15,000.50 left');
-    await pay.getByRole('link', { name: 'Open the receipt' }).click();
-    await expect(page).toHaveURL(/\/accounts\/payments\/[0-9a-f-]{36}$/);
-    run.receiptPath = new URL(page.url()).pathname;
-    await expect(fact(page, 'Amount')).toHaveText('₹15,000.50');
-    await expect(fact(page, 'Applied to bills')).toHaveText('₹0.00');
-    await btn(page, 'Apply to bills').click();
-    const apply = dialog(page);
-    await apply.getByLabel(/^Apply to /).fill(ADVANCE);
-    await apply.getByRole('button', { name: 'Apply it' }).click();
-    await expect(dialog(page)).toHaveCount(0);
-    await expect(fact(page, 'Applied to bills')).toHaveText('₹15,000.50');
-    await expect(fact(page, 'Left')).toHaveText('₹0.00');
-    await expect(btn(page, 'Apply to bills')).toHaveCount(0); // nothing of the receipt is left
-
-    await page.goto(run.invoicePath);
+    // Posting sets the booking's advance off by itself (RAD-278): what's due is less from the start, with nothing left to apply.
     await expect(fact(page, 'Amount due')).toHaveText(`₹${LEFT}`);
     await btn(page, 'Register payment').click();
+    const pay = page.getByRole('dialog', { name: 'Register payment' });
     await expect(pay).not.toContainText('money not yet applied');
     await expect(pay.getByLabel('Amount')).toHaveValue('74249.50');
     const account = pay.getByLabel('Money account');

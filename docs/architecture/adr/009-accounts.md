@@ -49,8 +49,8 @@ the line's own account for a service bill's charge or an expense.
 - **The supplier's kind (CA-04).** A party is `regular` (a GSTIN, not composition), `composition`, or `unregistered`
   (no GSTIN), read from the columns parties already have. The setting `gst.credit_from` lists the kinds whose bills
   carry credit, by default `['regular']`. A bill's GSTIN as printed must be the party's (ADR-008 §7). An `overseas`
-  supplier of services in rupees is reverse charge ([ADR-010](010-gst.md) §4); SEZ, and foreign suppliers of goods, come
-  with D-10 in M9. A bill from a composition or unregistered supplier has no GST to claim (ADR-008 §7a), so for these
+  supplier of services in rupees is reverse charge ([ADR-010](010-gst.md) §4), and its goods can't be billed yet; SEZ
+  comes in M9. A bill from a composition or unregistered supplier has no GST to claim (ADR-008 §7a), so for these
   kinds the setting matters only to expenses, whose tax is entered as printed.
 - **Blocked credit (CA-05).** Each expense category (§3) says `credit: allowed | blocked`, and a blocked one names its
   section 17(5) clause. A new category starts blocked. On a service bill (a bill with no `goods` lines), each `charge`
@@ -192,11 +192,9 @@ the line's own account for a service bill's charge or an expense.
 - **Forward, freely.** Someone holding `books:lock` moves `period_lock.locked_through` to any date before today's
   business date (`lock_in_future`). The move takes the row `FOR UPDATE`, so it waits for postings in flight, and every
   posting after it sees the new date (ADR-006 §1, §3).
-- **Back, with a second person (D-06).** A move back is asked for under `books:lock`, with a reason and the date, in
-  `period_unlock_requests`, and approved by someone else holding `books:unlock` (`defineApproval`, kind
-  `period-unlock`; ADR-001 §8b refuses the requester as `own_request`). The version the approver sees includes the
-  lock's current date, so if the lock moved since the request, the decision is refused (`version_changed`). A move
-  back into a closed year is refused (`year_closed`): reopen it first.
+- **Back, alone (D-104, Sarthak, 1 Jan, RAD-278; this replaces D-06 for a month).** Someone holding `books:lock` moves
+  the lock back at once, with a reason. The move is kept in `period_unlock_requests` with its `applied_at`, and the
+  screen asks for confirmation first. A move back into a closed year is refused (`year_closed`): reopen it first.
 - **Closing a year (F20).** Under `books:lock`, for a year that has ended, in order (the year before is closed, or this
   is the first: `earlier_year_open`):
   - the lock must already be at or after the year's 31 March (`lock_before_year_end`). Moving it there waited for
@@ -214,11 +212,14 @@ the line's own account for a service bill's charge or an expense.
 - **The close passes the lock.** The period-lock trigger lets a `year_close` entry and its reversal through, dated 31
   March of their year, though the lock is past it. Only the close and the reopen write that kind (ADR-006 §2's
   `year_close` control kind; one live close per year).
-- **Reopening a year (D-06)** is a `period_unlock_requests` request of kind `reopen_year`, with the date the lock goes
-  back to inside that year, approved as a move back is. Only the latest closed year can be reopened
-  (`later_year_closed`). Approving reverses the `year_close` entry, dated the same 31 March (the one reversal not
-  dated the day it's made, ADR-006 §3; lib-accounts' `reverseEntry` takes the date for this kind only), marks the
-  close reopened, and moves the lock back. A filed month stays filed: the two locks are separate.
+- **Reopening a year (D-06)** still needs a second person. It's asked for under `books:lock` as a
+  `period_unlock_requests` request of kind `reopen_year`, with a reason and the date the lock goes back to inside that
+  year, and approved by someone else holding `books:unlock` (`defineApproval`, kind `period-unlock`; ADR-001 §8b). The
+  version includes the lock's current date, so a lock moved since refuses the decision (`version_changed`). Only the
+  latest closed year can be reopened (`later_year_closed`). Approving reverses the `year_close` entry, dated the same
+  31 March (the one reversal not dated the day it's made, ADR-006 §3; lib-accounts' `reverseEntry` takes the date for
+  this kind only), marks the close reopened, and moves the lock back. A filed month stays filed: the two locks are
+  separate.
 - **Reports** read a closed year's profit and loss without its `year_close` entry and that entry's reversal (ADR-006
   §3, M5-14).
 
@@ -243,7 +244,7 @@ ask (books:lock)            decide (books:unlock, not the asker)
                              approved: move the lock back, or reverse the close dated 31 March
 ```
 
-**Approvals keep the order.** A move back, a reopen and an undo each `approved` a change to a lock, so their specs
+**Approvals keep the order.** A reopen and an undo each `approved` a change to a lock, so their specs
 declare `lockFirst` with lib-accounts' `lockPeriodForMove('period' | 'filed')`, which takes step 1 with the right row
 `FOR UPDATE`. Taking it `FOR SHARE` first and upgrading later would let two decisions each hold the share and wait on
 the other. Like `lockPeriod`, it only takes locks and refuses nothing (ADR-001 §8b), so a rejection waits for postings
@@ -302,8 +303,9 @@ paid in cash. Category "Staff welfare", blocked under 17(5)(b).
 | `tds:read` | see TDS sections, rates and deductions | admin, owner, accounts |
 | `tds:write` | add and correct TDS sections and rates (second factor, like `gst:write`) | admin |
 | `gst:file` | mark a month's return filed, and ask to undo it | admin, accounts |
-| `books:lock` | move the period lock forward, close a year, and ask to move the lock back or reopen a year | admin, accounts |
-| `books:unlock` | approve moving the lock back, reopening a year, and undoing a filing (D-06; second factor) | admin, owner |
+| `books:lock` | move the period lock forward and back, close a year, and ask to reopen a year (second factor) | admin, owner, accounts |
+| `books:unlock` | approve reopening a year, and undoing a filing (D-06; second factor) | admin, owner |
+| `journal:approve` | approve another person's manual journal (D-106; second factor) | admin, owner, accounts |
 | `bank:read` | see statement lines, matches and the reconciliation statement (§11, §12) | admin, owner, accounts |
 | `bank:reconcile` | import statements (with `statement_files:write` for the upload itself), match and unmatch, book bank charges (second factor: it posts to Bank) | admin, accounts |
 | `reports:read` | see the accounts reports (§13) | admin, owner, accounts |
@@ -314,6 +316,14 @@ paid in cash. Category "Staff welfare", blocked under 17(5)(b).
   `gst:file`, `books:lock`, `books:unlock` and the five keys of §11 to §14 act on company rows, not owned records,
   so each is `allOnly`. Each
   ticket that adds one rewrites the role-scope CHECK whole, and the last migration sets the list.
+- **Manual journals (D-106, Sarthak, 1 Jan, RAD-278).** `POST /journal` keeps the journal in `manual_journals` until
+  someone else holding `journal:approve` approves it (kind `manual-journal`), which posts it. The Owner's own posts at
+  once. The Shopify and card payouts post their own journals directly, as before, and a reversal stays under
+  `journal:reverse`.
+- **Supplier payments (D-050, Sarthak, 1 Jan, RAD-278).** When a supplier's payments of one day, by every method, come to
+  more than `payments.supplier_limit` (10,000), the payment waits for the Owner (kind `supplier-payment`; the role, not a
+  key: ADR-001 §8b). The Owner's own posts at once. One that is also over the cash limit asks once, for this. Salaries,
+  tax deposits and expenses aren't supplier payments.
 - **Deposits** are recorded under `payments:write`, which already moves money with the second factor.
 - **No one approves their own unlock:** `books:unlock` is checked by `defineApproval`, which refuses the requester.
   An admin's own request needs the owner or another admin.
@@ -359,9 +369,10 @@ paid in cash. Category "Staff welfare", blocked under 17(5)(b).
   current month and a gap are refused; an undo by its asker is refused, by another `books:unlock` holder succeeds, and
   only for the latest filing; marking waits for a posting in flight.
 - **M5-09:** F20 exactly; the close waits on a posting in flight dated 30 March (through the lock move) and includes
-  it; a move back by its asker is refused, and by another holder succeeds; a request made stale by a later move is
-  refused `version_changed`; a move back into a closed year is refused; reopen, post, close again; two decisions on
-  move-back requests at once don't deadlock; P&L of a closed year reads without the close.
+  it; a move back by one person succeeds and is recorded; a reopen by its asker is refused, and by another holder
+  succeeds; a request made stale by a later move is refused `version_changed`; a move back into a closed year is
+  refused; reopen, post, close again; two decisions on move-back requests at once don't deadlock; P&L of a closed year
+  reads without the close.
 - **M5-11:** an .xlsx, a tab-separated CSV, a Windows-1252 file and a 5 MB file each import (GL-052); a header under
   title lines is found; an in and an out of the same amount on one day are both kept; importing an overlapping file
   again adds nothing; an earlier month filled in after a later one chains and imports, while a hole is refused;
@@ -572,7 +583,7 @@ month, so each month's returns are filed from one system only.
   function.
 - Strict defaults cost money until the CA answers: a new category claims no credit, and TDS is deducted at booking.
   That's deliberate, and each is one admin edit to change.
-- Undoing a filing, moving the lock back and reopening a year each need two people (D-06). With only one admin and the
+- Undoing a filing and reopening a year each need two people (D-06). With only one admin and the
   owner, the owner must approve the admin's requests.
 - An outward document of a filed month can't be cancelled; until ADR-010's amendments, it's put right with a credit
   note.
