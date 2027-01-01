@@ -166,7 +166,7 @@ export const countOrders = sessionContract('GET', '/sales/order-counts', 'sales:
 });
 /** Drafts waiting to be posted, within the principal's scope as the lists are (Home's waiting counts, RAD-194). */
 export const countSalesDrafts = sessionContract('GET', '/sales/draft-counts', 'sales:read', {
-  input: z.object({}), output: z.object({ invoices: z.number().int().nonnegative(), deliveries: z.number().int().nonnegative() }),
+  input: z.object({}), output: z.object({ invoices: z.number().int().nonnegative(), deliveries: z.number().int().nonnegative(), toInvoice: z.number().int().nonnegative() }),
 });
 /** One order with its lines. */
 export const getOrder = sessionContract('GET', '/sales/orders/:id', 'sales:read', {
@@ -181,7 +181,7 @@ export const createOrder = sessionContract('POST', '/sales/orders', 'sales:write
  * override (`change_over_checks`): only a draft gets one. */
 export const updateOrder = sessionContract('PUT', '/sales/orders/:id', 'sales:write', {
   // `version`: the one `getOrder` answered, which the screen sends so a stale save is refused (RAD-278).
-  input: orderIn.extend({ id: idString(), version: momentString().optional() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'change_over_checks', 'no_gst_rate', 'order_delivered', 'company_profile_incomplete', 'version_changed',
+  input: orderIn.extend({ id: idString(), version: momentString().optional() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'change_over_checks', 'no_gst_rate', 'order_delivered', 'company_profile_incomplete', 'version_changed', 'party_fixed', 'line_named',
     'period_locked', 'month_filed', 'year_not_open', 'booking_live', 'counter_customer_only', 'quick_bill_held'],
 });
 /** A draft order, thrown away. */

@@ -13,15 +13,15 @@ import {
   type Ctx,
 } from '@radcore/lib-platform';
 import {
-  batchKey, checkPlace, checkQuantity, holdStock, itemFlags, itemLabels, movementBatches, placeNames, postStock, reverseStock, serialKey, unitOwners,
-  type StockIn,
+  chassisKey, batchKey, checkPlace, checkQuantity, holdStock, itemFlags, itemLabels, movementBatches, otherSpellings, placeNames, postStock, reverseStock,
+  serialKey, spelledOtherwise, type StockIn, unitOwners,
 } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type {
   cancelGoodsReceipt, createGoodsReceipt, deleteGoodsReceipt, getGoodsReceipt, listGoodsReceipts, postGoodsReceipt, updateGoodsReceipt,
 } from '../contract.ts';
 import { billedQty } from './billed.ts';
-import { receivedOf, returnedOf, settleOrder } from './received.ts';
+import { checkSupplierRef, receivedOf, returnedOf, settleOrder } from './received.ts';
 import { at, labelOf, pageKey, sumOf } from './shared.ts';
 import { supplierNames } from './suppliers.ts';
 
@@ -97,6 +97,7 @@ const header = (a: Arrival) => ({ businessDate: a.businessDate, locationId: a.lo
 export async function addReceipt(ctx: Ctx, input: In<typeof createGoodsReceipt>): Promise<Out<typeof createGoodsReceipt>> {
   const order = await orderFor(ctx, input.orderId);
   await checkArrival(ctx, input, order, { posting: false });
+  await checkSupplierRef(ctx, order.order.partyId, input);
   const row = await insertOne(purchasingTx(ctx).insert(goodsReceipts).values({ orderId: input.orderId, partyId: order.order.partyId,
     ...header(input) }).returning({ id: goodsReceipts.id }));
   await writeLines(ctx, row.id, input, order.lines);
@@ -109,6 +110,7 @@ export async function changeReceipt(ctx: Ctx, { id, ...input }: In<typeof update
   if (r.status !== 'draft') throw wrongStatus('receipt', r.status, 'changed');
   const order = await orderFor(ctx, r.orderId);
   await checkArrival(ctx, input, order, { except: id, posting: false });
+  if (input.supplierRef !== r.supplierRef) await checkSupplierRef(ctx, r.partyId, input, id);
   const tx = purchasingTx(ctx);
   await tx.update(goodsReceipts).set(header(input)).where(eq(goodsReceipts.id, id));
   await tx.delete(goodsReceiptLines).where(eq(goodsReceiptLines.receiptId, id));
@@ -176,7 +178,7 @@ async function checkQc(ctx: Ctx, lines: readonly Line[], qc: readonly QcLine[]):
         throw refuse('serials_mismatch', 'Name a serial for each unit, in its batch', ['lines', n, 'serials']);
       }
       for (const [s, serial] of q.serials.entries()) {
-        const key = `${line.itemId} ${serialKey(serial.serialNo)}`;
+        const key = `${line.itemId} ${chassisKey(serial.serialNo)}`;
         if (seen.has(key)) throw refuse('serial_twice', `${serial.serialNo} is named twice`, ['lines', n, 'serials', s, 'serialNo']);
         seen.add(key);
         if (serial.chassisNo === null && item.hasChassis) {
@@ -187,7 +189,10 @@ async function checkQc(ctx: Ctx, lines: readonly Line[], qc: readonly QcLine[]):
         }
       }
       const owners = await unitOwners(ctx, line.itemId, q.serials.map((s) => s.serialNo));
+      const spelled = await otherSpellings(ctx, q.serials.map((s) => ({ itemId: line.itemId, serialNo: s.serialNo })));
       for (const [s, serial] of q.serials.entries()) {
+        const as = spelled(line.itemId, serial.serialNo);
+        if (as !== undefined) throw refuse('serial_written_differently', spelledOtherwise(as), ['lines', n, 'serials', s, 'serialNo']);
         const owner = owners.get(serialKey(serial.serialNo));
         if (owner === 'customer') throw refuse('serial_sold', `${serial.serialNo} has been sold: it can’t be received`, ['lines', n, 'serials', s, 'serialNo']);
         if (owner === 'ours') throw refuse('serial_in_stock', `${serial.serialNo} is already in stock`, ['lines', n, 'serials', s, 'serialNo']);
@@ -220,6 +225,11 @@ export async function postReceipt(ctx: Ctx, { id, lines: qc, rejectsLocationId: 
   const order = await orderFor(ctx, seen.orderId, true);
   const r = await receiptOf(ctx, id, 'inward:qc', true);
   if (r.status !== 'draft') throw wrongStatus('receipt', r.status, 'posted');
+  // D-029: a second person checks the goods, whatever their role.
+  const me = principalId(ctx.principal);
+  if (me === r.createdBy || me === r.updatedBy) {
+    throw refuse('same_person', 'You recorded or last changed this arrival, so someone else has to check the goods', []);
+  }
   const lines = await linesOf(ctx, id);
   await checkArrival(ctx, { ...r, rejectsLocationId: r.rejectsLocationId ?? undefined, lines: lines.map((l) => ({ orderLineId: l.orderLineId, received: l.received as Quantity })) }, order,
     { except: id, posting: true });

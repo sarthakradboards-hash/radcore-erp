@@ -8,7 +8,7 @@ import { eq } from 'drizzle-orm';
 /** A payment planned at hold: its method and amount, and a bank payment's account. No card code: it isn't charged yet. */
 export type PlannedPayment = { method: 'cash' | 'card' | 'bank'; amount: string; accountId?: string; reference?: string };
 /** Each order line's batches and serials, by its line number. */
-type HeldPicks = { lineNo: number; batches: { batchId: string | null; qty: string }[]; serials: string[] }[];
+export type HeldPicks = { lineNo: number; batches: { batchId: string | null; qty: string }[]; serials: string[] }[];
 type HeldCourier = { name: string; trackingNumber: string | null };
 export type Hold = { orderId: string; locationId: string; payments: PlannedPayment[]; picks: HeldPicks; courier: HeldCourier | null; dueDate: string | null };
 

@@ -18,9 +18,10 @@ function facts(v: unknown): [string, string][] | null {
   if (v === null || typeof v !== 'object') return null;
   const r = v as Record<string, unknown>;
   if (Array.isArray(r['payslips'])) {
-    const slips = r['payslips'] as { name?: string; code?: string; paidDays?: string; net?: string }[];
+    const slips = r['payslips'] as { name?: string; code?: string; paidDays?: string; net?: string; adjustment?: string; adjustmentReason?: string | null }[];
     return [[t('hr.pr.col.month'), monthText(text(r['month']))], [t('hr.pr.col.total'), formatMoney(sum(slips.map((s) => dec(s.net ?? '0'))))],
-      ...slips.map((s): [string, string] => [`${s.name ?? ''} (${s.code ?? ''})`, t('hr.payApprovals.slip', { days: s.paidDays ?? '', net: formatMoney(s.net ?? '0') })])];
+      ...slips.map((s): [string, string] => [`${s.name ?? ''} (${s.code ?? ''})`, t('hr.payApprovals.slip', { days: s.paidDays ?? '', net: formatMoney(s.net ?? '0') })
+        + (dec(s.adjustment ?? '0').isZero() ? '' : t('hr.payApprovals.adjusted', { amount: formatMoney(s.adjustment ?? '0'), reason: s.adjustmentReason ?? '' }))])];
   }
   const base: [string, string][] = [[t('hr.payApprovals.employee'), `${text(r['name'])} (${text(r['code'])})`], [t('hr.pay.from'), formatDate(text(r['fromDate']))]];
   if (typeof r['basic'] === 'string') {

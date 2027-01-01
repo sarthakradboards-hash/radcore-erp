@@ -4,6 +4,7 @@ import { useId } from 'react';
 // grey out what its flags say and word its error codes; they hold no permission rule of their own.
 import { AUDIT_RANGE_MAX_DAYS } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
+import { ApiError } from '../../../lib/api-client.ts';
 import { FormDialog } from '../../../components/ui/dialog/form-dialog.tsx';
 import { later } from '../../../components/ui/live-region.tsx';
 import { t } from '../../../lib/i18n/index.ts';
@@ -12,7 +13,7 @@ import './admin.css';
 const CODES = ['own_account', 'last_admin', 'role_not_grantable', 'email_taken', 'role_not_editable', 'matrix_changed',
   'unknown_permission', 'permission_not_held', 'current_session', 'basics_required', 'permission_not_for_role',
   'name_taken', 'role_in_use', 'role_not_deletable', 'not_a_template', 'code_taken', 'label_in_use',
-  'sku_taken', 'barcode_taken', 'unknown_category', 'unknown_unit', 'chassis_needs_serial', 'gstin_taken'] as const;
+  'sku_taken', 'barcode_taken', 'unknown_category', 'unknown_unit', 'chassis_needs_serial', 'gstin_taken', 'sell_to_franchise'] as const;
 /** The admin contracts' error codes in the screen's words, for Form's and ReasonDialog's `messages`. */
 export const MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`admin.err.${c}`)]));
 MESSAGES['range_too_long'] = t('admin.err.range_too_long', { days: String(AUDIT_RANGE_MAX_DAYS) });
@@ -51,6 +52,12 @@ export function ChoiceSelect<V extends string>({ label, value, options, onChange
 }
 
 const nothing = z.object({});
+
+/** A refusal that only asks (`stock_held`): the next press sends the yes. The dialog shows what the server said. */
+export const askAgain = (asked: (yes: true) => void) => (e: unknown): never => {
+  if (e instanceof ApiError && e.code === 'stock_held') asked(true);
+  throw e;
+};
 
 /** Asks before an action that takes no reason (ending sessions). A refusal shows in the dialog, worded. */
 export function ConfirmDialog({ open, onOpenChange, title, body, action, onConfirm, done, keep = false, messages = MESSAGES }: {

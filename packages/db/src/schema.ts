@@ -26,6 +26,7 @@ import * as salesAmendments from './sales/tables-amendments.ts';
 import * as salesChannel from './sales/tables-channel.ts';
 import * as stockChannel from './stock/tables-channel.ts';
 import * as salesQuickBills from './sales/tables-quick-bills.ts';
+import * as salesAgents from './sales/tables-agents.ts';
 import * as salesCouriers from './sales/tables-couriers.ts';
 import * as purchasingBills from './purchasing/tables-bills.ts';
 import * as purchasingReturns from './purchasing/tables-returns.ts';
@@ -41,6 +42,7 @@ import * as stockJobWork from './stock/tables-job-work.ts';
 import * as stockMoves from './stock/tables-moves.ts';
 import * as serviceJobs from './service/tables-jobs.ts';
 import * as serviceClaims from './service/tables-claims.ts';
+import * as serviceRiders from './service/tables-riders.ts';
 import * as serviceSetup from './service/tables-setup.ts';
 import * as serviceCatalog from './service/tables-catalog.ts';
 import * as serviceStaff from './service/tables-staff.ts';
@@ -75,6 +77,7 @@ export * from './sales/tables-credit.ts';
 export * from './sales/tables-prices.ts';
 export * from './sales/tables-bookings.ts';
 export * from './sales/tables-quick-bills.ts';
+export * from './sales/tables-agents.ts';
 export * from './sales/tables-couriers.ts';
 export * from './sales/tables-amendments.ts';
 export * from './sales/tables-channel.ts';
@@ -93,6 +96,7 @@ export * from './stock/tables-job-work.ts';
 export * from './stock/tables-moves.ts';
 export * from './service/tables-jobs.ts';
 export * from './service/tables-claims.ts';
+export * from './service/tables-riders.ts';
 export * from './service/tables-setup.ts';
 export * from './service/tables-catalog.ts';
 export * from './service/tables-staff.ts';
@@ -101,9 +105,9 @@ export * from './service/tables-estimates.ts';
 
 /** Every module's tables and relations, as they land: the same files drizzle.config.ts lists. */
 export const SCHEMA: Readonly<Record<string, unknown>> = Object.freeze({ ...platform, ...platformMessages, ...platformSignIn, ...accounts, ...accountsClose, ...crm, ...gst, ...hr, ...hrHiring, ...hrAttendance, ...hrLeave, ...payrollPay, ...payrollRuns, ...payrollStatutory, ...sales,
-  ...salesCredit, ...salesPrices, ...salesBookings, ...salesQuickBills, ...salesCouriers, ...salesAmendments, ...salesChannel, ...stockChannel, ...stock, ...stockMoves, ...stockJobWork, ...purchasingOrders,
+  ...salesCredit, ...salesPrices, ...salesBookings, ...salesQuickBills, ...salesCouriers, ...salesAgents, ...salesAmendments, ...salesChannel, ...stockChannel, ...stock, ...stockMoves, ...stockJobWork, ...purchasingOrders,
   ...purchasingReceipts, ...purchasingBills, ...purchasingReturns, ...purchasingCredits, ...accountsExpenses, ...accountsTds, ...accountsTransfers, ...accountsBank, ...accountsFilings, ...accountsOpening, ...accountsReconciliation,
-  ...serviceSetup, ...serviceCatalog, ...serviceJobs, ...serviceStaff, ...serviceWork, ...serviceEstimates, ...serviceClaims });
+  ...serviceSetup, ...serviceCatalog, ...serviceJobs, ...serviceStaff, ...serviceWork, ...serviceEstimates, ...serviceClaims, ...serviceRiders });
 
 /** The Drizzle client lib-platform builds on its pool. */
 export type Database = PgDatabase<PgQueryResultHKT, Record<string, unknown>>;

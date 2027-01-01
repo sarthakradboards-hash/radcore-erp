@@ -257,6 +257,25 @@ const recorded = async (doc: Doc) => (await api<{ items: unknown[] }>(setup, 'ge
 const submit = (page: Page) => pay(page).getByRole('button', { name: 'Register payment' }).click();
 const amountBox = (page: Page) => pay(page).getByLabel('Amount', { exact: true });
 
+// RAD-274 (auditor-web on #871): a customer's open bills are read from their statement, which the save doesn't read anew.
+test('applying a receipt again offers what is open now, not the list read the first time', async ({ page }) => {
+  test.setTimeout(120_000);
+  const invoice = await invoiceFor(setup, '1');
+  const accounts = await api<{ items: { id: string; cash: boolean }[] }>(setup, 'get', `/money-accounts?input=${enc({})}`);
+  const receipt = await api<{ id: string }>(setup, 'post', '/payments', { kind: 'receipt', partyId: dealerId, businessDate: today, amount: '300.00',
+    accountId: accounts.items.find((a) => !a.cash)!.id });
+  await page.goto(`/accounts/payments/${receipt.id}`);
+  const apply = page.getByRole('button', { name: 'Apply to bills' });
+  const form = page.getByRole('dialog');
+  const box = (left: string) => form.getByLabel(new RegExp(`^Apply to ${invoice.number} .*${left}`));
+  await apply.click();
+  await box('1,050\\.00').fill('100.00');
+  await form.getByRole('button', { name: 'Apply it' }).click();
+  await expect(form).toHaveCount(0);
+  await apply.click();
+  await expect(box('950\\.00')).toBeVisible();
+});
+
 test('on an invoice paid in full while the form is open, the form stays and says nothing is owed', async ({ page, browser, baseURL }) => {
   test.setTimeout(120_000);
   const doc: Doc = { partyId: dealerId, kind: 'receipt', table: 'invoices', id: (await invoiceFor(setup, '1')).id };
@@ -343,8 +362,11 @@ test('on a bill, the balance is read anew, on the press and again before money i
   const receipt = await api<{ id: string }>(r, 'post', '/purchasing/receipts', { orderId: order.id, businessDate: today, locationId, rejectsLocationId: rejects,
     supplierRef: null, notes: null, lines: [{ orderLineId: poLineId, received: '1.000' }] });
   const receiptLineId = (await api<{ lines: { id: string }[] }>(r, 'get', `/purchasing/receipts/${receipt.id}`)).lines[0]!.id;
-  await api(r, 'post', `/purchasing/receipts/${receipt.id}/post`, { lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: '1.000', rejected: '0.000' }],
+  // A second person checks the goods (D-029).
+  const checker = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  await api(checker.request, 'post', `/purchasing/receipts/${receipt.id}/post`, { lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: '1.000', rejected: '0.000' }],
     rejectReason: null, serials: [] }] });
+  await checker.close();
   const bill = await api<{ id: string }>(r, 'post', '/purchasing/bills', { supplierId, businessDate: today, supplierInvoiceNumber: `PB-${u}`, supplierInvoiceDate: today,
     supplierGstin: GSTIN, statedTotal: '1050.00', fileId: await seedReadyFile('purchase_bill'), notes: null,
     lines: [{ kind: 'goods', poLineId, receiptLineId, qty: '1.000', rate: '1000.00' }] });

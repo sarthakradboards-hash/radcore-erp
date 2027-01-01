@@ -141,7 +141,9 @@ A receipt has no source: an advance comes before the invoice.
 removal, so a delivery for a sale is invoiced the same day by default:
 - an invoice's date may be at most `sales.invoice_lag_days` after the **earliest** delivery it bills, so every
   delivery on it is within the lag. An old challan can't slip through by being billed with today's. The setting is
-  0 until CA-09 says otherwise (`invoice_too_late`);
+  0 until CA-09 says otherwise (`invoice_too_late`). It's checked at posting, so the draft is kept. The refusal says
+  who can post it: the Owner, dated the day the goods left. Deliveries from different days are invoiced
+  separately;
 - the To-invoice list shows every posted delivery not yet fully invoiced, oldest first;
 - Goods Delivered Not Invoiced (ADR-006 §6) still carries a delivery's cost from its posting to its invoice, so the
   books stay right whatever CA-09 allows;
@@ -371,7 +373,8 @@ one transaction, never a copy of it, so any refusal on the way rolls all of it b
 - **Keys, up front.** The save, the hold and the complete (below) each check `sales:write`, `deliveries:write` and
   `invoices:write` before writing anything, so one refusal names every key missing. Its receipts go through
   lib-accounts' route-less `recordCounterReceipt`, not `payments:write`: receipts only, never a payment out or a
-  refund, at most the bill (`overpaid`), and each applied to the bill's invoice before the save ends.
+  refund, at most the bill (`overpaid`), and each applied to the bill's invoice before the save ends. Sales hold the
+  three keys too (D-011, RAD-278), so they take a bill's payment here as the Counter does.
 - **The order of the save.** First every lock for the whole bill, by ADR-006 §1: the period, a held bill's order
   and its hold (at complete), the party, the stock positions and units, then every series it draws, in that
   section's series order. Then the receipts; the order, confirmed; its whole delivery from one place, posted; its
@@ -465,6 +468,9 @@ one transaction, never a copy of it, so any refusal on the way rolls all of it b
   - **When the last live quotation is declined or expires,** and the lead has no live booking or order, the lead goes
     back to `interested` with a follow-up that day. It's judged as a cancelled booking's is: the quotation locked,
     then the lead, under that lock.
+  - **A lead quoted with no follow-up date gets one, due that day,** so a lost lead, or a booked or sold customer, who
+    is quoted again isn't forgotten. If that quotation is declined, expires or is deleted as a draft while a booking
+    keeps the lead converted, the follow-up ends with it. Both are the architect's reading.
   - **"Expires" means someone marks it expired** (the architect's reading). Nothing does so by itself, so a quotation
     past its valid-until date stays live, and keeps its reminders, until it's marked.
 - **Test rides** (`test_rides`) take one of our demo units (else `not_demo`) out for a lead the person may open.

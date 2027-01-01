@@ -71,7 +71,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
   }
 
   const shipFields = (state: string) => ({ shipAddressLine1: '7 Depot Road', shipCity: 'Nashik', shipPincode: '422001', shipStateCode: state });
-  type Setup = { kind?: 'customer' | 'dealer'; state?: string; gstin?: string | null; address?: boolean; gst?: string; stock: string;
+  type Setup = { kind?: 'customer' | 'dealer' | 'franchisee'; state?: string; gstin?: string | null; address?: boolean; gst?: string; stock: string;
     stockRate: string; ordered: string;
     rate: string; delivered: string; maker?: Principal; on?: string; partyId?: string; ship?: string; list?: string };
   /** A customer with credit (in `state`, with or without a GSTIN and an address), an item rated `gst`%, a store holding
@@ -411,6 +411,16 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
       .toEqual(['1035.00', '93.15', '93.15', '-0.30', '1221.00']);
     expect(out.entry).toEqual(['Debtors 1221.00 0.00 party', 'Sales 0.00 1035.00', 'Output CGST 0.00 93.15', 'Output SGST 0.00 93.15',
       'Round Off 0.30 0.00', 'Cost of Goods Sold 600.00 0.00', 'Goods Delivered Not Invoiced 0.00 600.00']);
+  });
+
+  it('records as it posts that the buyer is a franchise, and keeps that when the party changes (D-054)', async () => {
+    const at = await setup({ kind: 'franchisee', stock: '1', stockRate: '200', ordered: '1', rate: '345', delivered: '1' });
+    const out = await inBooks(async (ctx) => {
+      const { id } = await post(ctx, at, '1');
+      await rawOf(ctx.tx).execute(sql`update radcore.parties set franchisee = false, dealer = true where id = ${at.partyId}`);
+      return (await rawOf(ctx.tx).execute(sql`select to_franchise from radcore.invoices where id = ${id}`) as { rows: unknown[] }).rows;
+    });
+    expect(out).toEqual([{ to_franchise: true }]);
   });
 
   // CA-08: the place of supply is the buyer's state, or the ship-to state: IGST between states, CGST and SGST within.

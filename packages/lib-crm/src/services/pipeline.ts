@@ -13,12 +13,12 @@ import {
   AppError, type Ctx, cursorOf, found, holdsKey, isoMoment, type JobContract, listScope, MOMENT_PAGE_KEY, notify, pageRows, peopleHolding,
   principalId, principalsOf, refuseIfOptedOut, roleOf, today,
 } from '@radcore/lib-platform';
-import { and, asc, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
   assignLead, followUpLead, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
 } from '../contract.ts';
-import { leadNotice } from './leads.ts';
+import { leadNotice, noteOwner } from './leads.ts';
 import { fillReply } from './reply-rules.ts';
 
 type Stage = (typeof LEAD_STAGES)[number];
@@ -74,6 +74,7 @@ async function leadFor(ctx: Ctx, id: string) {
     const [taken] = await tx.update(leads).set({ owner: principalId(ctx.principal), followUpToldOn: null })
       .where(and(eq(leads.id, id), isNull(leads.owner))).returning({ id: leads.id });
     if (taken === undefined) throw new AppError('lead_taken', 'Someone else has just taken this lead');
+    await noteOwner(ctx, id, principalId(ctx.principal));
   }
   const lead = await found(tx.select({ name: leads.name, phone: leads.phone, email: leads.email, partyId: leads.partyId, owner: leads.owner, stage: leads.stage, followUpOn: leads.followUpOn,
     planId: leads.planId, planStep: leads.planStep }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
@@ -90,11 +91,20 @@ export async function linkLeadParty(ctx: Ctx, id: string, partyId: string): Prom
   await crmTx(ctx).update(leads).set({ partyId }).where(eq(leads.id, id));
 }
 
+/** A follow-up is set for today or later; a day already kept may stay as it is (D-077). */
+function notPast(field: 'followUpOn' | 'nextOn', day: string | null | undefined, kept?: string | null): void {
+  if (day !== null && day !== undefined && day !== kept && day < today()) {
+    const message = 'Choose today or a later day';
+    throw new AppError('past_follow_up', message, [{ path: [field], code: 'past_follow_up', message }]);
+  }
+}
+
 const wrongStage = () => new AppError('wrong_stage', 'Move the lead back into the pipeline first');
 
 /** PATCH /leads/:id (leads:write). */
 export async function updateLeadDetails(ctx: Ctx, { id, email, ...rest }: In<typeof updateLead>): Promise<Out<typeof updateLead>> {
-  await leadFor(ctx, id);
+  const lead = await leadFor(ctx, id);
+  notPast('followUpOn', rest.followUpOn, lead.followUpOn);
   const set = Object.fromEntries(Object.entries({ ...rest, email: email === null || email === undefined ? email : normaliseEmail(email) })
     .filter(([, v]) => v !== undefined));
   if (Object.keys(set).length > 0) await crmTx(ctx).update(leads).set(set).where(eq(leads.id, id));
@@ -103,16 +113,18 @@ export async function updateLeadDetails(ctx: Ctx, { id, email, ...rest }: In<typ
 
 /** POST /leads/:id/stage (leads:write). */
 export async function moveLeadStage(ctx: Ctx, { id, stage, lostReasonId, note }: In<typeof moveLead>): Promise<Out<typeof moveLead>> {
-  await leadFor(ctx, id);
+  const lead = await leadFor(ctx, id);
   const tx = crmTx(ctx);
-  const [reason] = stage !== 'lost' || lostReasonId === undefined ? [] : await tx.select({ id: leadLostReasons.id })
+  const [reason] = stage !== 'lost' || lostReasonId === undefined ? [] : await tx.select({ id: leadLostReasons.id, label: leadLostReasons.label })
     .from(leadLostReasons).where(and(eq(leadLostReasons.id, lostReasonId), eq(leadLostReasons.active, true)));
   if (stage === 'lost' && reason === undefined) {
     throw new AppError('unknown_reason', 'Choose why the lead was lost', [{ path: ['lostReasonId'], code: 'unknown', message: 'Choose a reason' }]);
   }
-  const ends = ENDED.includes(stage) ? { followUpOn: null, planId: null, planStep: null } : {};
+  // A lead back in the pipeline is due today unless it has a day already, so it doesn't sit there unseen (D-078).
+  const ends = ENDED.includes(stage) ? { followUpOn: null, planId: null, planStep: null }
+    : ENDED.includes(lead.stage as Stage) && lead.followUpOn === null ? { followUpOn: today(), followUpToldOn: null } : {};
   await tx.update(leads).set({ stage, lostReasonId: reason?.id ?? null, ...ends }).where(eq(leads.id, id));
-  await tx.insert(leadActivities).values({ leadId: id, kind: 'stage', stage, note: note ?? null });
+  await tx.insert(leadActivities).values({ leadId: id, kind: 'stage', stage, note: note ?? null, subject: reason?.label ?? null });
   return {};
 }
 
@@ -120,6 +132,7 @@ export async function moveLeadStage(ctx: Ctx, { id, stage, lostReasonId, note }:
 export async function followUpDone(ctx: Ctx, { id, note, nextOn }: In<typeof followUpLead>): Promise<Out<typeof followUpLead>> {
   const lead = await leadFor(ctx, id);
   if (ENDED.includes(lead.stage as Stage)) throw wrongStage();
+  notPast('nextOn', nextOn);
   const tx = crmTx(ctx);
   // This step and the one after it, as the plan reads now: a step it no longer has ends the plan.
   const steps = nextOn !== undefined || lead.planId === null || lead.planStep === null ? undefined
@@ -171,7 +184,9 @@ export async function quickReplyText(ctx: Ctx, { id, replyId }: In<typeof quickR
 /** GET /leads/holders (leads:write at `all`): the people a lead may be handed to, as assignLeadOwner accepts them. */
 export async function leadHolders(ctx: Ctx): Promise<Out<typeof listLeadHolders>> {
   if (!ctx.can('leads:write', { owner: '' })) throw new AppError('forbidden', 'Only someone who works every lead may hand one on');
-  return { items: await peopleHolding(ctx, 'leads:read') };
+  const held = await crmTx(ctx).select({ owner: leads.owner, n: count() }).from(leads)
+    .where(and(ne(leads.stage, 'converted'), ne(leads.stage, 'lost'))).groupBy(leads.owner);
+  return { items: (await peopleHolding(ctx, 'leads:read')).map((p) => ({ ...p, openLeads: held.find((h) => h.owner === `user:${p.id}`)?.n ?? 0 })) };
 }
 
 /** POST /leads/:id/owner (leads:write at `all`): hands a lead to an active person whose role sees leads, or back to no
@@ -179,7 +194,7 @@ export async function leadHolders(ctx: Ctx): Promise<Out<typeof listLeadHolders>
 export async function assignLeadOwner(ctx: Ctx, { id, owner }: In<typeof assignLead>): Promise<Out<typeof assignLead>> {
   if (!ctx.can('leads:write', { owner: '' })) throw new AppError('forbidden', 'Only someone who works every lead may hand one on');
   const tx = crmTx(ctx);
-  await found(tx.select({ id: leads.id }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
+  const was = await found(tx.select({ owner: leads.owner }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
   const to = owner === null ? null : `user:${owner}`;
   if (owner !== null) {
     if (await roleOf(ctx, to ?? '') === undefined) {
@@ -192,6 +207,7 @@ export async function assignLeadOwner(ctx: Ctx, { id, owner }: In<typeof assignL
     }
   }
   await tx.update(leads).set({ owner: to, followUpToldOn: null }).where(eq(leads.id, id));
+  if (to !== was.owner) await noteOwner(ctx, id, to);
   return {};
 }
 

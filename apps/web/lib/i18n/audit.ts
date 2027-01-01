@@ -7,7 +7,7 @@ export const AUDIT_TABLES: Readonly<Record<string, string>> = {
   sales_quotes: 'Quotation', sales_quote_lines: 'Quotation line', sales_quote_texts: 'Quotation note', sales_orders: 'Sales order',
   sales_order_lines: 'Sales order line', sales_order_texts: 'Sales order note', deliveries: 'Delivery', delivery_lines: 'Delivery line',
   delivery_couriers: 'Delivery’s courier', delivery_returns: 'Delivery return', delivery_return_lines: 'Delivery return line',
-  invoices: 'Invoice', invoice_lines: 'Invoice line', invoice_texts: 'Invoice note', invoice_emails: 'Invoice email',
+  agents: 'Agent', invoices: 'Invoice', invoice_lines: 'Invoice line', invoice_texts: 'Invoice note', invoice_emails: 'Invoice email',
   invoice_amendments: 'Invoice amendment', credit_notes: 'Credit note', credit_note_lines: 'Credit note line',
   vehicle_bookings: 'Vehicle booking', test_rides: 'Test ride', leads: 'Lead', lead_activities: 'Lead activity',
   // Purchases
@@ -32,10 +32,11 @@ export const AUDIT_TABLES: Readonly<Record<string, string>> = {
   // Jobs
   jobs: 'Job', job_parts: 'Job part', job_checks: 'Job check', job_diagnoses: 'Job diagnosis', job_events: 'Job history entry',
   job_photos: 'Job photo', job_signatures: 'Job signature', estimates: 'Estimate', estimate_lines: 'Estimate line',
-  warranty_claims: 'Warranty claim', warranty_claim_lines: 'Warranty claim line', job_work_challans: 'Job work challan',
+  warranty_claims: 'Warranty claim', unit_riders: 'Vehicle rider', warranty_claim_lines: 'Warranty claim line', job_work_challans: 'Job work challan',
   job_work_receipts: 'Job work receipt',
   // People
   users: 'User', employees: 'Employee', applicants: 'Applicant', attendance_days: 'Attendance day', leave_requests: 'Leave request',
+  employee_weekly_offs: 'Own weekly off', employee_leave_days: 'Own leave days',
   payroll_months: 'Payroll month', payslips: 'Payslip', salary_advances: 'Salary advance', salary_history: 'Salary change',
   technicians: 'Technician', tasks: 'Task', approvals: 'Approval', sessions: 'Sign-in session',
   // Settings

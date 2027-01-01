@@ -23,6 +23,11 @@ const line = z.object({
     ctx.addIssue({ code: 'custom', message: t('sales.delivery.err.pick'), path: ['qty'] });
     return z.NEVER;
   }
+  // Units ticked for fewer pieces than asked save, and are refused only at Validate, with no batch box to put right (D-020).
+  if (l.serials.length > 0 && !dec(l.qty).eq(String(l.serials.length))) {
+    ctx.addIssue({ code: 'custom', message: t('sales.delivery.err.serials'), path: ['qty'] });
+    return z.NEVER;
+  }
   return { orderLineId: l.orderLineId, qty: l.qty, batches, serials: l.serials };
 });
 export const deliverySchema = z.object({

@@ -13,7 +13,7 @@ import { deliveries, invoices, salesOrders, salesTx } from '@radcore/db/sales';
 import { dec, roundMoney, type DecimalInput, type Money } from '@radcore/lib-common';
 import { DEFAULT_CREDIT_DAYS, getPartyById, partyNames, partyReceivable } from '@radcore/lib-accounts';
 import { aboutEach, AppError, readableIds, roleOf, versionHash, type ApprovalSpec, type ApprovalVersion, type Ctx } from '@radcore/lib-platform';
-import { averageCost, purchasePrices, unstockedItems } from '@radcore/lib-stock';
+import { averageCost, dearestCost, purchasePrices, unstockedItems } from '@radcore/lib-stock';
 import { eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { saleCheck } from '../contract/checks.ts';
@@ -34,6 +34,9 @@ export type SaleLine = Readonly<{
   rate: DecimalInput | null;
   /** The list rate on the same basis; null: no list price, so no discount is judged. */
   listRate: DecimalInput | null;
+  /** The serialised units a quick bill's line names: judged against their own cost, not the
+   * average (ADR-006 §4, D-105). */
+  serials?: readonly string[];
 }>;
 
 /** What a stage asks about. */
@@ -75,8 +78,9 @@ export async function checkSale(ctx: Ctx, s: SaleCheck): Promise<SaleCheckResult
     oldestDue: owed.oldestDue, on: s.on });
   const priced = s.lines.filter((l) => l.rate !== null);
   const limit = priced.length === 0 ? '0' : await discountLimitOf(ctx, await roleOf(ctx, s.pricedBy));
-  // The average at the place, else the item's purchase price; each read once per line.
-  const averages = await Promise.all(s.lines.map((l) => (l.rate === null ? null : averageCost(ctx, l.itemId, l.locationId))));
+  // The named units' cost, else the average at the place, else the item's purchase price; each read once per line.
+  const averages = await Promise.all(s.lines.map(async (l) => (l.rate === null ? null
+    : await dearestCost(ctx, l.itemId, l.serials ?? []) ?? await averageCost(ctx, l.itemId, l.locationId))));
   const missing = s.lines.filter((l, i) => l.rate !== null && averages[i] === null).map((l) => l.itemId);
   const prices = missing.length === 0 ? new Map<string, string | null>() : await purchasePrices(ctx, missing);
   // A service item (not stocked, ADR-011 §6) has no cost to fall below: it never needs the cost_unknown override.
@@ -202,14 +206,21 @@ const ISSUE_WORDS: Readonly<Record<string, string>> = {
   over_discount: 'This line’s price is further below its list price than your discount limit allows',
 };
 
+/** The issues a person may be told of. A cost reason would let someone without cost:read find the cost by trying prices
+ * (RAD-278, D-095), so it's left out: the refusal still says approval is needed. The approval's own version keeps it. */
+export function toldTo(ctx: Ctx, issues: readonly CheckIssue[]): readonly CheckIssue[] {
+  if (ctx.principal.kind !== 'user' || ctx.can('cost:read')) return issues;
+  return issues.filter((i) => i.code !== 'below_cost' && i.code !== 'cost_unknown');
+}
+
 /** A stage's check passes with no issues, or with an override approved for exactly these figures and issues (and no more
  * owed, refuseGrown); else it's refused, `needs_override`, naming each issue: `This <what> needs … before it’s <done>`. */
-export function overridden(d: { overrideVersion: string | null; overrideAfter: string | null }, figures: ApprovalVersion,
+export function overridden(ctx: Ctx, d: { overrideVersion: string | null; overrideAfter: string | null }, figures: ApprovalVersion,
   r: SaleCheckResult, what: string, done: string, say?: (issue: CheckIssue) => string | undefined): void {
   if (r.issues.length === 0) return;
   if (d.overrideVersion === null || d.overrideVersion !== versionHash({ figures, issues: r.issues } satisfies OverrideVersion)) {
     throw new AppError('needs_override', `This ${what} needs someone else to approve an override before it’s ${done}`,
-      r.issues.map((i) => ({ path: 'line' in i ? ['lines', i.line] : ['partyId'], code: i.code, message: say?.(i) ?? ISSUE_WORDS[i.code] ?? i.code })));
+      toldTo(ctx, r.issues).map((i) => ({ path: 'line' in i ? ['lines', i.line] : ['partyId'], code: i.code, message: say?.(i) ?? ISSUE_WORDS[i.code] ?? i.code })));
   }
   refuseGrown(d.overrideAfter, r, what);
 }

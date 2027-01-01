@@ -1,7 +1,6 @@
 // Stock transfers, counts and adjustments (M4-06, RAD-141; ADR-008 §9, §10, §12, §13; ADR-006 §6, F13, F14, F21),
-// re-exported by ../contract.ts. A transfer moves goods between two places and posts at once, except one into a
-// franchisee's place while `stock.franchisee_transfer_approval` is on (Sarthak, off by default): that one waits as a
-// draft for someone else's approval (stock:approve), and approving posts it. A count
+// re-exported by ../contract.ts. A transfer moves goods between two places and posts at once, never into a
+// franchisee's place (D-053). A count
 // records what was found at a place as at a moment, and an adjustment a one-off in or out with a reason, and both post
 // only when someone else approves (stock:approve). Every one is cancelled by its mirror, never deleted once posted.
 // Like every contract file it imports only zod, lib-common and other libraries' contract entries (D5).
@@ -27,8 +26,6 @@ const transferHeader = z.object({
   businessDate: dateString(), status, reason: z.string(),
 });
 const transfer = transferHeader.extend({
-  // Where its approval stands: only a transfer into a franchisee's place, while the setting is on, ever has one.
-  approval: z.enum(['none', 'pending', 'approved']),
   // A re-inspection's: rejects back to selling, its units in the condition found (§9); null for any other transfer.
   requalified: z.enum(['new', 'used']).nullable(),
   lines: z.array(z.object({ ...lineOut, qty: quantityString(), batches: batchesOut, serials: z.array(z.string()),
@@ -46,43 +43,33 @@ export const getStockTransfer = sessionContract('GET', '/stock/transfers/:id', '
 });
 /**
  * Moves goods from one place to another, posted at once with its number (§9, F13): the batches and serials named go
- * out and come in under the same batches. Into a franchisee's place while `stock.franchisee_transfer_approval` is on
- * (Sarthak, default off), it's kept as a draft instead and sent for someone else's approval in the same save: `number`
- * null, and `approval` the request to decide. Refused to the same place (`transfer_same_location`), out of `rejected`
+ * out and come in under the same batches. Never into a franchisee's place (`sell_to_franchise`, D-053): stock for a
+ * franchise is sold. Refused to the same place (`transfer_same_location`), out of `rejected`
  * to anywhere but another rejects place (`needs_qc`: M4-02's re-inspection under inward:qc is the only way back to
  * selling), and to or from a job work place (`use_job_work`, §11).
  */
 export const createStockTransfer = sessionContract('POST', '/stock/transfers', 'stock:move', {
   input: z.object({ fromId: idString(), toId: idString(), businessDate: dateString(), reason: reason(), lines: lines(moveLineIn) }),
-  // Posted: its number, and no approval. Waiting: no number, and the approval request it waits on.
-  output: z.object({ id: idString(), number: z.string().nullable(),
-    approval: z.object({ id: idString(), versionHash: z.string() }).nullable() }),
-  errors: ['transfer_same_location', 'needs_qc', 'use_job_work', ...LINE_ERRORS, ...POSTING_ERRORS],
+  output: z.object({ id: idString(), number: z.string() }),
+  errors: ['sell_to_franchise', 'transfer_same_location', 'needs_qc', 'use_job_work', ...LINE_ERRORS, ...POSTING_ERRORS],
 });
-/** A draft transfer waiting for approval, thrown away; its pending request is closed with it (withdrawPending). */
+/** A draft transfer, left from when a franchisee transfer waited for approval, thrown away. */
 export const deleteStockTransfer = sessionContract('DELETE', '/stock/transfers/:id', 'stock:move', {
   input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
 });
-/** Sends a waiting transfer for approval again, after a refusal or a change (its first request is made as it's saved). */
-export const requestStockTransferApproval = sessionContract('POST', '/stock/transfers/:id/approval', 'stock:move', {
-  input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }), errors: ['wrong_status'],
-});
-/** The transfer approval routes (RAD-38): approving posts it, as creating one does when no approval is needed. */
-export const stockTransferApproval = approvalContracts('stock-transfer', 'stock:approve',
-  ['wrong_status', 'transfer_same_location', 'needs_qc', 'use_job_work', 'use_job', 'location_inactive', ...POSTING_ERRORS]);
 /**
  * A re-inspection (§9, the architect on RAD-137): rejects inspected again and moved from a rejects place to a sellable
  * one, under inward:qc, the key that does QC at receipt, with a reason; posted at once, numbered from the transfers'
  * series. Its serialised units take the condition found, `new` or `used` (condition_changed); batch goods keep their
- * batches. The goods move at the value they carry, so they join the selling average only now (RC-205). Into one of our
- * own places only (`requalify_to_own_place`): a franchisee's store is a plain transfer after, with its approval. The plain
+ * batches. The goods move at the value they carry, so they join the selling average only now (RC-205). Never into a
+ * franchisee's place (`sell_to_franchise`). The plain
  * transfer keeps refusing rejects (`needs_qc`). It's undone by the plain cancel, its units back in their condition.
  */
 export const requalifyStockTransfer = sessionContract('POST', '/stock/transfers/requalify', 'inward:qc', {
   input: z.object({ fromId: idString(), toId: idString(), businessDate: dateString(), reason: reason(), condition: z.enum(['new', 'used']),
     lines: lines(moveLineIn) }),
   output: z.object({ id: idString(), number: z.string() }),
-  errors: ['not_a_rejects_place', 'place_not_sellable', 'requalify_to_own_place', 'transfer_same_location', ...LINE_ERRORS, ...POSTING_ERRORS],
+  errors: ['not_a_rejects_place', 'place_not_sellable', 'sell_to_franchise', 'transfer_same_location', ...LINE_ERRORS, ...POSTING_ERRORS],
 });
 /** Undoes a posted transfer (RC-124): its mirror at the same values, dated the cancellation's day; refused once the
  * goods have left where it put them, or a unit on it has moved since (`goods_moved_on`). */
@@ -170,7 +157,7 @@ const adjustmentIn = z.object({
 });
 // A found unit's chassis number: needed where the item keeps one, refused where it doesn't (F22). A serialised line names
 // a serial for each unit, and a found one its condition, as a draft too (auditor-2 on #339).
-const ADJUSTMENT_ERRORS = [...LINE_ERRORS, 'unknown_batch', 'serial_twice', 'not_serialised', 'serial_elsewhere', 'chassis_required',
+const ADJUSTMENT_ERRORS = [...LINE_ERRORS, 'unknown_batch', 'serial_twice', 'serial_written_differently', 'serial_sold', 'not_serialised', 'serial_elsewhere', 'chassis_required',
   'chassis_not_allowed', 'serials_mismatch', 'condition_required'] as const;
 
 /** Stock adjustments, newest first, a page at a time. */
@@ -201,7 +188,7 @@ export const requestStockAdjustmentApproval = sessionContract('POST', '/stock/ad
 /** The adjustment approval routes (RAD-38): approving posts it (F14). */
 // A found unit's chassis number is judged again as it posts: the item's flag may have changed since the draft.
 export const stockAdjustmentApproval = approvalContracts('stock-adjustment', 'stock:approve',
-  ['wrong_status', 'serial_elsewhere', 'chassis_required', 'chassis_not_allowed', 'unknown_batch', 'serials_mismatch', 'condition_required',
+  ['wrong_status', 'serial_elsewhere', 'serial_written_differently', 'serial_sold', 'chassis_required', 'chassis_not_allowed', 'unknown_batch', 'serials_mismatch', 'condition_required',
     'use_job', ...POSTING_ERRORS]);
 /** Cancels a posted adjustment: its mirror, dated the cancellation's day. */
 export const cancelStockAdjustment = sessionContract('POST', '/stock/adjustments/:id/cancel', 'stock:approve', {

@@ -45,14 +45,14 @@ export { accountNamesOf, listMoneyAccountsNow } from './services/money-accounts.
 // A receipt for its printout (RAD-120): lib-sales' template prints it.
 export { receiptForPrint } from './services/receipts.ts';
 export { partyStatement, toCollectPage } from './services/collect.ts';
-export { toPayPage, toPayParty } from './services/to-pay.ts';
+export { supplierNumbers, toPayPage, toPayParty } from './services/to-pay.ts';
 export { remind, remindersPage, type ReminderLinkFor } from './services/reminders.ts';
 export {
   allocatePayment, applyCredit, creditApplicationsOf, paidOf, receiptsApplied, reverseAllocation, reverseCreditApplication,
 } from './services/allocations.ts';
 export type { Receivable } from './rules/receivable.ts';
 export {
-  addDeskCustomer, addParty, changeParty, getPartyById, holdParty, isDeskCustomer, listPartiesPage, partiesWithPhone, partyIdsNamed, partyNames, partyWithGstin, partyWithPhone, setCreditTerms,
+  addDeskCustomer, addParty, changeParty, getPartyById, holdParty, isDeskCustomer, listPartiesPage, partiesWithPhone, isFranchisee, partyIdsNamed, partyNames, partyWithGstin, partyWithPhone, setCreditTerms,
   systemPartyId,
 } from './services/parties.ts';
 export { listFilterOf } from './services/list-filter.ts';

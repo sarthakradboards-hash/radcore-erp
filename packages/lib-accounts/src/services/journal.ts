@@ -197,7 +197,7 @@ export async function reverseEntriesOf(ctx: Ctx, r: Readonly<{ source: Readonly<
     .where(and(eq(journalEntries.sourceTable, r.source.table), eq(journalEntries.sourceId, r.source.id)));
   const reversed = new Set(all.map((e) => e.reverses));
   const open = all.filter((e) => e.reverses === null && !reversed.has(e.id)).toSorted((a, b) =>
-    Number(a.kind === 'revaluation') - Number(b.kind === 'revaluation') || a.postedAt.getTime() - b.postedAt.getTime() || a.id.localeCompare(b.id));
+    Number(a.kind === 'revaluation') - Number(b.kind === 'revaluation') || Number(a.postedAt > b.postedAt) - Number(a.postedAt < b.postedAt) || a.id.localeCompare(b.id));
   const out: Posted[] = [];
   for (const e of open) out.push(await reverseEntry(ctx, { entryId: e.id, businessDate: r.businessDate, ...(r.reason === undefined ? {} : { reason: r.reason }) }));
   return out;

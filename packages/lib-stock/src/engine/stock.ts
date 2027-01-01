@@ -14,9 +14,9 @@
 // The document posts its own entry from the movements answered here; the engine posts only the revaluations it makes,
 // as the document's one `revaluation` entry (§1, F15).
 import {
-  batches, items, stockMovementBatches, stockMovements, stockPositions, stockTx, unitEvents,
+  batches, stockMovementBatches, stockMovements, stockPositions, stockTx, unitEvents,
 } from '@radcore/db/stock';
-import { holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
+import { holdPeriod, postEntry } from '@radcore/lib-accounts';
 import { dec, roundMoney, roundQty, roundRate, type Money, type Quantity, type Rate } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
 import {
@@ -24,11 +24,15 @@ import {
   type MoveUnitEvent, type OutUnitEvent,
   type UnitEventRow, type UnitOnLine,
 } from './units.ts';
-import { and, asc, desc, eq, inArray, isNull, or, sum } from 'drizzle-orm';
+import { costOf, shared, taken, totalOf, unitCosts, unitKey, unitsAt } from './unit-cost.ts';
+import { byDate, issueValue } from './issue.ts';
+import { batchKey, revaluationLines, unitIn } from './lines.ts';
+export { batchKey };
+import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm';
 import { markStockDirty } from '../services/channel-marks.ts';
 import { insertMovement } from './movement.ts';
-import { conditionBefore, goneUnit, lastSaleLine, undoOf, unitsStillThere } from './undo.ts';
-import { averageIssue, estimatedIssue, lowestFrom, position, revaluation } from './valuation.ts';
+import { conditionBefore, goneUnit, lastSaleLine, mirrorValues, undoOf, unitsStillThere } from './undo.ts';
+import { position, revaluation } from './valuation.ts';
 import { z } from 'zod';
 
 /** Whether a delivery may take a location below zero (RC-062, ADR-006 §4). The database's commit check reads the same
@@ -51,7 +55,9 @@ export type BatchOut = { readonly batchId: string | null; readonly qty: Quantity
  * `received` by default, or `returned` (a credit note) or `delivery_returned`. */
 export type StockIn = { readonly itemId: string; readonly locationId: string; readonly sourceLineId?: string | null;
   readonly qty: Quantity; readonly rate: Rate; readonly value?: Money; readonly batches: readonly (BatchIn | BatchOut)[];
-  readonly units?: readonly UnitOnLine[]; readonly unitEvent?: InUnitEvent };
+  readonly units?: readonly UnitOnLine[]; readonly unitEvent?: InUnitEvent;
+  /** A unit found again keeps the cost it had, as one coming back does (a count, D-105). */
+  readonly keptCost?: boolean };
 /** Goods going out of a location, split by the batches picked. Only a delivery may go below zero, in negative-stock
  * mode, naming the part beyond what's on hand as "batch unknown". A serialised item's line names its units: `delivered`
  * by default (on its line, `sourceLineId`, and to the order line it may be promised to), `returned_to_supplier` or
@@ -65,8 +71,11 @@ export type StockTransfer = { readonly itemId: string; readonly from: string; re
   readonly sourceLineId?: string | null; readonly qty: Quantity; readonly batches: readonly BatchOut[];
   readonly units?: readonly UnitOnLine[]; readonly unitEvent?: MoveUnitEvent };
 
-/** A signed change to a position's value with no units (a bill's price difference, ADR-006 §4): its caller posts the entry. */
-export type StockRevalue = { readonly itemId: string; readonly locationId: string; readonly sourceLineId?: string | null; readonly value: Money };
+/** A signed change to a position's value with no quantity (a bill's price difference, ADR-006 §4): its caller posts the
+ * entry. A serialised item's lands on the `units` named, each by its own amount, else shared over those at the place; a
+ * unit's cost stops at 0, so the movements answered may move less than asked, and the caller accounts for the rest. */
+export type StockRevalue = { readonly itemId: string; readonly locationId: string; readonly sourceLineId?: string | null; readonly value: Money;
+  readonly units?: readonly { readonly serialNo: string; readonly value: Money }[] };
 
 /** One document's stock: the document it comes from, its business date, and its lines in the order they post. */
 export type StockPosting = {
@@ -89,10 +98,7 @@ export type StockPosting = {
 /** What one movement posted: the journal engine's Stock in Hand line for it comes from its item, location and value.
  * A `revalue` (a receipt into negative stock) carries a signed value and no quantity. */
 export type PostedMovement = { readonly id: string; readonly itemId: string; readonly locationId: string;
-  readonly direction: 'in' | 'out' | 'revalue'; readonly qty: Quantity; readonly value: Money };
-
-/** A batch number as the database keys it (`batch_key`): upper case, without spaces or hyphens (§4a). */
-export const batchKey = (batchNo: string): string => batchNo.toUpperCase().replace(/[\s-]/g, '');
+  readonly direction: 'in' | 'out' | 'revalue'; readonly qty: Quantity; readonly value: Money; readonly sourceLineId: string | null };
 
 const key = (itemId: string, locationId: string) => `${itemId} ${locationId}`;
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -142,43 +148,6 @@ async function batchIds(ctx: Ctx, ins: readonly StockIn[], supplierId: string | 
   return ids;
 }
 
-/** An item's movements at a location, summed by business date and direction, oldest first. */
-async function byDate(ctx: Ctx, itemId: string, locationId: string) {
-  return stockTx(ctx).select({ date: stockMovements.businessDate, direction: stockMovements.direction,
-    qty: sum(stockMovements.qty), value: sum(stockMovements.value) }).from(stockMovements)
-    .where(and(eq(stockMovements.itemId, itemId), eq(stockMovements.locationId, locationId)))
-    .groupBy(stockMovements.businessDate, stockMovements.direction).orderBy(asc(stockMovements.businessDate));
-}
-
-/** The location's last `in` rate for the item: negative stock's estimate (§4). A transfer in carries no rate, so its
- * value over its quantity stands for one, and a location stocked only by transfers still has an estimate. Where the
- * location has had none, the item's purchase price (§4, the architect on RAD-144); with neither, no estimate. */
-async function estimate(ctx: Ctx, itemId: string, locationId: string): Promise<string | undefined> {
-  const [row] = await stockTx(ctx).select({ rate: stockMovements.rate, qty: stockMovements.qty, value: stockMovements.value })
-    .from(stockMovements)
-    .where(and(eq(stockMovements.itemId, itemId), eq(stockMovements.locationId, locationId), eq(stockMovements.direction, 'in')))
-    .orderBy(desc(stockMovements.postedAt), desc(stockMovements.id)).limit(1);
-  if (row === undefined) return purchasePriceOf(ctx, itemId);
-  return row.rate ?? dec(row.value).div(dec(row.qty)).toFixed();
-}
-
-/** The item's purchase price, the last fallback for a rate to value goods at (§4), if it has one. */
-export async function purchasePriceOf(ctx: Ctx, itemId: string): Promise<string | undefined> {
-  const [item] = await stockTx(ctx).select({ price: items.purchasePrice }).from(items).where(eq(items.id, itemId)).limit(1);
-  return item?.price ?? undefined;
-}
-
-/** An issue's value (§4): all of what's on hand when it empties the location, else round(V × q / Q, 2). A delivery in
- * negative-stock mode may go further: what's there at its value, the rest at the estimate. Any other issue is held to
- * the lowest running quantity from its date onward, so a back-dated one can't make a later day negative. The arithmetic
- * is valuation.ts's; this reads the position and, only when it's needed, the estimate. */
-async function issueValue(ctx: Ctx, itemId: string, locationId: string, qty: Quantity, date: string, negative: boolean): Promise<Money> {
-  const rows = await byDate(ctx, itemId, locationId);
-  const on = position(rows);
-  if (negative && dec(qty).gt(on.qty)) return estimatedIssue(on, qty, await estimate(ctx, itemId, locationId));
-  return averageIssue(on, qty, negative ? on.qty : lowestFrom(rows, date), date); // a delivery that may go below zero needs no later day's cover
-}
-
 function checkLines(lines: readonly (StockIn | StockOut | StockTransfer)[]) {
   for (const [n, line] of lines.entries()) {
     if (!dec(line.qty).gt(0) || line.batches.some((b) => !dec(b.qty).gt(0))) {
@@ -207,7 +176,8 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
   const transfers = p.transfers ?? [];
   await refuseUnstocked(ctx, [...ins, ...outs, ...transfers]);
   checkLines([...ins, ...outs, ...transfers]);
-  checkUnits([...ins, ...outs, ...transfers], await serialisedItems(ctx, [...ins, ...outs, ...transfers].map((l) => l.itemId)));
+  const serialised = await serialisedItems(ctx, [...ins, ...outs, ...transfers, ...(p.revalues ?? [])].map((l) => l.itemId));
+  checkUnits([...ins, ...outs, ...transfers], serialised);
   // §1's step 1, before the positions: the period lock FOR SHARE, and the date's year open and unlocked.
   await holdPeriod(ctx, p.businessDate);
   const negativeMode = ctx.settings.get(NEGATIVE_STOCK);
@@ -217,7 +187,11 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
   const ids = await batchIds(ctx, ins, p.supplierId ?? null);
   // §1's step 4: the units the lines name, after the positions and batches, with the units still promised to the order
   // lines this posting finishes (a booking's, RC-122), in one id-ordered lock.
-  const named = [...ins, ...outs, ...transfers].flatMap((l) => (l.units ?? []).map((u) => ({ itemId: l.itemId, serialNo: u.serialNo })));
+  // A serialised item's difference lands on units: those it names, else those at its place, as the position holds them.
+  const differences = await Promise.all((p.revalues ?? []).map(async (r) => ({ r, on: !serialised.has(r.itemId) ? null
+    : r.units?.map((u) => ({ itemId: r.itemId, serialNo: u.serialNo })) ?? await unitsAt(ctx, r.itemId, r.locationId) })));
+  const named = [...[...ins, ...outs, ...transfers].flatMap((l) => (l.units ?? []).map((u) => ({ itemId: l.itemId, serialNo: u.serialNo }))),
+    ...differences.flatMap((d) => d.on ?? [])];
   const promised = await lockUnits(ctx, named, p.endingPromisesOf ?? []);
   await checkHeld(ctx, outs); await refuseGone(ctx, outs, transfers);
   // A delivery never names a damaged unit (unit_damaged): a return to the supplier may.
@@ -226,6 +200,10 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
   // Each delivery line's units are of one condition, which their `delivered` events record (the architect on RAD-112):
   // a snapshot of the rows lockUnits locked, never a caller's value; lib-stock alone writes unit events (D7), so no trigger.
   const conditions = await oneCondition(ctx, deliveryLines);
+  // A serialised line moves at its units' own costs (D-105), in the order it names them; any other, as its item's average.
+  const costs = await unitCosts(ctx, named);
+  const own = (l: StockOut | StockTransfer) => (!serialised.has(l.itemId) ? null
+    : (l.units ?? []).map((u) => costOf(costs, { itemId: l.itemId, serialNo: u.serialNo })));
   const events: UnitEventRow[] = [];
   const lastId = () => posted.at(-1)?.id ?? '';
   const base = { sourceTable: p.sourceTable, sourceId: p.sourceId, businessDate: p.businessDate };
@@ -235,24 +213,28 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
   rows: readonly { batchId: string | null; qty: Quantity }[]) => {
     const id = await insertMovement(ctx, { ...base, itemId: m.itemId, locationId: m.locationId, sourceLineId: m.sourceLineId ?? null,
       direction: m.direction, qty: m.qty, value: m.value, rate: m.rate ?? null }, rows);
-    posted.push({ id, itemId: m.itemId, locationId: m.locationId, direction: m.direction, qty: m.qty, value: m.value });
+    posted.push({ id, itemId: m.itemId, locationId: m.locationId, direction: m.direction, qty: m.qty, value: m.value, sourceLineId: m.sourceLineId ?? null });
   };
   for (const t of transfers) {
-    const value = await issueValue(ctx, t.itemId, t.from, t.qty, p.businessDate, false);
+    const average = await issueValue(ctx, t.itemId, t.from, t.qty, p.businessDate, false); // its checks hold for every item
+    const values = own(t);
+    const value = values === null ? average : totalOf(values);
     await write({ itemId: t.itemId, locationId: t.from, sourceLineId: t.sourceLineId, direction: 'out', qty: t.qty, value }, t.batches);
     const outMovementId = lastId();
     await write({ itemId: t.itemId, locationId: t.to, sourceLineId: t.sourceLineId, direction: 'in', qty: t.qty, value }, t.batches);
-    for (const u of t.units ?? []) {
+    for (const [n, u] of (t.units ?? []).entries()) {
       events.push({ itemId: t.itemId, serialNo: u.serialNo, kind: t.unitEvent ?? 'moved', outMovementId, inMovementId: lastId(),
-        ...(u.condition === undefined ? {} : { condition: u.condition }) });
+        value: values?.[n], ...(u.condition === undefined ? {} : { condition: u.condition }) });
     }
   }
   for (const o of outs) {
-    const value = await issueValue(ctx, o.itemId, o.locationId, o.qty, p.businessDate, negativeMode && o.delivery === true);
+    const average = await issueValue(ctx, o.itemId, o.locationId, o.qty, p.businessDate, negativeMode && o.delivery === true);
+    const values = own(o);
+    const value = values === null ? average : totalOf(values);
     await write({ itemId: o.itemId, locationId: o.locationId, sourceLineId: o.sourceLineId, direction: 'out', qty: o.qty, value }, o.batches);
-    for (const u of o.units ?? []) {
+    for (const [n, u] of (o.units ?? []).entries()) {
       const condition = conditions.get(`${o.itemId}:${serialKey(u.serialNo)}`);
-      events.push({ itemId: o.itemId, serialNo: u.serialNo, kind: o.unitEvent ?? 'delivered', outMovementId: lastId(),
+      events.push({ itemId: o.itemId, serialNo: u.serialNo, kind: o.unitEvent ?? 'delivered', outMovementId: lastId(), value: values?.[n],
         ...(o.sourceLineId == null ? {} : { saleLineId: o.sourceLineId }), ...(o.orderLineId === undefined ? {} : { promisedTo: o.orderLineId }),
         ...(condition === undefined ? {} : { condition }) });
     }
@@ -261,22 +243,40 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
     const before = position(await byDate(ctx, i.itemId, i.locationId));
     const rows = i.batches.map((b) => ({ qty: b.qty,
       batchId: 'batchId' in b ? b.batchId : b.batchNo === null ? null : ids.get(`${i.itemId} ${batchKey(b.batchNo)}`) ?? null }));
-    const value = i.value ?? roundMoney(dec(i.qty).times(dec(i.rate)));
+    const line = i.value ?? roundMoney(dec(i.qty).times(dec(i.rate)));
+    // A serialised line's value is shared over its units; one coming back or found again takes the cost it kept (D-105).
+    const back = i.keptCost === true || i.unitEvent === 'returned' || i.unitEvent === 'delivery_returned';
+    const values = !serialised.has(i.itemId) ? null : shared(line, i.units?.length ?? 0).map((share, n) =>
+      (back ? costs.get(unitKey({ itemId: i.itemId, serialNo: i.units?.[n]?.serialNo ?? '' })) : undefined) ?? share);
+    const value = values === null ? line : totalOf(values);
     await write({ itemId: i.itemId, locationId: i.locationId, sourceLineId: i.sourceLineId, direction: 'in', qty: i.qty,
-      value, rate: roundRate(i.rate) }, rows);
-    for (const u of i.units ?? []) events.push(unitIn(i, u, lastId(), rows));
-    const change = revaluation(before, i.qty, i.rate, value);
+      value, rate: roundRate(values === null ? i.rate : dec(value).div(dec(i.qty))) }, rows);
+    for (const [n, u] of (i.units ?? []).entries()) events.push({ ...unitIn(i, u, lastId(), rows), value: values?.[n] });
+    const change = values === null ? revaluation(before, i.qty, i.rate, value) : roundMoney('0');
     if (!dec(change).isZero()) {
       await write({ itemId: i.itemId, locationId: i.locationId, sourceLineId: i.sourceLineId, direction: 'revalue', qty: NO_UNITS, value: change }, []);
     }
   }
   // The engine's own revaluations (goods into negative stock, F15) get its revaluation entry; a caller's posts its own.
   const revalued = posted.filter((m) => m.direction === 'revalue');
-  for (const r of p.revalues ?? []) {
-    // Value 0 at quantity 0 (ADR-006 §7): a position that holds nothing, or a change taking its value below 0, is refused.
-    const at = position(await byDate(ctx, r.itemId, r.locationId));
-    if (!at.qty.gt(0) || at.value.plus(dec(r.value)).lt(0)) throw new AppError('nothing_to_revalue', 'There is no stock there to take the price difference');
-    await write({ ...r, direction: 'revalue', qty: NO_UNITS, value: roundMoney(r.value) }, []);
+  for (const { r, on } of differences) {
+    if (on === null) {
+      // Value 0 at quantity 0 (ADR-006 §7): a position that holds nothing, or a change taking its value below 0, is refused.
+      const at = position(await byDate(ctx, r.itemId, r.locationId));
+      if (!at.qty.gt(0) || at.value.plus(dec(r.value)).lt(0)) throw new AppError('nothing_to_revalue', 'There is no stock there to take the price difference');
+      await write({ ...r, direction: 'revalue', qty: NO_UNITS, value: roundMoney(r.value) }, []);
+      continue;
+    }
+    if (on.length === 0) throw new AppError('nothing_to_revalue', 'There is no stock there to take the price difference');
+    const asked = r.units?.map((u) => u.value) ?? shared(r.value, on.length);
+    const applied = on.map((u, n) => taken(asked[n] ?? '0', costs.get(unitKey(u))));
+    if (applied.every((v) => dec(v).isZero())) continue;
+    await write({ ...r, direction: 'revalue', qty: NO_UNITS, value: totalOf(applied) }, []);
+    for (const [n, u] of on.entries()) {
+      // The next difference on the same unit starts from what this one left.
+      costs.set(unitKey(u), roundMoney(dec(costs.get(unitKey(u)) ?? '0').plus(dec(applied[n] ?? '0'))));
+      events.push({ itemId: u.itemId, serialNo: u.serialNo, kind: 'revalued', revalueMovementId: lastId(), value: applied[n] });
+    }
   }
   // The hold ends when the line is done, whatever serial left (RC-122): each unit still promised to it, and not just
   // delivered, is released.
@@ -293,33 +293,6 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
       lines: revalued.flatMap(revaluationLines) });
   }
   return posted;
-}
-
-// A unit coming in (§5): `received` names the batch it came in, one of its line's (the only one, unless it says which)
-// with its chassis number and QC condition; a unit coming back keeps the batch it first came in.
-function unitIn(line: StockIn, u: UnitOnLine, inMovementId: string, rows: readonly { batchId: string | null }[]): UnitEventRow {
-  const kind = line.unitEvent ?? 'received';
-  const event: UnitEventRow = { itemId: line.itemId, serialNo: u.serialNo, kind, inMovementId,
-    ...(u.condition === undefined ? {} : { condition: u.condition }), ...(u.chassisNo == null ? {} : { chassisNo: u.chassisNo }) };
-  if (kind !== 'received') return event;
-  const named = u.batchNo;
-  const at = named === undefined ? (line.batches.length === 1 ? 0 : -1)
-    : line.batches.findIndex((b) => 'batchNo' in b
-      && (b.batchNo === null || named === null ? b.batchNo === named : batchKey(b.batchNo) === batchKey(named)));
-  if (at < 0) {
-    throw new AppError('unit_batch', 'Say which of the line’s batches each unit came in',
-      [{ path: ['units'], code: 'batch', message: `${u.serialNo}: name one of the line’s batches` }]);
-  }
-  return { ...event, batchId: rows[at]?.batchId ?? null };
-}
-
-// A revaluation down is Dr Cost of Goods Sold, Cr Stock in Hand; up, the other way round (ADR-006 §4, F15).
-function revaluationLines(m: PostedMovement): JournalLine[] {
-  const amount = roundMoney(dec(m.value).abs());
-  const stock = { account: { system: 'stock' }, itemId: m.itemId, locationId: m.locationId };
-  const cogs = { account: { system: 'cogs' } };
-  return dec(m.value).isNegative() ? [{ ...cogs, debit: amount }, { ...stock, credit: amount }]
-    : [{ ...stock, debit: amount }, { ...cogs, credit: amount }];
 }
 
 const GONE = 'The goods have gone since, so this can’t be cancelled';
@@ -343,10 +316,11 @@ export async function reverseStock(ctx: Ctx, p: { sourceTable: string; sourceId:
   await lockPositions(ctx, originals.map((m) => [m.itemId, m.locationId] as const));
   const events = await tx.select({ id: unitEvents.id, itemId: unitEvents.itemId, serialNo: unitEvents.serialNo, kind: unitEvents.kind,
     outMovementId: unitEvents.outMovementId, inMovementId: unitEvents.inMovementId, condition: unitEvents.condition,
-    postedAt: unitEvents.postedAt }).from(unitEvents)
+    value: unitEvents.value, postedAt: unitEvents.postedAt }).from(unitEvents)
     .where(or(inArray(unitEvents.outMovementId, ids), inArray(unitEvents.inMovementId, ids)));
   await lockUnits(ctx, events);
   await unitsStillThere(ctx, events, new Map(originals.map((m) => [m.id, m.locationId])));
+  const worth = await mirrorValues(ctx, events, originals);
   const rows = await tx.select({ movementId: stockMovementBatches.movementId, batchId: stockMovementBatches.batchId, qty: stockMovementBatches.qty })
     .from(stockMovementBatches).where(inArray(stockMovementBatches.movementId, ids));
   const base = { sourceTable: p.sourceTable, sourceId: p.sourceId, businessDate: p.businessDate };
@@ -363,13 +337,13 @@ export async function reverseStock(ctx: Ctx, p: { sourceTable: string; sourceId:
     const id = await insertMovement(ctx, { ...base, itemId: m.itemId, locationId: m.locationId, sourceLineId: m.sourceLineId, direction, qty, value,
       rate: direction === 'in' ? roundRate(dec(value).div(dec(qty))) : null, reversesMovementId: m.id }, rows.filter((b) => b.movementId === m.id), GONE);
     mirrors.set(m.id, id);
-    posted.push({ id, itemId: m.itemId, locationId: m.locationId, direction, qty, value });
+    posted.push({ id, itemId: m.itemId, locationId: m.locationId, direction, qty, value, sourceLineId: m.sourceLineId });
   }
   const undone: UnitEventRow[] = [];
   for (const e of events) {
     const kind = undoOf(e.kind);
     if (kind === undefined) throw new AppError('not_reversible', `A unit’s ${e.kind} isn’t undone by cancelling this document`);
-    const unit = { itemId: e.itemId, serialNo: e.serialNo, kind };
+    const unit = { itemId: e.itemId, serialNo: e.serialNo, kind, value: worth.get(e.id) };
     const mirrorOut = mirrors.get(e.outMovementId ?? '') ?? '';
     const mirrorIn = mirrors.get(e.inMovementId ?? '') ?? '';
     if (kind === 'delivery_returned') undone.push({ ...unit, inMovementId: mirrorOut });

@@ -112,6 +112,8 @@ export const leads = radcoreTable('leads', {
   /** A repeat moves it, which locks the lead's row while the enquiry is saved. */
   lastEnquiryAt: timestamp({ withTimezone: true, mode: 'string' }).notNull(),
   notes: boundedText({ max: 2000 }),
+  /** The model or product they want, as staff heard it: free text, as it often isn't an item yet (D-010). */
+  modelWanted: boundedText({ max: 120 }),
   stage: text().notNull().default('new'),
   lostReasonId: uuid().references(() => leadLostReasons.id, { onDelete: 'restrict' }),
   value: money(),
@@ -158,9 +160,11 @@ export const leadActivities = radcoreTable('lead_activities', {
   kind: text().notNull(),
   stage: text(),
   note: boundedText({ max: 2000 }),
+  // A Lost move's reason, or a hand-over's new owner by name (none: handed back to no one), as it was then (D-079).
+  subject: boundedText({ max: 200 }),
 }, (t) => [
   index('ix_lead_activities_lead').on(t.leadId, t.createdAt),
-  check('ck_lead_activities_kind', sql`${t.kind} in ('follow_up', 'quick_reply', 'stage')`),
+  check('ck_lead_activities_kind', sql`${t.kind} in ('follow_up', 'quick_reply', 'stage', 'owner')`),
   check('ck_lead_activities_stage', sql`(${t.kind} = 'stage') = (${t.stage} is not null)`),
 ]);
 

@@ -39,6 +39,7 @@ const item = z.object({
   barcode: z.string().nullable(), serialised: z.boolean(), hasChassis: z.boolean(), active: z.boolean(),
   // What it costs to buy, per unit: masked without cost:read (RAD-89, ADR-001 §7a).
   purchasePrice: cost(unitPriceString().nullable()),
+  weightKg: z.string().nullable(),
   pictures: z.array(z.object({ fileId: idString(), url: z.url().nullable() })).max(8),
 });
 
@@ -65,6 +66,8 @@ const itemFields = {
   hasChassis: z.boolean(),
   // Setting it needs cost:read as well as items:write (ADR-001 §7a); left out, it isn't changed.
   purchasePrice: unitPriceString().nullable().optional(),
+  weightKg: z.string().regex(/^(?!0+(\.0+)?$)\d{1,6}(\.\d{1,3})?$/, 'Write one unit’s weight in kilograms, more than 0, with up to 3 decimals')
+    .nullable().optional(),
 };
 const chassisNeedsSerial = { error: 'Only a serialised item can have a chassis number', path: ['hasChassis'] };
 
@@ -95,9 +98,10 @@ export const removeItemPicture = sessionContract('DELETE', '/items/:id/pictures/
 /** PATCH /items/:id (items:write): any of an item's fields but its SKU, which documents print and search by. An item
  * is switched off (`active: false`), never deleted (ADR-005 §3). */
 export const updateItem = sessionContract('PATCH', '/items/:id', 'items:write', {
-  input: z.object(itemFields).partial().extend({ id: idString(), active: z.boolean().optional() }),
+  // `confirmStock`: yes to switching off an item that still has stock, which is otherwise refused `stock_held` (RAD-278).
+  input: z.object(itemFields).partial().extend({ id: idString(), active: z.boolean().optional(), confirmStock: z.boolean().optional() }),
   output: z.object({}), errors: ['barcode_taken', 'unknown_category', 'unknown_unit', 'chassis_needs_serial', 'chassis_numbers_recorded',
-    'item_has_stock'],
+    'item_has_stock', 'stock_held'],
 });
 
 // Locations (RAD-92, M2-14): the places stock can be. A location is switched off, never deleted (ADR-005 §3, D-12).
@@ -139,14 +143,15 @@ const JOB_WORKER_ERRORS = ['job_worker_required', 'not_a_job_work_place', 'unkno
 export const addLocation = sessionContract('POST', '/stock/locations', 'locations:write', {
   input: z.object({ code: locationCode(), name: locationName(), kind: locationKind, partyId: idString().nullable().optional() }),
   output: z.object({ id: idString() }),
-  errors: ['code_taken', ...JOB_WORKER_ERRORS],
+  errors: ['code_taken', 'sell_to_franchise', ...JOB_WORKER_ERRORS],
 });
 
 /** A location renamed, recoded, moved to another kind, or switched off or on. */
 export const updateLocation = sessionContract('PATCH', '/stock/locations/:id', 'locations:write', {
   input: z.object({ id: idString(), code: locationCode().optional(), name: locationName().optional(),
-    kind: locationKind.optional(), partyId: idString().nullable().optional(), active: z.boolean().optional() }),
-  output: z.object({}), errors: ['code_taken', ...JOB_WORKER_ERRORS],
+    kind: locationKind.optional(), partyId: idString().nullable().optional(), active: z.boolean().optional(),
+    confirmStock: z.boolean().optional() }),
+  output: z.object({}), errors: ['code_taken', 'stock_held', 'sell_to_franchise', ...JOB_WORKER_ERRORS],
 });
 
 /** What the books check compares (ADR-006 §7). */

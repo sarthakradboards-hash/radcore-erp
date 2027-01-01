@@ -4,8 +4,8 @@
 // and a look logged with it (RAD-40); and a party switched off, never deleted. Every name and GSTIN is the test's own.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, changeParty, getPartyById, listPartiesPage, setCreditTerms } from '@radcore/lib-accounts';
-import { getParty } from '@radcore/lib-accounts/contract';
-import { gstinCheckChar, moneyString, requestFor } from '@radcore/lib-common';
+import { getParty, updateParty } from '@radcore/lib-accounts/contract';
+import { gstinCheckChar, maskOutput, moneyString, piiPlan, requestFor, sightOf } from '@radcore/lib-common';
 import { AppError, loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { testSettings } from '@radcore/test-helpers';
@@ -38,9 +38,9 @@ it('marks parties:manage as needing the second factor, and parties:contact as al
   // leads:contact (RAD-106) is all-only for the same reason; leads:unassigned (RAD-109), money_accounts:read (RAD-116),
   // payments:read (RAD-116), tds:read (RAD-158), receipts:print (RAD-120), books:lock and books:unlock (RAD-157), bank:read and bank:reconcile (RAD-159), reports:read (RAD-160), migration:write (RAD-162) sales:counter_credit (RAD-115) and the three integrations keys (RAD-196)
   // have no scope to give, nor gst:returns (RAD-154), the whole company's returns, nor gst:file (RAD-156), its filings.
-  expect(PERMISSIONS.filter((p) => p.allOnly).map((p) => p.key)).toEqual(['integrations:read', 'integrations:retry', 'gst:returns', 'gst:file', 'parties:contact', 'money_accounts:read', 'payments:read', 'tds:read', 'receipts:print',
+  expect(PERMISSIONS.filter((p) => p.allOnly).map((p) => p.key)).toEqual(['integrations:read', 'integrations:retry', 'gst:returns', 'gst:file', 'parties:contact', 'suppliers:contact', 'money_accounts:read', 'payments:read', 'tds:read', 'receipts:print',
     'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'sales:counter_credit', 'invoices:extend_due', 'integrations:manage', 'online_orders:review', 'attendance:read', 'attendance:write', 'leave:approve',
-    'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'jobs:reports', 'warranty_claims:write', 'tasks:allocate']);
+    'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'jobs:reports', 'warranty_claims:write', 'units:register', 'tasks:allocate']);
 });
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
@@ -169,6 +169,55 @@ describe.skipIf(!url)('parties', { timeout: 30_000 }, () => {
     const find = (p: Principal) => runInTransaction(db, write, p, randomUUID(), (ctx) => listPartiesPage(ctx, { filter: { phone: `+91 ${phone}` }, limit: 10 }));
     expect((await find(as(['parties:contact']))).items.map((p) => p.id).toSorted()).toEqual([a.id, b.id].toSorted());
     expect(await code(find(as([])))).toBe('forbidden');
+  });
+
+  // D-110: customers' and suppliers' contact details each have a key; a party who is both shows to either.
+  it('refuses a change of types that would newly show the person the contacts (D-110)', async () => {
+    const as = (keys: string[], id: string, change: object) => runInTransaction(db, write, { kind: 'user', userId: randomUUID(),
+      permissions: ['parties:read', 'parties:write', ...keys] }, randomUUID(), (ctx) => changeParty(ctx, { id, ...change } as never));
+    const { id } = await add({ kinds: ['customer'] });
+    const accounts = ['suppliers:contact'];
+    expect(await code(as(accounts, id, { kinds: ['customer', 'supplier'] }))).toBe('contacts_hidden');
+    expect(await code(as(accounts, id, { kinds: ['supplier'] }))).toBe('contacts_hidden');
+    expect(await code(as(accounts, id, { kinds: ['customer'], city: 'Pune' }))).toBe('ok');
+    // Sales sees this customer's contacts already, so they may add the type; Accounts then see them, as for any "both".
+    expect(await code(as(['parties:contact'], id, { kinds: ['customer', 'supplier'] }))).toBe('ok');
+    expect(await code(as(accounts, id, { kinds: ['supplier'] }))).toBe('ok');
+  });
+  // A hand-made PATCH has no Sec-Fetch-Site: the refusal is by keys, not by what the request would be shown.
+  it('refuses the same change over the real route without Sec-Fetch-Site, both ways round (D-110)', async () => {
+    const cfg = loadConfig(testSettings(), 'api');
+    for (const [key, has, adds] of [['suppliers:contact', 'customer', 'supplier'], ['parties:contact', 'supplier', 'customer']] as const) {
+      const { id } = await add({ kinds: [has] });
+      const user: Principal = { kind: 'user', userId: randomUUID(), permissions: ['parties:read', 'parties:write', key] };
+      const server = await listen(createApp(cfg, { info: vi.fn(), error: vi.fn() }, { db, authenticate: async () => user, routes: accounts }), 0, '127.0.0.1');
+      try {
+        const sent = requestFor(updateParty, { id, kinds: [has, adds] });
+        const res = await fetch(`http://127.0.0.1:${server.port}${sent.path}`, { method: sent.method, body: sent.body ?? null,
+          headers: { 'content-type': 'application/json', origin: cfg.publicOrigin, 'idempotency-key': randomUUID() } });
+        expect([res.status, ((await res.json()) as { code?: string }).code]).toEqual([422, 'contacts_hidden']);
+      } finally {
+        await server.stop();
+      }
+    }
+  });
+
+  it('finds by phone only the parties of the kinds whose phones this person sees', async () => {
+    const phone = `97${String(randomBytes(4).readUInt32BE() % 100_000_000).padStart(8, '0')}`;
+    const customer = await add({ name: `Kind C ${letters(4)}`, phone, kinds: ['customer'] });
+    const supplier = await add({ name: `Kind S ${letters(4)}`, phone, kinds: ['supplier'] });
+    const both = await add({ name: `Kind B ${letters(4)}`, phone, kinds: ['customer', 'supplier'] });
+    const find = async (key: string) => (await runInTransaction(db, write, { kind: 'user', userId: randomUUID(), permissions: ['parties:read', key] },
+      randomUUID(), (ctx) => listPartiesPage(ctx, { filter: { phone }, limit: 10 }))).items.map((p) => p.id).toSorted();
+    expect(await find('parties:contact')).toEqual([customer.id, both.id].toSorted());
+    expect(await find('suppliers:contact')).toEqual([supplier.id, both.id].toSorted());
+    const seen = (key: string, party: object) => maskOutput(piiPlan(getParty.output)!, party, sightOf([key])).value as { phone: unknown };
+    for (const [key, party, shown] of [['parties:contact', customer, true], ['parties:contact', supplier, false], ['suppliers:contact', supplier, true],
+      ['suppliers:contact', customer, false], ['parties:contact', both, true], ['suppliers:contact', both, true]] as const) {
+      // add() answers the id alone: the mask reads the party's kinds, so read it whole.
+      const whole = await run((ctx) => getPartyById(ctx, party));
+      expect([key, party.id, typeof seen(key, whole).phone === 'string']).toEqual([key, party.id, shown]);
+    }
   });
 
   it('masks a party’s phone, email and address without pii:read or parties:contact over the real route, and logs a look with either', async () => {

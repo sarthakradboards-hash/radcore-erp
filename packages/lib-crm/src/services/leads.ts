@@ -30,6 +30,8 @@ export type Capture = Readonly<{
   message?: string | undefined;
   /** When it arrived; now unless a door stored it first (M3-03's webhooks). */
   receivedAt?: Date | undefined;
+  /** The model or product they want, typed by staff (D-010). */
+  modelWanted?: string | undefined;
   /** A source a person picked at capture by hand or at the counter (M3-06): one leads:setup added, of that channel. */
   sourceId?: string | undefined;
   /** The campaign token the form came with (a campaign's link or QR code, M3-06): an unknown or ended one tags nothing. */
@@ -92,7 +94,7 @@ export async function captureEnquiry(ctx: Ctx, c: Capture): Promise<{ id?: strin
   const me = ctx.principal.kind === 'user' ? principalId(ctx.principal) : null;
   const tx = crmTx(ctx);
   const [made] = await tx.insert(leads).values({ phone, name: c.name ?? null, email: c.email === undefined ? null : normaliseEmail(c.email),
-    owner: me, followUpOn: on, lastEnquiryAt: receivedAt.toISOString() }).onConflictDoNothing({ target: leads.phone }).returning({ id: leads.id });
+    owner: me, followUpOn: on, lastEnquiryAt: receivedAt.toISOString(), modelWanted: c.modelWanted ?? null }).onConflictDoNothing({ target: leads.phone }).returning({ id: leads.id });
   let id = made?.id;
   let owner = me;
   if (id === undefined) {
@@ -103,8 +105,14 @@ export async function captureEnquiry(ctx: Ctx, c: Capture): Promise<{ id?: strin
     // The update above holds the row, so taking an unowned lead here can't race another taker.
     const takes = lead.owner === null && me !== null && ctx.can('leads:unassigned');
     const sooner = lead.followUpOn === null || lead.followUpOn > on;
-    if (sooner || takes) await tx.update(leads).set({ ...(takes ? { owner: me } : {}), ...(sooner ? { followUpOn: on } : {}) }).where(eq(leads.id, lead.id));
+    // What they want now replaces what was wanted before, only on a lead this person may open.
+    const wants = c.modelWanted !== undefined && (takes || ctx.can('leads:read', { owner: lead.owner ?? '' }));
+    if (sooner || takes || wants) {
+      await tx.update(leads).set({ ...(takes ? { owner: me } : {}), ...(sooner ? { followUpOn: on } : {}), ...(wants ? { modelWanted: c.modelWanted } : {}) })
+        .where(eq(leads.id, lead.id));
+    }
     if (lead.owner !== null && lead.owner !== me) await notify(ctx, repeatEnquiry, { to: lead.owner.slice('user:'.length), recordId: lead.id });
+    if (takes) await noteOwner(ctx, lead.id, me);
     id = lead.id;
     owner = takes ? me : lead.owner;
   }
@@ -113,6 +121,12 @@ export async function captureEnquiry(ctx: Ctx, c: Capture): Promise<{ id?: strin
   const repeat = made === undefined;
   const opens = ctx.can('leads:read', { owner: owner ?? '' }) || (owner === null && ctx.can('leads:unassigned'));
   return opens ? { id, repeat } : { repeat };
+}
+
+/** A lead's new owner, on its timeline by name (D-079): `to` is the principal, null for no one. */
+export async function noteOwner(ctx: Ctx, leadId: string, to: string | null): Promise<void> {
+  const subject = to === null ? null : (await principalsOf(ctx, [to]))(to).displayName;
+  await crmTx(ctx).insert(leadActivities).values({ leadId, kind: 'owner', subject });
 }
 
 /** A WhatsApp message put on the timeline of the number's lead, if it has one, and nothing else: the lead isn't made due,
@@ -134,20 +148,20 @@ type Stage = (typeof LEAD_STAGES)[number];
 export async function leadById(ctx: Ctx, { id }: In<typeof getLead>): Promise<Out<typeof getLead>> {
   const tx = crmTx(ctx);
   const lead = await found(tx.select({ id: leads.id, name: leads.name, phone: leads.phone, email: leads.email, owner: leads.owner,
-    followUpOn: leads.followUpOn, notes: leads.notes, stage: leads.stage, lostReasonId: leads.lostReasonId, value: leads.value,
+    followUpOn: leads.followUpOn, notes: leads.notes, modelWanted: leads.modelWanted, stage: leads.stage, lostReasonId: leads.lostReasonId, value: leads.value,
     score: leads.score, planId: leads.planId, planStep: leads.planStep, partyId: leads.partyId }).from(leads).where(eq(leads.id, id)), 'There is no such lead');
   if (!ctx.can('leads:read', { owner: lead.owner ?? '' }) && !(lead.owner === null && ctx.can('leads:unassigned'))) {
     throw new AppError('not_found', 'There is no such lead');
   }
   const enquiries = await tx.select({ source: leadEnquiries.source, message: leadEnquiries.message, receivedAt: leadEnquiries.receivedAt })
     .from(leadEnquiries).where(eq(leadEnquiries.leadId, id)).orderBy(desc(leadEnquiries.receivedAt), desc(leadEnquiries.id));
-  const done = await tx.select({ kind: leadActivities.kind, stage: leadActivities.stage, note: leadActivities.note,
+  const done = await tx.select({ kind: leadActivities.kind, stage: leadActivities.stage, note: leadActivities.note, subject: leadActivities.subject,
     at: leadActivities.createdAt, by: leadActivities.createdBy }).from(leadActivities).where(eq(leadActivities.leadId, id))
     .orderBy(desc(leadActivities.createdAt), desc(leadActivities.id));
   // The owner as a person, by name, read with the activities' authors (RAD-109).
   const who = await principalsOf(ctx, [...done.map((a) => a.by), ...(lead.owner === null ? [] : [lead.owner])]);
   return { ...lead, optedOutAt: await optedOutAt(ctx, lead.phone), owner: lead.owner === null ? null : who(lead.owner), stage: lead.stage as Stage, enquiries: enquiries.map((e) => ({ source: e.source as Capture['source'], message: e.message,
     receivedAt: e.receivedAt.toISOString() })),
-    activities: done.map((a) => ({ kind: a.kind as 'follow_up' | 'quick_reply' | 'stage', stage: a.stage as Stage | null, note: a.note,
+    activities: done.map((a) => ({ kind: a.kind as 'follow_up' | 'quick_reply' | 'stage' | 'owner', stage: a.stage as Stage | null, note: a.note, subject: a.subject,
       at: a.at.toISOString(), by: who(a.by) })) };
 }

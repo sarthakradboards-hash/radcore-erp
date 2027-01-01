@@ -271,6 +271,11 @@ test('every day: the bank’s statement is uploaded, read by the worker, and mat
   await panel.getByRole('radio').first().check();
   await btn(panel, 'Match them').click();
   await expect(matched(NARRATION.out)).toBeVisible({ timeout: 20_000 });
+  // The page puts the cursor on this heading and scrolls to it: a scan begun before that finds a button half under the top bar.
+  await expect(page.getByRole('heading', { name: 'Statement lines', exact: true })).toBeFocused();
+  // axe counts a button as too small while something covers it: the message at the foot, or the top bar after a scroll.
+  await expect(page.locator('.kit-toast')).toHaveAttribute('data-empty', 'true', { timeout: 10_000 });
+  await page.evaluate(() => window.scrollTo(0, 0));
   await checkScreen(page, 'the bank statement, matched');
 });
 
@@ -419,6 +424,7 @@ test('the books are locked through the month, and an entry dated in it is refuse
   await field(forward, 'Lock through').fill(LAST);
   await field(forward, 'Reason').fill('E2E: the month is filed and closed');
   await btn(forward, 'Lock the books').click();
+  await dialog(page).getByRole('button', { name: 'Lock the books' }).click();
   await said(page, `The books are locked through ${formatDate(LAST)}`);
   await expect(main(page)).toContainText(formatDate(LAST));
   await checkScreen(page, 'the period lock');

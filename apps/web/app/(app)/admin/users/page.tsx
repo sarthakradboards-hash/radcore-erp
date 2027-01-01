@@ -3,6 +3,7 @@
 // The server says what may be done (`self`, a role's `grantable`) and refuses the rest with a named code. The screen
 // offers only what the person may do (RC-151, e2e on RAD-57): writes need users:write, and role names, the role
 // column and the role pickers need roles:read, so a reader without it never calls listRoles for a 403.
+import { listLeadHolders } from '@radcore/lib-crm/contract';
 import { deactivateUser, endUserSessions, inviteUser, listRoles, listSessions, findUsers, reactivateUser, resendInvite, setUserRole } from '@radcore/lib-platform/contract';
 import { useState } from 'react';
 import { z } from 'zod';
@@ -55,6 +56,10 @@ export default function UsersPage() {
   const reactivate = useApiMutation(reactivateUser, refresh);
   const resend = useApiMutation(resendInvite, refresh);
   const signOut = useApiMutation(endUserSessions, refresh);
+  // Switching a person off leaves their leads with them, so the dialog says how many are open (RAD-278, D-080). Only someone
+  // who may hand leads on is told; for anyone else the read is refused and nothing is said.
+  const holders = useApiQuery(listLeadHolders, {}, { enabled: acting?.kind === 'deactivate' && permissions.includes('leads:write') });
+  const openLeads = holders.data?.items.find((p) => p.id === acting?.user.id)?.openLeads ?? 0;
 
   const actions = (u: AdminUser): MenuItem[] => {
     const act = (kind: Acting['kind']) => () => setActing({ kind, user: u });
@@ -131,6 +136,7 @@ export default function UsersPage() {
 
       <ReasonDialog open={acting?.kind === 'deactivate'} onOpenChange={close} messages={MESSAGES}
         title={t('admin.users.deactivate.title', { name })} action={t('admin.users.deactivate')}
+        {...(openLeads === 0 ? {} : { description: t('admin.users.deactivate.leads', { n: String(openLeads) }) })}
         done={t('admin.users.deactivate.done', { name })}
         onConfirm={(reason) => deactivate.submit({ id: user?.id ?? '', reason })} />
       <ReasonDialog open={acting?.kind === 'reactivate'} onOpenChange={close} messages={MESSAGES}

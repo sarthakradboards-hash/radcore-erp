@@ -77,8 +77,10 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     (await owner<{ id: string }>(`select id from radcore.${table} where ${column} = $1`, [value]))[0]?.id ?? '';
   const price = () => seeded('lead_lost_reasons', 'label', 'Price');
   const newEnquiry = () => seeded('follow_up_plans', 'name', 'New enquiry');
-  const timeline = async (id: string) => (await owner<{ kind: string; stage: string | null; note: string | null }>(
-    'select kind, stage, note from radcore.lead_activities where lead_id = $1 order by created_at, kind', [id]));
+  const timeline = async (id: string) => (await owner<{ kind: string; stage: string | null; note: string | null; subject: string | null }>(
+    'select kind, stage, note, subject from radcore.lead_activities where lead_id = $1 order by created_at, kind', [id]));
+  const nameOf = async (userId: string) =>
+    (await owner<{ display_name: string }>('select display_name from radcore.users where id = $1', [userId]))[0]?.display_name ?? '';
   const inbox = (p: Principal) => as(p, (ctx) => myNotificationsPage(ctx, { limit: 50, filter: {} })).then((n) => n.items.map((i) => i.text));
 
   // e2e-2 on dev: GET /leads answered 500 once a lead existed, since the list passed the column's PostgreSQL text
@@ -148,9 +150,22 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     await expect(as(asha, (ctx) => followUpDone(ctx, { id }))).rejects.toMatchObject({ code: 'wrong_stage' });
     await expect(as(asha, (ctx) => putOnPlan(ctx, { id, planId }))).rejects.toMatchObject({ code: 'wrong_stage' });
     await as(asha, (ctx) => moveLeadStage(ctx, { id, stage: 'interested' }));
-    expect(await row(id)).toMatchObject({ stage: 'interested', lost_reason_id: null });
-    expect(await timeline(id)).toEqual([{ kind: 'stage', stage: 'lost', note: 'Went for a cheaper board' },
-      { kind: 'stage', stage: 'interested', note: null }]);
+    // Back in the pipeline, it is due today, so it doesn't sit there unseen (D-078).
+    expect(await row(id)).toMatchObject({ stage: 'interested', lost_reason_id: null, follow_up_on: TODAY });
+    expect(await timeline(id)).toEqual([{ kind: 'stage', stage: 'lost', note: 'Went for a cheaper board', subject: 'Price' },
+      { kind: 'stage', stage: 'interested', note: null, subject: null }]);
+  });
+
+  it('refuses a follow-up moved to a past day, and lets an old date already kept be saved again (D-077)', async () => {
+    const asha = sales(await person());
+    const id = await newLead(asha);
+    const past = addDays(TODAY, -1);
+    await expect(as(asha, (ctx) => followUpDone(ctx, { id, nextOn: past }))).rejects.toMatchObject({ code: 'past_follow_up' });
+    await expect(as(asha, (ctx) => updateLeadDetails(ctx, { id, followUpOn: past }))).rejects.toMatchObject({ code: 'past_follow_up' });
+    expect(await row(id)).toMatchObject({ follow_up_on: TODAY });
+    await owner('update radcore.leads set follow_up_on = $2 where id = $1', [id, past]);
+    await as(asha, (ctx) => updateLeadDetails(ctx, { id, followUpOn: past, score: 10 }));
+    expect(await row(id)).toMatchObject({ follow_up_on: past, score: 10 });
   });
 
   it('walks a follow-up plan a step at a time, and a date given wins without spending a step', async () => {
@@ -185,10 +200,10 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     expect(await as(asha, (ctx) => quickReplyText(ctx, { id, replyId })))
       .toEqual({ text: 'Hi, thanks for your enquiry. When would be a good time to talk?' });
     expect(await row(id)).toMatchObject({ stage: 'contacted' });
-    expect(await timeline(id)).toEqual([{ kind: 'quick_reply', stage: null, note: 'Thanks for your enquiry' }]);
+    expect(await timeline(id)).toEqual([{ kind: 'quick_reply', stage: null, note: 'Thanks for your enquiry', subject: null }]);
     // The lead's page shows its timeline, newest first, with who did it.
     const page = await as(asha, (ctx) => leadById(ctx, { id }));
-    expect(page.activities).toEqual([{ kind: 'quick_reply', stage: null, note: 'Thanks for your enquiry', at: expect.any(String) as unknown,
+    expect(page.activities).toEqual([{ kind: 'quick_reply', stage: null, note: 'Thanks for your enquiry', subject: null, at: expect.any(String) as unknown,
       by: { kind: 'user', id: asha.kind === 'user' ? asha.userId : '', displayName: expect.stringMatching(/^Sales /) as unknown } }]);
   });
 
@@ -300,6 +315,8 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     const [mine, theirs] = await Promise.allSettled([asha, ravi]);
     expect([mine.status, theirs.status === 'fulfilled' ? theirs.value : theirs.reason]).toEqual(['fulfilled', 'lead_taken']);
     expect(await owner('select owner, stage from radcore.leads where id = $1', [id])).toEqual([{ owner: `user:${ashaId}`, stage: 'contacted' }]);
+    // The take is on the timeline by name, once (D-079).
+    expect((await timeline(id)).filter((a) => a.kind === 'owner').map((a) => a.subject)).toEqual([await nameOf(ashaId)]);
   });
 
   it('takes an unowned lead on a repeat enquiry only for a holder of leads:unassigned', async () => {
@@ -309,6 +326,8 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     expect(await as(sales(raviId), (ctx) => captureEnquiry(ctx, { phone, source: 'walk_in' }))).toEqual({ repeat: true });
     expect(await as(taker(ashaId), (ctx) => captureEnquiry(ctx, { phone, source: 'walk_in' }))).toEqual({ id, repeat: true });
     expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: `user:${ashaId}` }]);
+    // Only the enquiry that took it is a hand-over.
+    expect((await timeline(id)).map((a) => [a.kind, a.subject])).toEqual([['owner', await nameOf(ashaId)]]);
   });
 
   it('hands a lead on only at all scope, to a person who exists, or back to no one', async () => {
@@ -329,6 +348,8 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     }
     await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: raviId }));
     expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: `user:${raviId}` }]);
+    // Each holder says how many open leads they hold, for the switch-off dialog (RAD-278, D-080).
+    expect((await as(manager(bossId), (ctx) => leadHolders(ctx))).items.find((p) => p.id === raviId)?.openLeads).toBe(1);
     // The owner picker offers exactly whom the hand-on accepts, only to someone who may hand leads on (RAD-109).
     const holders = (await as(manager(bossId), (ctx) => leadHolders(ctx))).items.map((p) => p.id);
     expect([raviId, clerk?.id ?? '', gone?.id ?? '', bossId].map((p) => holders.includes(p))).toEqual([true, false, false, false]);
@@ -341,6 +362,9 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
       .toEqual(shown);
     await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: null }));
     expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: null }]);
+    // Each hand-over is on the timeline by name; handing to whoever already has it adds nothing (D-079).
+    await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: null }));
+    expect((await timeline(id)).map((a) => [a.kind, a.subject])).toEqual([['owner', ravi?.display_name], ['owner', null]]);
     // A manager's note on an unowned lead is triage and doesn't take it; a salesperson's note does (the architect).
     await as(manager(bossId), (ctx) => updateLeadDetails(ctx, { id, notes: 'Wants the blue one' }));
     expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: null }]);

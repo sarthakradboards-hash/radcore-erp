@@ -4,13 +4,16 @@
 // every open link. The services queue the invite email through a recording ctx.jobs: a committed outbox row would be
 // taken by outbox.test's relay, which runs alongside (tests-run-shuffled). Each test works on roles of its own (t_…).
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { platformTx, users } from '@radcore/db/platform';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
+import { and, eq, ne } from 'drizzle-orm';
 import pg from 'pg';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { inviteEmailJob, INVITE_EMAIL } from '../packages/lib-platform/src/auth/invite-email.ts';
 import { deactivatePerson, invitePerson, reactivatePerson, resendPersonInvite } from '../packages/lib-platform/src/auth/people-admin.ts';
 import { principalFor } from '../packages/lib-platform/src/auth/principal.ts';
+import { changeUserRole } from '../packages/lib-platform/src/auth/roles-admin.ts';
 import type { OpenJob } from '../packages/lib-platform/src/jobs.ts';
 import type { Mail } from '../packages/lib-platform/src/mail.ts';
 
@@ -162,6 +165,47 @@ describe.skipIf(!url)('inviting, deactivating and reactivating people', () => {
     await asAdmin("update radcore.users set status = 'disabled' where id = $1", [owner.id]);
     expect(await outcome(run(as, (ctx) => reactivatePerson(ctx, { id: owner.id, reason })))).toBe('role_not_grantable');
     expect(await statusOf(owner.id)).toBe('disabled');
+  });
+
+  // D-096 (Sarthak, 31 Dec): the owner gives and takes every role, admin included; nobody else gained anything.
+  it('lets the owner invite, switch off and on, and demote an admin, and give a role with a key the owner lacks', async () => {
+    const owner = await (await person('owner')).as();
+    if (owner.kind !== 'user') throw new Error('not signed in');
+    const adm = await admin();
+    const invited = await person('admin', 'invited');
+    const results = [
+      await outcome(run(owner, (ctx) => invitePerson(ctx, { email: `d.${letters()}@example.in`, displayName: 'X', role: 'admin' }))),
+      await outcome(run(owner, (ctx) => resendPersonInvite(ctx, { id: invited.id }))),
+      await outcome(run(owner, (ctx) => deactivatePerson(ctx, { id: adm.id, reason }))),
+      await outcome(run(owner, (ctx) => reactivatePerson(ctx, { id: adm.id, reason }))),
+      await outcome(run(owner, (ctx) => changeUserRole(ctx, { id: adm.id, role: 'counter', reason }))),
+      await outcome(run(owner, (ctx) => changeUserRole(ctx, { id: owner.userId, role: 'counter', reason }))),
+    ];
+    expect(results).toEqual(['ok', 'ok', 'ok', 'ok', 'ok', 'own_account']);
+  });
+
+  // The other admins are switched off inside the refused transaction only, so it rolls back and no other test sees it.
+  it('keeps the last admin an admin, for the owner too', async () => {
+    const owner = await (await person('owner')).as();
+    const adm = await admin();
+    expect(await outcome(run(owner, async (ctx) => {
+      await platformTx(ctx).update(users).set({ status: 'disabled' }).where(and(eq(users.role, 'admin'), ne(users.id, adm.id)));
+      return changeUserRole(ctx, { id: adm.id, role: 'counter', reason });
+    }))).toBe('last_admin');
+  });
+
+  it('lets no custom role, even with every key the owner holds, give or act on the owner or admin roles', async () => {
+    const keys = (await asAdmin<{ permission: string }>("select permission from radcore.role_grants where role = 'owner'"))
+      .map((r) => r.permission);
+    const mimic = await (await person(await role(keys))).as();
+    const [owner, adm, plain] = [await person('owner'), await admin(), await person(await role(['session:read']))];
+    const results = [
+      await outcome(run(mimic, (ctx) => changeUserRole(ctx, { id: plain.id, role: 'owner', reason }))),
+      await outcome(run(mimic, (ctx) => changeUserRole(ctx, { id: plain.id, role: 'admin', reason }))),
+      await outcome(run(mimic, (ctx) => deactivatePerson(ctx, { id: owner.id, reason }))),
+      await outcome(run(mimic, (ctx) => deactivatePerson(ctx, { id: adm.id, reason }))),
+    ];
+    expect(results).toEqual(['role_not_grantable', 'role_not_grantable', 'role_not_grantable', 'role_not_grantable']);
   });
 
   it('lets two admins deactivating each other at once take turns: the second is no longer signed in', async () => {

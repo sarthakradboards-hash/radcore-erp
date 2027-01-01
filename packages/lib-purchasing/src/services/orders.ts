@@ -311,12 +311,12 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updatePu
   const amounts = await amountsOf(ctx, supplier, o.businessDate, lines);
   const now = dec(o.total ?? '0');
   const next = dec(amounts.totals.total);
-  // A raise commits spend now, so it's the editor's call: it's bounded by whichever is higher, the editor's limit or what
-  // an approval was given for. Past both, it's refused; lowering it, or a change within that, saves. A low-limit editor
+  // A raise commits spend now, so it's the editor's call: it must stay under the editor's limit or within what an approval
+  // was given for. Past both, it's refused; lowering it, or a change within that, saves. A low-limit editor
   // can't raise a manager's PO up to the manager's limit (the architect on RAD-136, 18:05).
   const limit = dec(await orderLimitOf(ctx));
-  const bound = o.approvedTotal === null || limit.gt(dec(o.approvedTotal)) ? limit : dec(o.approvedTotal);
-  if (next.gt(now) && next.gt(bound)) {
+  const approved = o.approvedTotal !== null && next.lte(dec(o.approvedTotal));
+  if (next.gt(now) && !approved && next.gte(limit)) {
     throw new AppError('over_approved', 'This raises the purchase order past what was approved: put the extra goods on a new purchase order',
       [{ path: ['lines'], code: 'over_approved', message: `The total would be ${amounts.totals.total}` }]);
   }
@@ -389,7 +389,7 @@ export async function placeOrder(ctx: Ctx, { id }: In<typeof placePurchaseOrder>
   const lines = await linesOf(ctx, id);
   await checkLines(ctx, lines);
   const amounts = await amountsOf(ctx, supplier, o.businessDate, lines);
-  if (dec(amounts.totals.total).lte(dec(await orderLimitOf(ctx)))) {
+  if (dec(amounts.totals.total).lt(dec(await orderLimitOf(ctx)))) {
     return { status: 'placed', number: await place(ctx, o, false), approvalId: null, versionHash: null };
   }
   const asked = await requestApproval(ctx, orderApproval, id);

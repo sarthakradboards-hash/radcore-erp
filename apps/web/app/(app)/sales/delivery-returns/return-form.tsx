@@ -7,13 +7,13 @@
 import { listDeliveries, getDelivery } from '@radcore/lib-sales/contract';
 import { useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
-import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
+import { TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { ActButton, Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocPicker } from '../picked-field.tsx';
 import { asWritten } from '../../admin/decimal.ts';
-import { RETURN_MESSAGES, usePlaces } from '../deliveries/shared.tsx';
+import { RETURN_MESSAGES, ReturnPlaceField, usePlaces } from '../deliveries/shared.tsx';
 import { batchKey, returnLines, returnSchema, type ReturnInput, type ReturnLineInput, type ReturnValues } from './return-values.ts';
 
 const usePostedDeliveries = (query: string) => useApiSearch(listDeliveries, query, { params: { filter: { status: 'posted' } } });
@@ -129,12 +129,11 @@ function Lines() {
 export function ReturnForm({ labelledBy, initial, submit, onSubmit }: {
   labelledBy: string; initial: ReturnInput; submit: string; onSubmit: (values: ReturnValues) => Promise<unknown>;
 }) {
-  // Rejects too, so a damaged one needn't go back where it sells.
-  const places = usePlaces(initial.locationId, 'rejected');
-  if (!places.ready) return <p>{t('loading')}</p>;
+  const places = usePlaces(initial.locationId);
+  if (!places.settled) return <p>{t('loading')}</p>;
   return (
     <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={RETURN_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
-      <SelectField name="locationId" label={t('sales.return.form.place')} placeholder={t('sales.return.form.place.none')} options={places.options} />
+      <ReturnPlaceField current={initial.locationId} label={t('sales.return.form.place')} placeholder={t('sales.return.form.place.none')} />
       <TextField name="businessDate" label={t('sales.date')} type="date" />
       <TextAreaField name="notes" label={t('sales.notes')} />
       <Lines />

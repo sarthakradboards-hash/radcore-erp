@@ -29,6 +29,9 @@ export const COST_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.
   // Stock at cost: a movement's value and its per-unit rate (ADR-006 §4).
   stock_movements: Object.freeze(['value', 'rate']),
   // What a delivery line went out at, and a return line's share of it (RAD-112, ADR-006 §4).
+  // A serialised unit's own cost, and what it moved at (D-105).
+  units: Object.freeze(['cost']),
+  unit_events: Object.freeze(['value']),
   delivery_lines: Object.freeze(['value']),
   delivery_return_lines: Object.freeze(['value']),
   // The goods' cost an invoice line moves from GDNI to COGS (RAD-113, ADR-006 §6).

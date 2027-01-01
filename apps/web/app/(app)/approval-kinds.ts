@@ -5,7 +5,7 @@ import { bankApproval, monthApproval, salaryApproval } from '@radcore/lib-payrol
 import type { approvalContracts } from '@radcore/lib-platform/contract';
 import { purchaseBillApproval, purchaseOrderApproval } from '@radcore/lib-purchasing/contract';
 import { creditNoteApproval, deliveryOverrideApproval, invoiceOverrideApproval, orderOverrideApproval, priceListApproval } from '@radcore/lib-sales/contract';
-import { openingBalancesApproval, stockAdjustmentApproval, stockCountApproval, stockTransferApproval } from '@radcore/lib-stock/contract';
+import { openingBalancesApproval, stockAdjustmentApproval, stockCountApproval } from '@radcore/lib-stock/contract';
 
 export type ApprovalKind = {
   key: string; perm: string; also?: string;
@@ -21,7 +21,6 @@ export const APPROVAL_KINDS: readonly ApprovalKind[] = [
   { key: 'creditNote', perm: 'credit_notes:approve', approval: creditNoteApproval, href: '/sales/approvals' },
   { key: 'purchaseOrder', perm: 'purchasing:approve', approval: purchaseOrderApproval, href: '/purchases/approvals' },
   { key: 'purchaseBill', perm: 'bills:approve', approval: purchaseBillApproval, href: '/purchases/bills/approvals' },
-  { key: 'stockTransfer', perm: 'stock:approve', approval: stockTransferApproval, href: '/stock/approvals' },
   { key: 'stockCount', perm: 'stock:approve', approval: stockCountApproval, href: '/stock/approvals' },
   { key: 'stockAdjustment', perm: 'stock:approve', approval: stockAdjustmentApproval, href: '/stock/approvals' },
   { key: 'expenseCash', perm: 'payments:approve', also: 'expenses:read', approval: expenseCashApproval, href: '/accounts/expenses/approvals' },
@@ -29,8 +28,8 @@ export const APPROVAL_KINDS: readonly ApprovalKind[] = [
   { key: 'periodUnlock', perm: 'books:unlock', approval: periodUnlockApproval, href: '/accounts/period/approvals' },
   { key: 'filingUndo', perm: 'books:unlock', approval: filingUndoApproval, href: '/accounts/gst/filings/approvals' },
   { key: 'priceList', perm: 'prices:approve', approval: priceListApproval, href: '/admin/price-approvals' },
-  { key: 'salaryChange', perm: 'pay:write', approval: salaryApproval, href: '/hr/pay-approvals' },
-  { key: 'bankChange', perm: 'pay:write', approval: bankApproval, href: '/hr/pay-approvals' },
+  { key: 'salaryChange', perm: 'payroll:approve', also: 'pay:read', approval: salaryApproval, href: '/hr/pay-approvals' },
+  { key: 'bankChange', perm: 'payroll:approve', also: 'pay:read', approval: bankApproval, href: '/hr/pay-approvals' },
   { key: 'payrollMonth', perm: 'payroll:approve', also: 'pay:read', approval: monthApproval, href: '/hr/pay-approvals' },
   { key: 'openingBalances', perm: 'migration:approve', also: 'reports:read', approval: openingBalancesApproval,
     href: '/accounts/vyapar/opening', record: (id) => `/accounts/vyapar/opening/${id}` },

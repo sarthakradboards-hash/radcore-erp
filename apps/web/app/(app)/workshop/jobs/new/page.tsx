@@ -4,7 +4,6 @@
 // beyond that is the intake's own: the issue, the warranty (worked out from the serial as it is typed), photos and both
 // signatures. The server holds every rule; saving numbers the job and opens it.
 import { findParties } from '@radcore/lib-accounts/contract';
-import { listItems } from '@radcore/lib-stock/contract';
 import { ITEMS_LEFT, WARRANTIES, findJobDevice, listJobModels, takeInJob } from '@radcore/lib-service/contract';
 import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useEffect, useState } from 'react';
@@ -17,12 +16,13 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { ApiError, callContract } from '../../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery, useApiSearch } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
-import { customerMasters, itemMasters } from '../../../masters-create.tsx';
+import { customerMasters } from '../../../masters-create.tsx';
 import { PickedField } from '../../../sales/picked-field.tsx';
+import { Rider } from '../../../stock/units/[id]/rider.tsx';
 import { PhotoPicker, SignaturePad } from '../../intake/uploads.tsx';
 import { MayNotSave } from '../../../may-save.tsx';
 
-const MESSAGES = Object.fromEntries(['warranty_override', 'not_a_model', 'type_from_model', 'company_profile_incomplete', 'not_ready', 'upload_refused', 'wrong_file_kind',
+const MESSAGES = Object.fromEntries(['warranty_override', 'rider_needed', 'not_a_model', 'type_from_model', 'company_profile_incomplete', 'not_ready', 'upload_refused', 'wrong_file_kind',
   'too_many_files'].map((code) => [code, t(`jobs.err.${code}` as MessageKey)]));
 const sign = z.string().min(1, t('jobs.intake.sign.needed'));
 const schema = z.object({
@@ -36,15 +36,28 @@ const BLANK: z.input<typeof schema> = { partyId: '', itemId: '', productTypeId: 
 const orNull = (s: string) => (s === '' ? null : s);
 
 const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
-const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
+/** Only the models the workshop services (the server refuses any other), matched by name or SKU. */
+function useModels(query: string) {
+  const q = useApiQuery(listJobModels, {});
+  const wanted = query.trim().toLowerCase();
+  const items = (q.data?.items ?? []).filter((m) => `${m.name} ${m.sku}`.toLowerCase().includes(wanted))
+    .map((m) => ({ id: m.itemId, name: m.name, sku: m.sku }));
+  return { items, isFetching: q.isFetching, error: q.error };
+}
 
 /** The unit's details: its product type when its model has none, and the warranty its serial and model give, set as they are typed. */
 function Unit() {
   const { control, setValue } = useFormContext<z.input<typeof schema>>();
   const [itemId, serialNo, warranty] = useWatch({ control, name: ['itemId', 'serialNo', 'warranty'] });
   const models = useApiQuery(listJobModels, {});
-  const typeKnown = itemId === '' || models.data === undefined || models.data.items.find((m) => m.itemId === itemId)?.productTypeId != null;
+  const fromModel = models.data?.items.find((m) => m.itemId === itemId)?.productTypeId ?? null;
+  // A model's own type is not the desk's to choose: the server refuses one sent beside it.
+  useEffect(() => { if (fromModel !== null) setValue('productTypeId', ''); }, [fromModel, setValue]);
   const [worked, setWorked] = useState<string | null>(null);
+  // The unit whose rider is asked for, and the serial and model it was looked up by: changed since, it's not shown.
+  const [riderFor, setRiderFor] = useState<{ id: string; key: string } | null>(null);
+  const asking = riderFor !== null && riderFor.key === `${serialNo}|${itemId}` ? riderFor.id : null;
+  const [recorded, setRecorded] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
   // Only the latest lookup's answer is applied; a slow earlier one must not overwrite it.
   useEffect(() => {
@@ -55,23 +68,37 @@ function Unit() {
         if (!latest) return;
         setProblem(null);
         setWorked(d.warranty);
+        setRiderFor(d.riderNeeded && d.unitId !== null ? { id: d.unitId, key: `${serialNo}|${itemId}` } : null);
         setValue('warranty', d.warranty);
-        later(t(`jobs.warranty.${d.warranty}` as MessageKey));
       }, (e: unknown) => { if (latest) setProblem(e instanceof ApiError ? e.envelope.message : t('jobs.err.offline')); });
     }, 500);
     return () => { latest = false; clearTimeout(wait); };
-  }, [itemId, serialNo, setValue]);
+  }, [itemId, serialNo, setValue, recorded]);
   return (
     <>
-      {typeKnown ? null : (
+      {/* In its place from the start, so choosing a model moves nothing. */}
+      {fromModel === null ? (
         <SelectField name="productTypeId" label={t('jobs.intake.productType')} placeholder={t('jobs.intake.productType.pick')}
           options={(models.data?.types ?? []).map((x) => ({ value: x.id, label: x.name }))} />
+      ) : (
+        <div className="kit-field">
+          <label htmlFor="unit-type">{t('jobs.intake.productType')}</label>
+          <input id="unit-type" type="text" readOnly value={models.data?.types.find((x) => x.id === fromModel)?.name ?? ''} />
+        </div>
       )}
       <TextField name="serialNo" label={t('jobs.intake.serial')} autoComplete="off" />
       {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
+      {asking === null ? null : (
+        <>
+          <p role="status">{t('jobs.intake.riderNeeded')}</p>
+          <Rider key={asking} id={asking} forSerial={serialNo} franchise rider={null} onSaved={() => setRecorded((n) => n + 1)} />
+        </>
+      )}
       <TextField name="colour" label={t('jobs.intake.colour')} autoComplete="off" />
       <RadioField name="warranty" label={t('jobs.intake.warranty')} options={WARRANTIES.map((v) => ({ value: v, label: t(`jobs.warranty.${v}` as MessageKey) }))} />
-      {worked === null || worked === warranty ? null : (
+      {/* Said, not shown: the choice changes under a screen reader's user, and a toast is in the way. */}
+      <p role="status" className="visually-hidden">{worked === null || asking !== null ? '' : t(`jobs.warranty.${worked}` as MessageKey)}</p>
+      {worked === null || (worked === warranty && asking === null) ? null : (
         <TextField name="warrantyReason" label={t('jobs.intake.warrantyReason')} hint={t('jobs.intake.warrantyReason.hint')} autoComplete="off" />
       )}
     </>
@@ -98,14 +125,14 @@ export default function NewJobPage() {
         }}>
         <PickedField name="partyId" label={t('jobs.new.party')} hint={t('jobs.new.party.hint')} initial={null} useSearch={useParties}
           optionLabel={(p) => p.name} masters={customerMasters} />
-        <PickedField name="itemId" label={t('jobs.new.unit')} hint={t('jobs.new.unit.hint')} initial={null} useSearch={useItems}
-          optionLabel={(i) => i.name} optionDetail={(i) => i.sku} masters={itemMasters} />
+        <PickedField name="itemId" label={t('jobs.new.unit')} hint={t('jobs.new.unit.hint')} initial={null} useSearch={useModels}
+          optionLabel={(i) => i.name} optionDetail={(i) => i.sku} />
         <Unit />
         <TextAreaField name="issue" label={t('jobs.intake.issue')} rows={3} />
         <TextAreaField name="note" label={t('jobs.intake.note')} rows={2} />
         <CheckboxesField name="itemsLeft" label={t('jobs.intake.left')} options={ITEMS_LEFT.map((v) => ({ value: v, label: t(`jobs.left.${v}` as MessageKey) }))} />
         <PhotoPicker />
-        <fieldset className="kit-field">
+        <fieldset className="kit-fields">
           <legend>{t('jobs.intake.signatures')}</legend>
           <SignaturePad name="customerSignatureId" label={t('jobs.intake.sign.customer')} />
           <SignaturePad name="receiverSignatureId" label={t('jobs.intake.sign.receiver')} />

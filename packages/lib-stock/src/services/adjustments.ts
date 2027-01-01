@@ -2,7 +2,7 @@
 // reason, goods damaged, lost or found. Nothing changes until someone else approves (stock:approve), and approving posts
 // it. A found serialised unit names its serial, its condition and, where the item keeps one, its chassis number, and is
 // `received` with the adjustment's number as its batch. An adjustment is its maker's (created_by).
-import { stockAdjustmentLines, stockAdjustments, stockTx, units } from '@radcore/db/stock';
+import { stockAdjustmentLines, stockAdjustments, stockTx } from '@radcore/db/stock';
 import { holdPeriod, JOURNAL_SERIES, lockPeriod } from '@radcore/lib-accounts';
 import { dec, type In, type Out, formatDate, quantityString, type UnitCondition } from '@radcore/lib-common';
 import {
@@ -14,7 +14,7 @@ import type {
   requestStockAdjustmentApproval, updateStockAdjustment,
 } from '../contract.ts';
 import { holdStock } from '../engine/stock.ts';
-import { serialKey } from '../engine/units.ts';
+import { chassisKey, otherSpellings, serialKey, spelledOtherwise, unitOwners } from '../engine/units.ts';
 import { batchNumbers, batchOwners, itemFlags, itemLabels } from './items.ts';
 import { batchIdsOf, checkLines, datedPage, newestFirst, picksOf, placeNames, placeOf, shownBatches, skuName, stockFilter } from './moves-lines.ts';
 import { expectedValues, postDifferences, undoMoves } from './moves-post.ts';
@@ -42,6 +42,9 @@ async function checkAdjustment(ctx: Ctx, input: Pick<AdjustmentIn, 'locationId' 
   const flags = await itemFlags(ctx, itemIds);
   const batchIds = input.lines.flatMap((l) => l.batches.flatMap((b) => (b.batchId === null ? [] : [b.batchId])));
   const known = await batchOwners(ctx, batchIds);
+  const found = input.lines.flatMap((l) => (l.direction === 'in' ? l.serials.map((s) => ({ itemId: l.itemId, serialNo: s.serialNo })) : []));
+  if (new Set(found.map((f) => `${f.itemId} ${chassisKey(f.serialNo)}`)).size !== found.length) throw refuse('serial_twice', 'A serial is named once', ['lines']);
+  const spelled = await otherSpellings(ctx, found);
   for (const [n, l] of input.lines.entries()) {
     for (const [b, batch] of l.batches.entries()) {
       if (batch.batchId !== null && known.get(batch.batchId)?.itemId !== l.itemId) throw refuse('unknown_batch', 'That batch isn’t this item’s', ['lines', n, 'batches', b, 'batchId']);
@@ -70,9 +73,14 @@ async function checkAdjustment(ctx: Ctx, input: Pick<AdjustmentIn, 'locationId' 
       }
     }
     if (l.direction === 'in' && keys.length > 0) {
-      const held = await stockTx(ctx).select({ key: units.serialKey }).from(units)
-        .where(and(eq(units.itemId, l.itemId), inArray(units.serialKey, keys), eq(units.ownership, 'ours')));
-      if (held.length > 0) throw refuse('serial_elsewhere', 'The books already hold this serial: move it, don’t find it', ['lines', n, 'serials']);
+      const held = await unitOwners(ctx, l.itemId, l.serials.map((s) => s.serialNo));
+      if ([...held.values()].includes('ours')) throw refuse('serial_elsewhere', 'The books already hold this serial: move it, don’t find it', ['lines', n, 'serials']);
+      // A sold unit comes back on a return or a credit note; the database would refuse it here, unworded.
+      if ([...held.values()].includes('customer')) throw refuse('serial_sold', 'This serial was sold to a customer: take it back on a return', ['lines', n, 'serials']);
+      for (const [s, serial] of l.serials.entries()) {
+        const as = spelled(l.itemId, serial.serialNo);
+        if (as !== undefined) throw refuse('serial_written_differently', spelledOtherwise(as), ['lines', n, 'serials', s, 'serialNo']);
+      }
     }
   }
 }
@@ -218,7 +226,7 @@ export async function getAdjustmentById(ctx: Ctx, { id }: In<typeof getStockAdju
   const batchNos = await batchNumbers(ctx, lines.flatMap((l) => batchIdsOf(l.line.batches)));
   const pending = a.status === 'draft' && (await awaitingApproval(ctx, adjustmentApprovalSpec, [id])).has(id);
   const expected = a.status === 'draft' ? await expectedValues(ctx, a.locationId, lines.map((l) => ({ itemId: l.line.itemId,
-    qty: l.line.direction === 'out' ? `-${l.line.qty}` : l.line.qty, units: l.line.direction === 'in' && l.line.serials.length > 0 }))) : null;
+    qty: l.line.direction === 'out' ? `-${l.line.qty}` : l.line.qty, serials: l.line.serials.map((s) => s.serialNo) }))) : null;
   return { id: a.id, number: a.number, locationId: a.locationId, locationName: names.get(a.locationId) ?? '', businessDate: a.businessDate,
     status: a.status as Status, reason: a.reason, approval: a.status === 'draft' ? (pending ? 'pending' : 'none') : 'approved',
     lines: lines.map((l) => ({ id: l.row.id, lineNo: l.row.lineNo, itemId: l.line.itemId, ...skuName(labels, l.line.itemId),

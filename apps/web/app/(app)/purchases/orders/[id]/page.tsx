@@ -19,6 +19,7 @@ import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { asWritten } from '../../../admin/decimal.ts';
@@ -46,6 +47,7 @@ export default function PurchaseOrderPage() {
   // What a step answered (status and number): until a read shows it, the page says it, and a failed refresh brings no step back.
   const [took, setTook] = useState<{ from: string; status: (typeof PURCHASE_ORDER_STATUSES)[number]; number: string | null; awaiting: boolean } | null>(null);
   const read = q.data;
+  useCrumb(read === undefined ? null : read.number ?? t('sales.draft'));
   const receipts = useApiList(listGoodsReceipts, { filter: { orderId: id } });
   const bills = useApiList(listPurchaseBills, { filter: { orderId: id } });
 
@@ -73,10 +75,10 @@ export default function PurchaseOrderPage() {
       <FormView
         actions={(
           <>
-            {bill !== null && !receiving ? <Link className="kit-button kit-button-primary" href={bill}>{t('purchases.order.createBill')}</Link> : null}
             {mayWrite && editable && !held && sees && po.status === 'draft' ? <Link className="kit-button" href={`/purchases/orders/${id}/edit`}>{t('purchases.edit')}</Link> : null}
             {held ? <Stale refetch={q.refetch} /> : null}
             {po.status === 'draft' || !sees ? null : <PrintButtons contract={printPurchaseOrder} id={id} />}
+            {bill !== null && !receiving ? <Link className="kit-button kit-button-primary" href={bill}>{t('purchases.order.createBill')}</Link> : null}
             {receiving
               ? <Link className="kit-button kit-button-primary" href={`/purchases/receipts/new?orderId=${id}`}>{t('purchases.order.receive')}</Link> : null}
             {mayWrite && editable && !held && po.status === 'draft' && !po.awaitingApproval && sees

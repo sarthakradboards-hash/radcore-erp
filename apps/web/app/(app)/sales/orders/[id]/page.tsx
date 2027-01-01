@@ -75,7 +75,6 @@ export default function OrderPage() {
   const linked = [
     ...(order.quoteId === null ? [] : [{ label: t('sales.order.quote'), href: `/sales/quotes/${order.quoteId}` }]),
     ...live.map((d) => ({ label: d.number === null ? t('sales.order.delivery.draft') : t('sales.order.delivery.of', { number: d.number }), href: `/sales/deliveries/${d.id}` })),
-    ...(start ? [{ label: t('sales.order.delivery'), href: `/sales/deliveries/new?orderId=${id}` }] : []),
     ...(billed === 0 ? [] : [{ label: t('sales.order.invoices', { count: `${billed}${invoices.hasNextPage ? '+' : ''}` }), href: `/sales/invoices?orderId=${id}` }]),
   ];
   return (
@@ -92,8 +91,11 @@ export default function OrderPage() {
             {mayWrite && (order.status === 'confirmed' || (order.status === 'draft' && !order.fromJob)) ? (
               <Link className="kit-button" href={`/sales/orders/${id}/edit`}>{t('sales.edit')}</Link>
             ) : null}
-            {mayWrite && order.status === 'draft' && !order.fromJob
+            {mayWrite && order.status === 'draft' && !order.fromJob && order.override !== 'pending'
               ? <button type="button" className="kit-button kit-button-primary" onClick={open('confirm')}>{t('sales.order.confirm')}</button> : null}
+            {start ? (
+              <Link className={progress.invoice === 'to_invoice' ? 'kit-button' : 'kit-button kit-button-primary'} href={`/sales/deliveries/new?orderId=${id}`}>{t('sales.order.delivery')}</Link>
+            ) : null}
             {sold && permissions.includes('invoices:write') ? (
               <CreateInvoice partyId={order.partyId} texts={order.texts} deliveryIds={live.filter((d) => d.status === 'posted').map((d) => d.id)} />
             ) : null}
@@ -112,6 +114,9 @@ export default function OrderPage() {
         fields={(
           <>
           {order.fromJob ? <p className="admin-notice">{t('sales.order.fromJob')}</p> : null}
+          {order.status === 'draft' && order.override !== 'none' ? (
+            <p className="admin-notice">{t(order.override === 'pending' ? 'sales.order.override.pending' : 'sales.order.override.approved')}</p>
+          ) : null}
           <dl className="admin-facts" aria-label={t('sales.facts')}>
             <dt>{t('sales.party')}</dt><dd>{order.partyName}</dd>
             <dt>{t('sales.date')}</dt><dd>{formatDate(order.businessDate)}</dd>
@@ -131,9 +136,6 @@ export default function OrderPage() {
           <>
             <LinesTable number={order.number} lines={order.lines} texts={order.texts} status={order.status} />
             <AmountsSummary number={order.number} amounts={order.amounts} />
-            {order.status === 'draft' && order.override !== 'none' ? (
-              <p className="admin-notice">{t(order.override === 'pending' ? 'sales.order.override.pending' : 'sales.order.override.approved')}</p>
-            ) : null}
           </>
         ) }]} />
 

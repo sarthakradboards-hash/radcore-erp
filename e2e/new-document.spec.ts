@@ -11,7 +11,7 @@ test.use({ storageState: stateFor('admin') });
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 // Read through the contract, so a made-up item can't lack a field the pages read.
 const ITEMS = listItems.output.parse({ next: null, items: Array.from({ length: 12 }, (_, n) => ({ id: id(n + 1), name: `Made-up battery ${n + 1}`, sku: `MADE-UP-${n + 1}`,
-  categoryId: id(900), hsn: '85076000', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, active: true, purchasePrice: null, pictures: [] })) }).items;
+  categoryId: id(900), hsn: '85076000', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, active: true, purchasePrice: null, weightKg: null, pictures: [] })) }).items;
 
 test.beforeEach(async ({ page }) => {
   await page.route(/\/api\/(items(\/[^/?]+)?)(\?|$)/, (route) => {
@@ -30,10 +30,13 @@ test('the item list lies over the page, on the screen and clear of the Save bar'
     const below = page.getByRole('button', { name: 'Add a note' });
     await box.focus();
     const before = await below.evaluate((e) => (e as HTMLElement).offsetTop);
-    await box.pressSequentially('made');
     const list = page.getByRole('listbox').filter({ visible: true });
     const over = page.locator('.kit-picker-pop').filter({ visible: true }); // it scrolls; the listbox inside is as tall as its rows
-    await expect(list.getByRole('option', { name: /^Made-up/ })).toHaveCount(12);
+    // Text typed before the page is ready is lost, so type until the list answers.
+    await expect(async () => {
+      await box.fill('made');
+      await expect(list.getByRole('option', { name: /^Made-up/ })).toHaveCount(12, { timeout: 2000 });
+    }).toPass();
     expect(await below.evaluate((e) => (e as HTMLElement).offsetTop), `${width}: nothing below moves`).toBe(before);
     const [l, b, s] = [(await over.boundingBox())!, (await box.boundingBox())!, (await save.boundingBox())!];
     expect(l.x, `${width}`).toBeGreaterThanOrEqual(0);

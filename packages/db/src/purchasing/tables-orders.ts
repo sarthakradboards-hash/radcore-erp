@@ -74,7 +74,7 @@ export const purchaseOrderLines = radcoreTable('purchase_order_lines', {
 ]);
 
 /** A role's PO limit (ADR-008 §5): the most a PO's total with GST may be to place it without approval. No row:
- * purchasing.order_limit_default (0, so every PO is approved: Sarthak, 22 Nov). */
+ * purchasing.order_limit_default (5,000.00: Sarthak, 1 Jan). */
 export const purchaseOrderLimits = radcoreTable('purchase_order_limits', {
   role: text().primaryKey().references(() => roles.key, { onDelete: 'cascade' }),
   maxTotal: money().notNull(),

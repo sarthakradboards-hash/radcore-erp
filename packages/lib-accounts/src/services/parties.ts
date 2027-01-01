@@ -3,11 +3,11 @@
 // stored values. A phone is kept as E.164 and an email in lower case, so a party is found the same way however it was
 // typed. Every write is audited by the table's trigger, with the personal columns redacted.
 import { accountsTx, after, escapeLike, parties, searchWords } from '@radcore/db/accounts';
-import { normaliseEmail, normalisePhone, type In, type Out } from '@radcore/lib-common';
+import { normaliseEmail, normalisePhone, sightOf, type In, type Out } from '@radcore/lib-common';
 import { AppError, cursorOf, found, insertOne, pageRows, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, ilike, inArray, isNull, ne, not, or } from 'drizzle-orm';
 import { z } from 'zod';
-import { BUYS_FROM_KINDS, PARTY_KINDS, partyTaxIssues, SELLS_TO_KINDS, type createParty, type getParty, type findParties, type setPartyCredit, type updateParty } from '../contract.ts';
+import { BUYS_FROM_KINDS, CONTACT_KEYS, PARTY_KINDS, partyTaxIssues, SELLS_TO_KINDS, type createParty, type getParty, type findParties, type setPartyCredit, type updateParty } from '../contract.ts';
 import { companyForInvoice } from './company.ts';
 import { setPartyManager } from './party-managers.ts';
 
@@ -52,7 +52,7 @@ const gstinOnce = <T>(write: Promise<T>): Promise<T> => write.catch((e: unknown)
 
 /** What a search finds, the likeliest first, so Enter in a picker takes the right one (RAD-278 D-049): the name or GSTIN typed
  * exactly, then names that start with it, then the rest. */
-function searchTiers(search: string | undefined) {
+export function searchTiers(search: string | undefined) {
   const text = (search ?? '').trim();
   if (text === '') return [undefined];
   const gstin = text.toUpperCase();
@@ -68,9 +68,13 @@ export async function listPartiesPage(ctx: Ctx, input: In<typeof findParties>): 
   const key = cursorOf(z.object({ tier: z.number().int().min(0).max(2).default(0), name: z.string().max(200), id: z.uuid() }), input.after);
   const { search, kind, active, sellsTo, buysFrom, phone } = input.filter;
   // A phone is pii(): someone who sees it masked can't find people by it (RAD-103).
-  if (phone !== undefined && !ctx.shows('whole', 'parties:contact')) {
+  const customers = ctx.shows('whole', 'parties:contact'), suppliers = ctx.shows('whole', 'suppliers:contact');
+  if (phone !== undefined && !customers && !suppliers) {
     throw new AppError('forbidden', 'You can’t find a party by phone number. Ask an admin if you need to.');
   }
+  // Only among the parties whose phones they see (D-110).
+  const seen = phone === undefined || (customers && suppliers) ? undefined
+    : or(...(customers ? SELLS_TO_KINDS : BUYS_FROM_KINDS).map((k) => eq(parties[k], true)));
   const byPhone = phone === undefined ? undefined : normalisePhone(phone) ?? null;
   // A phone that isn't one matches no party.
   if (byPhone === null) return { items: [], next: null };
@@ -80,7 +84,7 @@ export async function listPartiesPage(ctx: Ctx, input: In<typeof findParties>): 
     kind === undefined ? undefined : eq(parties[kind], true),
     // A system party (the Counter customer) isn't one to pick: quotes and orders refuse it, the quick bill names it
     // itself (auditor-2 on #311 and #304).
-    byPhone === undefined ? undefined : eq(parties.phone, byPhone),
+    byPhone === undefined ? undefined : eq(parties.phone, byPhone), seen,
     sellsTo === undefined ? undefined : and(or(...SELLS_TO_KINDS.map((k) => eq(parties[k], true))), isNull(parties.systemKey)),
     buysFrom === undefined ? undefined : and(or(...BUYS_FROM_KINDS.map((k) => eq(parties[k], true))), isNull(parties.systemKey)),
     active === undefined ? undefined : eq(parties.active, active),
@@ -196,6 +200,16 @@ export async function changeParty(ctx: Ctx, { id, ...change }: In<typeof updateP
   if (now.systemKey !== null) throw systemParty();
   // Unticking overseas takes its country and currency with it.
   if (change.overseas === false) Object.assign(change, { country: null, currency: null });
+  // A change of types never opens contacts to the person making it (D-110): the row is locked, so its types hold.
+  if (change.kinds !== undefined) {
+    // Decided by the person's keys alone: ctx.shows also says no to a request with no Sec-Fetch-Site, which would let the save through.
+    const shows = sightOf(ctx.principal.permissions);
+    const sees = (kinds: typeof change.kinds & {}) => shows('whole', kinds.map((k) => CONTACT_KEYS[k]));
+    if (!sees(answer(now).kinds) && sees(change.kinds)) {
+      const message = 'You can’t see this party’s contact details, so you can’t add this type. Ask someone who can see them. Don’t add the party a second time.';
+      throw new AppError('contacts_hidden', message, [{ path: ['kinds'], code: 'contacts_hidden', message }]);
+    }
+  }
   const issues = partyTaxIssues({ gstin: change.gstin === undefined ? now.gstin : change.gstin, pan: change.pan === undefined ? now.pan : change.pan,
     stateCode: change.stateCode ?? now.stateCode, composition: change.composition ?? now.composition, overseas: change.overseas ?? now.overseas,
     kinds: change.kinds ?? answer(now).kinds,
@@ -233,6 +247,12 @@ export async function setCreditTerms(ctx: Ctx, { id, creditDays, creditLimit, ac
 export async function holdParty(ctx: Ctx, partyId: string): Promise<void> {
   await found(accountsTx(ctx).select({ id: parties.id }).from(parties).where(eq(parties.id, partyId)).limit(1).for('no key update'),
     'There is no such party');
+}
+
+/** Whether the party is a franchisee, as it stands today (D-054). */
+export async function isFranchisee(ctx: Ctx, id: string): Promise<boolean> {
+  const [row] = await accountsTx(ctx).select({ franchisee: parties.franchisee }).from(parties).where(eq(parties.id, id));
+  return row?.franchisee === true;
 }
 
 /** The names of these parties, by id, for another library's screen (a batch's supplier on lib-stock's on-hand read).

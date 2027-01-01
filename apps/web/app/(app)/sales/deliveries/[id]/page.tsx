@@ -17,17 +17,21 @@ import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
+import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
-import { t } from '../../../../../lib/i18n/index.ts';
+import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
+import { Balance } from '../../quick-bill/balance.tsx';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { SALES_MESSAGES } from '../../shared.tsx';
 import { deliverySteps } from '../../status.ts';
+import { CreateInvoice } from '../../orders/create-invoice.tsx';
 import { CourierSection } from '../courier.tsx';
 import { DELIVERY_CANCEL_MESSAGES, DELIVERY_MESSAGES, DocumentLines, PlaceName } from '../shared.tsx';
 import { PrintButtons } from '../../print-buttons.tsx';
 import { ShipFact } from '../../ship-to.tsx';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelDelivery.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
@@ -51,6 +55,10 @@ export default function DeliveryPage() {
   const remove = useApiMutation(deleteDelivery, { invalidates: [listDeliveries] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const delivery = q.data;
+  useCrumb(delivery === undefined ? null : delivery.number ?? t('sales.draft'));
+  // A new invoice carries the order's sections and notes, so the button waits for the order.
+  const order = useApiQuery(getOrder, { id: delivery?.orderId ?? id },
+    { enabled: delivery?.status === 'posted' && permissions.includes('invoices:write') && permissions.includes('sales:read') });
 
   if (q.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (delivery === undefined) return <p>{t('loading')}</p>;
@@ -60,47 +68,66 @@ export default function DeliveryPage() {
 
   return (
     <>
-      <h1>{delivery.number === null ? t('sales.delivery.title.draft') : t('sales.delivery.title', { number: delivery.number })}</h1>
-      <StatusBar label={t('sales.status.step')} steps={deliverySteps(delivery.status)} current={delivery.status} />
-      <RelatedRecords label={t('sales.related')} links={[
-        { label: t('sales.delivery.order'), href: `/sales/orders/${delivery.orderId}` },
-        // A cancelled invoice stays linked, marked, so it isn't taken for the one that billed the delivery again.
-        ...billed.items.map((i) => ({ label: t(i.status === 'cancelled' ? 'sales.delivery.related.invoice.cancelled' : 'sales.delivery.related.invoice',
-          { number: i.number ?? t('sales.draft') }), href: `/sales/invoices/${i.id}` })),
-        ...taken.map((r) => ({ label: `${t('sales.delivery.returns')}: ${r.number ?? t('sales.draft')}`, href: `/sales/delivery-returns/${r.id}` })),
-      ]} />
-      <CountCards label={t('sales.counts')} cards={[
-        { label: t('sales.count.lines'), value: String(delivery.lines.length) },
-        ...Object.entries(counts.data?.byStatus ?? {}).filter(([, n]) => n > 0)
-          .map(([status, n]) => ({ label: `${t('sales.delivery.returns.count')}: ${t(`sales.return.status.${status as 'draft'}`)}`, value: String(n) })),
-      ]} />
-      <dl className="admin-facts" aria-label={t('sales.facts')}>
-        <dt>{t('sales.party')}</dt><dd>{delivery.partyName}</dd>
-        <dt>{t('sales.date')}</dt><dd>{formatDate(delivery.businessDate)}</dd>
-        <dt>{t('sales.delivery.place')}</dt><dd><PlaceName id={delivery.locationId} /></dd>
-        <ShipFact shipTo={delivery.shipTo} />
-        <dt>{t('sales.notes')}</dt><dd>{delivery.notes ?? t('sales.noNotes')}</dd>
-        {delivery.approvedBy === null ? null : <><dt>{t('sales.approvedBy')}</dt><dd><Link href={`/sales/orders/${delivery.approvedBy.id}`}>{delivery.approvedBy.number}</Link></dd></>}
-      </dl>
-      <DocumentLines caption={delivery.number === null ? t('sales.lines') : t('sales.lines.of', { number: delivery.number })} lines={delivery.lines} />
-      <CourierSection id={id} number={delivery.number} courier={delivery.courier} status={delivery.status} mayWrite={mayWrite} />
-      <div className="kit-actions">
-        {delivery.status !== 'draft' ? <PrintButtons contract={printChallan} id={id} /> : null}
-        {mayWrite && delivery.status === 'draft' ? (
+      <FormView
+        actions={(
           <>
-            <Link className="kit-button" href={`/sales/deliveries/${id}/edit`}>{t('sales.delivery.edit')}</Link>
-            <button type="button" className="kit-button kit-button-primary" onClick={open('post')}>{t('sales.delivery.post')}</button>
-            <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
+            {delivery.status !== 'draft' ? <PrintButtons contract={printChallan} id={id} /> : null}
+            {mayWrite && delivery.status === 'draft' ? (
+              <>
+                <Link className="kit-button" href={`/sales/deliveries/${id}/edit`}>{t('sales.delivery.edit')}</Link>
+                <button type="button" className="kit-button kit-button-primary" onClick={open('post')}>{t('sales.delivery.post')}</button>
+              </>
+            ) : null}
+            {order.data === undefined || delivery.status !== 'posted' ? null
+              : <CreateInvoice partyId={delivery.partyId} texts={order.data.texts} deliveryIds={[id]}
+                  note={!delivery.invoiceSameDay ? undefined : delivery.businessDate === indiaDate(new Date()) ? t('sales.delivery.invoiceToday')
+                    : t('sales.delivery.invoiceDated', { date: formatDate(delivery.businessDate) })} />}
           </>
-        ) : null}
-        {mayWrite && delivery.status === 'posted' ? <Link className="kit-button" href={`/sales/delivery-returns/new?deliveryId=${id}`}>{t('sales.delivery.return')}</Link> : null}
-        {mayCancel && delivery.status === 'posted' ? (
-          <button type="button" className="kit-button" onClick={open('cancel')}>{t('sales.delivery.cancel')}</button>
-        ) : null}
-      </div>
+        )}
+        more={[
+          mayWrite && delivery.status === 'draft' ? { label: t('sales.delete'), onSelect: open('delete') } : null,
+          mayWrite && delivery.status === 'posted' ? { label: t('sales.delivery.return'), href: `/sales/delivery-returns/new?deliveryId=${id}` } : null,
+          mayCancel && delivery.status === 'posted' ? { label: t('sales.delivery.cancel'), onSelect: open('cancel') } : null,
+        ].filter((x) => x !== null)}
+        badge={t(`sales.delivery.status.${delivery.status}` as MessageKey)}
+        status={<StatusBar label={t('sales.status.step')} steps={deliverySteps(delivery.status)} current={delivery.status} />}
+        linked={(
+          <>
+            <RelatedRecords label={t('sales.related')} links={[
+              { label: t('sales.delivery.order'), href: `/sales/orders/${delivery.orderId}` },
+              // A cancelled invoice stays linked, marked, so it isn't taken for the one that billed the delivery again.
+              ...billed.items.map((i) => ({ label: t(i.status === 'cancelled' ? 'sales.delivery.related.invoice.cancelled' : 'sales.delivery.related.invoice',
+                { number: i.number ?? t('sales.draft') }), href: `/sales/invoices/${i.id}` })),
+              ...taken.map((r) => ({ label: `${t('sales.delivery.returns')}: ${r.number ?? t('sales.draft')}`, href: `/sales/delivery-returns/${r.id}` })),
+            ]} />
+            <CountCards label={t('sales.counts')} cards={[
+              { label: t('sales.count.lines'), value: String(delivery.lines.length) },
+              ...Object.entries(counts.data?.byStatus ?? {}).filter(([, n]) => n > 0)
+                .map(([status, n]) => ({ label: `${t('sales.delivery.returns.count')}: ${t(`sales.return.status.${status as 'draft'}`)}`, value: String(n) })),
+            ]} />
+          </>
+        )}
+        title={delivery.number === null ? t('sales.delivery.title.draft') : t('sales.delivery.title', { number: delivery.number })}
+        fields={(
+          <dl className="admin-facts" aria-label={t('sales.facts')}>
+            <dt>{t('sales.party')}</dt><dd>{delivery.partyName}</dd>
+            <dt>{t('sales.date')}</dt><dd>{formatDate(delivery.businessDate)}</dd>
+            <dt>{t('sales.delivery.place')}</dt><dd><PlaceName id={delivery.locationId} /></dd>
+            <ShipFact shipTo={delivery.shipTo} />
+            <dt>{t('sales.notes')}</dt><dd>{delivery.notes ?? t('sales.noNotes')}</dd>
+            {delivery.approvedBy === null ? null : <><dt>{t('sales.approvedBy')}</dt><dd><Link href={`/sales/orders/${delivery.approvedBy.id}`}>{delivery.approvedBy.number}</Link></dd></>}
+          </dl>
+        )}
+        tabsLabel={t('sales.lines')}
+        tabs={[{ key: 'lines', label: t('sales.lines'), content: (
+          <>
+            <DocumentLines caption={delivery.number === null ? t('sales.lines') : t('sales.lines.of', { number: delivery.number })} lines={delivery.lines} />
+            <CourierSection id={id} number={delivery.number} courier={delivery.courier} status={delivery.status} mayWrite={mayWrite} />
+          </>
+        ) }]} />
 
       <OverrideConfirm open={dialog === 'post'} onOpenChange={shut} title={t('sales.delivery.post.title')} body={t('sales.delivery.post.body')}
-        action={t('sales.delivery.post')} messages={DELIVERY_MESSAGES} overrideBody={t('sales.delivery.override.body')} overrideAction={t('sales.delivery.override')}
+        action={t('sales.delivery.post')} messages={DELIVERY_MESSAGES} note={<Balance partyId={delivery.partyId} />} overrideBody={t('sales.delivery.override.body')} overrideAction={t('sales.delivery.override')}
         onConfirm={async () => t('sales.delivery.posted', { number: (await post.submit({ id })).number })}
         onAskOverride={async () => { await override.submit({ id }); return t('sales.delivery.overridden'); }} />
 

@@ -15,9 +15,11 @@ import {
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { getSupplierReturn } from '@radcore/lib-purchasing/contract';
 import pg from 'pg';
+import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { renameItem } from './rename-item.ts';
+import { checker } from './second-person.ts';
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
@@ -61,7 +63,8 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
 
   /** F2's start: a serialised scooter ordered 3 at 62,000.00, received with 2 accepted into Stores and S-5 rejected into
    * Rejected; and a second rejects place and another supplier. */
-  async function received() {
+  async function received(o: { chassis?: boolean } = {}) {
+    const plate = (serialNo: string) => (o.chassis === true ? `CH-${serialNo}` : null);
     const staff = await staffWithLimit();
     const serials = ['3', '4', '5'].map((n) => `S-000${n}-${tag()}`) as [string, string, string];
     const made = await run(async (ctx) => {
@@ -74,7 +77,7 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
       const hsn = `8711${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
       await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
       const { id: itemId } = await addItem(ctx, { sku: `R-${tag()}`, name: 'Scooter', categoryId, hsn, unit: 'NOS', barcode: null,
-        serialised: true, hasChassis: false, purchasePrice: unitPriceString().parse('62000') });
+        serialised: true, hasChassis: o.chassis === true, purchasePrice: unitPriceString().parse('62000') });
       const stores = (await addPlace(ctx, { code: `S${tag()}`, name: `Stores ${tag()}`, kind: 'stores' })).id;
       const rejects = (await addPlace(ctx, { code: `R${tag()}`, name: `Rejected ${tag()}`, kind: 'rejected' })).id;
       const { id: poId } = await addOrder(ctx, { supplierId, businessDate: DATE, expectedBy: null, notes: null,
@@ -87,10 +90,10 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
       const { id } = await run((ctx) => addReceipt(ctx, { orderId: made.poId, businessDate: DATE, locationId: made.stores,
         rejectsLocationId: made.rejects, supplierRef: null, notes: null, lines: [{ orderLineId: made.poLineId, received: q(qty) }] }), staff);
       const lineId = (await run((ctx) => getReceiptById(ctx, { id }), staff)).lines[0]?.id ?? '';
-      await run((ctx) => postReceipt(ctx, { id, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q(String(accepted.length)),
+      await run((ctx) => postReceipt(checker(ctx), { id, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q(String(accepted.length)),
         rejected: q(String(rejected.length)) }], rejectReason: rejected.length > 0 ? 'Dented panel' : null,
-        serials: [...accepted.map((s) => ({ serialNo: s, chassisNo: null, batchNo: 'L1', rejected: false })),
-          ...rejected.map((s) => ({ serialNo: s, chassisNo: null, batchNo: 'L1', rejected: true }))] }] }), staff);
+        serials: [...accepted.map((s) => ({ serialNo: s, chassisNo: plate(s), batchNo: 'L1', rejected: false })),
+          ...rejected.map((s) => ({ serialNo: s, chassisNo: plate(s), batchNo: 'L1', rejected: true }))] }] }), staff);
       return { id, lineId };
     };
     const receipt = await receive('3', [serials[0], serials[1]], [serials[2]]);
@@ -143,10 +146,9 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
     expect((await order(at)).status).toBe('closed');
   });
 
-  // The architect on RAD-140 (F4's second variant): Rejected holds A's reject at 62,000.00 and B's at 60,000.00. Each goes
-  // out at the place's average, 61,000.00, while Goods Received Not Billed gets back what each receipt accrued; the
-  // difference goes to Cost of Goods Sold, and nets to nothing once both are back.
-  it('returns rejects of two rates at the place’s average, GRNI at each receipt’s rate, the difference to COGS', async () => {
+  // Rejected holds A's unit at 62,000.00 and B's at 60,000.00. A serialised unit goes out at its own cost (D-105, ADR-006 §4),
+  // not the place's average, so it is what its receipt accrued and nothing is left for Cost of Goods Sold.
+  it('returns rejects of two rates, each at its own cost against GRNI, with nothing to COGS', async () => {
     const at = await received();
     const sB = `S-0008-${tag()}`;
     const b = await run(async (ctx) => {
@@ -157,7 +159,7 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
       const { id } = await addReceipt(ctx, { orderId: poId, businessDate: DATE, locationId: at.stores, rejectsLocationId: at.rejects,
         supplierRef: null, notes: null, lines: [{ orderLineId, received: q('1') }] });
       const lineId = (await getReceiptById(ctx, { id })).lines[0]?.id ?? '';
-      await postReceipt(ctx, { id, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q('0'), rejected: q('1') }], rejectReason: 'Scratched',
+      await postReceipt(checker(ctx), { id, lines: [{ lineId, batches: [{ batchNo: 'L1', accepted: q('0'), rejected: q('1') }], rejectReason: 'Scratched',
         serials: [{ serialNo: sB, chassisNo: null, batchNo: 'L1', rejected: true }] }] });
       return { lineId };
     }, at.staff);
@@ -168,8 +170,8 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
         serials: [sB] }] }), at.staff);
     await run((ctx) => postReturn(ctx, { id: second }), at.staff);
     expect([await entryOf(at, first), await entryOf(at, second)]).toEqual([
-      ['Goods Received Not Billed 62000.00 0.00', 'Stock in Hand 0.00 61000.00', 'Cost of Goods Sold 0.00 1000.00'],
-      ['Goods Received Not Billed 60000.00 0.00', 'Stock in Hand 0.00 61000.00', 'Cost of Goods Sold 1000.00 0.00']]);
+      ['Goods Received Not Billed 62000.00 0.00', 'Stock in Hand 0.00 62000.00'],
+      ['Goods Received Not Billed 60000.00 0.00', 'Stock in Hand 0.00 60000.00']]);
     expect([await onHand(at.itemId, at.rejects), (await run((ctx) => getReturnById(ctx, { id: first }), at.staff)).unbilledValue])
       .toEqual([{ qty: '0', value: '0.00' }, '62000.00']);
   });
@@ -203,6 +205,16 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
       { ownership: 'ours', condition: 'damaged', location_id: at.rejects }, 'closed', '3.000']);
   });
 
+  // The unit comes back with its chassis number: an item with one isn't received without it (RAD-278).
+  it('cancels a return of a unit with a chassis number', async () => {
+    const at = await received({ chassis: true });
+    const { id } = await draft(at);
+    await run((ctx) => postReturn(ctx, { id }), at.staff);
+    await run((ctx) => cancelReturnNow(ctx, { id, businessDate: DATE, reason: 'The supplier refused it' }), at.staff);
+    expect((await pool.query('select ownership, chassis_no from radcore.units where serial_no = $1', [at.serials[2]])).rows)
+      .toEqual([{ ownership: 'ours', chassis_no: `CH-${at.serials[2]}` }]);
+  });
+
   // Once the replacement is in, undoing the return would leave the PO line holding more than it ordered.
   it('refuses to cancel a return once its replacement came in on the PO (replacement_received)', async () => {
     const at = await received();
@@ -224,6 +236,24 @@ describe.skipIf(!url || !superUrl)('supplier returns', { timeout: 30_000 }, () =
     await run((ctx) => postReturn(ctx, { id: again }), at.staff);
     const o = await order(at);
     expect([o.status, o.closedReason]).toEqual(['closed', 'No replacement coming']);
+  });
+
+  // D-036: accepted on arrival, sold, then brought back by the customer into Rejected: it may go back to its supplier, once.
+  it('sends back a unit the customer returned, and not a second time', async () => {
+    const at = await received();
+    const serialNo = at.serials[0];
+    const moved = { itemId: at.itemId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], units: [{ serialNo }] };
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+      outs: [{ ...moved, locationId: at.stores, sourceLineId: randomUUID() }] }), at.staff);
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+      ins: [{ ...moved, locationId: at.rejects, rate: unitPriceString().parse('62000'), unitEvent: 'returned' }] }), at.staff);
+    const send = async () => {
+      const { id } = await draft(at, { serials: [serialNo] });
+      await run((ctx) => postReturn(ctx, { id }), at.staff);
+    };
+    expect(await code(send())).toBe('ok');
+    expect(await unit(serialNo)).toMatchObject({ ownership: 'gone', location_id: null });
+    expect(await code(send())).not.toBe('ok');
   });
 
   // §8: each line is its own receipt line's, its supplier's, from a rejects place, never more than came in on it less what

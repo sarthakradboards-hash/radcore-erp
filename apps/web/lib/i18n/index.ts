@@ -1,6 +1,7 @@
 // Every piece of screen text goes through t() (RC-217). English only for now; Hindi (A-11) adds a second catalogue
 // with the same keys, and the type below makes a missing key a compile error.
 import { admin } from './admin.ts';
+import { agents } from './agents.ts';
 import { integrations } from './integrations.ts';
 import { bank } from './bank.ts';
 import { bookings } from './bookings.ts';
@@ -40,6 +41,7 @@ import { compare } from './compare.ts';
 import { counter } from './counter.ts';
 import { technicians } from './technicians.ts';
 import { hr } from './hr.ts';
+import { hrTimeOff } from './hr-time-off.ts';
 import { hrStatutory } from './hr-statutory.ts';
 import { hrEmployees } from './hr-employees.ts';
 import { whatsapp } from './whatsapp.ts';
@@ -109,7 +111,6 @@ export const core = {
   'home.waiting.creditNote': 'Credit notes to approve',
   'home.waiting.purchaseOrder': 'Purchase orders to approve',
   'home.waiting.purchaseBill': 'Purchase bills to approve',
-  'home.waiting.stockTransfer': 'Stock transfers to approve',
   'home.waiting.stockCount': 'Stock counts to approve',
   'home.waiting.stockAdjustment': 'Stock adjustments to approve',
   'home.waiting.expenseCash': 'Cash expenses to approve',
@@ -146,7 +147,6 @@ export const core = {
   'approvals.section.creditNote': 'Credit notes · {count}',
   'approvals.section.purchaseOrder': 'Purchase orders · {count}',
   'approvals.section.purchaseBill': 'Purchase bills · {count}',
-  'approvals.section.stockTransfer': 'Stock transfers · {count}',
   'approvals.section.stockCount': 'Stock counts · {count}',
   'approvals.section.stockAdjustment': 'Stock adjustments · {count}',
   'approvals.section.expenseCash': 'Cash expenses · {count}',
@@ -167,7 +167,7 @@ export const core = {
   'approvals.why.over_limit': 'Over the credit limit by {amount}',
   'approvals.why.refund': 'Counter refund of {amount}',
   'approvals.why.late': 'Past section 34’s limit',
-  'approvals.fixed.purchaseOrder': 'Above the limit of the person placing it',
+  'approvals.fixed.purchaseOrder': 'At or above the limit of the person placing it',
   'approvals.fixed.purchaseBill': 'Above the price tolerance',
   'approvals.fixed.expenseCash': 'Cash past the day’s limit',
   'approvals.fixed.cashLimit': 'Cash past the day’s limit',
@@ -181,7 +181,6 @@ export const core = {
   'approvals.doc.creditNote': 'Credit note',
   'approvals.doc.purchaseOrder': 'Purchase order',
   'approvals.doc.purchaseBill': 'Purchase bill',
-  'approvals.doc.stockTransfer': 'Stock transfer',
   'approvals.doc.stockCount': 'Stock count',
   'approvals.doc.stockAdjustment': 'Stock adjustment',
   'approvals.doc.expenseCash': 'Cash expense',
@@ -261,7 +260,7 @@ export const core = {
 
 // Spreading lets a later key silently replace an earlier one (TypeScript allows it), so index.test.ts checks that the
 // catalogues share no key: a clash once put the account page's words on the admin Sessions page.
-const en = { ...core, ...admin, ...integrations, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...compare, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...find, ...ops, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...whatsapp, ...workshop, ...technicians, ...tasks, ...jobs, ...service, ...claims, ...counter, ...hr, ...hrStatutory, ...hrEmployees } as const;
+const en = { ...core, ...admin, ...agents, ...integrations, ...masters, ...books, ...bank, ...period, ...transfers, ...tds, ...tdsDeposits, ...vyapar, ...compare, ...expenses, ...expenseEntries, ...expenseForm, ...gst, ...collect, ...payments, ...sales, ...invoices, ...approvals, ...deliveries, ...creditNotes, ...testRides, ...bookings, ...quickBill, ...reports, ...inward, ...crm, ...find, ...ops, ...stock, ...purchases, ...purchaseBills, ...kit, ...dashboard, ...whatsapp, ...workshop, ...technicians, ...tasks, ...jobs, ...service, ...claims, ...counter, ...hr, ...hrTimeOff, ...hrStatutory, ...hrEmployees } as const;
 
 export type MessageKey = keyof typeof en;
 /** A worded status (RAD-208): the catalogue's words for `<prefix>.<status>`, or the code with its underscores read as spaces. */

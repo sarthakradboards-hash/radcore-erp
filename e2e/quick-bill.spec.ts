@@ -407,7 +407,8 @@ test('in WebKit a ticket line’s remove button covers no other control, and a l
   // A box on screen but behind the bar is brought clear when it gets the cursor.
   await rate.evaluate((n) => { (document.activeElement as HTMLElement | null)?.blur(); window.scrollBy(0, n.getBoundingClientRect().bottom - window.innerHeight + 4); });
   await rate.focus();
-  expect(await rate.evaluate((n) => n.getBoundingClientRect().bottom - document.querySelector('.kit-save-bar')!.getBoundingClientRect().top)).toBeLessThanOrEqual(1);
+  // The box is brought clear a frame after it takes the cursor (keepInView), so the measure is polled, here and below.
+  await expect.poll(() => rate.evaluate((n) => n.getBoundingClientRect().bottom - document.querySelector('.kit-save-bar')!.getBoundingClientRect().top)).toBeLessThanOrEqual(1);
   // A box that has the cursor is not left behind the bar at the foot, on a ticket longer than the screen.
   await search(page).fill(`QS-${u}`);
   await search(page).press('Enter');
@@ -417,10 +418,10 @@ test('in WebKit a ticket line’s remove button covers no other control, and a l
   for (const box of await page.locator('.bill-body').locator('input, button').all()) {
     if (!(await box.isVisible())) continue;
     await box.focus();
-    expect(await box.evaluate((n) => {
+    await expect.poll(() => box.evaluate((n) => {
       const r = n.getBoundingClientRect(), bar = document.querySelector('.kit-save-bar')!.getBoundingClientRect();
       return r.bottom > bar.top + 1 && r.top < bar.bottom ? Math.round(r.bottom - bar.top) : 0;
-    }), `behind the bar: ${await box.evaluate((n) => n.outerHTML.slice(0, 120))}`).toBe(0);
+    }), { message: `behind the bar: ${await box.evaluate((n) => n.outerHTML.slice(0, 120))}` }).toBe(0);
   }
   await btn(page, 'Go to payment').click();
   await btn(page, 'Add cash').click();
@@ -555,7 +556,7 @@ test('an unknown code does not spoil the next scan', async ({ page }) => {
   await expect(page.getByRole('group', { name: PLAIN }).getByLabel('Quantity')).toHaveValue('1');
 });
 
-test('a quantity of 0 or none is said on its line, and the bill stays on the items', async ({ page }) => {
+test('a quantity of 0 or none is said on its line, and the bill stays on the items', async ({ page, pageProblems }) => {
   await startBill(page, '100.00', '0');
   const quantity = page.getByRole('group', { name: PLAIN }).getByLabel('Quantity');
   await btn(page, 'Go to payment').click();
@@ -564,9 +565,18 @@ test('a quantity of 0 or none is said on its line, and the bill stays on the ite
   await btn(page, 'Go to payment').click();
   await expect(page.getByText('Enter a quantity with up to 3 decimals')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Items', exact: true, level: 2 })).toBeVisible();
+  // More than is here is said on the line at once, and a part of one once the preview has refused it (D-061).
+  await quantity.fill('60');
+  await expect(page.getByRole('group', { name: PLAIN }).getByText(/short: there isn’t enough here/)).toBeVisible();
+  await quantity.fill('1.5');
+  await expect(page.getByRole('alert').filter({ hasText: 'more decimal places' })).toBeVisible();
+  await btn(page, 'Go to payment').click();
+  await expect(page.getByRole('group', { name: PLAIN }).getByText(/counted whole/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Items', exact: true, level: 2 })).toBeVisible();
   await quantity.fill('1');
   await btn(page, 'Go to payment').click();
   await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
+  expect(pageProblems.splice(0).filter((p) => !p.startsWith('HTTP 422: POST'))).toEqual([]); // the 1.5 refusal is meant
 });
 
 test('a press that only moves to payment saves nothing, so it can be made again', async ({ page }) => {

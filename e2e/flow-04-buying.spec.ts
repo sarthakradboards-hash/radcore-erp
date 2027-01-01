@@ -1,5 +1,5 @@
-// The buying journey (RAD-145, M4), in a real browser: stores drafts a purchase order, and placing it asks for approval (the placing limit starts
-// at 0, so every order does); an admin, a different person, approves it from the approvals screen, which places it; stores records the arrival
+// The buying journey (RAD-145, M4), in a real browser: accounts drafts a purchase order, and placing it asks for approval (the placing limit starts
+// at 5,000, and this order is over it); an admin, a different person, approves it from the approvals screen, which places it; stores records the arrival
 // against it, and QC splits it into accepted and rejected, which posts the receipt and moves the goods: the accepted into the sellable place,
 // the rejects into the rejects place. One person per step, each signed in as their built-in role, and every test ends with the books check (RAD-95).
 // Then the supplier's bills: the match view, one posted at once within the tolerance, one past it approved by someone else. Last, the rejects go
@@ -64,7 +64,7 @@ test.beforeAll(async () => {
   const pool = new pg.Pool({ connectionString: APP_URL, max: 3 });
   try {
     const staff: Principal = { kind: 'user', userId: randomUUID(), ownScope: [],
-      permissions: ['parties:write', 'parties:manage', 'parties:contact', 'items:write', 'locations:write', 'gst:write', 'cost:read'] };
+      permissions: ['parties:write', 'parties:manage', 'parties:contact', 'suppliers:contact', 'items:write', 'locations:write', 'gst:write', 'cost:read'] };
     await runInTransaction(createDatabase(pool), { readOnly: false, isolation: 'read committed' }, staff, randomUUID(), async (ctx: Ctx) => {
       await openFinancialYear(ctx, today());
       const { id } = await addParty(ctx, { name: SUPPLIER.name, kinds: ['supplier'], gstin: GSTIN, pan: null, composition: false, stateCode: '27',
@@ -82,10 +82,10 @@ test.beforeAll(async () => {
   } finally { await pool.end(); }
 });
 
-test.describe('stores, ordering', () => {
-  test.use({ storageState: stateFor('stores') });
+test.describe('accounts, ordering', () => {
+  test.use({ storageState: stateFor('accounts') });
 
-  test('drafts a purchase order for the supplier, and placing it asks for approval: the limit starts at 0', async ({ page }) => {
+  test('drafts a purchase order for the supplier, and placing it asks for approval: the order is over the limit', async ({ page }) => {
     await page.goto('/purchases/orders/new');
     await pick(page, /^Supplier/, SUPPLIER.name);
     for (const [n, item] of ITEMS.entries()) {
@@ -105,7 +105,7 @@ test.describe('stores, ordering', () => {
     await dialog(page).getByRole('button', { name: 'Confirm order' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Above your limit, so it’s waiting for approval').first()).toBeAttached();
-    await expect(page.getByText('This purchase order is above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
+    await expect(page.getByText('This purchase order is at or above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Draft purchase order' })).toBeVisible();
     await expectAccessible(page);
   });
@@ -130,8 +130,8 @@ test.describe('admin, approving', () => {
   });
 });
 
-test.describe('stores, looking at the order', () => {
-  test.use({ storageState: stateFor('stores') });
+test.describe('accounts, looking at the order', () => {
+  test.use({ storageState: stateFor('accounts') });
 
   test('the order is placed now: it draws its number and carries CGST and SGST', async ({ page }) => {
     await page.goto(run.poUrl);
@@ -177,6 +177,11 @@ test.describe('stores, receiving', () => {
     await expect(fact(page, 'Rejected goods go to')).toHaveText('None');
     await expectAccessible(page);
   });
+
+});
+
+test.describe('admin, checking what stores received (a second person, D-029)', () => {
+  test.use({ storageState: stateFor('admin') });
 
   test('QC splits the first line, 8 accepted and 2 rejected with a reason, takes the second whole, and posts the receipt: nothing is in stock before that', async ({ page, request }) => {
     const onHand = async (itemId: string, locationId: string) =>
@@ -442,8 +447,8 @@ test.describe('accounts, after billing', () => {
 // for what was billed, applied to that bill, and what leaves the rejects place is the 2 chargers.
 const back = { url: '', number: '', debitNumber: '' };
 
-test.describe('stores, sending the rejects back', () => {
-  test.use({ storageState: stateFor('stores') });
+test.describe('accounts, sending the rejects back', () => {
+  test.use({ storageState: stateFor('accounts') });
 
   test('drafts a return of the 2 cracked chargers from the receipt: the screen shows them as billed, and the debit note before it is numbered', async ({ page, request }) => {
     const onHand = async (itemId: string, locationId: string) =>
@@ -566,8 +571,8 @@ test.describe('accounts, paying the supplier', () => {
   });
 });
 
-test.describe('stores, taking the return back', () => {
-  test.use({ storageState: stateFor('stores') });
+test.describe('accounts, taking the return back', () => {
+  test.use({ storageState: stateFor('accounts') });
 
   test('cancelling the return with a reason puts the 2 back in the rejects place and reverses the debit note', async ({ page, request }) => {
     await page.goto(back.url);

@@ -15,6 +15,7 @@ import {
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { checker } from './second-person.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -30,7 +31,7 @@ const gstin = () => {
 };
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 // 2 × 50,000.00 at 5% GST: 1,05,000.00 with tax.
-const line = (itemId: string, qty = '2') => ({ itemId, qty: quantityString().parse(qty), rate: unitPriceString().parse('50000') });
+const line = (itemId: string, qty = '2', rate = '50000') => ({ itemId, qty: quantityString().parse(qty), rate: unitPriceString().parse(rate) });
 
 describe.skipIf(!url || !superUrl)('purchase orders', () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
@@ -83,8 +84,8 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
       return { supplierId, itemId };
     });
   }
-  const draft = (at: { supplierId: string; itemId: string }, as: Principal, qty = '2') => run((ctx) => addOrder(ctx, {
-    supplierId: at.supplierId, businessDate: DATE, expectedBy: null, notes: null, lines: [line(at.itemId, qty)] }), as);
+  const draft = (at: { supplierId: string; itemId: string }, as: Principal, qty = '2', rate?: string) => run((ctx) => addOrder(ctx, {
+    supplierId: at.supplierId, businessDate: DATE, expectedBy: null, notes: null, lines: [line(at.itemId, qty, rate)] }), as);
   const change = (id: string, at: { supplierId: string; itemId: string }, as: Principal, qty: string, over: { supplierId?: string; businessDate?: string } = {}) =>
     run((ctx) => changeOrder(ctx, { id, supplierId: over.supplierId ?? at.supplierId, businessDate: over.businessDate ?? DATE, expectedBy: null,
       notes: null, lines: [line(at.itemId, qty)] }), as);
@@ -184,7 +185,7 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
   it('works out a composition or unregistered supplier’s PO at 0% GST', async () => {
     for (const supplier of ['composition', 'unregistered'] as const) {
       const at = await setup(['supplier'], { supplier });
-      const maker = await placer('100000');
+      const maker = await placer('100000.01');
       const { id } = await draft(at, maker);
       const read = () => run((ctx) => getOrderById(ctx, { id }), maker);
       expect([(await read()).amounts.total, (await read()).amounts.taxable]).toEqual(['100000.00', '100000.00']);
@@ -252,7 +253,7 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
       const { id: receiptId } = await run((ctx) => addReceipt(ctx, { orderId: id, businessDate: DATE, locationId: places.stores, rejectsLocationId: places.rejects,
         supplierRef: null, notes: null, lines: [{ orderLineId, received: quantityString().parse('2') }] }), as);
       const lineId = (await run((ctx) => getReceiptById(ctx, { id: receiptId }), as)).lines[0]?.id ?? '';
-      await run((ctx) => postReceipt(ctx, { id: receiptId, lines: [{ lineId, batches: [{ batchNo: null, accepted: quantityString().parse('2'),
+      await run((ctx) => postReceipt(checker(ctx), { id: receiptId, lines: [{ lineId, batches: [{ batchNo: null, accepted: quantityString().parse('2'),
         rejected: quantityString().parse('0') }], rejectReason: null, serials: [] }] }), as);
       return receiptId;
     };
@@ -263,7 +264,22 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect(await left(staff)).toEqual([own, other].toSorted());
   });
 
-  it('sends every PO for approval when its placer’s role has no limit (the default 0)', async () => {
+  it('asks for approval from the limit itself: a PO of exactly it waits, a paisa under doesn’t, nor a raise to it', async () => {
+    const at = await setup();
+    const status = async (limit: string | undefined, qty = '2', rate?: string) => {
+      const maker = await placer(limit);
+      const { id } = await draft(at, maker, qty, rate);
+      return { id, maker, status: (await run((ctx) => placeOrder(ctx, { id }), maker)).status };
+    };
+    expect((await status('105000')).status).toBe('pending_approval');
+    expect((await status('105000.01')).status).toBe('placed');
+    const { id, maker } = await status('157500');
+    expect(await code(change(id, at, maker, '3'))).toBe('over_approved');
+    // A role with no limit of its own: 5,000.00 (Sarthak, 1 Jan), so 2,625.00 places and 5,250.00 waits.
+    expect([(await status(undefined, '1', '2500')).status, (await status(undefined, '2', '2500')).status]).toEqual(['placed', 'pending_approval']);
+  });
+
+  it('sends a PO for approval when its placer’s role has no limit and it is past the default 5,000.00', async () => {
     const at = await setup();
     const maker = await placer();
     const { id } = await draft(at, maker, '1');

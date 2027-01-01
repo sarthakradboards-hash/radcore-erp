@@ -135,13 +135,13 @@ export const cancelPurchaseOrder = sessionContract('POST', '/purchasing/orders/:
 export const printPurchaseOrder = printContract('/purchasing/orders/:id/pdf', 'purchasing:read', 'purchase_orders', ['wrong_status', 'cost_read_needed']);
 
 /** The PO limits (ADR-008 §5; purchasing:approve, since with an order's waiting-for-approval it gives away its size, RAD-232): each role's own, and the default a role without one takes (purchasing.order_limit_default,
- * 0 until set, so every PO is approved: Sarthak, 22 Nov). */
+ * 5,000.00 until set: Sarthak, 1 Jan). */
 export const listPurchaseOrderLimits = sessionContract('GET', '/purchasing/order-limits', 'purchasing:approve', {
   input: z.object({}),
   output: z.object({ defaultMaxTotal: moneyString(), roles: z.array(z.object({ role: z.string(), maxTotal: moneyString() })) }),
 });
 /** Sets a role's PO limit, or the default when `role` is null; a null limit removes a role's own, so it takes the
- * default again, and a null default resets it to 0. As the discount limits are set (the architect on RAD-136). */
+ * default again, and a null default resets it to 5,000.00. As the discount limits are set (the architect on RAD-136). */
 export const setPurchaseOrderLimit = sessionContract('PUT', '/purchasing/order-limits', 'purchasing:approve', {
   input: z.object({ role: roleKey().nullable(), maxTotal: moneyString().nullable(), reason: reason() }), output: z.object({}),
   errors: ['unknown_role'],
