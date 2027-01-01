@@ -382,20 +382,28 @@ test('create bill from the first receipt: only its goods, confirmed, then the pa
   await expect(heading(page)).toHaveText(/^Purchase bill \S+/);
   await expect(bar(page)).toHaveText(['Draft (done)', 'Posted (now)']);
   await expect(fact(page, 'Amount due')).toHaveText('₹23,600.00');
+});
 
-  const pay = page.getByRole('dialog', { name: 'Register payment' });
-  await btn(page, 'Register payment').click();
-  await expect(pay.getByLabel('Amount')).toHaveValue('23600.00');
-  const account = pay.getByLabel('Money account');
-  const bank = (await account.locator('option', { hasText: /bank/i }).first().textContent())!;
-  await account.selectOption({ label: bank });
-  await expectAccessible(page);
-  await pay.getByRole('button', { name: 'Register payment' }).click();
-  await expect(pay).toHaveCount(0);
-  await expect(heading1(page)).toBeFocused();
-  await expect(fact(page, 'Amount due')).toHaveText('₹0.00');
-  await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
-  await expect(btn(page, 'Register payment')).toHaveCount(0);
+// The Owner: a supplier paid 23,600.00 by anyone else waits for the Owner's approval (D-050).
+test.describe('paying the first bill', () => {
+  test.use({ storageState: stateFor('owner') });
+
+  test('the Owner registers the payment and the bill reads Paid', async ({ page }) => {
+    await page.goto(run.bill);
+    const pay = page.getByRole('dialog', { name: 'Register payment' });
+    await btn(page, 'Register payment').click();
+    await expect(pay.getByLabel('Amount')).toHaveValue('23600.00');
+    const account = pay.getByLabel('Money account');
+    const bank = (await account.locator('option', { hasText: /bank/i }).first().textContent())!;
+    await account.selectOption({ label: bank });
+    await expectAccessible(page);
+    await pay.getByRole('button', { name: 'Register payment' }).click();
+    await expect(pay).toHaveCount(0);
+    await expect(heading1(page)).toBeFocused();
+    await expect(fact(page, 'Amount due')).toHaveText('₹0.00');
+    await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
+    await expect(btn(page, 'Register payment')).toHaveCount(0);
+  });
 });
 
 test('the second bill starts with only what is left; a quantity typed too high is refused, a price past the tolerance waits for approval', async ({ page, pageProblems }) => {
