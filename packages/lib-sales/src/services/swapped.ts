@@ -8,7 +8,7 @@ import { and, asc, inArray, isNotNull } from 'drizzle-orm';
 import type { Picks } from './delivered.ts';
 
 /** One unit out of the picks and one in, its batch with it. */
-export function swapPicks(picks: Picks, s: { serialOut: string; serialIn: string; batchOutId: string | null; batchInId: string | null }): Picks {
+function swapPicks(picks: Picks, s: { serialOut: string; serialIn: string; batchOutId: string | null; batchInId: string | null }): Picks {
   const batches = picks.batches.map((b) => ({ ...b }));
   const move = (batchId: string | null, by: 1 | -1) => {
     const at = batches.find((b) => b.batchId === batchId);

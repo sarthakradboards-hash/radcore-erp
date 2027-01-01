@@ -335,9 +335,9 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       };
       // Held for someone else's order: not free to take.
       const other = await another(at, '1');
-      const hold = (kind: 'promised' | 'released') => run((ctx) => postUnitEvents(ctx, { sourceTable: 'bookings', sourceId: randomUUID(),
-        businessDate: today, changes: [{ itemId: at.itemId, serialNo: b, kind, ...(kind === 'promised' ? { promisedTo: other.orderLineId } : {}) }] }));
-      await hold('promised');
+      const hold = (kind: 'reserved' | 'released') => run((ctx) => postUnitEvents(ctx, { sourceTable: 'bookings', sourceId: randomUUID(),
+        businessDate: today, changes: [{ itemId: at.itemId, serialNo: b, kind, ...(kind === 'reserved' ? { promisedTo: other.orderLineId } : {}) }] }));
+      await hold('reserved');
       expect(await failure(ask(a, b))).toBe('swap_unit_unavailable');
       await hold('released');
       const chassis = (on: boolean) => su.query('update radcore.items set has_chassis = $2 where id = $1', [at.itemId, on]);
