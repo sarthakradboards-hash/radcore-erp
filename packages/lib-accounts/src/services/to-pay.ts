@@ -60,11 +60,14 @@ export async function toPayPage(ctx: Ctx, { filter: { due }, after, limit }: In<
   const names = ids.length === 0 ? [] : await tx.select({ id: parties.id, name: parties.name }).from(parties).where(inArray(parties.id, ids));
   const rows = names.map((p) => ({ partyId: p.id, name: p.name, sums: sumsOf(balances.get(p.id) ?? nil, bills.get(p.id) ?? [], on) }))
     .toSorted((a, b) => b.sums.overdue.cmp(a.sums.overdue) || b.sums.outstanding.cmp(a.sums.outstanding) || a.name.localeCompare(b.name) || a.partyId.localeCompare(b.partyId));
-  const totals = sumsOf([...balances.values()].reduce((t, b) => t.plus(b), nil), [...bills.values()].flat(), on);
+  const net = [...balances.values()].reduce((t, b) => t.plus(b), nil);
+  const advances = [...balances.values()].reduce((t, b) => (b.isNegative() ? t.minus(b) : t), nil);
+  // An advance with one supplier doesn't lower what another is owed.
+  const totals = { ...sumsOf(net, [...bills.values()].flat(), on), outstanding: net.plus(advances) };
   const kept = due === undefined ? rows : rows.filter((r) => (due === 'overdue' ? r.sums.overdue : r.sums.dueThisWeek).gt(0));
   const start = after === undefined ? 0 : Number(after);
   return { items: kept.slice(start, start + limit).map(({ sums, ...p }) => ({ ...p, ...shown(sums) })),
-    next: start + limit < kept.length ? String(start + limit) : null, totals: shown(totals) };
+    next: start + limit < kept.length ? String(start + limit) : null, totals: { ...shown(totals), advances: roundMoney(advances) } };
 }
 
 /** GET /to-pay/:id. */

@@ -13,11 +13,12 @@ const owed = { outstanding: signed(), overdue: moneyString(), dueThisWeek: money
   notOnABill: signed() };
 
 /** GET /to-pay (reports:read): every supplier with a balance or an open bill, most overdue first, then most owed, then
- * by name, and the whole side's totals whatever the filter or page. */
+ * by name, and the whole side's totals whatever the filter or page. In the totals `outstanding` is only what is owed:
+ * the suppliers we've paid more than we owe are added up apart, in `advances` (D-048). */
 export const listToPay = sessionContract('GET', '/to-pay', 'reports:read', {
   tx: snapshot,
   input: listInput(z.object({ due: z.enum(['overdue', 'week']).optional() })),
-  output: listOf(z.object({ partyId: idString(), name: z.string(), ...owed })).extend({ totals: z.object(owed) }),
+  output: listOf(z.object({ partyId: idString(), name: z.string(), ...owed })).extend({ totals: z.object({ ...owed, advances: moneyString() }) }),
 });
 
 /** GET /to-pay/:id (reports:read): one supplier's figures and open bills, the one due first first; its credits with

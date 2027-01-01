@@ -213,11 +213,13 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     const aged = await runInTransaction(made(own.db), { readOnly: true, isolation: 'repeatable read' }, CLERK, randomUUID(),
       (ctx) => ageing(ctx, { filter: { side: 'payable' }, limit: 200 })).finally(() => vi.useRealTimers());
-    expect(all.totals.outstanding).toBe(aged.totals.balance);
+    // An advance with one supplier doesn't lower what the others are owed (D-048); together they are still the ageing's.
+    expect(Number(all.totals.advances)).toBeGreaterThanOrEqual(25);
+    expect(dec(all.totals.outstanding).minus(dec(all.totals.advances)).toFixed(2)).toBe(aged.totals.balance);
     expect(all.items.map((r) => [r.partyId, r.outstanding]).toSorted()).toEqual(aged.items.map((r) => [r.partyId, r.balance]).toSorted());
     const [ledger] = await owner<{ v: string }>(`select (sum(l.credit) - sum(l.debit))::numeric(18, 2)::text v from radcore.journal_lines l
       join radcore.accounts a on a.id = l.account_id where a.system_key = 'creditors'`);
-    expect(all.totals.outstanding).toBe(ledger?.v);
+    expect(dec(all.totals.outstanding).minus(dec(all.totals.advances)).toFixed(2)).toBe(ledger?.v);
 
     // A filter and a page narrow the rows, never the totals.
     const due = (await get<List>(listToPay, { filter: { due: 'week' }, limit: 1 })).body;
