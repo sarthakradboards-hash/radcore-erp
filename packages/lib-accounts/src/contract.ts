@@ -304,11 +304,10 @@ export const cancelPaymentContract = sessionContract('POST', '/payments/:id/canc
     ...BANK_MATCHED_DB_ERROR },
 });
 
-/** An owner's override for cash past the day's limit (ADR-007 §8, RC-114): its approval posts the payment, so the
- * decision can meet the engine's refusals. */
-export const cashLimitApproval = approvalContracts('cash-limit', 'payments:approve',
-  ['account_inactive', 'period_locked', 'month_filed', 'year_not_open', 'not_draft', 'receipt_not_posted', 'exceeds_receipt', 'refund_other_party',
-    'date_before_source', 'series_full', ...PAYMENT_TDS_ERRORS, ...CREDIT_REFUND_ERRORS], CREDIT_REFUND_DB_ERRORS);
+/** A payment past a day's limit: in cash (ADR-007 §8, RC-114), or to a supplier (D-050). Approval posts it, so it can meet the engine's refusals. */
+const pastLimit = (kind: string) => approvalContracts(kind, 'payments:approve', ['account_inactive', 'period_locked', 'month_filed', 'year_not_open', 'not_draft',
+  'receipt_not_posted', 'exceeds_receipt', 'refund_other_party', 'date_before_source', 'series_full', ...PAYMENT_TDS_ERRORS, ...CREDIT_REFUND_ERRORS], CREDIT_REFUND_DB_ERRORS);
+export const cashLimitApproval = pastLimit('cash-limit'), supplierPaymentApproval = pastLimit('supplier-payment');
 
 // Allocations and credit applications (M3-12, RAD-116 part 2; ADR-005 §7a). A document is named by its table, one
 // `allocatable_documents` lists, and its id. The rules the database checks at commit answer by name (dbErrors, §9).

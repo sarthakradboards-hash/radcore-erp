@@ -511,13 +511,13 @@ test.describe('accounts, sending the rejects back', () => {
   });
 });
 
-// The payment. What the supplier is owed after the debit note: the first bill 4,720.00 and the second 7,080.00 (the third, 1,180.00, is cleared by the
+// The payment, by the Owner: anyone else's past 10,000.00 in a day waits (D-050). What the supplier is owed after the debit note: the first bill 4,720.00 and the second 7,080.00 (the third, 1,180.00, is cleared by the
 // debit note's 1,180.00), 11,800.00 in all. It is recorded through the Record a payment screen (a payment to a supplier), which offers to apply it to the
 // supplier's open bills at once; the first bill is paid there, and the second from the payment's own page (Apply to bills), where the first no longer shows.
 const paid = { number: '', url: '' };
 
-test.describe('accounts, paying the supplier', () => {
-  test.use({ storageState: stateFor('accounts') });
+test.describe('owner, paying the supplier', () => {
+  test.use({ storageState: stateFor('owner') });
 
   test('records a payment of 11,800.00 to the supplier from the bank, through the screen', async ({ page }) => {
     await page.goto('/accounts/payments/new');
@@ -590,8 +590,8 @@ test.describe('accounts, taking the return back', () => {
   });
 });
 
-test.describe('accounts, paying a bill from its page', () => {
-  test.use({ storageState: stateFor('accounts') });
+test.describe('owner, paying a bill from its page', () => {
+  test.use({ storageState: stateFor('owner') });
 
   test('the bill the return put back to owing reads Not paid; Register payment on it pays it (RAD-223)', async ({ page, pageProblems }) => {
     await page.goto(bills.third);
