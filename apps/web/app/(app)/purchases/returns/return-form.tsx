@@ -3,10 +3,9 @@
 // supplier, out of a rejects place, with the reason the debit note prints. Lines are added from a posted goods receipt of the
 // supplier's: each of its lines that had rejects, ready to send back all its rejected goods (boxes and units can be lowered).
 // The server splits each line into its unbilled and billed parts and words the debit note; the screen adds up only quantities.
-import { dec } from '@radcore/lib-common';
 import { findParties } from '@radcore/lib-accounts/contract';
 import { getGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
-import { listLocations } from '@radcore/lib-stock/contract';
+import { listLocations, listStockUnits } from '@radcore/lib-stock/contract';
 import { useEffect, useRef, useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
@@ -16,7 +15,8 @@ import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
 import { DocPicker, PickedField } from '../../sales/picked-field.tsx';
-import { PURCHASE_MESSAGES, ReadFailed } from '../shared.tsx';
+import { ReadFailed, RETURN_MESSAGES } from '../shared.tsx';
+import { returnable } from './returnable.ts';
 import { returnSchema, type ReturnInput, type ReturnLineInput } from './return-values.ts';
 
 const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
@@ -32,11 +32,15 @@ function RejectsPlace() {
     placeholder={t('purchases.return.place.pick')} options={options} />;
 }
 
-/** Adds a line for each line of a posted receipt that had rejects, ready to send all of them back. */
+/** Adds a line for each line of a posted receipt with rejects, or with units now in the chosen rejects place (a vehicle
+ * the customer gave back, D-036), ready to send all of them back. */
 function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
   const { control } = useFormContext<ReturnInput>();
   const supplierId = useWatch({ control, name: 'supplierId' });
   const onReturn = useWatch({ control, name: 'lines' }).map((l) => l.receiptLineId);
+  const placeId = useWatch({ control, name: 'locationId' });
+  // shortcut: a place holding over 200 units offers only what was rejected; a rejects place holds few.
+  const inPlace = useApiList(listStockUnits, { filter: { locationId: placeId } }, { limit: 200, enabled: placeId !== '' });
   // Only to say that there is none: the picker searches the server for the one to add.
   const any = useApiList(listGoodsReceipts, { filter: { supplierId, status: 'posted' } }, { limit: 1, enabled: supplierId !== '' });
   const useReceipts = (query: string) => useApiSearch(listGoodsReceipts, query, { params: { filter: { supplierId, status: 'posted' } } });
@@ -47,8 +51,16 @@ function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
   const seen = useRef(supplierId);
   useEffect(() => { if (seen.current !== supplierId) { seen.current = supplierId; setPicked(null); } }, [supplierId]);
   if (supplierId === '') return <p>{t('purchases.return.pickSupplierFirst')}</p>;
+  const read200 = placeId !== '' && !inPlace.isPending && inPlace.error === null && !inPlace.hasNextPage;
+  const sendable = (receipt?.lines ?? []).flatMap((l) => {
+    const o = returnable(l, read200 ? inPlace.items : null);
+    return o === null ? [] : [{ l, ...o }];
+  });
   // A receipt line already on this return isn't offered again: one line each, as the server counts it.
-  const withRejects = (receipt?.lines ?? []).filter((l) => l.rejected !== null && !dec(l.rejected).isZero() && !onReturn.includes(l.id));
+  const offered = sendable.filter(({ l }) => !onReturn.includes(l.id));
+  const units = (receipt?.lines ?? []).some((l) => l.serials.length > 0);
+  const none = !units ? 'purchases.return.noRejects' : placeId === '' ? 'purchases.return.noRejects.pickPlace'
+    : read200 ? 'purchases.return.noneInPlace' : 'purchases.return.noRejects';
   return (
     <div>
       {any.items.length === 0 ? (any.error !== null ? <ReadFailed message={t('purchases.return.noReceipts.failed')} retry={any.refetch} />
@@ -57,18 +69,15 @@ function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
           useSearch={useReceipts} optionLabel={(r) => `${r.number ?? ''}, ${r.orderNumber ?? ''}`} />
       )}
       {receipt === undefined && read.error !== null ? <ReadFailed message={t('purchases.pick.receiptFailed')} retry={() => void read.refetch()} /> : null}
-      {receipt === undefined ? null : withRejects.length === 0 ? <p>{t('purchases.return.noRejects')}</p> : (
+      {units && inPlace.error !== null ? <ReadFailed message={t('purchases.return.units.failed')} retry={inPlace.refetch} /> : null}
+      {receipt === undefined || (offered.length === 0 && sendable.length > 0) ? null : offered.length === 0 ? <p>{units && placeId !== '' && inPlace.isPending ? t('loading') : t(none)}</p> : (
         <ul>
-          {withRejects.map((l) => (
+          {offered.map(({ l, qty, held, batches, serials }) => (
             <li key={l.id}>
-              {t('purchases.return.rejectedOn', { name: `${l.name} (${l.sku})`, qty: asWritten(l.rejected ?? '0') })}{' '}
-              <button type="button" className="kit-button" onClick={() => {
-                const batches = l.batches.filter((b) => !dec(b.rejected).isZero());
-                const serials = l.serials.filter((s) => s.rejected).map((s) => s.serialNo);
-                onAdd({ receiptLineId: l.id, label: `${l.name} (${l.sku}), ${receipt.number ?? ''}`,
-                  batchOptions: batches.map((b) => ({ batchId: b.batchId, batchNo: b.batchNo, qty: b.rejected })), serialOptions: serials,
-                  batches: Object.fromEntries(batches.map((b) => [b.batchId, b.rejected])), serials });
-              }}>{t('purchases.return.addLine')}</button>
+              {t(held ? 'purchases.return.heldOn' : 'purchases.return.rejectedOn', { name: `${l.name} (${l.sku})`, qty: asWritten(qty) })}{' '}
+              <button type="button" className="kit-button" onClick={() => onAdd({ receiptLineId: l.id,
+                label: `${l.name} (${l.sku}), ${receipt.number ?? ''}`, batchOptions: batches, serialOptions: serials,
+                batches: Object.fromEntries(batches.map((b) => [b.batchId, b.qty])), serials })}>{t('purchases.return.addLine')}</button>
             </li>
           ))}
         </ul>
@@ -136,7 +145,7 @@ export function ReturnForm({ labelledBy, initial, supplier, onSubmit }: {
 }) {
   const { permissions } = useMe();
   return (
-    <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
+    <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={RETURN_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
       {supplier === undefined
         ? <PickedField name="supplierId" label={t('purchases.order.supplier')} initial={null} useSearch={useSuppliers} optionLabel={(p) => p.name} />
         : <p>{t('purchases.return.supplier', { name: supplier.name })}</p>}
