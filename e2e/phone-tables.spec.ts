@@ -158,7 +158,7 @@ test('no report swipes sideways at 320 px', async ({ page }) => {
 test('a day-book entry’s second line names its entry on a card, and not in the table', async ({ page }) => {
   const line = (accountName: string, debit: string, credit: string) => ({ accountId: ID, accountName, partyId: null, debit, credit });
   await page.route('**/api/reports/day-book*', (r) => r.fulfill({ json: { next: null, totals: { debit: '100.00', credit: '100.00' },
-    items: [{ entryId: ID, entryNumber: 'JV/26-27/0000278', kind: 'journal', businessDate: '2026-02-15', source: { table: 'journal_vouchers', id: ID },
+    items: [{ entryId: ID, entryNumber: 'JV/26-27/0000278', kind: 'manual', businessDate: '2026-02-15', source: { table: 'journal_vouchers', id: ID },
       reversesEntryId: null, lines: [line('Rent', '100.00', '0.00'), line('Cash', '0.00', '100.00')] }] } }));
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/accounts/reports/day-book');
