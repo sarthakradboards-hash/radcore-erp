@@ -203,6 +203,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     // A unit received above: its trail (RAD-144).
     add(['GET /stock/units/:id', 'GET /service/units/:id'], (await su.query<{ id: string }>('select id from radcore.units where item_id = $1 order by serial_key limit 1',
       [base.serial])).rows[0]?.id);
+    add(['GET /stock/movements'], base.plain);
     add(['hsn'], base.hsn);
     add(['stores'], base.stores);
 
@@ -648,6 +649,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       'GET /reports/hsn-summary': { from: DATE, to: DATE },
       'GET /reports/ledger': { filter: { accountId: ids['GET /bank/accounts/:id/reconciliation']?.[0] ?? '', from: DATE, to: DATE }, limit: 50 },
       'GET /reports/party-ledger': { filter: { partyId: party, from: DATE, to: DATE }, limit: 50 },
+      'GET /stock/movements': { filter: { itemId: ids['GET /stock/movements']?.[0] ?? '' }, limit: 50 },
       'GET /reports/day-book': { filter: { from: DATE, to: DATE }, limit: 50 },
       'GET /reports/profit-by-bill': { filter: { from: DATE, to: DATE }, limit: 50 },
       'GET /reports/profit-by-customer': { filter: { from: DATE, to: DATE }, limit: 50 },

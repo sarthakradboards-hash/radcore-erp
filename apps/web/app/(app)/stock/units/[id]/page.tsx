@@ -14,18 +14,9 @@ import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { PAGES, PURCHASES, SALES } from '../../documents.ts';
 import { UnitService, whole } from './service.tsx';
 import './unit.css';
-
-/** A document's page, by the table the trail names; a document without one shows its kind alone. */
-const PAGES: Partial<Record<string, string>> = {
-  goods_receipts: '/purchases/receipts', deliveries: '/sales/deliveries', delivery_returns: '/sales/delivery-returns',
-  invoices: '/sales/invoices', stock_transfers: '/stock/transfers', stock_adjustments: '/stock/adjustments', stock_counts: '/stock/counts',
-  job_work_challans: '/stock/job-work', job_work_receipts: '/stock/job-work/receipts', sales_orders: '/sales/orders',
-  credit_notes: '/sales/credit-notes', purchase_bills: '/purchases/bills', supplier_returns: '/purchases/returns',
-};
-/** Sales documents: linked only for a reader who may open them, so never a dead end. */
-const SALES = new Set(['deliveries', 'delivery_returns', 'invoices', 'sales_orders', 'credit_notes']);
 
 /** A phone's rows have no column heads, so each of these values carries its own name for a screen reader. */
 const named = (name: string, value: ReactNode) => (value === '' ? '' : <><span className="unit-label">{name}: </span>{value}</>);
@@ -42,6 +33,7 @@ export default function StockUnitPage() {
   // session doesn't say whether a person's sales are all or their own, so on a returned unit everyone with the right
   // gets the link: for one limited to their own it may end in a refusal, which names nobody.
   const maySales = permissions.includes('sales:read') && service?.sale?.hidden !== true;
+  const shut = (table: string) => (SALES.has(table) && !maySales) || (PURCHASES.has(table) && !permissions.includes('purchasing:read'));
   const back = <p><Link href="/stock/units">{t('stock.units.back')}</Link></p>;
   if (q.error !== null) return <Missing back={back} text={t('stock.units.missing')} error={q.error} retry={q.refetch} />;
   if (u === undefined) return <p>{t('loading')}</p>;
@@ -78,7 +70,7 @@ export default function StockUnitPage() {
           { header: t('stock.units.condition'), cell: (e) => named(t('stock.units.condition'), e.condition === null ? '' : t(`stock.adjustment.condition.${e.condition}`)) },
           { header: t('stock.units.document'), cell: (e) => {
             const page = PAGES[e.source.table];
-            return named(t('stock.units.document'), page === undefined || (SALES.has(e.source.table) && !maySales) ? '' : <Link href={`${page}/${e.source.id}`}>{t('stock.units.openDocument')}</Link>);
+            return named(t('stock.units.document'), page === undefined || shut(e.source.table) ? '' : <Link href={`${page}/${e.source.id}`}>{t('stock.units.openDocument')}</Link>);
           } },
         ]} />
       </div>
