@@ -75,7 +75,7 @@ function PaymentDialog({ target, warnings, onClose, onSubmit }: {
       <TextField name="businessDate" label={t('sales.invoice.pay.date')} type="date" />
       <TextField name="reference" label={t('sales.invoice.pay.reference')} autoComplete="off" />
       {target.others.length === 0 ? null : (
-        <fieldset className="kit-field">
+        <fieldset className="kit-field kit-field-full">
           <legend>{t(receipt ? 'books.pay.split.legend.receipt' : 'books.pay.split.legend.payment')}</legend>
           {target.others.map((d, i) => (
             <TextField key={`${d.table}:${d.id}`} name={`split.${i}`} inputMode="decimal" autoComplete="off"
@@ -89,7 +89,7 @@ function PaymentDialog({ target, warnings, onClose, onSubmit }: {
 }
 
 /** The party's receipts or payments that haven't reached a document yet: waiting for approval, or posted with money left. */
-function useLoose(target: Target | null) {
+function useLoose(target: Pick<Target, 'side' | 'partyId'> | null) {
   const may = useMe().permissions.includes('payments:read') && target !== null;
   const filter = { partyId: target?.partyId ?? '', kind: target?.side ?? 'receipt' } as const;
   const waiting = useApiList(listPaymentsContract, { filter: { ...filter, status: 'draft' } }, { enabled: may });
@@ -114,7 +114,9 @@ type Balance = Pick<Target, 'due' | 'others'>;
 /** A read behind what's offered: a failed refresh keeps the old figures, and paying them again would pay twice. */
 type Read = { error: unknown; refetch: () => unknown };
 
-function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read[], read: (on: Target) => Promise<Balance>) {
+/** `party` names whose waiting money is warned of where there is no document left to start on. */
+function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read[], read: (on: Target) => Promise<Balance>,
+  party: Pick<Target, 'side' | 'partyId'> | null = target) {
   const stale = reads.some((r) => r.error !== null);
   // The notice is announced, and when a retry clears it the button that had focus goes with it.
   const retried = useRef(false);
@@ -128,7 +130,7 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
   const invalidates = [listPaymentsContract, getPartyStatement, getPurchaseBill, listPurchaseBills, getInvoice, listInvoices, getToPay, listToPay];
   const record = useApiMutation(recordPaymentContract, { invalidates });
   const allocate = useApiMutation(allocatePaymentContract, { invalidates });
-  const loose = useLoose(target);
+  const loose = useLoose(party);
   // As it was when the dialog opened: a refetch mustn't move a typed amount onto another bill.
   const [open, setOpen] = useState<(Target & { due: string }) | null>(null);
   const [unapplied, setUnapplied] = useState<{ id: string; text: string } | null>(null);
@@ -238,9 +240,13 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
               later(t(receipt ? 'sales.invoice.pay.done' : 'books.pay.done.payment', { number }));
             } catch (e) {
               // A refusal means nothing was applied; a lost answer doesn't say either way.
-              const text = e instanceof ApiError
+              let text = e instanceof ApiError
                 ? t(receipt ? 'sales.invoice.pay.unapplied' : 'books.pay.unapplied.payment', { number, why: (receipt ? PAYMENT_MESSAGES : SUPPLIER_MESSAGES)[e.code] ?? e.message })
                 : t(receipt ? 'books.pay.unsure.receipt' : 'books.pay.unsure.payment', { number });
+              // Refused because this document is now paid in full: another press got there first, so this may be twice.
+              const paid = e instanceof ApiError && e.code === 'exceeds_document'
+                && await read(target).then((n) => n.due !== null && dec(n.due).isZero(), () => false);
+              if (paid) text = `${text} ${t(receipt ? 'books.pay.twice.receipt' : 'books.pay.twice.payment')}`;
               setUnapplied({ id: saved.id, text });
             }
           }} />
@@ -316,5 +322,6 @@ export function useSupplierPayment(page: z.output<typeof getToPay.output> | unde
   const [first] = payable(page?.bills ?? []);
   const target: Target | null = page === undefined || first === undefined ? null : { side: 'payment', table: first.table, id: first.id,
     partyId: page.party.id, date: first.date, ...balance(page.bills, first.id), about: t('books.toPay.pay.about', { bill: first.label }) };
-  return usePayment(target, true, [read], async (on) => balance((await readAnew(client, getToPay, { id: on.partyId })).bills, on.id));
+  return usePayment(target, true, [read], async (on) => balance((await readAnew(client, getToPay, { id: on.partyId })).bills, on.id),
+    page === undefined ? null : { side: 'payment', partyId: page.party.id });
 }
