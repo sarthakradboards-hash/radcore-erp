@@ -20,7 +20,7 @@ export * from './tables-close.ts';
 export * from './tables-filings.ts';
 export * from './tables-opening.ts';
 export * from './tables-reconciliation.ts';
-export { after, onDates, searchWords } from '../lists.ts';
+export { after, escapeLike, onDates, searchWords } from '../lists.ts';
 export { setFiledLock, setPeriodLock } from '../locks.ts';
 
 /** accounts's module transaction: `accountsTx(ctx)` reads, and writes only, accounts's own tables (ADR-002 §4). */

@@ -7,9 +7,7 @@ import { recordPayment, setCompanyProfile, systemAccountId } from '@radcore/lib-
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { AppError, createPrintPool, createSecrets, loadConfig, type Ctx, type PrintBlock, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import {
-  addInvoice, addQuote, cancelEInvoiceNow, cancelInvoiceNow, challanPrint, invoicePrint, postInvoiceNow, quotePrint, receiptPrint, recordEInvoiceNow,
-} from '@radcore/lib-sales';
+import { addInvoice, addQuote, cancelEInvoiceNow, cancelInvoiceNow, challanPrint, invoicePrint, postInvoiceNow, quotePrint, receiptPrint, recordEInvoiceNow, addDeliveryReturn, getDeliveryById, postDeliveryReturnNow } from '@radcore/lib-sales';
 import { recordEInvoice } from '@radcore/lib-sales/contract';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
@@ -151,6 +149,58 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
     for (const [paper, b] of [['a4', blocks.a4], ['thermal80', blocks.roll]] as const) {
       expect(Buffer.from(await printing.render(b, paper, blocks.number)).subarray(0, 5).toString()).toBe('%PDF-');
     }
+  }, 60_000);
+
+  // RAD-278: the invoice names the state (D-025), shows a discount (D-107) and the units it bills (D-015).
+  it('prints the state by name, a line’s discount, and the units a whole line bills, none on a part', async () => {
+    const at = await postedDelivery(run, su, DATE, 'new', { units: 2, chassis: true });
+    const billing = async (qty: string) => {
+      let out = { words: '', discounted: '', pages: [] as number[] };
+      await run(async (ctx) => {
+        await setCompanyProfile(ctx, COMPANY);
+        const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+          lines: [{ deliveryLineId: at.deliveryLineId, qty: q(qty) }] });
+        await postInvoiceNow(ctx, { id });
+        const m = await invoicePrint.read(ctx, id);
+        const words = (x: typeof m) => JSON.stringify(invoicePrint.layout(x, 'a4'));
+        // A long list of units flows on to a second A4 page, and the roll stays one long page.
+        const many = { ...m, units: new Map([[1, Array.from({ length: 80 }, (_, n) => `Serial SN-LONG-${String(n)}, chassis CH-LONG-${String(n)}`).join('\n')]]) };
+        const pages = [];
+        for (const paper of ['a4', 'thermal80'] as const) {
+          const pdf = await printing.render(invoicePrint.layout(many, paper), paper, 'x');
+          pages.push(Buffer.from(pdf).toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g)?.length ?? 0);
+        }
+        out = { pages, words: words(m), discounted: words({ ...m, lines: m.lines.map((l) => ({ ...l, discountPercent: '10.00' })) }) };
+        throw new RolledBack();
+      }).catch((e: unknown) => {
+        if (!(e instanceof RolledBack)) throw e;
+      });
+      return out;
+    };
+    const whole = await billing('2');
+    expect(whole.words).toContain('["Place of supply","Maharashtra (27)"]');
+    for (const s of at.serials) expect(whole.words).toContain(`Serial ${s}, chassis CH${s}`);
+    expect([whole.words.includes('Disc.'), whole.discounted.includes('"Disc."'), whole.discounted.includes('"10%"')]).toEqual([false, true, true]);
+    expect([(whole.pages[0] ?? 0) > 1, whole.pages[1]]).toEqual([true, 1]);
+    expect((await billing('1')).words).not.toContain('Serial SN-');
+
+    // Cancelled, then the goods back: the reprint still names what it billed.
+    const cancels: Principal = { ...staff, userId: randomUUID(), permissions: [...KEYS, 'invoices:cancel'] };
+    const { id } = await run(async (ctx) => {
+      await setCompanyProfile(ctx, COMPANY);
+      const made = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: at.deliveryLineId, qty: q('2') }] });
+      await postInvoiceNow(ctx, { id: made.id });
+      return made;
+    });
+    await run((ctx) => cancelInvoiceNow(ctx, { id, businessDate: DATE, reason: 'Billed in error' }), cancels);
+    await run(async (ctx) => {
+      const [line] = (await getDeliveryById(ctx, { id: at.deliveryId })).lines;
+      const back = await addDeliveryReturn(ctx, { deliveryId: at.deliveryId, locationId: at.placeId, businessDate: DATE, notes: null,
+        lines: [{ deliveryLineId: at.deliveryLineId, qty: q('2'), batches: line!.batches.map((b) => ({ batchId: b.batchId, qty: q(b.qty) })), serials: at.serials }] });
+      await postDeliveryReturnNow(ctx, { id: back.id });
+    });
+    const reprint = JSON.stringify(invoicePrint.layout(await run((ctx) => invoicePrint.read(ctx, id)), 'a4'));
+    for (const s of at.serials) expect(reprint).toContain(`Serial ${s}`);
   }, 60_000);
 
   // RAD-161 (ADR-010 §12, RC-116, Rule 48(4)): the e-invoice, entered once, prints its IRN and acknowledgement, and its
