@@ -61,3 +61,8 @@ test('a pressed button stays under the pointer, and figures arriving pull nobody
   await qty.fill('7'); await page.waitForTimeout(700); await page.evaluate(() => { const b = document.activeElement!.getBoundingClientRect(); scrollBy(0, b.top > innerHeight ? 0 : b.bottom + 200); }); await page.waitForTimeout(300); const away = await qty.evaluate((n) => { const r = n.getBoundingClientRect(); return r.bottom < 0 || r.top > innerHeight; }), y = await page.evaluate(() => scrollY); answer(); await page.waitForTimeout(1500);
   say('scrolled away', { away, from: y, to: await page.evaluate(() => scrollY) }); if (away) expect(Math.abs((await page.evaluate(() => scrollY)) - y)).toBeLessThanOrEqual(1);
 });
+test('Skip to content by keyboard stays at the top of each form', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const [name, open] of FORMS) { await open(page); await page.waitForTimeout(500); await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); scrollTo(0, 0); }); const skip = page.getByRole('link', { name: /^Skip to/ }).first(); await skip.focus(); await page.keyboard.press('Enter'); await frames(page, 6); await page.waitForTimeout(300);
+    const at = await page.evaluate(() => ({ y: Math.round(scrollY), end: Math.round(document.documentElement.scrollHeight - innerHeight), on: document.activeElement?.id })); say(`${name}, Skip to content`, at); expect.soft(at.on, name).toBe('main'); expect.soft(at.y, name).toBeLessThan(200); expect.soft(at.end, name).toBeGreaterThan(200); }
+});
