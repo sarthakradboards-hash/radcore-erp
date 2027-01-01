@@ -3,10 +3,14 @@
 // payment or refund. Cash past a day's limit (RC-114, CA-24) stays a draft and asks an owner, through defineApproval;
 // the approval posts it. A posted one is cancelled only by a mirror entry dated the cancellation's day (ADR-007 §6).
 import { accounts, accountsTx, parties, payments, paymentTds } from '@radcore/db/accounts';
-import { dec, looksLikeCardNumber, moneyString, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
+import { dec, formatDate, looksLikeCardNumber, moneyString, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   AppError, awaitingApproval, defineSeries, defineSetting, found, nextNumber, principalId, requestApproval, today, type ApprovalSpec, type Ctx, aboutEach, readableIds } from '@radcore/lib-platform';
+<<<<<<< HEAD
 import { and, asc, eq, inArray, ne } from 'drizzle-orm';
+=======
+import { and, eq, ilike, inArray, ne } from 'drizzle-orm';
+>>>>>>> a573cc8b6c42af1bff9960938212b528a593a206
 import { z } from 'zod';
 import type { cancelPaymentContract, recordPaymentContract } from '../contract.ts';
 import { dated, madeAdvance, paymentUsed } from './allocations.ts';
@@ -221,8 +225,25 @@ export async function holdHeld(ctx: Ctx, table: string, ids: readonly string[]):
 }
 
 /** POST /payments: a receipt, payment or refund, posted now, or held as a draft for an owner past the cash limit. */
-export function recordPayment(ctx: Ctx, input: In<typeof recordPaymentContract>): Promise<Out<typeof recordPaymentContract>> {
+export async function recordPayment(ctx: Ctx, input: In<typeof recordPaymentContract>): Promise<Out<typeof recordPaymentContract>> {
+  await checkSameReference(ctx, input);
   return record(ctx, input, null, null);
+}
+
+/** One UTR or cheque recorded twice pays a bill twice (RAD-278 D-084). Banks do repeat numbers, so it asks, not forbids:
+ * the same reference, capitals and spaces aside, on another receipt (or payment) of the same account not cancelled. */
+async function checkSameReference(ctx: Ctx, p: In<typeof recordPaymentContract>): Promise<void> {
+  if (p.kind === 'refund' || p.reference === undefined || p.sameRefOk === true) return;
+  const squeezed = p.reference.replace(/\s/g, '').toLowerCase();
+  // The characters in order, whatever lies between them, as a first cut; the exact comparison follows.
+  const pattern = [...squeezed].map((c) => ('%_\\'.includes(c) ? `\\${c}` : c)).join('%');
+  const near = await accountsTx(ctx).select({ reference: payments.reference, number: payments.number, date: payments.businessDate }).from(payments)
+    .where(and(eq(payments.accountId, p.accountId), eq(payments.kind, p.kind), ne(payments.status, 'cancelled'), ilike(payments.reference, pattern)));
+  const other = near.find((r) => r.reference?.replace(/\s/g, '').toLowerCase() === squeezed);
+  if (other === undefined) return;
+  const which = other.number ?? `one dated ${formatDate(other.date)} waiting for approval`;
+  throw new AppError('same_reference', `This reference is already on ${which}. If this is different money, save again`,
+    [{ path: ['reference'], code: 'same_reference', message: `Already on ${which}` }]);
 }
 
 /** For lib-sales' quick bill (RAD-115), reached by no route: a counter sale's receipt, its cash for the Counter customer

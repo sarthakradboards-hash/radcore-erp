@@ -21,7 +21,7 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { readAnew, readListAnew, useApiList, useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { SUPPLIER_MESSAGES } from '../../accounts/payments/allocate-form.tsx';
-import { PAYMENT_MESSAGES } from '../../accounts/payments/payment-form.tsx';
+import { PAYMENT_MESSAGES, useSameReference } from '../../accounts/payments/payment-form.tsx';
 import type { Bill } from '../../purchases/bills/bill-shared.tsx';
 import { useMoneyAccounts } from '../money-accounts.ts';
 import { paymentSplit, splitSchema, type OpenDoc } from './split.ts';
@@ -52,8 +52,10 @@ function ThisGets({ target }: { target: Target & { due: string } }) {
 }
 
 function PaymentDialog({ target, warnings, onClose, onSubmit }: {
-  target: Target & { due: string }; warnings: React.ReactNode; onClose: () => void; onSubmit: (values: Values, open: () => boolean) => Promise<void>;
+  target: Target & { due: string }; warnings: React.ReactNode; onClose: () => void; onSubmit: (values: Values, open: () => boolean, sameReference: ReturnType<typeof useSameReference>) => Promise<void>;
 }) {
+  // Held by the dialog, so closing it, or saving, forgets what was already asked.
+  const sameReference = useSameReference();
   // Cancel, Escape and × work while a save is waiting on its read, and the save must know (RAD-265).
   const mounted = useRef(true);
   useEffect(() => {
@@ -67,7 +69,7 @@ function PaymentDialog({ target, warnings, onClose, onSubmit }: {
       messages={receipt ? PAYMENT_MESSAGES : SUPPLIER_MESSAGES}
       defaultValues={{ amount: target.due, accountId: '', businessDate: indiaDate(new Date()), reference: '', split: target.others.map(() => '') }}
       description={[target.about, t(receipt ? 'sales.invoice.pay.over' : 'books.pay.split.over.payment')].filter(Boolean).join(' ')}
-      cancel={t('sales.cancel')} action={t('sales.invoice.pay')} onSubmit={(v) => onSubmit(v, () => mounted.current)}>
+      cancel={t('sales.cancel')} action={t('sales.invoice.pay')} onSubmit={(v) => onSubmit(v, () => mounted.current, sameReference)}>
       {warnings}
       <TextField name="amount" label={t('sales.invoice.pay.amount')} inputMode="decimal" autoComplete="off" />
       <SelectField name="accountId" label={t('sales.invoice.pay.account')} placeholder={t('sales.invoice.pay.account.none')}
@@ -197,7 +199,7 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
           <p role="alert" className="kit-form-alert">{unapplied.text} <Link href={`/accounts/payments/${unapplied.id}`}>{t(receipt ? 'sales.invoice.pay.open' : 'books.pay.loose.open.payment')}</Link></p>
         )}
         {open !== null && target !== null ? (
-          <PaymentDialog target={open} warnings={warnings} onClose={() => { setOpen(null); if (stale) toHeading(); }} onSubmit={async (v, stillOpen) => {
+          <PaymentDialog target={open} warnings={warnings} onClose={() => { setOpen(null); if (stale) toHeading(); }} onSubmit={async (v, stillOpen, sameReference) => {
             const { reference, split, ...values } = v;
             // Read again before any money is recorded. What was typed stays; a second press records it on the new figures.
             const now = await read(open);
@@ -211,7 +213,8 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
               throw new ApiError(409, { code: 'balance_changed', message, requestId: '', issues: [] });
             }
             const target = { ...open, due };
-            const saved = await record.submit({ kind: target.side, partyId: target.partyId, ...values, ...(reference === '' ? {} : { reference }) });
+            const typed = { ...values, ...(reference === '' ? {} : { reference }) };
+            const saved = await sameReference(typed, (ok) => record.submit({ kind: target.side, partyId: target.partyId, ...typed, ...ok }));
             setOpen(null);
             setHeld(target.id);
             toHeading();

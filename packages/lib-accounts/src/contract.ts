@@ -299,13 +299,13 @@ export const recordPaymentContract = sessionContract('POST', '/payments', 'payme
     tds: moneyString().optional(), tdsSectionId: idString().optional(), accountId: idString(), refundOf: idString().optional(),
     credit: z.object({ table: documentTable(), id: idString() }).optional(),
     narration: z.string().trim().min(1).max(500).optional(),
-    // The money's own trail (RAD-115): a card machine's approval code, a UPI UTR, a cheque number.
-    reference: z.string().trim().min(1).max(40).optional(),
+    // The money's own trail (RAD-115): approval code, UTR, cheque number. `sameRefOk`: taken though already used (RAD-278).
+    reference: z.string().trim().min(1).max(40).optional(), sameRefOk: z.boolean().optional(),
   }),
   output: z.object({ id: idString(), status: z.enum(['posted', 'pending_approval']), number: z.string().nullable() }),
   errors: ['amount_not_positive', 'invalid_tds', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'refund_needs_receipt', 'receipt_not_posted',
     'refund_other_party', 'date_before_source', 'exceeds_receipt', 'unknown_account', 'not_money_account', 'account_inactive', 'not_draft',
-    'refund_through_owner', 'series_full', 'looks_like_card_number', ...PAYMENT_TDS_ERRORS, 'unknown_section', ...CREDIT_REFUND_ERRORS],
+    'refund_through_owner', 'series_full', 'looks_like_card_number', 'same_reference', ...PAYMENT_TDS_ERRORS, 'unknown_section', ...CREDIT_REFUND_ERRORS],
   dbErrors: { ...CREDIT_REFUND_DB_ERRORS,
     '23503:payment_tds_section_id_tds_sections_id_fk': NO_SECTION },
 });
