@@ -8,6 +8,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { openFinancialYear, postEntry, postManualJournal, reportExports, type JournalLine } from '@radcore/lib-accounts';
 import { gstReportExports } from '@radcore/lib-gst';
+import { purchasingReportExports } from '@radcore/lib-purchasing';
 import type { Money } from '@radcore/lib-common';
 import { defineExport, defineExportJob, exportStatus, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -37,7 +38,7 @@ describe.skipIf(!url || !superUrl)('the accounts reports’ exports', { timeout:
     await pool.end();
     await su.end();
   });
-  const all = [...reportExports, ...stockReportExports, ...gstReportExports];
+  const all = [...reportExports, ...stockReportExports, ...gstReportExports, ...purchasingReportExports];
   const starts = new Map(defineExport(all).map((r, i) => [all[i]?.kind ?? '', r]));
   const job = defineExportJob(all);
   // The same job reading a row a page, so a ledger's opening and closing rows are seen across pages (auditor-2 on #539).
@@ -208,5 +209,7 @@ describe.skipIf(!url || !superUrl)('the accounts reports’ exports', { timeout:
     expect((await exported('stock.stock-valuation', none, ['reports:read', 'session:read', 'cost:read'])).at(-1)).toBe(',Total,,,,,0.00');
     expect(await exported('gst.hsn-summary', { from: '2027-03-30', to: '2027-03-30' }))
       .toEqual(['Part,HSN,UQC,Rate,Quantity,Taxable,IGST,CGST,SGST,Cess', 'Total,,,,,0.00,0.00,0.00,0.00,0.00']);
+    const noBills = { from: '2027-03-30', to: '2027-03-30' };
+    expect((await exported('purchasing.purchase-register', noBills)).at(-1)).toBe(',Total,,,,,,••••••,••••••,••••••,••••••,••••••,••••••,••••••');
   });
 });

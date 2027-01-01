@@ -25,6 +25,7 @@ import { createApp, listen } from '../apps/api/src/app.ts';
 import salesRoutes from '../apps/api/src/routes/sales.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { owners } from './owner-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -50,6 +51,7 @@ it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
 describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () => {
   const pool = new pg.Pool({ connectionString: url, max: 4 });
   const su = new pg.Pool({ connectionString: superUrl, max: 2 });
+  beforeAll(() => owners(su, staff));
   const db = createDatabase(pool);
   // An order is confirmed only once the company's profile is saved; this file's must not depend on another's.
   beforeAll(async () => {

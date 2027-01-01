@@ -176,9 +176,12 @@ export const parties = radcoreTable('parties', {
   gstin: text(),
   pan: text(),
   composition: boolean().notNull().default(false),
-  // A supplier abroad of services paid in rupees (ADR-010 §4, RAD-153): every line it bills is reverse charge, as IGST.
+  // A supplier abroad (ADR-010 §4, RAD-153; goods since D-001): every service line it bills is reverse charge, as IGST.
   overseas: boolean().notNull().default(false),
   stateCode: text().notNull(),
+  // An overseas supplier's country and the currency it's paid in (D-001); its purchase orders start from the currency.
+  country: boundedText({ max: 56 }),
+  currency: text(),
   phone: text(),
   email: boundedText({ max: 254 }),
   addressLine1: boundedText({ max: 200 }),
@@ -209,6 +212,7 @@ export const parties = radcoreTable('parties', {
   check('ck_parties_composition', sql`not ${t.composition} or ${t.gstin} is not null`),
   check('ck_parties_overseas', sql`${t.overseas} = (${t.stateCode} = '96') and (not ${t.overseas} or (${t.gstin} is null and ${t.pan} is null
     and not ${t.composition} and ${t.supplier} and not ${t.customer} and not ${t.dealer} and not ${t.franchisee}))`),
+  check('ck_parties_abroad', sql`(${t.overseas} or (${t.country} is null and ${t.currency} is null)) and ${t.currency} ~ '^[A-Z]{3}$'`),
   check('ck_parties_phone', sql`${t.phone} ~ '^[+][1-9][0-9]{6,14}$'`),
   check('ck_parties_pincode', sql`${t.pincode} ~ '^[1-9][0-9]{5}$'`),
   check('ck_parties_ship_pincode', sql`${t.shipPincode} ~ '^[1-9][0-9]{5}$'`),
