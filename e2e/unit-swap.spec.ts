@@ -80,6 +80,10 @@ test('ask for the right serial, approve it as someone else, and the delivery car
   await ask.getByLabel('Reason').fill('Wrong scooter picked at the counter');
   await ask.getByRole('button', { name: 'Send for approval' }).click();
   await expect(page.getByText('Sent for approval. Nothing has moved yet.')).toBeVisible();
+  const corrections = page.getByRole('region', { name: 'Serial corrections' });
+  await expect(corrections.getByRole('listitem')).toContainText([`${WRONG} → ${RIGHT}`]);
+  await expect(corrections).toContainText('Waiting for approval');
+  await expect(corrections.getByRole('link', { name: 'Decide in Sales approvals' })).toBeVisible();
 
   const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
   try {
@@ -99,6 +103,8 @@ test('ask for the right serial, approve it as someone else, and the delivery car
 
   // The page counts serials and doesn't list them: the correction window offers exactly the ones now on the delivery.
   await page.reload();
+  await expect(corrections.getByRole('listitem')).toContainText(['Approved']);
+  await expect(corrections.getByRole('link')).toHaveCount(0);
   await inMore(page, 'Correct a serial');
   await expect(ask.getByLabel('Serial the sale shows').locator('option', { hasText: RIGHT })).toHaveCount(1);
   await expect(ask.getByLabel('Serial the sale shows').locator('option', { hasText: WRONG })).toHaveCount(0);

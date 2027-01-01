@@ -28,7 +28,7 @@ import { AmountsNote, SALES_MESSAGES } from '../../shared.tsx';
 import { deliverySteps } from '../../status.ts';
 import { CreateInvoice } from '../../orders/create-invoice.tsx';
 import { CourierSection } from '../courier.tsx';
-import { SwapSerial } from './swap-serial.tsx';
+import { Corrections, SwapSerial } from './swap-serial.tsx';
 import { DELIVERY_CANCEL_MESSAGES, DELIVERY_MESSAGES, DocumentLines, PlaceName } from '../shared.tsx';
 import { PrintButtons } from '../../print-buttons.tsx';
 import { ShipFact } from '../../ship-to.tsx';
@@ -129,6 +129,7 @@ export default function DeliveryPage() {
         tabs={[{ key: 'lines', label: t('sales.lines'), content: (
           <>
             <DocumentLines caption={delivery.number === null ? t('sales.lines') : t('sales.lines.of', { number: delivery.number })} lines={delivery.lines} />
+            <Corrections swaps={delivery.swaps} mayApprove={permissions.includes('stock:approve')} />
             <CourierSection id={id} number={delivery.number} courier={delivery.courier} status={delivery.status} mayWrite={mayWrite} />
           </>
         ) }]} />

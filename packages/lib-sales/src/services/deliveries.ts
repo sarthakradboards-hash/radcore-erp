@@ -20,6 +20,7 @@ import type {
 } from '../contract.ts';
 import { netDelivered, orderDelivered, picksOf, returnedOf } from './delivered.ts';
 import { swapped } from './swapped.ts';
+import { swapsShown } from './unit-swaps.ts';
 import { stillToInvoice } from './document-counts.ts';
 import { INVOICE_LAG_DAYS } from './invoice-post.ts';
 import { bookingsDelivered, linesDone, lockLiveBookings } from './booking-holds.ts';
@@ -132,6 +133,7 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
   const shipTo = ship?.stateCode == null ? null : { name: ship.name, address: ship.address, stateCode: ship.stateCode };
   return { ...d, shipTo, invoiceSameDay: ctx.settings.get(INVOICE_LAG_DAYS) === 0, status: d.status as Status, courier: (await couriersOf(ctx, [id])).get(id) ?? null, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
     waitingApproval: d.status === 'draft' && await awaitingAsIs(ctx, deliveryOverride, id),
+    swaps: await swapsShown(ctx, lines.map((l) => l.id)),
     gstNote: d.status !== 'draft' ? null : await pricedLines(ctx, d.businessDate, lines).then(() => null, (e: unknown) => {
       if (e instanceof AppError && e.code === 'no_gst_rate') return e.message;
       throw e;

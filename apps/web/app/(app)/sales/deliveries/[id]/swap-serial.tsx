@@ -1,7 +1,8 @@
 'use client';
 // Asking to put right a serial after the sale (D-068): the one the sale shows, the one the customer has, and why. Someone
 // with stock:approve approves it before anything moves.
-import { requestUnitSwap } from '@radcore/lib-sales/contract';
+import { getDelivery, requestUnitSwap } from '@radcore/lib-sales/contract';
+import Link from 'next/link';
 import { z } from 'zod';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
@@ -16,7 +17,7 @@ const schema = z.object({ unit: z.string().min(1), serialIn: requestUnitSwap.inp
 
 export function SwapSerial({ id, lines, open, onOpenChange }: { id: string; open: boolean; onOpenChange: (open: boolean) => void;
   lines: readonly { id: string; name: string; serials: readonly string[] }[] }) {
-  const ask = useApiMutation(requestUnitSwap, {});
+  const ask = useApiMutation(requestUnitSwap, { invalidates: [getDelivery] });
   // A line id and its serial, joined by a space, which an id never holds.
   const units = lines.flatMap((l) => l.serials.map((s) => ({ value: `${l.id} ${s}`, label: `${s} (${l.name})` })));
   return (
@@ -32,5 +33,21 @@ export function SwapSerial({ id, lines, open, onOpenChange }: { id: string; open
       <TextField name="serialIn" label={t('sales.swap.right')} />
       <TextAreaField name="reason" label={t('sales.reason')} />
     </FormDialog>
+  );
+}
+
+/** The corrections waiting or approved, under the delivery's lines; whoever may approve is sent to where they do. */
+export function Corrections({ swaps, mayApprove }: { swaps: z.output<typeof getDelivery.output>['swaps']; mayApprove: boolean }) {
+  if (swaps.length === 0) return null;
+  return (
+    <section className="kit-card" aria-labelledby="swaps-title">
+      <h2 className="kit-card-title" id="swaps-title">{t('sales.approvals.kind.swap')}</h2>
+      <ul>
+        {swaps.map((s) => (
+          <li key={s.id}>{t('sales.swap.row', { from: s.serialOut, to: s.serialIn, by: s.askedBy })} <strong>{t(s.waiting ? 'sales.swap.waiting' : 'sales.swap.approved')}</strong></li>
+        ))}
+      </ul>
+      {mayApprove && swaps.some((s) => s.waiting) ? <p><Link href="/sales/approvals">{t('sales.swap.decide')}</Link></p> : null}
+    </section>
   );
 }
