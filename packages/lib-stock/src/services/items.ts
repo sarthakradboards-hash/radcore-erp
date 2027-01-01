@@ -3,14 +3,15 @@
 import {
   after, batches, itemCategories, itemPictures, items, searchWords, stockMovementBatches, stockMovements, stockTx, units, unitsOfMeasure,
 } from '@radcore/db/stock';
-import type { In, Out, Rate } from '@radcore/lib-common';
+import { dec, type In, type Out, type Quantity, type Rate } from '@radcore/lib-common';
 import { AppError, type Ctx, cursorOf, found, insertOne, pageRows, readyFile, viewLinks } from '@radcore/lib-platform';
-import { and, asc, desc, eq, inArray, isNotNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, or, sum as total } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
   attachItemPicture, createItem, createItemCategory, getItem, listItemCategories, listItems, listUnitsOfMeasure, removeItemPicture,
   renameItemCategory, updateItem,
 } from '../contract.ts';
+import { netQty } from '../rules/on-hand.ts';
 import { quantityFits } from '../rules/quantity.ts';
 
 type Tx = ReturnType<typeof stockTx>;
@@ -244,10 +245,10 @@ export async function addItem(ctx: Ctx, input: In<typeof createItem>): Promise<O
 }
 
 /** PATCH /items/:id. The item's row is locked, so two changes take turns and the chassis rule sees the latest. */
-export async function changeItem(ctx: Ctx, { id, ...change }: In<typeof updateItem>): Promise<Out<typeof updateItem>> {
+export async function changeItem(ctx: Ctx, { id, confirmStock, ...change }: In<typeof updateItem>): Promise<Out<typeof updateItem>> {
   mayWriteCost(ctx, change);
   const tx = stockTx(ctx);
-  const now = await found(tx.select({ serialised: items.serialised, hasChassis: items.hasChassis, unit: items.unit }).from(items)
+  const now = await found(tx.select({ serialised: items.serialised, hasChassis: items.hasChassis, unit: items.unit, active: items.active }).from(items)
     .where(eq(items.id, id)).limit(1).for('update'), 'There is no such item');
   const next = { serialised: change.serialised ?? now.serialised, hasChassis: change.hasChassis ?? now.hasChassis };
   if (next.hasChassis && !next.serialised) {
@@ -267,6 +268,13 @@ export async function changeItem(ctx: Ctx, { id, ...change }: In<typeof updateIt
     if (moved !== undefined) {
       throw new AppError('item_has_stock', 'This item has stock, so its unit and serial numbers stay as they are',
         field(unitChanges ? 'unit' : 'serialised', 'has_stock', 'It has stock movements already'));
+    }
+  }
+  if (change.active === false && now.active && confirmStock !== true) {
+    const held = await heldStock(ctx, { itemId: id });
+    if (held.length > 0) {
+      const qty = held.reduce((s, p) => s.plus(dec(p.qty)), dec('0'));
+      throw new AppError('stock_held', `This item still has ${qty.toString()} ${now.unit} in stock. Press Switch off again to switch it off anyway.`);
     }
   }
   await checkRefs(tx, change);
@@ -289,4 +297,15 @@ export async function checkQuantity(ctx: Ctx, itemId: string, quantity: string):
       ? `${row.unit} are counted whole: enter a quantity without decimals`
       : `${row.unit} take at most ${row.decimals} decimal places`);
   }
+}
+
+/** The positions still holding stock of an item, or at a place, with how much: what switching either off asks about
+ * first (RAD-278, D-100, D-069). Quantities only. A warning, never the guard: nothing is locked. */
+export async function heldStock(ctx: Ctx, of: { itemId: string } | { locationId: string }): Promise<{ itemId: string; qty: Quantity }[]> {
+  const rows = await stockTx(ctx).select({ itemId: stockMovements.itemId, locationId: stockMovements.locationId,
+    direction: stockMovements.direction, qty: total(stockMovements.qty) }).from(stockMovements)
+    .where('itemId' in of ? eq(stockMovements.itemId, of.itemId) : eq(stockMovements.locationId, of.locationId))
+    .groupBy(stockMovements.itemId, stockMovements.locationId, stockMovements.direction);
+  return [...Map.groupBy(rows, (r) => `${r.itemId} ${r.locationId}`).values()]
+    .map((own) => ({ itemId: own[0]!.itemId, qty: netQty(own) })).filter((p) => dec(p.qty).gt(0));
 }
