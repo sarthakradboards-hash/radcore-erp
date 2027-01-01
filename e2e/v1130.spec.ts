@@ -47,7 +47,7 @@ test('1130-1 HR sets a weekly off on the page; attendance and pay follow it from
   // Pay: back to Tuesdays all month. Both are marked present on Sundays and unmarked on Tuesdays: only the other one loses those days.
   for (const x of [month[10]!, month[20]!]) expect(await off(h, one, x, 'tuesday')).toBe('ok'); for (const id of [one, two]) await sql(`insert into radcore.attendance_days (employee_id, day, status, source) select $1, unnest($2::date[]), 'present', 'hr'`, [id, all('sunday')]);
   const id = (await call<{ id: string }>(h, 'post', '/payroll/months', { month: MONTH, inputs: [] })).id, slips = (await call<{ payslips: Record<string, unknown>[] }>(h, 'get', `/payroll/months/${id}?input=${enc({ id })}`)).payslips, slip = (e: string) => slips.find((x) => x['employeeId'] === e)!;
-  say('this person’s payslip', slip(one)); say('the other’s', slip(two)); const net = (e: string) => Number(slip(e)['net']); expect(net(one)).toBe(29200); expect(net(two)).toBeLessThan(net(one) - 3000);
+  say('this person’s payslip', slip(one)); say('the other’s', slip(two)); const net = (e: string) => Number(slip(e)['net']); expect(net(one), 'Tuesday 1 December has no attendance in the six days before it, so it is not paid').toBe(28200); expect(net(two)).toBeLessThan(net(one) - 3000);
 });
 
 test('1130-2 a closed month, oneself and everyone who may not are refused', async ({ page, baseURL }) => {
