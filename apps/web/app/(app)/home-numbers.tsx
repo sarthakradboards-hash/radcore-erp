@@ -7,7 +7,7 @@ import { useApiQuery } from '../../lib/api/query.ts';
 import { t } from '../../lib/i18n/index.ts';
 
 // salesDrafts and purchasingWaiting count several lists each, so no one link opens that number; "Waiting for you" shows them as rows.
-const WHERE = { jobsOpen: '/workshop/jobs', tasksOpen: '/tasks/my-work', tasksOverdue: '/tasks/my-work' } as const;
+const WHERE = { jobsOpen: '/workshop/jobs', tasksOpen: '/tasks/my-work', tasksOverdue: '/tasks/my-work', belowMinimum: '/stock/on-hand?below=1' } as const;
 
 export function HomeNumbers() {
   const q = useApiQuery(getHomeNumbers, {});

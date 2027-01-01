@@ -1569,6 +1569,13 @@
       "when": 1798840627997,
       "tag": "0226_import_orders",
       "breakpoints": true
+    },
+    {
+      "idx": 224,
+      "version": "7",
+      "when": 1798841963465,
+      "tag": "0227_item_min_qty",
+      "breakpoints": true
     }
   ]
 }
