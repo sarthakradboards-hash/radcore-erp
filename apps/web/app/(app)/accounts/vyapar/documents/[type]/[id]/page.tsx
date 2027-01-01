@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMe } from '../../../../../../../components/shell/session-provider.tsx';
 import { Missing } from '../../../../../../../components/ui/record/record.tsx';
-import '../../../../../../../components/ui/table/table.css';
+import { Table } from '../../../../../../../components/ui/table/table.tsx';
 import { useApiQuery } from '../../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../../lib/i18n/index.ts';
 import '../../../../../admin/admin.css';
@@ -43,31 +43,13 @@ export default function OpeningDocumentPage() {
         <dt>{t('books.documents.col.open')}</dt><dd>{amountText(d.open)}</dd>
       </dl>
       {d.lines.length === 0 ? null : (
-        <div className="kit-table">
-          <div className="kit-table-scroll" role="region" aria-label={t('books.documents.lines')} tabIndex={0}>
-            <table>
-              <caption>{t('books.documents.lines')}</caption>
-              <thead>
-                <tr>
-                  <th scope="col" className="kit-numeric">{t('books.documents.col.rate')}</th>
-                  <th scope="col" className="kit-numeric">{t('books.documents.col.taxable')}</th>
-                  <th scope="col" className="kit-numeric">{t('books.documents.col.tax')}</th>
-                  {d.type !== 'invoice' ? null : <th scope="col" className="kit-numeric">{t('books.documents.col.left')}</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {d.lines.map((l) => (
-                  <tr key={l.id}>
-                    <td className="kit-numeric">{`${l.gstRate}%`}</td>
-                    <td className="kit-numeric">{amountText(l.taxable)}</td>
-                    <td className="kit-numeric">{amountText(l.tax)}</td>
-                    {l.left === null ? null : <td className="kit-numeric">{t('books.documents.left', { taxable: formatMoney(l.left.taxable), tax: formatMoney(l.left.tax) })}</td>}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <Table stack caption={t('books.documents.lines')} rows={d.lines} rowKey={(l) => l.id} columns={[
+          { header: t('books.documents.col.rate'), numeric: true, cell: (l) => `${l.gstRate}%` },
+          { header: t('books.documents.col.taxable'), numeric: true, cell: (l) => amountText(l.taxable) },
+          { header: t('books.documents.col.tax'), numeric: true, cell: (l) => amountText(l.tax) },
+          d.type === 'invoice' && { header: t('books.documents.col.left'), numeric: true,
+            cell: (l) => (l.left === null ? '' : t('books.documents.left', { taxable: formatMoney(l.left.taxable), tax: formatMoney(l.left.tax) })) },
+        ]} />
       )}
     </>
   );
