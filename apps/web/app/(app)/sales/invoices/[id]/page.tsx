@@ -32,6 +32,7 @@ import { SendInvoice } from '../../send-invoice.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useInvoicePayment } from '../register-payment.tsx';
 import { JournalButton, PaymentBadge } from '../../../payment-status.tsx';
+import { CreditedBadge } from '../credited-badge.tsx';
 import { rowsAmong, textCell } from '../../text-rows.tsx';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelInvoice.input.shape.reason });
@@ -185,11 +186,13 @@ export default function InvoicePage() {
         linked={(
           <>
           {invoice.paymentStatus === null ? null : <PaymentBadge status={invoice.paymentStatus} />}
+          <CreditedBadge credited={invoice.credited} full={invoice.fullyCredited} />
           {worked ? <JournalButton table="invoices" id={id} /> : null}
           <RelatedRecords label={t('sales.related')} links={[
             ...[...new Map(invoice.deliveries.map((d) => [d.orderId, d.orderNumber]))].map(([orderId, number]) =>
               ({ label: t('sales.invoice.related.order', { number }), href: `/sales/orders/${orderId}` })),
             ...invoice.deliveries.map((d) => ({ label: t('sales.invoice.related.delivery', { number: d.number }), href: `/sales/deliveries/${d.id}` })),
+            ...invoice.creditNotes.map((n) => ({ label: t('sales.invoice.related.creditNote', { number: n.number }), href: `/sales/credit-notes/${n.id}` })),
             ...invoice.receipts.map((r) => ({ label: t('sales.invoice.related.receipt', { number: r.number }), href: `/accounts/payments/${r.id}` })),
           ]} />
           <CountCards label={t('sales.counts')} cards={[

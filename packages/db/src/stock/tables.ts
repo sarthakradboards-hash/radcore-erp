@@ -174,6 +174,8 @@ export const units = radcoreTable('units', {
   batchId: uuid(),
   chassisNo: boundedText({ max: 40 }),
   chassisKey: text().generatedAlwaysAs(sql`upper(regexp_replace(chassis_no, '[[:space:]-]', '', 'g'))`),
+  // What it's worth now (ADR-006 §4, D-105): only the events' trigger writes it.
+  cost: money(),
 }, (t) => [
   unique('ux_units_item_serial').on(t.itemId, t.serialKey),
   // Printable ASCII, so the engine's serialKey and the database's agree and its locks find every unit.
@@ -224,12 +226,19 @@ export const unitEvents = radcoreTable('unit_events', {
   chassisNo: boundedText({ max: 40 }),
   // RAD-36: `chassis_recorded` needs one (recordChangeReason).
   reasonId: uuid(),
+  // What it moved at, or, on `revalued`, what was added to its cost (§4, D-105), with the revalue movement that did.
+  value: money({ signed: true }),
+  revalueMovementId: uuid(),
+  revalueDirection: text().notNull().generatedAlwaysAs(sql`'revalue'`),
 }, (t) => [
   foreignKey({ name: 'fk_unit_events_unit', columns: [t.unitId, t.itemId], foreignColumns: [units.id, units.itemId] }),
   foreignKey({ name: 'fk_unit_events_out', columns: [t.outMovementId, t.outDirection],
     foreignColumns: [stockMovements.id, stockMovements.direction] }),
   foreignKey({ name: 'fk_unit_events_in', columns: [t.inMovementId, t.inDirection],
     foreignColumns: [stockMovements.id, stockMovements.direction] }),
+  foreignKey({ name: 'fk_unit_events_revalue', columns: [t.revalueMovementId, t.revalueDirection],
+    foreignColumns: [stockMovements.id, stockMovements.direction] }),
+  index('ix_unit_events_revalue').on(t.revalueMovementId, t.revalueDirection),
   foreignKey({ name: 'fk_unit_events_batch', columns: [t.batchId, t.itemId], foreignColumns: [batches.id, batches.itemId] }),
   foreignKey({ name: 'fk_unit_events_fy_start', columns: [t.fyStart], foreignColumns: [financialYears.start] }),
   index('ix_unit_events_unit').on(t.unitId, t.itemId),
@@ -243,7 +252,7 @@ export const unitEvents = radcoreTable('unit_events', {
   // lib-common's UNIT_EVENTS, written out (L1); tools/units-lists.test.ts holds the kinds and their movements equal.
   check('ck_unit_events_kind', sql`${t.kind} in ('received', 'moved', 'reserved', 'released', 'delivered',
     'delivery_returned', 'returned', 'returned_to_supplier', 'sent_to_job_work', 'received_from_job_work',
-    'condition_changed', 'chassis_recorded', 'taken_in', 'handed_back', 'scrapped')`),
+    'condition_changed', 'chassis_recorded', 'taken_in', 'handed_back', 'scrapped', 'revalued')`),
   check('ck_unit_events_condition', sql`${t.condition} is null or ${t.condition} in ('new', 'demo', 'used', 'damaged')`),
   check('ck_unit_events_source_table', sql`${t.sourceTable} ~ '^[a-z][a-z0-9_]*$'`),
   check('ck_unit_events_serial', sql`${t.serialNo} ~ '^[ -~]*[!-~][ -~]*$'`),
@@ -252,6 +261,7 @@ export const unitEvents = radcoreTable('unit_events', {
     when ${t.kind} in ('received', 'delivery_returned', 'returned') then ${t.outMovementId} is null and ${t.inMovementId} is not null
     when ${t.kind} in ('delivered', 'returned_to_supplier', 'scrapped') then ${t.outMovementId} is not null and ${t.inMovementId} is null
     else ${t.outMovementId} is null and ${t.inMovementId} is null end`),
+  check('ck_unit_events_revalue', sql`(${t.kind} = 'revalued') = (${t.revalueMovementId} is not null)`),
   check('ck_unit_events_reason', sql`${t.kind} <> 'chassis_recorded' or ${t.reasonId} is not null`),
   check('ck_unit_events_unit', sql`${t.unitId} is not null`),
 ]);
