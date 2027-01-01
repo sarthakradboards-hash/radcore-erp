@@ -34,11 +34,11 @@ test('a box on screen stays clear of the bar as the page grows, and someone who 
   expect(await page.evaluate(() => scrollY)).toBe(at);
 });
 
-test('Skip to content leaves the page at its top', async ({ page }) => {
+test('the skip link leaves the page at its top', async ({ page }) => {
   await page.goto('/purchases/bills/new');
   await expect(box(page)).toBeVisible();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Skip to the main content' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.locator('#main')).toBeFocused();
   await grow(page, 300, 'append');

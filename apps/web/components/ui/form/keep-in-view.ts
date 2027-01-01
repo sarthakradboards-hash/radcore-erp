@@ -21,7 +21,7 @@ function bring(box: Element): void {
   // Neither the page's scroll-padding nor a box's scroll-margin is kept to by every browser, or set for every box.
   const { under, over } = hidden(box);
   if (under > 0) window.scrollBy(0, -under);
-  // Never so far that its top goes under the head: #main, which "Skip to content" focuses, is taller than the screen.
+  // Never so far that its top goes under the head: #main, which the skip link focuses, is taller than the screen.
   else if (over > 0) window.scrollBy(0, Math.min(over, -under));
 }
 
