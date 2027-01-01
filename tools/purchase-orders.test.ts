@@ -196,7 +196,22 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect(await left(staff)).toEqual([own, other].toSorted());
   });
 
-  it('sends every PO for approval when its placer’s role has no limit (the default 0)', async () => {
+  it('asks for approval from the limit itself: a PO of exactly it waits, a paisa under doesn’t, nor a raise to it', async () => {
+    const at = await setup();
+    const status = async (limit: string | undefined, qty = '2') => {
+      const maker = await placer(limit);
+      const { id } = await draft(at, maker, qty);
+      return { id, maker, status: (await run((ctx) => placeOrder(ctx, { id }), maker)).status };
+    };
+    expect((await status('105000')).status).toBe('pending_approval');
+    expect((await status('105000.01')).status).toBe('placed');
+    const { id, maker } = await status('157500');
+    expect(await code(change(id, at, maker, '3'))).toBe('over_approved');
+    // A role with no limit of its own: 5,000.00 (Sarthak, 1 Jan), so 2,625.00 places and 5,250.00 waits.
+    expect([(await status(undefined, '0.05')).status, (await status(undefined, '0.1')).status]).toEqual(['placed', 'pending_approval']);
+  });
+
+  it('sends a PO for approval when its placer’s role has no limit and it is past the default 5,000.00', async () => {
     const at = await setup();
     const maker = await placer();
     const { id } = await draft(at, maker, '1');
