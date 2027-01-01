@@ -8,7 +8,7 @@ import { dec, formatDate, quantityString, roundMoney, type Money, type Rate, typ
 import { AppError, principalId, type Ctx } from '@radcore/lib-platform';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { postStock, purchasePriceOf, reverseStock, type PostedMovement, type StockIn, type StockOut } from '../engine/stock.ts';
-import { averageCost } from './cost.ts';
+import { averageCost, onHandQty } from './cost.ts';
 
 export type MoveOut = { lineId: string; itemId: string; qty: string; batches: { batchId: string | null; qty: string }[]; serials: string[] };
 export type MoveIn = { lineId: string; itemId: string; qty: string; batches: { batchId: string | null; qty: string }[];
@@ -16,8 +16,8 @@ export type MoveIn = { lineId: string; itemId: string; qty: string; batches: { b
 
 /** The rate a gain comes in at: the location's average, else the item's last `in` rate anywhere (ADR-008 §10), else its
  * purchase price (the architect on RAD-144, as ADR-006 §4's estimate falls back). */
-async function gainRate(ctx: Ctx, itemId: string, locationId: string): Promise<Rate> {
-  const average = await averageCost(ctx, itemId, locationId);
+async function gainRate(ctx: Ctx, itemId: string, locationId: string, emptied = false): Promise<Rate> {
+  const average = emptied ? null : await averageCost(ctx, itemId, locationId);
   if (average !== null) return average;
   const [last] = await stockTx(ctx).select({ rate: stockMovements.rate }).from(stockMovements)
     .where(and(eq(stockMovements.itemId, itemId), eq(stockMovements.direction, 'in'), isNotNull(stockMovements.rate)))
@@ -30,17 +30,29 @@ async function gainRate(ctx: Ctx, itemId: string, locationId: string): Promise<R
   return price as Rate;
 }
 
-/** A draft difference's value as it would post now (ADR-008 §10, the approver sees it): at gainRate, null where there is
- * no cost to go by. The posted value is the movement's own. */
-export async function expectedValue(ctx: Ctx, itemId: string, locationId: string, qty: string): Promise<Money | null> {
-  const size = dec(qty).abs();
-  if (size.isZero()) return roundMoney(size);
-  try {
-    return roundMoney(size.times(dec(await gainRate(ctx, itemId, locationId))));
-  } catch (e) {
-    if (e instanceof AppError && e.code === 'no_estimate') return null;
-    throw e;
+/** A draft's differences as they would post now (ADR-008 §10, the approver sees them), `qty` signed: at gainRate, null
+ * where there is no cost to go by. Shortages post first, so where they empty the place a gain takes the last rate in,
+ * unless it only moves between batches (F21). The posted value is the movement's own. */
+export async function expectedValues(ctx: Ctx, locationId: string, lines: readonly { itemId: string; qty: string; units?: boolean }[]): Promise<(Money | null)[]> {
+  const values: (Money | null)[] = [];
+  for (const l of lines) {
+    const size = dec(l.qty).abs();
+    if (size.isZero()) {
+      values.push(roundMoney(size));
+      continue;
+    }
+    const same = lines.filter((x) => x.itemId === l.itemId);
+    const out = same.reduce((t, x) => (dec(x.qty).lt(0) ? t.minus(dec(x.qty)) : t), dec('0'));
+    const into = same.reduce((t, x) => (dec(x.qty).gt(0) ? t.plus(dec(x.qty)) : t), dec('0'));
+    const emptied = dec(l.qty).gt(0) && out.gt(0) && !(out.eq(into) && !same.some((x) => x.units)) && out.gte(await onHandQty(ctx, l.itemId, locationId));
+    try {
+      values.push(roundMoney(size.times(dec(await gainRate(ctx, l.itemId, locationId, emptied)))));
+    } catch (e) {
+      if (!(e instanceof AppError && e.code === 'no_estimate')) throw e;
+      values.push(null);
+    }
   }
+  return values;
 }
 
 /** Posts the outs and ins at `locationId`, a serialised shortage `scrapped` and a found unit `received` (with `batchNo`

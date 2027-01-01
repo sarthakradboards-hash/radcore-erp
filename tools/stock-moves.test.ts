@@ -381,6 +381,23 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     expect((await run((ctx) => getCountById(ctx, { id: same.id }))).status).toBe('posted');
   });
 
+  // The shortages go out first, so gains of another batch meet an empty place and take the last rate in, not the average.
+  it('shows a gain at the rate it will post at when the shortages empty the place', async () => {
+    const boss = await approver();
+    const at = await setup(['store', 'demo'], { stock: '7', rate: '200' });
+    const [store, demo] = at.places as [string, string];
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: at.itemId, locationId: demo,
+      qty: q('1'), rate: unitPriceString().parse('300'), batches: [{ batchNo: 'B2', qty: q('1') }] }] }));
+    const other = (await pool.query<{ id: string }>("select id from radcore.batches where item_id = $1 and batch_no = 'B2'", [at.itemId])).rows[0]?.id ?? '';
+    const countedAt = await countedAfter(at.itemId);
+    const { id } = await run((ctx) => addCount(ctx, { locationId: store, countedAt, businessDate: DATE, reason: 'Month end',
+      lines: [{ itemId: at.itemId, batchId: other, qty: q('3'), serials: [] }] }));
+    const values = async () => (await run((ctx) => getCountById(ctx, { id }))).lines.map((l) => `${l.difference} ${String(l.value)}`).toSorted();
+    const shown = await values();
+    await decide(countApprovalSpec, boss, await run((ctx) => askCountApproval(ctx, { id })));
+    expect([shown, await values()]).toEqual([['-7.000 1400.00', '3.000 900.00'], ['-7.000 1400.00', '3.000 900.00']]);
+  });
+
   // §10: a serial found here but booked at another place is a transfer, not a gain here and a loss there.
   it('refuses a count naming a serial booked at another place (serial_elsewhere) or one the books don’t hold (serial_unknown)', async () => {
     const serials = [`S-${tag()}`];

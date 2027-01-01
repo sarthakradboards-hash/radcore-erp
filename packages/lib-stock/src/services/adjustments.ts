@@ -17,7 +17,7 @@ import { holdStock } from '../engine/stock.ts';
 import { serialKey } from '../engine/units.ts';
 import { batchNumbers, batchOwners, itemFlags, itemLabels } from './items.ts';
 import { batchIdsOf, checkLines, datedPage, newestFirst, picksOf, placeNames, placeOf, shownBatches, skuName, stockFilter } from './moves-lines.ts';
-import { expectedValue, postDifferences, undoMoves } from './moves-post.ts';
+import { expectedValues, postDifferences, undoMoves } from './moves-post.ts';
 
 type Status = 'draft' | 'posted' | 'cancelled';
 type AdjustmentIn = In<typeof createStockAdjustment>;
@@ -217,11 +217,11 @@ export async function getAdjustmentById(ctx: Ctx, { id }: In<typeof getStockAdju
   const [labels, names] = [await itemLabels(ctx, lines.map((l) => l.line.itemId)), await placeNames(ctx, [a.locationId])];
   const batchNos = await batchNumbers(ctx, lines.flatMap((l) => batchIdsOf(l.line.batches)));
   const pending = a.status === 'draft' && (await awaitingApproval(ctx, adjustmentApprovalSpec, [id])).has(id);
-  const values = new Map<string, string | null>();
-  for (const l of lines) values.set(l.row.id, a.status === 'draft' ? await expectedValue(ctx, l.line.itemId, a.locationId, l.line.qty) : l.row.value);
+  const expected = a.status === 'draft' ? await expectedValues(ctx, a.locationId, lines.map((l) => ({ itemId: l.line.itemId,
+    qty: l.line.direction === 'out' ? `-${l.line.qty}` : l.line.qty, units: l.line.direction === 'in' && l.line.serials.length > 0 }))) : null;
   return { id: a.id, number: a.number, locationId: a.locationId, locationName: names.get(a.locationId) ?? '', businessDate: a.businessDate,
     status: a.status as Status, reason: a.reason, approval: a.status === 'draft' ? (pending ? 'pending' : 'none') : 'approved',
     lines: lines.map((l) => ({ id: l.row.id, lineNo: l.row.lineNo, itemId: l.line.itemId, ...skuName(labels, l.line.itemId),
-      direction: l.line.direction, qty: l.line.qty, condition: l.line.condition, serials: l.line.serials, value: values.get(l.row.id) ?? null,
+      direction: l.line.direction, qty: l.line.qty, condition: l.line.condition, serials: l.line.serials, value: expected === null ? l.row.value : expected[lines.indexOf(l)] ?? null,
       batches: shownBatches(l.line.batches, batchNos) })) };
 }

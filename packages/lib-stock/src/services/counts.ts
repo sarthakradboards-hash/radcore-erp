@@ -15,7 +15,7 @@ import type {
 import { serialKey } from '../engine/units.ts';
 import { batchNumbers, batchOwners, itemLabels } from './items.ts';
 import { checkLines, datedPage, newestFirst, placeNames, placeOf, skuName, stockFilter } from './moves-lines.ts';
-import { expectedValue, notBefore, postDifferences, undoMoves } from './moves-post.ts';
+import { expectedValues, notBefore, postDifferences, undoMoves } from './moves-post.ts';
 
 type Status = 'draft' | 'posted' | 'cancelled';
 type CountIn = In<typeof createStockCount>;
@@ -284,10 +284,9 @@ export async function getCountById(ctx: Ctx, { id }: In<typeof getStockCount>): 
   const [labels, names] = [await itemLabels(ctx, worked.map((w) => w.row.itemId)), await placeNames(ctx, [c.locationId])];
   const batchNos = await batchNumbers(ctx, worked.flatMap((w) => (w.row.batchId === null ? [] : [w.row.batchId])));
   const pending = c.status === 'draft' && (await awaitingApproval(ctx, countApprovalSpec, [id])).has(id);
-  const values = new Map<string, string | null>();
-  for (const w of worked) values.set(w.row.id, c.status === 'draft' ? await expectedValue(ctx, w.row.itemId, c.locationId, w.difference) : w.row.value);
+  const expected = c.status === 'draft' ? await expectedValues(ctx, c.locationId, worked.map((w) => ({ itemId: w.row.itemId, qty: w.difference }))) : null;
   return { id: c.id, number: c.number, locationId: c.locationId, locationName: names.get(c.locationId) ?? '', countedAt: new Date(c.countedAt).toISOString(),
     businessDate: c.businessDate, status: c.status as Status, reason: c.reason, approval: c.status === 'draft' ? (pending ? 'pending' : 'none') : 'approved',
     lines: worked.map((w) => ({ id: w.row.id, lineNo: w.row.lineNo, itemId: w.row.itemId, ...skuName(labels, w.row.itemId), batchId: w.row.batchId, batchNo: w.row.batchId === null ? null : batchNos.get(w.row.batchId) ?? null,
-      found: quantityString().parse(w.row.found), book: w.book, difference: w.difference, serials: w.line.serials, value: values.get(w.row.id) ?? null })) };
+      found: quantityString().parse(w.row.found), book: w.book, difference: w.difference, serials: w.line.serials, value: expected === null ? w.row.value : expected[worked.indexOf(w)] ?? null })) };
 }
