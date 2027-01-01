@@ -196,7 +196,7 @@ export function DocumentForm({ labelledBy, initial, party, agent, quote, shipTo,
       <TextField name="businessDate" label={t('sales.date')} type="date" />
       {quote ? <TextField name="validUntil" label={t('sales.quote.validUntil')} type="date" /> : null}
       {quote ? null : <ShipFields saved={saved} filledRef={filled} />}
-      {quote ? null : <AgentField named={agent} />}
+      {quote ? null : <AgentField named={agent ?? null} />}
       <TextAreaField name="notes" label={t('sales.notes')} />
       <Lines />
       <SubmitButton>{submit}</SubmitButton>

@@ -60,7 +60,7 @@ describe.skipIf(!url || !superUrl)('naming an agent on a sale', { timeout: 30_00
       const hsn = `8714${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
       await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
       const { id: itemId } = await addItem(ctx, { sku: `AG-${tag()}`, name: 'Battery pack', categoryId, hsn, unit: 'NOS', barcode: null,
-        serialised: false, hasChassis: false, purchasePrice: unitPriceString().parse('30') });
+        serialised: false, hasChassis: false });
       const { id: placeId } = await addPlace(ctx, { code: `L${tag()}`, name: `Store ${tag()}`, kind: 'store' });
       await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
         ins: [{ itemId, locationId: placeId, qty: q('5'), rate: unitPriceString().parse('30'), batches: [{ batchNo: 'B1', qty: q('5') }] }] });
@@ -127,7 +127,7 @@ describe.skipIf(!url || !superUrl)('commission on a scooter', { timeout: 30_000 
       const hsn = `8711${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
       await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
       const { id: itemId } = await addItem(ctx, { sku: `SC-${tag()}`, name: 'Scooter', categoryId, hsn, unit: 'NOS', barcode: null,
-        serialised: true, hasChassis: true, purchasePrice: unitPriceString().parse('30') });
+        serialised: true, hasChassis: true });
       const { id: placeId } = await addPlace(ctx, { code: `L${tag()}`, name: `Store ${tag()}`, kind: 'store' });
       await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId, locationId: placeId,
         qty: q('1'), rate: unitPriceString().parse('30'), batches: [{ batchNo: 'B1', qty: q('1') }], units: [{ serialNo, chassisNo: `MA2${tag()}` }] }] });

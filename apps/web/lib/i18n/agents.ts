@@ -6,7 +6,7 @@ export const agents = {
   'books.agents.empty': 'No agent yet.',
   'books.agents.none': 'You can’t see agents. Ask an admin if you need to.',
   'books.agents.supplier': 'Supplier',
-  'books.agents.supplier.hint': 'To add a new person, first add them as a supplier. Picking a supplier who is already an agent changes their terms.',
+  'books.agents.supplier.hint': 'To add a new person, first add them as a supplier. To change an agent’s terms, use Change in the list.',
   'books.agents.col.earns': 'Earns',
   'books.agents.col.status': 'Status',
   'books.agents.col.actions': 'Actions',
