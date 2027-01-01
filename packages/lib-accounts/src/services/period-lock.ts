@@ -8,7 +8,7 @@
 import {
   accounts, accountsTx, financialYears, journalEntries, journalLines, periodUnlockRequests, setPeriodLock, yearCloses,
 } from '@radcore/db/accounts';
-import { dec, financialYear, roundMoney, type In, type Out } from '@radcore/lib-common';
+import { dec, financialYear, formatDate, roundMoney, type In, type Out } from '@radcore/lib-common';
 import { AppError, defineSetting, found, insertOne, principalsOf, requestApproval, today, type ApprovalSpec, type Ctx, aboutEach } from '@radcore/lib-platform';
 import { and, desc, eq, inArray, isNull, lt } from 'drizzle-orm';
 import { z } from 'zod';
@@ -53,7 +53,7 @@ export async function moveLockForward(ctx: Ctx, { through }: In<typeof lockPerio
   const lock = await lockPeriod(ctx, 'period');
   if (through >= today()) refuse('lock_in_future', 'Lock the books only through a day before today');
   if (lock !== null && through <= lock) {
-    refuse('lock_not_forward', `The books are locked through ${lock}: ask to move the lock back instead`);
+    refuse('lock_not_forward', `The books are locked through ${formatDate(lock)}: ask to move the lock back instead`);
   }
   await setPeriodLock(ctx.tx, through);
   return { lockedThrough: through };
@@ -61,7 +61,7 @@ export async function moveLockForward(ctx: Ctx, { through }: In<typeof lockPerio
 
 /** What a move back to `through`, or a reopen, may not do to the closed years (ADR-009 §6), asked and approved alike. */
 async function checkUnlock(ctx: Ctx, kind: 'move_back' | 'reopen_year', through: string, lock: string | null): Promise<void> {
-  if (lock === null || through >= lock) refuse('lock_not_back', `The books are locked through ${lock ?? 'no date'}: that’s no move back`);
+  if (lock === null || through >= lock) refuse('lock_not_back', `The books are locked through ${lock === null ? 'no date' : formatDate(lock)}: that’s no move back`);
   const closes = await liveCloses(ctx);
   if (kind === 'move_back') {
     const closed = closes.find((c) => financialYear(c.fyStart).end > through);
@@ -139,7 +139,7 @@ export async function closeYear(ctx: Ctx, input: In<typeof closeYearContract>, b
   const lock = await lockPeriod(ctx, 'period');
   const [open] = await tx.select({ start: financialYears.start }).from(financialYears).where(eq(financialYears.start, year.start)).limit(1);
   if (open === undefined) refuse('year_not_open', `The financial year ${year.label} isn’t open`);
-  if (lock === null || lock < year.end) refuse('lock_before_year_end', `Lock the books through ${year.end} before closing ${year.label}`);
+  if (lock === null || lock < year.end) refuse('lock_before_year_end', `Lock the books through ${formatDate(year.end)} before closing ${year.label}`);
   const closed = new Set((await liveCloses(ctx)).map((c) => c.fyStart));
   if (closed.has(year.start)) refuse('year_closed', `${year.label} is already closed`);
   const earlier = await tx.select({ start: financialYears.start }).from(financialYears).where(lt(financialYears.start, year.start));
@@ -149,7 +149,7 @@ export async function closeYear(ctx: Ctx, input: In<typeof closeYearContract>, b
   const missing = checklist.filter((item) => !input.ticks.includes(item));
   if (missing.length > 0) refuse('checklist_incomplete', `Not ticked yet: ${missing.join('; ')}`);
   if ((await booksCheck(ctx, year.end)).length > 0) {
-    refuse('books_check_failed', `The books check finds problems as at ${year.end}: put them right before closing`);
+    refuse('books_check_failed', `The books check finds problems as at ${formatDate(year.end)}: put them right before closing`);
   }
   const row = await insertOne(tx.insert(yearCloses).values({ fyStart: year.start, ticks: checklist }).returning({ id: yearCloses.id }));
   const lines = await closingLines(ctx, year.start);

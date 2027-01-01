@@ -8,6 +8,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { indiaDate } from '@radcore/lib-common';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { notOffered } from './more.ts';
 import { apiSignIn, seedPerson, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
@@ -331,7 +332,7 @@ test('once billed, a failed refresh brings back no button, and the invoice link 
   await failReads(page);
   await dialog.getByRole('button', { name: 'Create invoice' }).click();
   await expect(page.getByRole('link', { name: /^Invoice / })).toBeVisible();
-  for (const name of ['Create invoice', 'Not ready: back to repair', 'Cancel job']) await expect(page.getByRole('button', { name })).toHaveCount(0);
+  await notOffered(page, 'Create invoice', 'Not ready: back to repair', 'Cancel job');
   noAbortNoise(pageProblems);
 });
 
@@ -372,7 +373,7 @@ async function sendForApproval(page: Page, pay: { method: 'later' } | { method: 
 }
 
 async function noSteps(page: Page, ...except: string[]) {
-  for (const name of STEPS.filter((n) => !except.includes(n))) await expect(page.getByRole('button', { name })).toHaveCount(0);
+  await notOffered(page, ...STEPS.filter((n) => !except.includes(n)));
 }
 
 let cuts = 0;
@@ -405,7 +406,7 @@ test('a bill sent for approval waits on the job, is approved by someone else, co
   const orderId = ((await (await api.get(`/api/jobs/${jobId(job.url)}/work?input=${q({ id: jobId(job.url) })}`)).json()) as { bill: { orderId: string } }).bill.orderId;
   await page.goto(`/sales/orders/${orderId}`);
   await expect(page.getByText('This is the bill for a service job.')).toBeVisible();
-  for (const name of ['Edit', 'Delete', 'Confirm']) await expect(page.getByRole('button', { name }).or(page.getByRole('link', { name, exact: true }))).toHaveCount(0);
+  await notOffered(page, 'Edit', 'Delete', 'Confirm');
   await expectAccessible(page);
   await page.goto(job.url);
   await decide(browser, baseURL!, jobId(job.url), 'approve');

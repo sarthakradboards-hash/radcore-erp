@@ -7,6 +7,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { inMore } from './more.ts';
 import { stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 import { unitPageTests } from './unit-page.ts';
@@ -115,7 +116,7 @@ test.describe('sales: the enquiry, the ride, the quote and order, the booking', 
     await expect(heading(page)).toHaveText(BUYER);
     await expect(bar(page).first()).toHaveText('New (now)');
 
-    await btn(page, 'Quick reply').click();
+    await inMore(page, 'Quick reply');
     await dialog(page).getByLabel('Reply').selectOption({ label: REPLY });
     await dialog(page).getByRole('button', { name: 'Show the text' }).click();
     // The text is filled in for this lead: the first name, never the placeholder.

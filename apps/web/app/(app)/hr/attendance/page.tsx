@@ -6,7 +6,8 @@ import { attendanceMonth } from '@radcore/lib-hr/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
-import { useMonthHint } from '../../../../components/ui/form/month-hint.ts';
+import { useMonthHint, useReady } from '../../../../components/ui/form/month-hint.ts';
+import '../../../../components/ui/form/form.css';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -15,9 +16,13 @@ import { wholeList } from '../../admin/workshop/shared.ts';
 type Row = z.output<typeof attendanceMonth.output>['items'][number];
 
 export default function AttendancePage() {
-  const [month, setMonth] = useState(indiaDate(new Date()).slice(0, 7));
+  const [typed, setTyped] = useState(indiaDate(new Date()).slice(0, 7));
+  // The last whole month stays on the table while the box holds half of one (RAD-277).
+  const [month, setMonth] = useState(typed);
+  const whole = attendanceMonth.input.safeParse({ month: typed }).success;
   const hint = useMonthHint(t('hr.att.monthHint'));
-  const q = useApiQuery(attendanceMonth, { month }, { enabled: /^\d{4}-\d{2}$/.test(month) });
+  const ready = useReady();
+  const q = useApiQuery(attendanceMonth, { month });
   const num = (k: keyof Row & ('present' | 'halfDay' | 'absent' | 'late' | 'lateHalfDays' | 'weeklyOff' | 'holiday' | 'leave')) => (r: Row) => r[k];
   const columns: Column<Row>[] = [
     { id: 'name', header: t('hr.att.col.name'), cell: (r) => <Link href={`/hr/attendance/${r.id}?month=${month}`}>{r.code} {r.name}</Link> },
@@ -34,8 +39,11 @@ export default function AttendancePage() {
     <>
       <h1>{t('hr.att.title')}</h1>
       <p>{t('hr.att.intro')}</p>
-      <label>{t('hr.att.month')} <input type="month" value={month} placeholder={t('hr.att.monthHint')} aria-describedby={hint === undefined ? undefined : 'month-hint'} onChange={(e) => setMonth(e.target.value)} /></label>
+      <label>{t('hr.att.month')} <input type="month" disabled={!ready} value={typed} placeholder={t('hr.att.monthHint')} aria-invalid={!whole}
+        aria-describedby={[whole ? '' : 'month-error', hint === undefined ? '' : 'month-hint'].join(' ').trim() || undefined}
+        onChange={(e) => { const v = e.target.value; setTyped(v); if (attendanceMonth.input.safeParse({ month: v }).success) setMonth(v); }} /></label>
       {hint === undefined ? null : <p id="month-hint">{hint}</p>}
+      {whole ? null : <p id="month-error" role="status" className="kit-field-error">{t(typed === '' ? 'kit.form.partialMonth' : 'kit.form.wrongMonth')}</p>}
       <DataTable caption={t('hr.att.title')} columns={columns} rowKey={(r) => r.id} empty={t('hr.att.empty')} list={wholeList(q, (d) => d.items)} />
     </>
   );

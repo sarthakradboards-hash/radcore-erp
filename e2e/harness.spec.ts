@@ -1,8 +1,8 @@
 // Proof that the guards in fixtures.ts still catch what they promise to, each for its own reason. Each test checks
 // what the guard recorded, then clears it so the test itself passes.
-import { request } from '@playwright/test';
+import { request, type APIResponse } from '@playwright/test';
 import { describeBooksProblems, expect, isCancelledApiGet, isCancelledRscPrefetch, isCutOnPurpose, isDownload, readBooksProblems, seriousA11yIssues, test } from './fixtures.ts';
-import { BOOKS_ROLE, stateFor } from './people.ts';
+import { BOOKS_ROLE, stateFor, waitOutRateLimit } from './people.ts';
 
 test('a page answering 404 is recorded', async ({ page, pageProblems }) => {
   await page.goto('/no-such-page');
@@ -278,4 +278,22 @@ test('a books problem is worded for the failed test, with its item and place', (
     'stock_value: Stock in Hand 0.00, the ledger 100.00 (item i-1) (location l-1)',
   ]);
   expect(() => expect(lines, 'the books check (RAD-95) after this test').toEqual([])).toThrow(/the books check \(RAD-95\)/);
+});
+
+test('a sign-in waits out the address limit, and no other refusal', async () => {
+  const answering = (...answers: [number, object][]) => {
+    let sent = 0;
+    const send = async () => {
+      const [status, body] = answers[Math.min(sent, answers.length - 1)]!;
+      sent += 1;
+      return { status: () => status, json: async () => body } as unknown as APIResponse;
+    };
+    return { send, sent: () => sent };
+  };
+  const limited = answering([429, { code: 'rate_limited', retryAfterSeconds: 1 }], [200, {}]);
+  expect((await waitOutRateLimit(limited.send)).status()).toBe(200);
+  expect(limited.sent()).toBe(2);
+  const locked = answering([429, { code: 'account_locked', retryAfterSeconds: 900 }]);
+  expect((await waitOutRateLimit(locked.send)).status()).toBe(429);
+  expect(locked.sent()).toBe(1);
 });

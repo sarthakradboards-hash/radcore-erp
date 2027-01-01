@@ -1,15 +1,16 @@
 // lib-hr's routes (RAD-92).
 import { defineRoute } from '@radcore/lib-platform';
-import { addPerson, exit, withdraw, ask, changeType, decide, leaveNow, newType, typeList, waiting, clockIt, clockNow, correct, dayList, holidayList, monthTotals, newHoliday, applicantList, employeeProfile, hire, listPeople, moveStage, newApplicant, newOpening, openingList, openOrClose, signInFor, updatePerson } from '@radcore/lib-hr';
+import { addPerson, exit, withdraw, ask, changeType, decide, leaveNow, newType, typeList, waiting, clockIt, clockNow, correct, dayList, holidayList, monthTotals, newHoliday, applicantList, employeeProfile, hire, listPeople, moveStage, newApplicant, newOpening, openingList, openOrClose, signInFor, suggestCode, updatePerson } from '@radcore/lib-hr';
 import {
   addLeaveType, askLeave, decideLeave, listLeaveTypes, myLeave, updateLeaveType, waitingLeave, addHoliday, attendanceDays, attendanceMonth, clock, correctDay, listHolidays, myClock,
-  addApplicant, addEmployee, addOpening, getEmployee, giveSignIn, recordExit, withdrawExit, hireApplicant, listApplicants, listEmployees, listOpenings, moveApplicant, setOpening, updateEmployee,
+  addApplicant, addEmployee, addOpening, getEmployee, giveSignIn, recordExit, withdrawExit, hireApplicant, listApplicants, listEmployees, listOpenings, moveApplicant, setOpening, suggestEmployeeCode, updateEmployee,
 } from '@radcore/lib-hr/contract';
 
 export default [
   defineRoute(listEmployees, listPeople),
   defineRoute(addEmployee, addPerson),
   defineRoute(updateEmployee, updatePerson),
+  defineRoute(suggestEmployeeCode, suggestCode),
   defineRoute(getEmployee, employeeProfile),
   defineRoute(giveSignIn, signInFor),
   defineRoute(recordExit, exit),

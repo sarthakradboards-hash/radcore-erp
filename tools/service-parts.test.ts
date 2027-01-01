@@ -9,7 +9,7 @@ import { openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
 import { addInvoice, cancelInvoiceNow } from '@radcore/lib-sales';
 import { Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
 import { blockedOnParts, jobDashboard, jobRegister, jobRevenue, cancelPartOrder, fitPart, jobById, jobSupply, orderPart, receivePart, resumeRepair, cancel as cancelJob, setJobParts, settings as serviceSettings } from '@radcore/lib-service';
-import { addPlace, addTransfer, cancelTransferNow, requalifyTransfer } from '@radcore/lib-stock';
+import { addPlace, addTransfer, cancelTransferNow, requalifyTransfer, updatePlace } from '@radcore/lib-stock';
 import { billJobAgain, viewJobLink, viewJobReceipts, getJobDashboard, getJobRevenue, handBackRepaired, handBackUnrepaired, listJobRegister } from '@radcore/lib-service/contract';
 import { describe, expect, it } from 'vitest';
 import { priceListFrom } from './price-list-fixture.ts';
@@ -76,6 +76,13 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     // The setting itself refuses a place of another kind, and accepts a bay.
     const bayCheck = serviceSettings.find((d) => d.key === 'service.bay')?.check;
     expect([await run(async (ctx) => await bayCheck?.(ctx, store)), await run(async (ctx) => await bayCheck?.(ctx, bay))]).toEqual(['Choose a place of kind Service bay', null]);
+    // A bay switched off since it was picked is said to be off, not of the wrong kind (RAD-277).
+    const off = await run(async (ctx) => {
+      const { id } = await addPlace(ctx, { code: `O${tag()}`, name: `Old bay ${tag()}`, kind: 'service_bay', partyId: null });
+      await updatePlace(ctx, { id, active: false });
+      return id;
+    }, person(['locations:write']));
+    expect(await run(async (ctx) => await bayCheck?.(ctx, off))).toBe('That place is switched off: choose another');
     // A bay setting that names an ordinary place moves nothing.
     const wrong = new Settings([{ key: 'service.parts_place', value: store }, { key: 'service.bay', value: store }]);
     expect(await code(run((ctx) => fitPart(ctx, { id, itemId: fitting, batches: [], serials: [] }), tech, wrong))).toBe('places_not_set');
