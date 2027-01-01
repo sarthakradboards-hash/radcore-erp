@@ -196,7 +196,8 @@ export function CreditNoteForm({ labelledBy, initial, against, submit, onSubmit 
 }) {
   const opening = against !== undefined;
   const accounts = useMoneyAccounts();
-  const places = usePlaces('');
+  // Rejects too, so a damaged one needn't go back where it sells (RAD-278, D-036).
+  const places = usePlaces('', 'rejected');
   if (!places.ready) return <p>{t('loading')}</p>;
   return (
     <Form<CreditInput, CreditValues> aria-labelledby={labelledBy} schema={opening ? openingCreditSchema : creditSchema} saved={false}

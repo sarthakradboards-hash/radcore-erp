@@ -28,6 +28,8 @@ function setSaved(href: string): void {
     const before = at?.getBoundingClientRect().top ?? 0;
     flushSync(() => { saved = href; for (const listener of listeners) listener(); });
     if (at !== null) window.scrollBy({ top: at.getBoundingClientRect().top - before, behavior: 'instant' });
+    // At the top of the page nothing scrolls, so an open list of choices is told to follow its box.
+    window.dispatchEvent(new Event('resize'));
     requestAnimationFrame(() => { root.style.overflowAnchor = ''; });
   });
 }
