@@ -4,7 +4,7 @@
 // own people, numbers and list items; the starting items 0059 seeds are only read.
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
-  addLostReason, addPlan, addQuickReply, assignLeadOwner, captureEnquiry, changeLostReason, changePlan, followUpDone, leadById, leadHolders, leadLists,
+  addLostReason, addPlan, addQuickReply, assignLeadOwner, captureEnquiry, changeLostReason, changePlan, followUpDone, leadById, leadHolders, handOver, heldLeads, leadLists,
   listLeadsPage, moveLeadStage, putOnPlan, quickReplyText, tellFollowUpsDue, updateLeadDetails,
 } from '@radcore/lib-crm';
 import { listLeads } from '@radcore/lib-crm/contract';
@@ -342,8 +342,15 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     }
     await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: raviId }));
     expect(await owner('select owner from radcore.leads where id = $1', [id])).toEqual([{ owner: `user:${raviId}` }]);
-    // Each holder says how many open leads they hold, for the switch-off dialog (RAD-278, D-080).
-    expect((await as(manager(bossId), (ctx) => leadHolders(ctx))).items.find((p) => p.id === raviId)?.openLeads).toBe(1);
+    // Counted and handed over by owner, whatever their role is today, and listed by person (RAD-278, D-080).
+    const heldBy = (p: string) => as(manager(bossId), (ctx) => heldLeads(ctx, { owner: p }));
+    const listedFor = async (p: string) => (await as(manager(bossId), (ctx) => listLeadsPage(ctx, { limit: 200, filter: { owner: p } }))).items.map((l) => l.id);
+    expect([await heldBy(raviId), await listedFor(raviId)]).toEqual([{ open: 1 }, [id]]);
+    await expect(as(taker(ashaId), (ctx) => heldLeads(ctx, { owner: raviId }))).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(as(manager(bossId), (ctx) => handOver(ctx, { owner: raviId, to: clerk?.id ?? '' }))).rejects.toMatchObject({ code: 'owner_cannot_see_leads' });
+    await as(manager(bossId), (ctx) => handOver(ctx, { owner: raviId, to: null }));
+    expect([await heldBy(raviId), await listedFor(raviId)]).toEqual([{ open: 0 }, []]);
+    await as(manager(bossId), (ctx) => assignLeadOwner(ctx, { id, owner: raviId }));
     // The owner picker offers exactly whom the hand-on accepts, only to someone who may hand leads on (RAD-109).
     const holders = (await as(manager(bossId), (ctx) => leadHolders(ctx))).items.map((p) => p.id);
     expect([raviId, clerk?.id ?? '', gone?.id ?? '', bossId].map((p) => holders.includes(p))).toEqual([true, false, false, false]);

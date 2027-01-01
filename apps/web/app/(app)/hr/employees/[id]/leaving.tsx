@@ -12,6 +12,7 @@ import { SelectField, TextField } from '../../../../../components/ui/form/fields
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { HeldLeads } from '../../../crm/held-leads.tsx';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { failure, HR_MESSAGES } from '../../shared.ts';
 
@@ -48,7 +49,9 @@ export function Leaving({ e }: { e: Employee }) {
           onConfirm={async () => {
             if (pending === null) return;
             await exit.submit({ id: e.id, kind: pending.kind as 'resignation', lastDay: pending.lastDay, ...(pending.reason === '' ? {} : { reason: pending.reason }) });
-          }} />
+          }}>
+          <HeldLeads userId={e.userId} />
+        </ConfirmDialog>
       </section>
     );
   }

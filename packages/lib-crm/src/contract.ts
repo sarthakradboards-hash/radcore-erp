@@ -58,10 +58,10 @@ export const getLead = sessionContract('GET', '/leads/:id', 'leads:read', {
  * own, and the unowned ones too with leads:unassigned (D-11). The phone is the mask itself, its last 4 kept, for every
  * viewer, pii:read included, so no list row can carry a whole number and a list logs no look (RC-041, the architect on
  * #262). The lead's own page shows the number to a pii:read or leads:contact holder, and logs that look.
- * `owner: 'none'` is the unowned ones, `followUpBy` those whose follow-up falls on or before that day.
+ * `owner: 'none'` is the unowned ones, an id that person's (still within the viewer's own scope), `followUpBy` those whose follow-up falls on or before that day.
  */
 export const listLeads = sessionContract('GET', '/leads', 'leads:read', {
-  input: listInput(z.object({ stage: stage.optional(), owner: z.enum(['me', 'none']).optional(), followUpBy: dateString().optional() })),
+  input: listInput(z.object({ stage: stage.optional(), owner: z.union([z.enum(['me', 'none']), idString()]).optional(), followUpBy: dateString().optional() })),
   output: listOf(z.object({
     id: idString(), name: z.string().nullable(), phone: z.object({ masked: z.string() }), stage, owner: principalOut.nullable(),
     followUpOn: dateString().nullable(), value: moneyString().nullable(), score: score.nullable(), lastEnquiryAt: momentString(),
@@ -150,7 +150,20 @@ export const quickReply = sessionContract('POST', '/leads/:id/quick-reply', 'lea
  * a sales manager without users:read can still choose. */
 export const listLeadHolders = sessionContract('GET', '/leads/holders', 'leads:write', {
   input: z.object({}),
-  output: z.object({ items: z.array(z.object({ id: idString(), displayName: z.string(), openLeads: z.number().int() })) }),
+  output: z.object({ items: z.array(z.object({ id: idString(), displayName: z.string() })) }),
+});
+
+/** How many open leads (not converted or lost) a person still owns, whatever their role is today, for a switch-off or an
+ * exit (RAD-278, D-080). For someone who may hand leads on (leads:write at `all`). */
+export const getHeldLeads = sessionContract('GET', '/leads/held/:owner', 'leads:write', {
+  input: z.object({ owner: idString() }),
+  output: z.object({ open: z.number().int() }),
+});
+
+/** Hands all of a person's open leads to another, or (`to` null) back to no one, as assignLead would each. */
+export const handOverLeads = sessionContract('POST', '/leads/held/:owner', 'leads:write', {
+  input: z.object({ owner: idString(), to: idString().nullable() }),
+  output: z.object({}), errors: ['unknown_person', 'owner_cannot_see_leads'],
 });
 
 /** Hands a lead to a person, or (null) back to no one: only for someone who holds leads:write at `all` (D-11). A person
