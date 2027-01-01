@@ -5,7 +5,7 @@ import { deliveries, deliveryLines, salesTx, unitSwaps } from '@radcore/db/sales
 import { holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, roundMoney, roundQty, roundRate, type In, type Out } from '@radcore/lib-common';
 import {
-  aboutEach, AppError, type ApprovalSpec, awaitingApproval, type Ctx, readableIds, requestApproval, today, wrongStatus,
+  aboutEach, AppError, type ApprovalSpec, awaitingApproval, type Ctx, principalId, readableIds, requestApproval, today, wrongStatus,
 } from '@radcore/lib-platform';
 import { holdStock, postStock, serialKey, soldCondition, unitFor } from '@radcore/lib-stock';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
@@ -102,9 +102,11 @@ export const unitSwapSpec: ApprovalSpec<{ deliveryId: string; number: string | n
     if (found === undefined) return null;
     const [delivery] = await salesTx(ctx).select({ number: deliveries.number, owner: deliveries.owner }).from(deliveries)
       .where(eq(deliveries.id, found.deliveryId));
-    // Whoever may ask for a correction or decide it: asking reads the version too.
-    if (delivery === undefined || (!ctx.can('deliveries:write', { owner: delivery.owner }) && !ctx.can('stock:approve', { owner: delivery.owner }))) return null;
-    const as = ctx.can('stock:approve', { owner: delivery.owner }) ? 'stock:approve' : 'deliveries:write';
+    if (delivery === undefined) return null;
+    // Whoever decides it, or asked for it: asking reads the version too. The only scope check on a rejection and the queue.
+    const decides = ctx.can('stock:approve', { owner: delivery.owner });
+    if (!decides && found.s.createdBy !== principalId(ctx.principal)) return null;
+    const as = decides ? 'stock:approve' : 'deliveries:write';
     // The delivery before the swap, as every writer of the delivery takes its lock.
     if (forUpdate) await deliveryOf(ctx, found.deliveryId, as, true);
     const { serialOut, serialIn, reason } = found.s;

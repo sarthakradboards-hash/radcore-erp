@@ -9,7 +9,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
 import { dateString, dec, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
-import { AppError, decideApproval, saveSetting, Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, listPendingApprovals, saveSetting, Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addDelivery, changeDelivery, addDeliveryReturn, addInvoice, postInvoiceNow, listDeliveryReturnsPage,
@@ -356,6 +356,10 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       expect(await failure(ask(a, b))).toBe('chassis_required');
       await chassis(false);
       const waiting = await ask(a, b);
+      // Approves own documents only, though they may write any delivery: this one is someone else's.
+      const narrow: Principal = { kind: 'user', userId: randomUUID(), permissions: [...KEYS, 'stock:approve'], ownScope: ['stock:approve'] };
+      expect(await failure(run((ctx) => decideApproval(ctx, unitSwapSpec, waiting.id, { decision: 'reject', reason: 'No' }), narrow))).toBe('not_found');
+      expect((await run((ctx) => listPendingApprovals(ctx, unitSwapSpec, { limit: 100 }), narrow)).items).toEqual([]);
       expect(await failure(ask(a, b))).toBe('swap_pending');
       const first = await swap(a, b, waiting);
       expect(await entryOf('unit_swaps', first)).toEqual(['stock 30.00 0.00', 'stock 0.00 32.00', 'cogs 2.00 0.00']);
