@@ -52,8 +52,10 @@ function ThisGets({ target }: { target: Target & { due: string } }) {
 }
 
 function PaymentDialog({ target, warnings, onClose, onSubmit }: {
-  target: Target & { due: string }; warnings: React.ReactNode; onClose: () => void; onSubmit: (values: Values, open: () => boolean) => Promise<void>;
+  target: Target & { due: string }; warnings: React.ReactNode; onClose: () => void; onSubmit: (values: Values, open: () => boolean, sameReference: ReturnType<typeof useSameReference>) => Promise<void>;
 }) {
+  // Held by the dialog, so closing it, or saving, forgets what was already asked.
+  const sameReference = useSameReference();
   // Cancel, Escape and × work while a save is waiting on its read, and the save must know (RAD-265).
   const mounted = useRef(true);
   useEffect(() => {
@@ -67,7 +69,7 @@ function PaymentDialog({ target, warnings, onClose, onSubmit }: {
       messages={receipt ? PAYMENT_MESSAGES : SUPPLIER_MESSAGES}
       defaultValues={{ amount: target.due, accountId: '', businessDate: indiaDate(new Date()), reference: '', split: target.others.map(() => '') }}
       description={[target.about, t(receipt ? 'sales.invoice.pay.over' : 'books.pay.split.over.payment')].filter(Boolean).join(' ')}
-      cancel={t('sales.cancel')} action={t('sales.invoice.pay')} onSubmit={(v) => onSubmit(v, () => mounted.current)}>
+      cancel={t('sales.cancel')} action={t('sales.invoice.pay')} onSubmit={(v) => onSubmit(v, () => mounted.current, sameReference)}>
       {warnings}
       <TextField name="amount" label={t('sales.invoice.pay.amount')} inputMode="decimal" autoComplete="off" />
       <SelectField name="accountId" label={t('sales.invoice.pay.account')} placeholder={t('sales.invoice.pay.account.none')}
@@ -126,7 +128,6 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
   }, [stale]);
   const { permissions } = useMe();
   const invalidates = [listPaymentsContract, getPartyStatement, getPurchaseBill, listPurchaseBills, getInvoice, listInvoices, getToPay, listToPay];
-  const sameReference = useSameReference();
   const record = useApiMutation(recordPaymentContract, { invalidates });
   const allocate = useApiMutation(allocatePaymentContract, { invalidates });
   const loose = useLoose(target);
@@ -198,7 +199,7 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
           <p role="alert" className="kit-form-alert">{unapplied.text} <Link href={`/accounts/payments/${unapplied.id}`}>{t(receipt ? 'sales.invoice.pay.open' : 'books.pay.loose.open.payment')}</Link></p>
         )}
         {open !== null && target !== null ? (
-          <PaymentDialog target={open} warnings={warnings} onClose={() => { setOpen(null); if (stale) toHeading(); }} onSubmit={async (v, stillOpen) => {
+          <PaymentDialog target={open} warnings={warnings} onClose={() => { setOpen(null); if (stale) toHeading(); }} onSubmit={async (v, stillOpen, sameReference) => {
             const { reference, split, ...values } = v;
             // Read again before any money is recorded. What was typed stays; a second press records it on the new figures.
             const now = await read(open);

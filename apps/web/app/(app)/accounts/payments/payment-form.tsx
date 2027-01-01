@@ -85,8 +85,8 @@ function TdsFields() {
  * different money (RAD-278, D-084). */
 export function useSameReference() {
   const warned = useRef<string | null>(null);
-  return async <T,>(v: { accountId: string; reference?: string | undefined }, submit: (ok: { sameRefOk?: true }) => Promise<T>): Promise<T> => {
-    const key = `${v.accountId} ${v.reference ?? ''}`;
+  return async <T,>(v: { kind?: string; accountId: string; reference?: string | undefined }, submit: (ok: { sameRefOk?: true }) => Promise<T>): Promise<T> => {
+    const key = `${v.kind ?? ''} ${v.accountId} ${v.reference ?? ''}`;
     try {
       return await submit(warned.current === key ? { sameRefOk: true } : {});
     } catch (e) {

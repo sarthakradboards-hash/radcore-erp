@@ -107,7 +107,9 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
   it('prints a posted receipt under receipts:print alone, with no balance; a draft or a payment out is not_found', async () => {
     const at = await postedDelivery(run, su, DATE);
     const pay = (kind: 'receipt' | 'payment', amount: string) => run(async (ctx) => recordPayment(ctx, { kind, partyId: at.partyId,
-      businessDate: DATE, amount: moneyString().parse(amount), accountId: await systemAccountId(ctx, 'cash'), reference: 'UTR 4431' }));
+      businessDate: DATE, amount: moneyString().parse(amount), accountId: await systemAccountId(ctx, 'cash'),
+      // Each its own reference: a second receipt with the same one is asked about first (RAD-278, D-084).
+      reference: amount === '500.00' ? 'UTR 4431' : `UTR ${amount}` }));
     const posted = await pay('receipt', '500.00');
     // Past the day's cash limit, so it waits as a draft for an owner (s.269ST).
     const draft = await pay('receipt', '250000.00');
