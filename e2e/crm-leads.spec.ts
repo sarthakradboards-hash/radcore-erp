@@ -249,3 +249,18 @@ test('a quotation made meanwhile is never called saved, and the typed lines stay
   await expect(line.getByLabel('Rate')).toHaveValue('41000');
   await expect(page.getByRole('link', { name: 'Open that quotation' })).toBeVisible();
 });
+
+// D-086: the Edit window sends the version it was filled from, so a save over someone else's change is refused.
+test('a lead changed after its Edit window opened is not saved over', async ({ page }) => {
+  await quickAdd(page, phone(), `CRM stale ${u}`);
+  const id = new URL(page.url()).pathname.split('/').at(-1)!;
+  await inMore(page, 'Edit details');
+  const dialog = page.getByRole('dialog', { name: 'Edit details' });
+  await dialog.getByLabel('Notes').fill('typed in the window');
+  const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
+  const res = await page.request.patch(`/api/leads/${id}`, { data: { notes: 'changed meanwhile' }, headers: { 'idempotency-key': randomUUID(), origin } });
+  expect(res.status(), await res.text()).toBe(200);
+  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Someone changed this lead after you opened it.');
+  await expect(dialog.getByLabel('Notes')).toHaveValue('typed in the window');
+});
