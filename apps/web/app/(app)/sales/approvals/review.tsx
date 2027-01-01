@@ -65,7 +65,7 @@ type Version = {
 
 /** An override: its lines with what is wrong at each, then what is wrong with the whole. The issues are the version's (the
  * server sends each with its own code). A person who can't read the document gets every issue in the list instead. */
-function Override({ kind, id, version, changed }: { kind: 'order' | 'delivery' | 'invoice'; id: string; version: unknown; changed: boolean }) {
+function Override({ kind, id, version, changed, blocked }: { kind: 'order' | 'delivery' | 'invoice'; id: string; version: unknown; changed: boolean; blocked: boolean }) {
   const headingId = useId();
   const v = version as Version;
   const issues = v?.issues ?? [];
@@ -85,7 +85,7 @@ function Override({ kind, id, version, changed }: { kind: 'order' | 'delivery' |
   return (
     <>
       <Lines id={id} notes={notes} />
-      {rest.length === 0 && issues.length > 0 ? null : (
+      {blocked || (rest.length === 0 && issues.length > 0) ? null : (
         <section aria-labelledby={headingId}>
           <h3 id={headingId}>{t('sales.approvals.issues')}</h3>
           {rest.length === 0 ? <p>{t('sales.approvals.issues.none')}</p> : <ul>{rest.map((i, n) => <li key={n}>{issueWords(i.code)}</li>)}</ul>}
@@ -111,11 +111,10 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   const a = q.data;
   const credit = kind.key === 'credit';
   const headingId = useId();
-  // A credit note is approved only with its figures on screen, as the purchase and payment kinds are: one that can't be
-  // opened can still be rejected.
-  const figures = useApiQuery(getCreditNote, { id: request.recordId }, { enabled: credit });
-  const unread = credit && !onScreen(figures);
-  useFocusWhenGone(a !== undefined && !a.changed && !unread, heading);
+  // Nothing is approved unseen: Approve waits for the document whose lines and figures show here, and one that can't be
+  // opened can still be rejected. Each kind's first refresh is that read.
+  const unread = !onScreen(useApiQuery(kind.refresh[0], { id: request.recordId }));
+  useFocusWhenGone(a !== undefined && !a.changed && a.blocked === null && !unread, heading);
   if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
   return (
@@ -123,12 +122,13 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
       <h2 id={headingId} ref={heading} tabIndex={-1}>{t('sales.approvals.heading', { who: who(a.requestedBy), when: formatMoment(a.requestedAt) })}</h2>
       <p><Link href={kind.href(a.recordId)}>{t('sales.approvals.open.doc', { doc: t(`sales.approvals.doc.${kind.key}`) })}</Link></p>
       {a.changed ? <p role="alert" className="kit-form-alert">{t('sales.approvals.changed')}</p> : null}
+      {a.blocked === null ? null : <p role="alert" className="kit-form-alert">{a.blocked}</p>}
       {credit ? <><p>{t('sales.approvals.credit.note')}</p><CreditFigures id={a.recordId} /><CreditLines id={a.recordId} /></>
-        : <Override kind={kind.key as 'order' | 'delivery' | 'invoice'} id={a.recordId} version={a.version} changed={a.changed} />}
+        : <Override kind={kind.key as 'order' | 'delivery' | 'invoice'} id={a.recordId} version={a.version} changed={a.changed} blocked={a.blocked !== null} />}
       {a.status !== 'pending' ? <p>{t(`sales.approvals.status.${a.status}`)}</p> : (
         <div className="kit-actions">
           <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t('sales.approvals.reject')}</button>
-          {a.changed || unread ? null : (
+          {a.changed || a.blocked !== null || unread ? null : (
             <button type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t('sales.approvals.approve')}</button>
           )}
         </div>

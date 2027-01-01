@@ -28,6 +28,7 @@ const fields = {
   gstin: optional(shape.gstin), pan: optional(shape.pan), phone: optional(shape.phone), email: optional(shape.email),
   addressLine1: optional(shape.addressLine1), addressLine2: optional(shape.addressLine2), city: optional(shape.city),
   pincode: optional(shape.pincode),
+  country: optional(shape.country.unwrap()), currency: optional(shape.currency.unwrap()),
   shipAddressLine1: optional(shape.shipAddressLine1.unwrap()), shipAddressLine2: optional(shape.shipAddressLine2.unwrap()), shipCity: optional(shape.shipCity.unwrap()),
   shipPincode: optional(shape.shipPincode.unwrap()), shipStateCode: optional(shape.shipStateCode.unwrap()),
 };
@@ -115,6 +116,7 @@ export function PartyFields({ phoneTaken }: { phoneTaken?: PhoneTaken }) {
         { gstin: v['gstin'], pan: v['pan'], composition: v['composition'], stateCode: v['stateCode'] }, kept.current);
       kept.current = change.kept;
       for (const [f, value] of Object.entries(change.set)) setValue(f, value);
+      if (v['overseas'] !== true) { setValue('country', ''); setValue('currency', ''); }
     });
     return () => sub.unsubscribe();
   }, [watch, setValue]);
@@ -127,7 +129,13 @@ export function PartyFields({ phoneTaken }: { phoneTaken?: PhoneTaken }) {
       {overseas || (kinds?.includes('supplier') ?? false)
         ? <CheckboxField name="overseas" label={t('admin.parties.overseas')} hint={t('admin.parties.overseas.hint')} /> : null}
       <h3 className="kit-form-head">{t('admin.parties.head.tax')}</h3>
-      {overseas ? <p>{t('admin.parties.overseas.state')}</p> : (
+      {overseas ? (
+        <>
+          <p>{t('admin.parties.overseas.state')}</p>
+          <TextField name="country" label={t('admin.parties.country')} autoComplete="off" />
+          <TextField name="currency" label={t('admin.parties.currency')} hint={t('admin.parties.currency.hint')} autoComplete="off" />
+        </>
+      ) : (
         <>
           <TextField name="gstin" label={t('admin.parties.gstin')} hint={t('admin.parties.gstin.hint')} autoComplete="off" spellCheck={false} />
           <TextField name="pan" label={t('admin.parties.pan')} hint={t('admin.parties.pan.hint')} autoComplete="off" spellCheck={false} />

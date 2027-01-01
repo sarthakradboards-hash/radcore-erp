@@ -1,5 +1,5 @@
 {
-  "id": "cb6b0f90-ef04-44f0-99f1-79edaf3f3faa",
+  "id": "5aca777f-5fce-4a65-b668-eec075884f14",
   "prevId": "a8ffcf22-d7c7-4d70-a55b-e821d0749b08",
   "version": "7",
   "dialect": "postgresql",
@@ -1604,30 +1604,9 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "merged_into": {
-          "name": "merged_into",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
-        "ix_parties_merged_into": {
-          "name": "ix_parties_merged_into",
-          "columns": [
-            {
-              "expression": "merged_into",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "ux_parties_gstin": {
           "name": "ux_parties_gstin",
           "columns": [
@@ -1675,22 +1654,7 @@
           "with": {}
         }
       },
-      "foreignKeys": {
-        "parties_merged_into_parties_id_fk": {
-          "name": "parties_merged_into_parties_id_fk",
-          "tableFrom": "parties",
-          "tableTo": "parties",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "merged_into"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "parties_systemKey_unique": {
@@ -1738,10 +1702,6 @@
         "ck_parties_credit_limit": {
           "name": "ck_parties_credit_limit",
           "value": "\"radcore\".\"parties\".\"credit_limit\" >= 0 and \"radcore\".\"parties\".\"credit_limit\" <> 'NaN'"
-        },
-        "ck_parties_merged": {
-          "name": "ck_parties_merged",
-          "value": "\"radcore\".\"parties\".\"merged_into\" is null or (not \"radcore\".\"parties\".\"active\" and \"radcore\".\"parties\".\"merged_into\" <> \"radcore\".\"parties\".\"id\")"
         },
         "ck_parties_kinds": {
           "name": "ck_parties_kinds",
@@ -5522,7 +5482,7 @@
         },
         "ck_approvals_decided": {
           "name": "ck_approvals_decided",
-          "value": "(\"radcore\".\"approvals\".\"status\" = 'pending') = (\"radcore\".\"approvals\".\"decided_at\" is null)\n    and (\"radcore\".\"approvals\".\"status\" in ('approved', 'rejected')) = (\"radcore\".\"approvals\".\"decided_by\" is not null)\n    and (\"radcore\".\"approvals\".\"decided_by\" is null or \"radcore\".\"approvals\".\"decided_by\" <> \"radcore\".\"approvals\".\"requested_by\")"
+          "value": "(\"radcore\".\"approvals\".\"status\" = 'pending') = (\"radcore\".\"approvals\".\"decided_at\" is null)\n    and (\"radcore\".\"approvals\".\"status\" in ('approved', 'rejected')) = (\"radcore\".\"approvals\".\"decided_by\" is not null)"
         }
       },
       "isRLSEnabled": false

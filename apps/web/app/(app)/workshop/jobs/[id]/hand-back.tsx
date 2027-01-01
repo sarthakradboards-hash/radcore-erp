@@ -21,11 +21,12 @@ import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { issueWords } from '../../../sales/issue-words.ts';
 import { QUICK_BILL_MESSAGES } from '../../../sales/quick-bill/shared.ts';
 import { MESSAGES } from './steps.tsx';
+import { InvoiceDate } from '../../../sales/invoice-date.tsx';
 
 // What the desk can act on, in its words: the quick bill's (cash over the day's limit, the card's code) and the job's own.
 const BILL_MESSAGES: Partial<Record<string, string>> = { ...QUICK_BILL_MESSAGES, ...MESSAGES, series_full: t('sales.err.series_full'),
   overpaid: t('jobs.bill.err.overpaid'), not_approved: t('jobs.bill.err.not_approved'), not_repaired: t('jobs.bill.err.not_repaired'),
-  invoice_too_late: t('jobs.bill.err.invoice_too_late'), no_estimate: t('jobs.bill.err.no_estimate'), quick_bill_held: t('jobs.bill.err.quick_bill_held'),
+  no_estimate: t('jobs.bill.err.no_estimate'), quick_bill_held: t('jobs.bill.err.quick_bill_held'),
   version_changed: t('jobs.bill.err.version_changed'), not_held: t('jobs.bill.err.not_held'), no_override_needed: t('jobs.bill.err.no_override_needed'),
   bill_held: t('jobs.bill.err.bill_held') };
 // Completing a bill that isn't approved yet is refused with needs_override too.
@@ -164,7 +165,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
             toHeading();
             later(t(warranty ? 'jobs.bill.warranty.done' : 'jobs.bill.done', { number: done.invoice.number }));
           }}>
-          <TextField name="businessDate" label={t('sales.date')} type="date" />
+          <InvoiceDate label={t('sales.date')} />
           <PaymentFields warranty={warranty} />
           {!refused ? null : <SendForApproval onSend={async (v) => {
             const payments = paymentsOf(v);
@@ -186,7 +187,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
             toHeading();
             later(t('jobs.bill.done', { number: done.invoice.number }));
           }}>
-          <TextField name="businessDate" label={t('sales.date')} type="date" />
+          <InvoiceDate label={t('sales.date')} />
           {Array.from({ length: cards }, (_, i) => <TextField key={i} name={`codes.${i}`} label={t('jobs.bill.complete.code', { n: String(i + 1), of: String(cards) })} autoComplete="off" />)}
         </FormDialog>
       )}

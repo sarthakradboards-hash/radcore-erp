@@ -31,6 +31,7 @@ import { billKey, useFillLater, BuyerBox, type Figures, HoldChoice, PhoneMatch, 
 import { Tiles, type Tile } from './quick-bill-tiles.tsx';
 import { QUICK_BILL_MESSAGES } from './shared.ts';
 import './quick-bill.css';
+import { InvoiceDate } from '../invoice-date.tsx';
 
 
 /** The customer, asked first so each line's rate is theirs from the start, and optional: the Counter (walk-in) customer unless one is named. Found by name or GSTIN, or by mobile number
@@ -106,7 +107,8 @@ function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figu
   const priced = figures?.lines[index];
   return (
     <fieldset className="bill-line">
-      <legend>{item?.name ?? t('loading')}</legend>
+      <legend className="visually-hidden">{item?.name ?? t('loading')}</legend>
+      <span className="bill-name" aria-hidden="true">{item?.name ?? t('loading')}</span>
       <button type="button" className="bill-x" aria-label={t('sales.quick.line.remove', { name: item?.name ?? String(index + 1) })} onClick={(e) => onRemove(e.currentTarget)}>×</button>
       <div className="bill-mini">
         <TextField name={`lines.${index}.qty`} label={t('sales.quick.line.qty')} inputMode="decimal" autoComplete="off" />
@@ -249,7 +251,8 @@ export function Payments({ figures, hint = 'sales.quick.payments.hint' }: { figu
         const method = payments[i]?.method ?? f.method;
         return (
           <fieldset key={f.id} className="bill-pay">
-            <legend>{t('sales.quick.payment', { n: String(i + 1) })}: {t(`sales.quick.payment.method.${method}`)}</legend>
+            <legend className="visually-hidden">{t('sales.quick.payment', { n: String(i + 1) })}: {t(`sales.quick.payment.method.${method}`)}</legend>
+            <span className="bill-name" aria-hidden="true">{t('sales.quick.payment', { n: String(i + 1) })}: {t(`sales.quick.payment.method.${method}`)}</span>
             <TextField name={`payments.${i}.amount`} label={t('sales.quick.payment.amount')} inputMode="decimal" autoComplete="off" />
             {method === 'upi' || method === 'bank' ? (
               <>
@@ -368,7 +371,7 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
       {step === 'items' ? (
         <Counter figures={figures} foot={<ToPayment figures={figures} refusalRef={refusalRef} onClick={() => setStep('payment')} />}
           below={<Below>{below}</Below>}
-          before={<><CustomerBox /><TextField name="businessDate" label={t('sales.quick.date')} type="date" /><PlaceBox options={places.options} /></>}>
+          before={<><CustomerBox /><InvoiceDate label={t('sales.quick.date')} /><PlaceBox options={places.options} /></>}>
           <Preview onFigures={onFigures} refusalRef={refusalRef} />
         </Counter>
       ) : (

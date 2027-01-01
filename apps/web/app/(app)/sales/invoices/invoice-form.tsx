@@ -19,6 +19,7 @@ import { customerMasters, useCustomerSearch } from '../../masters-create.tsx';
 import { PickedField } from '../picked-field.tsx';
 import { focusSoon, noteRow, rowIssues, rowsAmong, type SavedText, sectionRow, TextRowFieldset } from '../text-rows.tsx';
 import { INVOICE_MESSAGES } from './shared.ts';
+import { InvoiceDate } from '../invoice-date.tsx';
 
 const shape = createInvoice.input.shape;
 const lineShape = shape.lines.element.shape;
@@ -152,7 +153,7 @@ export function InvoiceForm({ labelledBy, initial, party, submit, onSubmit }: {
       }}>
       <PickedField name="partyId" label={t('sales.party')} hint={t('sales.party.hint')} initial={party ?? null}
         useSearch={useCustomerSearch} optionLabel={(p) => p.name} masters={customerMasters} />
-      <TextField name="businessDate" label={t('sales.date')} type="date" />
+      <InvoiceDate label={t('sales.date')} />
       <TextAreaField name="notes" label={t('sales.invoice.notes')} />
       <Lines />
       <SubmitButton>{submit}</SubmitButton>

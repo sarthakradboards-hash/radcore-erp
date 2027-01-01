@@ -11,7 +11,7 @@ import {
   type JournalLine,
 } from '@radcore/lib-accounts';
 import type { Money } from '@radcore/lib-common';
-import { decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
+import { decideApproval, requestApproval, type ApprovalSpec, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import { checkBooks } from '@radcore/lib-service';
 import pg from 'pg';
@@ -252,5 +252,18 @@ describe.skipIf(!adminUrl)('the period lock and year close', { timeout: 60_000 }
       from radcore.journal_entries where source_table = 'bank_matches' and source_id = $1 order by reversal`, [matchId])).rows;
     expect(entries).toEqual([{ date: '2026-11-10', reversal: false }, { date: '2026-11-25', reversal: true }]);
     await setLock(null);
+  });
+
+  // D-041: the Owner deciding their own request meets the same posting checks as anyone.
+  it('holds the Owner’s own approval to the period lock', async () => {
+    const owner = await user('owner');
+    const spec: ApprovalSpec<{ n: string }> = { kind: 'test-own-posting', table: 'accounts', version: () => Promise.resolve({ n: '1' }),
+      approved: async (ctx) => { await postManualJournal(ctx, { businessDate: '2026-01-15', reason: 'Test', lines: [dr(CASH, '1.00'), cr(SALES, '1.00')] }); } };
+    const asked = await as(owner)((ctx) => requestApproval(ctx, spec, randomUUID()));
+    const before = await lockNow() ?? null;
+    await setLock('2026-01-31');
+    const got = await code(as(owner)((ctx) => decideApproval(ctx, spec, asked.id, { decision: 'approve', versionHash: asked.versionHash })));
+    await setLock(before);
+    expect(got).toBe('period_locked');
   });
 });

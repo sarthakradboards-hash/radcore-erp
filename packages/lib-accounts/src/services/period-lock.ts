@@ -96,6 +96,7 @@ type UnlockVersion = { kind: string; through: string; reason: string; lockedThro
  * approved. lockFirst takes the period lock FOR UPDATE before the request, so two decisions take turns (ADR-009 §7).
  */
 export const periodUnlockSpec: ApprovalSpec<UnlockVersion> = {
+  alwaysTwo: true,
   kind: 'period-unlock',
   table: 'period_unlock_requests',
   async version(ctx, id, { forUpdate }) {

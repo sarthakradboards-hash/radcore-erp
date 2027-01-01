@@ -184,7 +184,7 @@ test('an order with two couriers keeps each fact beside its heading, long names 
   const long = `Courier-${'x'.repeat(120)}`;
   await page.route(/\/api\/sales\/deliveries\?/, async (route) => {
     const body = (await (await route.fetch()).json()) as { items: unknown[] };
-    body.items = [['D-1', 'Blue Dart'], ['D-2', long]].map(([number, name]) => ({ id: number, number, status: 'posted', courier: { name, trackingNumber: null } }));
+    body.items = [['D-1', 'Blue Dart'], ['D-2', long]].map(([number, name]) => ({ id: number, number, status: 'posted', courier: { name, trackingNumber: null, deliveredOn: null } }));
     await route.fulfill({ json: body });
   });
   const list = await page.request.get(`/api/sales/orders?input=${enc({ filter: { partyId }, limit: 20 })}`);

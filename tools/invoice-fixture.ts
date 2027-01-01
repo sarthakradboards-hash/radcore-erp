@@ -7,10 +7,12 @@ import { type createDatabase, runInTransaction } from '@radcore/lib-platform/run
 import { addInvoice, postInvoiceNow } from '@radcore/lib-sales';
 import { sql } from 'drizzle-orm';
 import type pg from 'pg';
+import { beforeAll } from 'vitest';
 import { rawOf } from '../packages/db/src/tx.ts';
 import { mayUse } from '../packages/lib-platform/src/scope.ts';
 import { takeBooksTurn } from './books-turn.ts';
 import { postedDelivery } from './delivered-fixture.ts';
+import { owners } from './owner-fixture.ts';
 
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 // A fixed past day, so no test reads the run date (RC-156).
@@ -32,6 +34,7 @@ export async function actingAs(ctx: Ctx, p: Principal, settings?: Settings): Pro
 }
 
 export function invoiceFixture(db: ReturnType<typeof createDatabase>, su: pg.Pool) {
+  beforeAll(() => owners(su, staff));
   const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = staff) => runInTransaction(db, WRITE, as, randomUUID(), fn);
   const failure = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? e.code : String(e)));
   /** `fn` in one transaction with the company profile set, then rolled back: what it answers. */

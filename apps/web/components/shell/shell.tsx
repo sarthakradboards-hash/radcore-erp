@@ -36,9 +36,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const pages = app === undefined ? [] : pagesFor(app, me.permissions);
   const current = currentHref(pages.map((p) => p.href), path);
   const item = (p: NavPage) => ({ label: t(p.label), href: p.href, current: p.href === current });
-  // Pages in menu order; a dropdown takes the place of its first page.
+  // Pages in menu order; a dropdown takes the place of its first page, but for More.
   const groups = new Map<MessageKey, NavPage[]>();
   for (const p of pages) groups.set(p.menu ?? p.label, [...(groups.get(p.menu ?? p.label) ?? []), p]);
+  // More is the bar's last menu, wherever its first page sits in the list.
+  const more = groups.get('menu.more');
+  if (more !== undefined && groups.delete('menu.more')) groups.set('menu.more', more);
   return (
     <div className="shell">
       <a className="skip-link" href="#main">{t('shell.skip')}</a>

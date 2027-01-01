@@ -6,6 +6,6 @@ ALTER TABLE "radcore"."parties" ADD CONSTRAINT "ck_parties_merged" CHECK ("radco
 -- A table that gains a column is attached again (ADR-005 §5).
 SELECT radcore.audit_attach('parties',
   keep => array['name', 'customer', 'dealer', 'franchisee', 'supplier', 'gstin', 'pan', 'composition', 'overseas', 'state_code', 'ship_state_code',
-    'credit_days', 'credit_limit', 'active', 'system_key', 'merged_into'],
+    'credit_days', 'credit_limit', 'active', 'system_key', 'country', 'currency', 'merged_into'],
   redact => array['phone', 'email', 'address_line1', 'address_line2', 'city', 'pincode', 'ship_address_line1', 'ship_address_line2', 'ship_city',
     'ship_pincode']);

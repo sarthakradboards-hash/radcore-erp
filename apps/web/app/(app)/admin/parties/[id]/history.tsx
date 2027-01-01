@@ -233,7 +233,8 @@ export function PartyHistory({ partyId, bought, heading }: { partyId: string; bo
   if (tabs[0] === undefined) return null;
   return (
     <section aria-labelledby={headingId}>
-      <h2 id={headingId}>{heading ?? t('admin.parties.history')}</h2>
+      {/* A merged record's history is named in sight (D-073). */}
+      <h2 id={headingId} className={heading === undefined ? 'visually-hidden' : undefined}>{heading ?? t('admin.parties.history')}</h2>
       <Tabs.Root defaultValue={tabs[0].key} className="admin-tabs">
         <Tabs.List aria-labelledby={headingId} className="record-tabs">
           {tabs.map((tab) => <Tabs.Trigger key={tab.key} value={tab.key}>{t(tab.label)}</Tabs.Trigger>)}
