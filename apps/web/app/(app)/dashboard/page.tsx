@@ -3,10 +3,10 @@
 // the report it matches and shown only to a role that holds that report's key. Income, collections and service revenue are
 // for the chosen period; receivables, payables and open jobs are as at today (the ageing can't look back); stock and
 // cash are as at the period's last day. Every note says which.
-import { ageingContract, balanceSheetContract, getReceiptTotals, listMoneyAccounts, profitAndLossContract } from '@radcore/lib-accounts/contract';
+import { ageingContract, balanceSheetContract, getReceiptTotals, listMoneyAccounts, listToPay, profitAndLossContract } from '@radcore/lib-accounts/contract';
 import { getJobDashboard, getJobRevenue } from '@radcore/lib-service/contract';
 import { stockValuationContract } from '@radcore/lib-stock/contract';
-import { addDays, financialYear, formatDate, formatMoney, indiaDate, isMasked, period, sum, type Masked } from '@radcore/lib-common';
+import { addDays, dec, financialYear, formatDate, formatMoney, indiaDate, isMasked, period, sum, type Masked } from '@radcore/lib-common';
 import { useState } from 'react';
 import { useMe } from '../../../components/shell/session-provider.tsx';
 import { Pii } from '../../../components/ui/masked.tsx';
@@ -50,7 +50,7 @@ function Tiles({ r }: { r: Range }) {
   const receipts = useApiQuery(getReceiptTotals, { dates: r }, { enabled: has('payments:read') });
   const owe = (side: 'receivable' | 'payable') => ({ limit: 1, filter: { side } });
   const receivable = useApiQuery(ageingContract, owe('receivable'), { enabled: reports });
-  const payable = useApiQuery(ageingContract, owe('payable'), { enabled: reports });
+  const payable = useApiQuery(listToPay, { filter: {}, limit: 1 }, { enabled: reports });
   const stock = useApiQuery(stockValuationContract, { limit: 1, filter: { asAt: r.to } }, { enabled: reports && has('cost:read') });
   const sheet = useApiQuery(balanceSheetContract, { asAt: r.to }, { enabled: reports && has('money_accounts:read') });
   const accounts = useApiQuery(listMoneyAccounts, {}, { enabled: reports && has('money_accounts:read') });
@@ -65,7 +65,8 @@ function Tiles({ r }: { r: Range }) {
       {has('payments:read') ? <Figure tint={1} label={t('dash.collections')} href={`/accounts/payments?kind=receipt&status=posted&${dates}`} note={`${t('dash.beforeRefunds')} ${forPeriod(r)}`} q={receipts} value={() => formatMoney(receipts.data!.total)} /> : null}
       {reports ? <>
         <Figure tint={2} label={t('dash.toCollect')} href="/accounts/reports/ageing?side=receivable" note={asAt(today)} q={receivable} value={() => formatMoney(receivable.data!.totals.balance)} />
-        <Figure tint={3} label={t('dash.toPay')} href="/accounts/to-pay" note={asAt(today)} q={payable} value={() => formatMoney(payable.data!.totals.balance)} />
+        <Figure tint={3} label={t('dash.toPay')} href="/accounts/to-pay" note={payable.data && !dec(payable.data.totals.advances).isZero() ? `${asAt(today)} · ${t('books.toPay.advances')} ${formatMoney(payable.data.totals.advances)}` : asAt(today)}
+          q={payable} value={() => formatMoney(payable.data!.totals.outstanding)} />
       </> : null}
       {reports && has('cost:read') ? <Figure tint={4} label={t('dash.stockValue')} href={`/accounts/reports/stock-valuation?asAt=${r.to}`} note={asAt(r.to)} q={stock}
         value={() => { const v = stock.data!.totals.value; return isMasked(v) ? v : formatMoney(v); }} /> : null}
