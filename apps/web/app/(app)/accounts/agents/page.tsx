@@ -15,6 +15,7 @@ import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
+import { ConfirmDialog } from '../../admin/shared.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
 import { Commissions } from './commissions.tsx';
 
@@ -52,6 +53,9 @@ function TermsDialog({ agent, onDone }: { agent: Agent | null; onDone: () => voi
 function Agents({ agents, mayWrite }: { agents: readonly Agent[]; mayWrite: boolean }) {
   const [changing, setChanging] = useState<Agent | null>(null);
   const flip = useApiMutation(saveAgent, { invalidates: refresh });
+  // Asked first, so a refused switch says so: kept as the agent was when asked.
+  const [switching, setSwitching] = useState<Agent | null>(null);
+  const word = (a: Agent) => t(a.active ? 'books.agents.switchOff' : 'books.agents.switchOn', { name: a.name });
   if (agents.length === 0) return <p>{t('books.agents.empty')}</p>;
   return (
     <>
@@ -62,12 +66,15 @@ function Agents({ agents, mayWrite }: { agents: readonly Agent[]; mayWrite: bool
         mayWrite && { header: t('books.agents.col.actions'), cell: (r) => (
           <div className="kit-actions">
             <button type="button" className="kit-button" onClick={() => setChanging(r)}>{t('books.agents.change', { name: r.name })}</button>
-            <button type="button" className="kit-button" aria-disabled={flip.isPending} onClick={() => {
-              if (!flip.isPending) void flip.submit({ partyId: r.partyId, basis: r.basis, figure: r.figure, active: !r.active });
-            }}>{t(r.active ? 'books.agents.switchOff' : 'books.agents.switchOn', { name: r.name })}</button>
+            <button type="button" className="kit-button" onClick={() => setSwitching(r)}>{word(r)}</button>
           </div>
         ) },
       ]} />
+      {switching === null ? null : <ConfirmDialog open onOpenChange={(open) => { if (!open) setSwitching(null); }}
+        title={`${word(switching)}?`} body={t(switching.active ? 'books.agents.switchOff.body' : 'books.agents.switchOn.body')} action={word(switching)}
+        done={t('books.agents.saved')} onConfirm={async () => {
+          await flip.submit({ partyId: switching.partyId, basis: switching.basis, figure: switching.figure, active: !switching.active });
+        }} />}
       {changing === null ? null : <TermsDialog key={changing.partyId} agent={changing} onDone={() => setChanging(null)} />}
     </>
   );
