@@ -17,6 +17,8 @@ export const sales = {
   'sales.ship.all': 'Fill the name, address and state, or none of them.',
   'sales.date': 'Date',
   'sales.notes': 'Notes',
+  'sales.agent': 'Agent',
+  'sales.agent.none': 'No agent',
   'sales.invoice.otherInfo': 'Other info',
   'sales.noNotes': 'No notes',
   'sales.number': 'Number',

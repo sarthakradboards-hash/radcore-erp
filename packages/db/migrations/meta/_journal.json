@@ -1541,6 +1541,13 @@
       "when": 1798834743402,
       "tag": "0222_franchise_warranty",
       "breakpoints": true
+    },
+    {
+      "idx": 220,
+      "version": "7",
+      "when": 1798837982558,
+      "tag": "0232_sale_agent_commissions",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,7 @@
 'use client';
 // New invoice with items (RAD-249, ADR-007 §11): the quick bill's save with a fuller form, for a named customer, on one page. The
 // server makes the order, delivery, invoice and receipts together; then the invoice opens, with Print and Send.
+import { AgentField } from '../../agent-field.tsx';
 import { HomeLink, PageState } from '../../../../../components/ui/page-state.tsx';
 import Link from 'next/link';
 import { useRouter } from '../../../../../components/ui/page-router.ts';
@@ -92,6 +93,7 @@ export default function NewDirectInvoicePage() {
             <Preview onFigures={onFigures} schema={schema} />
             <Payments figures={figures} hint="sales.invoice.direct.payments.hint" />
             <p className="kit-field-hint">{t('sales.invoice.direct.credit')}</p>
+            <AgentField />
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
             <HoldChoice figures={figures} refused={refused} />
           </Counter>

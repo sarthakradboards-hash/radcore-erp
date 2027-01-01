@@ -16,6 +16,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { deleteInvoice, postInvoice, requestInvoiceOverride } from '../contract.ts';
 import { applyAdvances, holdAdvances, sameBookings } from './booking-advance.ts';
+import { earnOnInvoice } from './commission.ts';
 import { checkSale, coveredBy, overridden, overrideApproval, type ApprovedThrough, type SaleCheck } from './checks.ts';
 import { notInvoicedLeft, rupeesOf } from './delivered.ts';
 import { checkDate, listRateBeforeTax, netRate, priceNotWorse, shareOf } from './document-rules.ts';
@@ -250,6 +251,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
     buyerCity: plain(p.city), buyerPincode: plain(p.pincode), buyerStateCode: p.stateCode, placeOfSupply: w.place.state,
     taxable: w.totals.taxable, cgst: w.totals.cgst, sgst: w.totals.sgst, igst: w.totals.igst, roundOff: w.totals.roundOff,
     total: w.totals.total }).where(eq(invoices.id, id));
+  await earnOnInvoice(ctx, inv, w.figures);
   await applyOnlinePayments(ctx, { id, businessDate: inv.businessDate, total: w.totals.total });
   await applyAdvances(ctx, { id, businessDate: inv.businessDate, total: w.totals.total }, advances);
   return { number, total: w.totals.total };

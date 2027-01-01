@@ -9,7 +9,7 @@ import {
 } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
-import { textIn } from './documents.ts';
+import { agentOut, textIn } from './documents.ts';
 
 const status = z.enum(['draft', 'posted', 'cancelled']);
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -20,7 +20,9 @@ const lineIn = z.object({ deliveryLineId: idString(), qty: quantityString(), rat
 const invoiceIn = z.object({ partyId: idString(), businessDate: dateString(), notes: z.string().trim().max(500).nullable(),
   lines: z.array(lineIn).min(1, 'Add at least one line').max(200, 'At most 200 lines'),
   /** Sections and notes among the lines (RAD-228); none of them is billed. */
-  texts: z.array(textIn).max(50, 'At most 50 sections and notes').optional() });
+  texts: z.array(textIn).max(50, 'At most 50 sections and notes').optional(),
+  /** Who earns commission (D-055): null for nobody; left out, a new draft takes its orders' and a change keeps its own. */
+  agentId: idString().nullable().optional() });
 
 const money = () => moneyString();
 const posted = {
@@ -68,6 +70,7 @@ const invoice = piiRecord('invoices', header.extend({
     city: z.string(), pincode: z.string(), stateCode: z.string() }).nullable(),
   /** The buyer GSTIN its last amendment gave it (ADR-010 §5), shown as "Amended"; the frozen `buyer` stays as issued. */
   amendedGstin: z.string().nullable(),
+  agent: agentOut,
   buyer: z.object({ name: z.string(), gstin: z.string().nullable(), addressLine1: pii(z.string().nullable()),
     addressLine2: pii(z.string().nullable()), city: pii(z.string().nullable()), pincode: pii(z.string().nullable()),
     stateCode: z.string() }).nullable(),
@@ -84,7 +87,7 @@ const invoice = piiRecord('invoices', header.extend({
 const DRAFT_ERRORS = ['date_in_future', 'date_before_source', 'invoice_too_late', 'wrong_status', 'not_on_source', 'over_quantity',
   'quantity_too_precise', 'unknown_party', 'not_a_customer', 'other_party', 'use_job',
   // Its deliveries' orders go to different addresses (RAD-254).
-  'ship_to_differs'] as const;
+  'ship_to_differs', 'not_an_agent'] as const;
 const POST_ERRORS = [...DRAFT_ERRORS, 'version_changed', 'year_not_open', 'period_locked', 'month_filed', 'account_inactive', 'no_gst_rate',
   'company_profile_incomplete', 'buyer_details_required', 'needs_override', 'series_full'] as const;
 

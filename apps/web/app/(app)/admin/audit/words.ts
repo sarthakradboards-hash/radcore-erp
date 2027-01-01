@@ -34,11 +34,14 @@ const PERCENT = names('admin_rate discount_percent edli_rate employee_rate emplo
 /** Where a name means something else than it does elsewhere. A setting's value is whatever the setting holds. */
 const PERCENT_IN = names('gst_rates.rate tds_deductions.rate tds_rates.rate');
 const PLAIN_IN = names('settings.value');
+// A commission's rate is rupees or a percentage by its basis, and [redacted] in the trail like an agent's figure.
+const MONEY_IN = names('commissions.rate');
 
 export function kindOf(table: string, column: string): 'money' | 'price' | 'percent' | null {
   const key = `${table}.${column}`;
   if (PLAIN_IN.has(key)) return null;
   if (PERCENT_IN.has(key) || PERCENT.has(column)) return 'percent';
+  if (MONEY_IN.has(key)) return 'money';
   if (PRICE.has(column)) return 'price';
   return MONEY.has(column) ? 'money' : null;
 }

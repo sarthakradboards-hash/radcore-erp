@@ -31,8 +31,8 @@ export default function EditInvoicePage() {
     <MaySave by={updateInvoice}>
       {back}
       <h1 id="edit-invoice">{t('sales.invoice.edit.title')}</h1>
-      <InvoiceForm labelledBy="edit-invoice" submit={t('sales.invoice.save')} party={{ id: invoice.partyId, name: invoice.partyName }}
-        initial={{ partyId: invoice.partyId, businessDate: invoice.businessDate, notes: invoice.notes ?? '',
+      <InvoiceForm labelledBy="edit-invoice" submit={t('sales.invoice.save')} party={{ id: invoice.partyId, name: invoice.partyName }} agent={invoice.agent}
+        initial={{ partyId: invoice.partyId, businessDate: invoice.businessDate, notes: invoice.notes ?? '', agentId: invoice.agent?.id ?? '',
           lines: invoiceRows(invoice.lines.map((l) => ({ deliveryLineId: l.deliveryLineId, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: asWritten(l.qty),
             rate: asPrice(l.rate), discountPercent: asWritten(l.discountPercent) })), invoice.texts) }}
         onSubmit={async (v) => {

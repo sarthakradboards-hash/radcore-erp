@@ -12,6 +12,7 @@ import {
 } from '@radcore/lib-platform';
 import { chassisNumbers, checkQuantity, itemLabels, serialKey, soldCondition, soldUnits } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { agentFor, agentNamed } from './agents.ts';
 import { datedPage, partyName } from './party-names.ts';
 import type { createInvoice, getInvoice, listInvoices, updateInvoice } from '../contract.ts';
 import { billableSerials, picksOf, returnedOf, type Returned } from './delivered.ts';
@@ -248,7 +249,7 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
   return {
     emailedAt: mail?.at?.toISOString() ?? null, emailedBy: mail?.by == null ? null : who(mail.by),
     id: r.id, number: r.number, partyId: r.partyId, partyName: await partyName(ctx, r.partyId), businessDate: r.businessDate,
-    status: r.status as Status, notes: r.notes, total: r.total as Money, ...issuedParts(r),
+    status: r.status as Status, notes: r.notes, total: r.total as Money, ...issuedParts(r), agent: await agentNamed(ctx, r.agentId),
     paymentStatus: paymentStatusOf(r.status, settled?.is ?? {} as never), deliveries: await billedOf(ctx, id), ...(await noteCreditsOf(ctx, [id]))(id),
     receipts: ctx.can('payments:read') ? [...new Map((await receiptsApplied(ctx, 'invoices', [id])).map((p) => [p.paymentId, { id: p.paymentId, number: p.number }])).values()] : [],
     approvedBy: await approvedBy(ctx, r.overrideVersion, (await salesTx(ctx).select({ id: deliveries.orderId }).from(deliveryLines)
@@ -292,6 +293,15 @@ export async function ordersShipTo(ctx: Ctx, partyId: string, deliveryLineIds: r
   return to?.stateCode == null ? null : { name: to.name ?? await partyName(ctx, partyId), address: to.address ?? '', stateCode: to.stateCode };
 }
 
+/** The one agent of the orders these delivery lines deliver, or null where they differ or name none. */
+async function ordersAgent(ctx: Ctx, deliveryLineIds: readonly string[]): Promise<string | null> {
+  const found = await salesTx(ctx).select({ agentId: salesOrders.agentId }).from(deliveryLines)
+    .innerJoin(deliveries, eq(deliveries.id, deliveryLines.deliveryId)).innerJoin(salesOrders, eq(salesOrders.id, deliveries.orderId))
+    .where(inArray(deliveryLines.id, [...deliveryLineIds]));
+  const [first, ...rest] = [...new Set(found.map((f) => f.agentId))];
+  return rest.length === 0 ? first ?? null : null;
+}
+
 /** A draft written whole: a new one (`id` null), or one rewritten, its lines replaced and any override approved for the
  * old one stale. Answers its id. */
 async function drafted(ctx: Ctx, id: string | null, input: InvoiceIn, viaJob = false): Promise<string> {
@@ -303,7 +313,10 @@ async function drafted(ctx: Ctx, id: string | null, input: InvoiceIn, viaJob = f
   const texts = await resolvedTexts(input.texts, () => (id === null ? Promise.resolve([]) : invoiceTextsOf(ctx, id)), lines.length);
   const tx = salesTx(ctx);
   const shipTo = await ordersShipTo(ctx, input.partyId, lines.map((l) => l.deliveryLineId));
-  const head = { partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, owner: ownerOf(ctx, lines), priceListId,
+  // Left out, a new invoice takes the agent its orders agree on (D-055), and a change keeps its own.
+  const agentId = await agentFor(ctx, input.agentId, id === null ? await ordersAgent(ctx, lines.map((l) => l.deliveryLineId))
+    : (await invoiceOf(ctx, id, 'invoices:write')).agentId);
+  const head = { partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, owner: ownerOf(ctx, lines), priceListId, agentId,
     shipToName: shipTo?.name ?? null, shipToAddress: shipTo?.address ?? null, shipToStateCode: shipTo?.stateCode ?? null,
     ...(input.dueDate === undefined ? {} : { dueDate: input.dueDate }) };
   if (id !== null) {

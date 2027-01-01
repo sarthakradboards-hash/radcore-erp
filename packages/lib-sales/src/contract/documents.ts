@@ -142,12 +142,16 @@ const order = z.object({
   // worked out on read and never stored.
   lines: z.array(lineOut.extend({ delivered: quantityString(), invoiced: quantityString() })), texts: z.array(textIn),
 });
+/** The agent a sale names (D-055). */
+export const agentOut = z.object({ id: idString(), name: z.string() }).nullable();
 /** Where an order's goods go, when it isn't the billing address (RAD-254). Its state is the place of supply (CA-08). */
 export const shipToIn = z.object({ name: z.string().trim().min(1).max(200), address: z.string().trim().min(1).max(400), stateCode: stateCodeString() });
 /** Sent, the ship-to is what's typed; null, the billing address. Left out: a new order copies the party's, a change keeps the order's own, or
  * copies the new party's if the party changed; so someone who can't see addresses never sends one. */
 const orderIn = z.object({ partyId: idString(), businessDate: dateString(), notes: notes(), lines: lines(), texts: texts(),
-  shipTo: shipToIn.nullable().optional() });
+  shipTo: shipToIn.nullable().optional(),
+  /** Who earns commission (D-055): null for nobody; left out, a change keeps the order's own. */
+  agentId: idString().nullable().optional() });
 /** As answered: the address is personal data, as on the party (RAD-40). An online order may have only a state. */
 export const shipToOut = z.object({ name: z.string().nullable(), address: pii(z.string().nullable()), stateCode: z.string() }).nullable();
 /** `waitingApproval`: a draft whose override is asked for and not yet decided. */
@@ -171,18 +175,18 @@ export const countSalesDrafts = sessionContract('GET', '/sales/draft-counts', 's
 /** One order with its lines. */
 export const getOrder = sessionContract('GET', '/sales/orders/:id', 'sales:read', {
   input: z.object({ id: idString() }),
-  output: piiRecord('sales_orders', order.extend({ shipTo: shipToOut, version: momentString() }), { seenWith: 'parties:contact' }),
+  output: piiRecord('sales_orders', order.extend({ shipTo: shipToOut, version: momentString(), agent: agentOut }), { seenWith: 'parties:contact' }),
 });
 /** A new draft order. */
 export const createOrder = sessionContract('POST', '/sales/orders', 'sales:write', {
-  input: orderIn, output: z.object({ id: idString() }), errors: [...DOCUMENT_ERRORS, 'counter_customer_only'],
+  input: orderIn, output: z.object({ id: idString() }), errors: [...DOCUMENT_ERRORS, 'counter_customer_only', 'not_an_agent'],
 });
 /** A draft order, rewritten whole; a confirmed one's lines too, through the checks again (§1), refused if they'd need an
  * override (`change_over_checks`): only a draft gets one. */
 export const updateOrder = sessionContract('PUT', '/sales/orders/:id', 'sales:write', {
   // `version`: the one `getOrder` answered, which the screen sends so a stale save is refused (RAD-278).
-  input: orderIn.extend({ id: idString(), version: momentString().optional() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'change_over_checks', 'no_gst_rate', 'order_delivered', 'company_profile_incomplete', 'version_changed', 'party_fixed', 'line_named',
-    'period_locked', 'month_filed', 'year_not_open', 'booking_live', 'counter_customer_only', 'quick_bill_held'],
+  input: orderIn.extend({ id: idString(), version: momentString().optional() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'change_over_checks', 'no_gst_rate', 'order_delivered', 'company_profile_incomplete', 'version_changed',
+    'period_locked', 'month_filed', 'year_not_open', 'booking_live', 'counter_customer_only', 'quick_bill_held', 'not_an_agent'],
 });
 /** A draft order, thrown away. */
 export const deleteOrder = sessionContract('DELETE', '/sales/orders/:id', 'sales:write', {
