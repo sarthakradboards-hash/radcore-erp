@@ -1,5 +1,5 @@
 {
-  "id": "5165da1b-ea49-41a7-b746-ae7d5a55ffc4",
+  "id": "8ec0a64c-0d32-4612-8a5b-5f3b33aa2e79",
   "prevId": "2f9b292d-a252-4b91-ae95-3cd759b2b256",
   "version": "7",
   "dialect": "postgresql",
@@ -12604,12 +12604,6 @@
           "type": "numeric(18, 6)",
           "primaryKey": false,
           "notNull": false
-        },
-        "min_qty": {
-          "name": "min_qty",
-          "type": "numeric(18, 3)",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -12731,10 +12725,6 @@
         "ck_items_purchase_price": {
           "name": "ck_items_purchase_price",
           "value": "\"radcore\".\"items\".\"purchase_price\" >= 0 and \"radcore\".\"items\".\"purchase_price\" <> 'NaN'"
-        },
-        "ck_items_min_qty": {
-          "name": "ck_items_min_qty",
-          "value": "\"radcore\".\"items\".\"min_qty\" >= 0 and \"radcore\".\"items\".\"min_qty\" <> 'NaN'"
         },
         "ck_items_sku": {
           "name": "ck_items_sku",
@@ -18397,6 +18387,100 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "radcore.agents": {
+      "name": "agents",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "party_id": {
+          "name": "party_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "basis": {
+          "name": "basis",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "figure": {
+          "name": "figure",
+          "type": "numeric(18, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "active": {
+          "name": "active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "agents_party_id_parties_id_fk": {
+          "name": "agents_party_id_parties_id_fk",
+          "tableFrom": "agents",
+          "tableTo": "parties",
+          "schemaTo": "radcore",
+          "columnsFrom": [
+            "party_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_agents_figure": {
+          "name": "ck_agents_figure",
+          "value": "\"radcore\".\"agents\".\"figure\" >= 0 and \"radcore\".\"agents\".\"figure\" <> 'NaN'"
+        },
+        "ck_agents_basis": {
+          "name": "ck_agents_basis",
+          "value": "\"radcore\".\"agents\".\"basis\" in ('percent', 'fixed')"
+        },
+        "ck_agents_figure_range": {
+          "name": "ck_agents_figure_range",
+          "value": "\"radcore\".\"agents\".\"figure\" > 0 and (\"radcore\".\"agents\".\"basis\" <> 'percent' or \"radcore\".\"agents\".\"figure\" <= 100)"
+        }
+      },
       "isRLSEnabled": false
     },
     "radcore.invoice_amendments": {
@@ -36092,21 +36176,6 @@
             }
           ],
           "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_unit_riders_sale_line": {
-          "name": "ix_unit_riders_sale_line",
-          "columns": [
-            {
-              "expression": "sale_line_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}

@@ -16,13 +16,14 @@ import { ApiError, callContract } from '../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { PrintButtons } from '../../sales/print-buttons.tsx';
+import { Rider } from '../../stock/units/[id]/rider.tsx';
 import { PhotoPicker, SignaturePad } from './uploads.tsx';
 import { MayNotSave } from '../../may-save.tsx';
 
 type Found = z.output<typeof findJobCustomer.output>['customers'];
 type Models = z.output<typeof listJobModels.output>;
 
-const MESSAGES = Object.fromEntries(['warranty_override', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete', 'not_ready',
+const MESSAGES = Object.fromEntries(['warranty_override', 'rider_needed', 'not_a_model', 'type_from_model', 'buyer_has_party', 'company_profile_incomplete', 'not_ready',
   'upload_refused', 'wrong_file_kind', 'too_many_files'].map((code) => [code, t(`jobs.err.${code}` as MessageKey)]));
 
 // A counter form the customer signed needs no customer signature at the desk (RAD-181).
@@ -91,7 +92,9 @@ function CustomerStep() {
 function DeviceStep({ models }: { models: Models }) {
   const { control, getValues, setValue } = useFormContext<Values>();
   const [itemId, serialNo, warranty] = useWatch({ control, name: ['itemId', 'serialNo', 'warranty'] });
-  const [worked, setWorked] = useState<{ warranty: Values['warranty']; line: string } | null>(null);
+  const [worked, setWorked] = useState<{ warranty: Values['warranty']; line: string; riderFor: { id: string; key: string } | null } | null>(null);
+  // Shown only while the serial and model are the ones it was looked up by.
+  const asking = worked?.riderFor?.key === `${serialNo}|${itemId}` ? worked.riderFor.id : null;
   const model = models.items.find((m) => m.itemId === itemId);
   const typeKnown = model?.productTypeId != null;
   const [problem, setProblem] = useState('');
@@ -111,9 +114,12 @@ function DeviceStep({ models }: { models: Models }) {
     }
     if (mine !== asked.current) return;
     const said = t(`jobs.warranty.${d.warranty}` as MessageKey);
-    setWorked({ warranty: d.warranty, line: d.soldOn === null ? t('jobs.intake.serial.notOurs', { warranty: said }) : t('jobs.intake.serial.sold', { date: d.soldOn, warranty: said }) });
+    const riderFor = d.riderNeeded && d.unitId !== null ? { id: d.unitId, key: checked.current } : null;
+    const line = riderFor !== null ? t('jobs.intake.riderNeeded') : d.soldOn === null ? t('jobs.intake.serial.notOurs', { warranty: said })
+      : t('jobs.intake.serial.sold', { date: d.soldOn, warranty: said });
+    setWorked({ warranty: d.warranty, line, riderFor });
     setValue('warranty', d.warranty);
-    later(said);
+    later(riderFor === null ? said : line);
   }, [serialNo, getValues, setValue]);
   // The warranty is worked out as the serial or model is given, so the reason box is there before anyone presses Check.
   useEffect(() => {
@@ -136,13 +142,14 @@ function DeviceStep({ models }: { models: Models }) {
         <button type="button" className="kit-button" onClick={() => void check()}>{t('jobs.intake.serial.check')}</button>
       </div>
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
-      {worked === null ? null : <p role="status">{worked.line}</p>}
+      {worked === null || (worked.riderFor !== null && asking === null) ? null : <p role="status">{worked.line}</p>}
+      {asking === null ? null : <Rider key={asking} id={asking} forSerial={serialNo} franchise rider={null} onSaved={() => void check()} />}
       <TextField name="colour" label={t('jobs.intake.colour')} autoComplete="off" />
       <TextAreaField name="issue" label={t('jobs.intake.issue')} rows={3} />
       <TextAreaField name="note" label={t('jobs.intake.note')} rows={2} />
       <CheckboxesField name="itemsLeft" label={t('jobs.intake.left')} options={ITEMS_LEFT.map((v) => ({ value: v, label: t(`jobs.left.${v}` as MessageKey) }))} />
       <RadioField name="warranty" label={t('jobs.intake.warranty')} options={WARRANTIES.map((v) => ({ value: v, label: t(`jobs.warranty.${v}` as MessageKey) }))} />
-      {(worked?.warranty ?? 'non_warranty') === warranty ? null : (
+      {(worked?.warranty ?? 'non_warranty') === warranty && asking === null ? null : (
         <TextField name="warrantyReason" label={t('jobs.intake.warrantyReason')} hint={t('jobs.intake.warrantyReason.hint')} autoComplete="off" />
       )}
     </fieldset>

@@ -75,6 +75,8 @@ export const masters = {
   'admin.items.minQty': 'Minimum quantity',
   'admin.items.minQty.hint': 'Listed under “Below minimum” when less than this is on the shelf. Leave empty not to watch it.',
   'admin.items.barcode': 'Barcode',
+  'admin.items.weightKg': 'Weight (kg)',
+  'admin.items.weightKg.hint': 'Optional. What one unit weighs.',
   'admin.items.purchasePrice': 'Purchase price (₹)',
   'admin.items.purchasePrice.hint': 'What one unit costs to buy. Leave it empty if there isn’t one yet.',
   'admin.items.barcode.hint': 'Optional. Up to 48 letters, digits or symbols, without spaces.',

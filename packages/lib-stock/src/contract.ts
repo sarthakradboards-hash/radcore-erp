@@ -39,6 +39,7 @@ const item = z.object({
   barcode: z.string().nullable(), serialised: z.boolean(), hasChassis: z.boolean(), active: z.boolean(),
   // What it costs to buy, per unit: masked without cost:read (RAD-89, ADR-001 §7a).
   purchasePrice: cost(unitPriceString().nullable()),
+  weightKg: z.string().nullable(),
   minQty: quantityString().nullable(),
   pictures: z.array(z.object({ fileId: idString(), url: z.url().nullable() })).max(8),
 });
@@ -66,6 +67,8 @@ const itemFields = {
   hasChassis: z.boolean(),
   // Setting it needs cost:read as well as items:write (ADR-001 §7a); left out, it isn't changed.
   purchasePrice: unitPriceString().nullable().optional(),
+  weightKg: z.string().regex(/^(?!0+(\.0+)?$)\d{1,6}(\.\d{1,3})?$/, 'Write one unit’s weight in kilograms, more than 0, with up to 3 decimals')
+    .nullable().optional(),
   // The item is listed as short when less than this is on hand at sellable places (D-033).
   minQty: quantityString().nullable().optional(),
 };

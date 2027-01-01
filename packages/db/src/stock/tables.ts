@@ -43,6 +43,8 @@ export const items = radcoreTable('items', {
   stocked: boolean().notNull().default(true),
   // A cost (RAD-89, ADR-001 §7a), and stock valuation's fallback (ADR-006 §4).
   purchasePrice: unitPrice(),
+  // One unit's weight, to share a shipment's freight by (D-001). Null until someone says it.
+  weightKg: qty({ line: true }),
   // Below this on hand at sellable places, the item is short (D-033); null = not watched.
   minQty: qty(),
 }, (t) => [
