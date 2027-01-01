@@ -524,7 +524,7 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
     });
     expect(out.saved).toEqual(['31.05', '0.00', '407.00']);
     expect(out.preview).toEqual(out.saved);
-    expect(out.courier).toEqual({ name: 'Blue Dart', trackingNumber: 'BD123' });
+    expect(out.courier).toEqual({ name: 'Blue Dart', trackingNumber: 'BD123', deliveredOn: null });
   });
 
   // invoices:extend_due: judged by the server wherever a due date is taken, the save and the hold; no other route takes one.

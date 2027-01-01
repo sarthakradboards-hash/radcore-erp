@@ -2,7 +2,8 @@
 // each kind supplies its ApprovalSpec, saying what version of the record is approved and what a decision does.
 //   request ─► the record's version, hashed ─► a pending row (an older pending request for it is superseded)
 //   decide  ─► the record, locked and within the approver's scope (else not_found) ─► lock the request ─► still pending
-//           ─► not the requester, and no change by them to the record or its parts since its last approval (audit log)
+//           ─► not the requester, and no change by them to the record or its parts since its last approval (audit log),
+//              unless they are the built-in Owner and the kind isn't alwaysTwo (D-041)
 //           ─► the approver's account predates the request
 //           ─► approve only: the record still hashes to the requested version, and the approver's screen saw it
 //           ─► the module's approved() or rejected() ─► record the decision (only while still pending), same transaction
@@ -53,6 +54,8 @@ export type ApprovalSpec<V extends ApprovalVersion = ApprovalVersion> = {
   about?(ctx: Ctx, rows: readonly { recordId: string; version: V }[]): Promise<ReadonlyMap<string, ApprovalAbout>>;
   /** Refuses a viewer or decider who can't see what's approved (RAD-232: a PO's amounts need `cost:read`); runs before the view and the decision. */
   guard?(ctx: Ctx): void;
+  /** Two people even from the Owner (D-041): pay and closed books. */
+  readonly alwaysTwo?: boolean;
   /** What this viewer is sent of a version, where part of it needs a permission of its own. The stored version and its
    * hash stay the whole one, the same for every viewer (ADR-007 §9). */
   shown?(ctx: Ctx, version: V): ApprovalVersion;
@@ -109,6 +112,17 @@ export async function withdrawPending(ctx: Ctx, spec: Pick<ApprovalSpec, 'kind'>
 
 type Status = 'pending' | 'approved' | 'rejected' | 'superseded';
 
+/** A record's version as a read asks for it: undefined where it can't be worked out now (no GST rate, say). Such a request
+ * can't be approved, so a read leaves it out or says so, and never fails. */
+async function versionForRead<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string): Promise<V | null | undefined> {
+  try {
+    return await spec.version(ctx, recordId, { forUpdate: false });
+  } catch (e) {
+    if (e instanceof AppError) return undefined;
+    throw e;
+  }
+}
+
 /** The oldest pending requests of a kind whose records are within the principal's scope (version() isn't null). */
 async function pendingInScope<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, limit?: number) {
   const q = platformTx(ctx).select({ id: approvals.id, recordId: approvals.recordId,
@@ -118,8 +132,8 @@ async function pendingInScope<V extends ApprovalVersion>(ctx: Ctx, spec: Approva
   const rows = await (limit === undefined ? q : q.limit(limit));
   const inScope: ((typeof rows)[number] & { version: V })[] = [];
   for (const r of rows) {
-    const version = await spec.version(ctx, r.recordId, { forUpdate: false });
-    if (version !== null) inScope.push({ ...r, version });
+    const version = await versionForRead(ctx, spec, r.recordId);
+    if (version) inScope.push({ ...r, version });
   }
   return inScope;
 }
@@ -151,6 +165,17 @@ async function recordsWhere(ctx: Ctx, kind: string, which: SQL, recordIds: reado
 export const awaitingApproval = <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordIds: readonly string[]) =>
   recordsWhere(ctx, spec.kind, isNull(approvals.decidedAt), recordIds);
 
+/** Whether the record's waiting request can still be approved: once the record is edited it can't (version_changed), and
+ * its maker asks again. True too for a reader who can't see the record's version, who can't ask either. False where the
+ * version can't be worked out now (no GST rate, say): it can't be approved, and the record's read still opens. */
+export async function awaitingAsIs<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string): Promise<boolean> {
+  const [pending] = await platformTx(ctx).select({ hash: approvals.versionDigest }).from(approvals)
+    .where(and(eq(approvals.kind, spec.kind), eq(approvals.recordId, recordId), isNull(approvals.decidedAt)));
+  if (pending === undefined) return false;
+  const version = await versionForRead(ctx, spec, recordId);
+  return version !== undefined && (version === null || versionHash(version) === pending.hash);
+}
+
 /** Why a record's latest request of this kind was turned down, and when: null where there is none, or the latest is waiting,
  * approved or superseded (a new request replaces the refusal). */
 export async function rejectionOf<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string) {
@@ -174,8 +199,8 @@ export async function showApproval<V extends ApprovalVersion>(ctx: Ctx, spec: Ap
     decidedBy: approvals.decidedBy, decidedAt: approvals.decidedAt, reason: approvals.reason })
     .from(approvals).where(and(eq(approvals.id, id), eq(approvals.kind, spec.kind)));
   if (request === undefined) throw notFound();
-  const version = await spec.version(ctx, request.recordId, { forUpdate: false });
-  if (version === null) throw notFound();
+  const version = await versionForRead(ctx, spec, request.recordId);
+  if (!version) throw notFound();
   const current = versionHash(version);
   const principal = await principalsOf(ctx, [request.requestedBy, request.decidedBy ?? '']);
   // The table's CHECK holds status to these four.
@@ -214,10 +239,14 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
     .from(approvals).where(eq(approvals.id, id)).for('update');
   if (request === undefined) throw notFound();
   if (request.decidedAt !== null) throw notPending();
+  const [account] = await tx.select({ createdAt: users.createdAt, role: users.role, roleSince: users.roleSince })
+    .from(users).where(eq(users.id, ctx.principal.userId));
   if (request.requestedBy === me || (await makersSinceApproval(ctx, spec, request.recordId)).includes(me)) {
-    throw new AppError('own_request', 'You asked for this or changed it, so someone else must decide it');
+    // D-041: the built-in Owner may decide their own, having held the role since before it was asked. A role, not a
+    // permission: an admin holds every permission.
+    const owner = account?.role === 'owner' && (account.roleSince ?? account.createdAt) < request.requestedAt;
+    if (!owner || spec.alwaysTwo === true) throw new AppError('own_request', 'You asked for this or changed it, so someone else must decide it');
   }
-  const [account] = await tx.select({ createdAt: users.createdAt }).from(users).where(eq(users.id, ctx.principal.userId));
   if (account === undefined || account.createdAt >= request.requestedAt) {
     throw new AppError('approver_too_new', 'Your account was made after this request, so you can\'t decide it');
   }

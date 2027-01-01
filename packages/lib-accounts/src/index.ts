@@ -1,6 +1,6 @@
 // lib-accounts' entry (ADR-001 §2): its services, for the api's route file and for other libraries.
 export {
-  addAccount, changeAccount, chartOfAccounts, entryDates, journalEntryById, journalPage, postManual, reverseJournalEntry, stockInHand, systemBalance, trialBalance,
+  addAccount, changeAccount, chartOfAccounts, entryDates, journalEntryById, journalPage, manualJournalSpec, ownJournalRequests, postManual, reverseJournalEntry, stockInHand, systemBalance, trialBalance,
 } from './services/books.ts';
 export {
   addExpenseCategory, categoryPairs, changeExpenseCategory, expenseCategoriesList,
@@ -24,7 +24,7 @@ export {
   cancelPayment, cashLimitSpec, supplierPaymentSpec, DEFAULT_CREDIT_DAYS, heldLeft, holdHeld, moneyAccount, moneyAccountRefusal, PAYMENT_SERIES, RECEIPT_SERIES,
   recordCounterReceipt, recordHeldReceipt, recordPayment, refundCredit, refundHeld, systemAccountId,
 } from './services/payments.ts';
-export { getPaymentById, listPaymentsPage, receiptTotals } from './services/payment-reads.ts';
+export { getPaymentById, listPaymentsPage, moneyReceivedByAccount, receiptTotals } from './services/payment-reads.ts';
 export { cancelTransfer, recordTransfer, TRANSFER_SERIES, transferById, transfersPage } from './services/transfers.ts';
 export {
   importStatement, markStatementUnreadable, readStatementFile, statementFileReader, statementFormatOf, statementImportById, statementImportJob, statementImportsPage, statementLinesPage, storeStatement, undoStatementImport,

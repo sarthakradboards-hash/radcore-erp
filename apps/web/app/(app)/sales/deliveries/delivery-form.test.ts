@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { countByBatch, deliverySchema, fillPick, pickAfter, unlistedKeys } from './delivery-values.ts';
+import { startTicked, countByBatch, deliverySchema, fillPick, pickAfter, unlistedKeys } from './delivery-values.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const base = { orderId: id(1), locationId: id(2), businessDate: '2026-11-20', notes: '' };
@@ -63,4 +63,11 @@ it('fills the oldest batches first, leaves what the person wrote, and refills on
   expect(fillPick(stock, '7', theirs.pick, theirs.filled).pick).toEqual({ old: '', new: '4' });
   // Another place, its boxes emptied and nothing held as ours: filled afresh, as far as there is.
   expect(fillPick([{ key: 'old', qty: '1.000' }], '4', { old: '', new: '' }, {}).pick).toEqual({ old: '1', new: '' });
+});
+
+it('starts only booked units of one condition ticked', () => {
+  const unit = (serialNo: string, condition: string, heldForThis = true) => ({ serialNo, condition, heldForThis });
+  const units = [unit('A', 'good', false), unit('B', 'used'), unit('C', 'good'), unit('D', 'used')];
+  expect(startTicked(units, new Set(), 3).map((u) => u.serialNo)).toEqual(['B', 'D']);
+  expect(startTicked(units, new Set(['B']), 3).map((u) => u.serialNo)).toEqual(['C']);
 });

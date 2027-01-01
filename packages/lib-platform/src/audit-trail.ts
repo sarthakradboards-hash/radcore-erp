@@ -51,7 +51,7 @@ export const COST_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.
   // What the supplier is paid for: every rate, value, tax and total on a PO, a receipt, a bill and a return with its debit
   // note (RAD-232, ADR-001 §7a). A supplier's credit note and the PO limits stay as they were.
   purchase_orders: Object.freeze(['approved_total', 'taxable', 'cgst', 'sgst', 'igst', 'round_off', 'total']),
-  purchase_order_lines: Object.freeze(['rate', 'taxable', 'cgst', 'sgst', 'igst', 'line_total']),
+  purchase_order_lines: Object.freeze(['rate', 'foreign_rate', 'taxable', 'cgst', 'sgst', 'igst', 'line_total']),
   goods_receipts: Object.freeze(['value']),
   goods_receipt_lines: Object.freeze(['rate', 'accepted_value', 'rejected_value']),
   // A Vyapar bill still unpaid and its billed lines (RAD-166), costs as a purchase bill's are.

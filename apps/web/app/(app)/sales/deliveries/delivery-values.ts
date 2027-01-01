@@ -12,6 +12,13 @@ const lineShape = shape.lines.element.shape;
 const emptyIsNull = <T extends z.ZodType<unknown, string | null>>(inner: T) => z.string().trim().transform((s) => (s === '' ? null : s)).pipe(inner);
 const qtyBox = z.string().trim().refine((v) => v === '' || quantityString().safeParse(v).success, t('sales.delivery.err.qty'));
 
+/** The booked units that start ticked (D-020): at most `want`, none another line has, and all of one condition, as a
+ * line is delivered in one (mixed_condition). */
+export const startTicked = <U extends { serialNo: string; condition: string; heldForThis: boolean }>(units: readonly U[], taken: ReadonlySet<string>, want: number): U[] => {
+  const held = units.filter((u) => u.heldForThis && !taken.has(u.serialNo));
+  return held.filter((u) => u.condition === held[0]!.condition).slice(0, want);
+};
+
 // A line as the form holds it: the item (to read stock) and its name and SKU as a label, a quantity, how many come from each batch (by the
 // key stock-pick.tsx gives each), and the serials picked. It goes to the contract as batches with their quantities.
 const line = z.object({

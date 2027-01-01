@@ -11,7 +11,7 @@ import {
   openingApprovalSpec, openingBalanceAccountsPage, openingBalanceById, openingBalanceLinesPage, openingBalancesPage, vyaparOpeningBalances,
   vyaparOpeningStock,
 } from '@radcore/lib-stock';
-import { checkBooks } from '@radcore/lib-service';
+import { checkBooks, stockHistory } from '@radcore/lib-service';
 import {
   getChannelStockStatus, listChannelItems, mapChannelItem, addLocation, attachItemPicture, checkBooksContract, createItem, createItemCategory, getItem, getOnHand, listItemCategories, listItems, listLocationKinds,
   listLocations, listUnitsOfMeasure, removeItemPicture, renameItemCategory, setLocationKindLabel, updateItem, updateLocation,
@@ -20,7 +20,7 @@ import {
   stockCountApproval, updateStockCount, cancelStockAdjustment, createStockAdjustment, deleteStockAdjustment, getStockAdjustment,
   listStockAdjustments, requestStockAdjustmentApproval, stockAdjustmentApproval, updateStockAdjustment, cancelJobWorkChallan, cancelJobWorkReceipt,
   createJobWorkChallan, createJobWorkReceipt, getJobWorkChallan, getJobWorkReceipt, listJobWorkChallans, listJobWorkReceipts,
-  getStockUnit, listStockOnHand, listStockUnits, stockValuationContract, getOpeningBalance, listOpeningBalanceAccounts, listOpeningBalanceLines, listOpeningBalances, openingBalancesApproval,
+  getStockUnit, listStockMovements, listStockOnHand, listStockUnits, stockValuationContract, getOpeningBalance, listOpeningBalanceAccounts, listOpeningBalanceLines, listOpeningBalances, openingBalancesApproval,
 } from '@radcore/lib-stock/contract';
 
 export default [
@@ -47,6 +47,7 @@ export default [
   defineRoute(listStockOnHand, listPositions),
   defineRoute(stockValuationContract, stockValuation),
   defineRoute(listStockUnits, listUnitsPage),
+  defineRoute(listStockMovements, stockHistory),
   defineRoute(getStockUnit, getUnitById),
   // Transfers, counts and adjustments (M4-06, RAD-141; ADR-008 §9, §10).
   defineRoute(listStockTransfers, listTransfersPage),

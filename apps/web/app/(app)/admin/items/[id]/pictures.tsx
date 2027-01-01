@@ -77,7 +77,7 @@ export function Pictures({ item, mayWrite, changed }: { item: StockItem; mayWrit
 
   return (
     <>
-      <h2 id="pictures-title">{t('admin.items.pictures')}</h2>
+      <h2 id="pictures-title" className="visually-hidden">{t('admin.items.pictures')}</h2>
       {item.pictures.length === 0 ? <p>{t('admin.items.pictures.none')}</p> : (
         <ul aria-labelledby="pictures-title" className="admin-cards">
           {item.pictures.map((p, n) => (

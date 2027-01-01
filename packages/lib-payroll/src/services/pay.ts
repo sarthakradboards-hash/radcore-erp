@@ -67,6 +67,7 @@ async function needsPay(ctx: Ctx): Promise<void> {
 /** What the approver approves: the employee and the figures, exactly. */
 export const salarySpec: ApprovalSpec = {
   kind: 'salary-change', table: 'salary_history', lockFirst: needsPay,
+  alwaysTwo: true,
   async version(ctx, id, { forUpdate }) {
     const q = payrollTx(ctx).select().from(salaryHistory).where(eq(salaryHistory.id, id));
     const [s] = forUpdate ? await q.for('update') : await q;
@@ -89,6 +90,7 @@ export const salarySpec: ApprovalSpec = {
 /** The account by its last 4 digits, with the whole number's hash, so approving approves exactly that number. */
 export const bankSpec: ApprovalSpec = {
   kind: 'bank-change', table: 'bank_accounts', lockFirst: needsPay,
+  alwaysTwo: true,
   async version(ctx, id, { forUpdate }) {
     const q = payrollTx(ctx).select().from(bankAccounts).where(eq(bankAccounts.id, id));
     const [b] = forUpdate ? await q.for('update') : await q;

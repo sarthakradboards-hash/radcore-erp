@@ -223,7 +223,7 @@ describe.skipIf(!url || !superUrl)('held quick bills', { timeout: 60_000 }, () =
       return { due: inv.dueDate, tax: [inv.cgst, inv.igst, inv.shipTo?.name],
         courier: (await getDeliveryById(ctx, { id: b.delivery.id })).courier };
     });
-    expect(out).toEqual({ due: '2026-11-25', tax: ['0.00', '27.00', 'Site office'], courier: { name: 'Blue Dart', trackingNumber: null } });
+    expect(out).toEqual({ due: '2026-11-25', tax: ['0.00', '27.00', 'Site office'], courier: { name: 'Blue Dart', trackingNumber: null, deliveredOn: null } });
   });
 
   // RC-190's hold and recall (the architect on RAD-115): the till finds its held bills, at the order's scope; a list

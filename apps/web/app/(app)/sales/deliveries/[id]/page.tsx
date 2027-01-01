@@ -127,7 +127,7 @@ export default function DeliveryPage() {
           </>
         ) }]} />
 
-      <OverrideConfirm open={dialog === 'post'} onOpenChange={shut} title={t('sales.delivery.post.title')} body={t('sales.delivery.post.body')}
+      <OverrideConfirm waiting={delivery.waitingApproval} open={dialog === 'post'} onOpenChange={shut} title={t('sales.delivery.post.title')} body={t('sales.delivery.post.body')}
         action={t('sales.delivery.post')} messages={DELIVERY_MESSAGES} note={<Balance partyId={delivery.partyId} />} overrideBody={t('sales.delivery.override.body')} overrideAction={t('sales.delivery.override')}
         onConfirm={async () => t('sales.delivery.posted', { number: (await post.submit({ id })).number })}
         onAskOverride={async () => { await override.submit({ id }); return t('sales.delivery.overridden'); }} />

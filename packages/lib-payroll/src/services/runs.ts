@@ -229,6 +229,7 @@ const lastDay = async (ctx: Ctx, id: string): Promise<string> => {
 
 /** What the approver approves: every figure of every payslip, and the rules the month used (ADR-014 §6, RC-035). */
 export const monthSpec: ApprovalSpec = {
+  alwaysTwo: true,
   kind: 'payroll-month', table: 'payroll_months', parts: ['payslips'],
   // Reopening writes approved_by (to null) and the reason; it makes no figure, so its author may approve the re-run.
   notAChange: (changed) => 'reopened_because' in changed && !('prepared_by' in changed),

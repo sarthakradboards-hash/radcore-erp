@@ -8,7 +8,7 @@ import { after, deliveries, deliveryCouriers, deliveryLines, salesOrderLines, sa
 import { listFilterOf, holdParty, holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, type In, type Out, type Quantity, quantityString, roundMoney, roundQty } from '@radcore/lib-common';
 import {
-  AppError, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, requestApproval, rowOf, today,
+  AppError, awaitingAsIs, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, requestApproval, rowOf, today,
   withdrawPending, wrongStatus,
 } from '@radcore/lib-platform';
 import { checkPlace, checkQuantity, postStock, unstockedItems } from '@radcore/lib-stock';
@@ -95,7 +95,7 @@ async function checkedLines(ctx: Ctx, orderId: string, lines: readonly LineIn[])
 /** The courier details of these deliveries, in one query. */
 async function couriersOf(ctx: Ctx, ids: readonly string[]) {
   const rows = await salesTx(ctx).select({ id: deliveryCouriers.deliveryId, name: deliveryCouriers.courier,
-    trackingNumber: deliveryCouriers.trackingNumber }).from(deliveryCouriers).where(inArray(deliveryCouriers.deliveryId, [...ids]));
+    trackingNumber: deliveryCouriers.trackingNumber, deliveredOn: deliveryCouriers.deliveredOn }).from(deliveryCouriers).where(inArray(deliveryCouriers.deliveryId, [...ids]));
   return new Map(rows.map(({ id, ...courier }) => [id, courier]));
 }
 
@@ -130,6 +130,7 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
   if (ship !== undefined) ctx.see('sales:read', { owner: ship.owner });
   const shipTo = ship?.stateCode == null ? null : { name: ship.name, address: ship.address, stateCode: ship.stateCode };
   return { ...d, shipTo, invoiceSameDay: ctx.settings.get(INVOICE_LAG_DAYS) === 0, status: d.status as Status, courier: (await couriersOf(ctx, [id])).get(id) ?? null, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
+    waitingApproval: d.status === 'draft' && await awaitingAsIs(ctx, deliveryOverride, id),
     lines: await numberedBatches(ctx, (await labelled(ctx, lines)).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks),
       qtyToInvoice: left.get(l.id) ?? '0' }))) };
 }
@@ -189,11 +190,20 @@ export async function dropDelivery(ctx: Ctx, { id }: In<typeof deleteDelivery>):
 export async function saveDeliveryCourier(ctx: Ctx, { id, courier }: In<typeof setDeliveryCourier>): Promise<Out<typeof setDeliveryCourier>> {
   const now = await deliveryOf(ctx, id, 'deliveries:write', true);
   if (now.status === 'cancelled') throw wrongStatus('delivery', now.status);
+  // D-058: only a posted delivery has arrived, on a day from its own to today.
+  const on = courier?.deliveredOn;
+  if (on != null) {
+    if (now.status !== 'posted') throw wrongStatus('delivery', now.status);
+    const refused = (code: 'date_in_future' | 'date_before_source', message: string) =>
+      new AppError(code, message, [{ path: ['deliveredOn'], code, message }]);
+    if (on > today()) throw refused('date_in_future', 'It can’t have been delivered after today');
+    if (on < now.businessDate) throw refused('date_before_source', 'It can’t have been delivered before the delivery’s date');
+  }
   const tx = salesTx(ctx);
   if (courier === null) {
     await tx.delete(deliveryCouriers).where(eq(deliveryCouriers.deliveryId, id));
   } else {
-    const set = { courier: courier.name, trackingNumber: courier.trackingNumber };
+    const set = { courier: courier.name, trackingNumber: courier.trackingNumber, deliveredOn: courier.deliveredOn };
     await tx.insert(deliveryCouriers).values({ deliveryId: id, ...set }).onConflictDoUpdate({ target: deliveryCouriers.deliveryId, set });
   }
   return {};
