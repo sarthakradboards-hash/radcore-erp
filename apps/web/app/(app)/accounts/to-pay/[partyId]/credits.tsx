@@ -41,15 +41,22 @@ function CreditName({ table, id, name }: { table: string; id: string; name: stri
   return table === 'supplier_returns' && may ? <Link href={`/purchases/returns/${id}`}>{name}</Link> : name;
 }
 
-/** Starts the amount at the smaller of what's left of the credit and what's open on the chosen bill. */
-function Amount({ left, bills }: { left: string; bills: Supplier['bills'] }) {
+/** The bill, repeated whole under its box (a box cuts a long name off), and the amount, which starts at the smaller of what's left of the credit and what's open on the chosen bill. */
+function BillAndAmount({ left, bills }: { left: string; bills: Supplier['bills'] }) {
   const { control, setValue } = useFormContext<{ bill: string; amount: string }>();
   const bill = useWatch({ control, name: 'bill' });
   useEffect(() => {
     const open = bills.find((b) => `${b.table}:${b.id}` === bill)?.open;
     if (typeof open === 'string') setValue('amount', dec(open).lt(dec(left)) ? open : left);
   }, [bill, bills, left, setValue]);
-  return <TextField name="amount" label={t('books.pay.amount')} inputMode="decimal" autoComplete="off" />;
+  const options = bills.map((b) => ({ value: `${b.table}:${b.id}`,
+    label: `${b.number ?? b.entryNumber} (${t('books.pay.allocate.due')} ${formatDate(b.due)}, ${t('books.pay.allocate.open')} ${formatMoney(typeof b.open === 'string' ? b.open : '0')})` }));
+  return (
+    <>
+      <SelectField name="bill" label={t('books.toPay.credit.col.bill')} hint={options.find((o) => o.value === bill)?.label} options={options} />
+      <TextField name="amount" label={t('books.pay.amount')} inputMode="decimal" autoComplete="off" />
+    </>
+  );
 }
 
 function Apply({ credit, left, bills: offered, onClose }: { credit: Credit; left: string; bills: Supplier['bills']; onClose: () => void }) {
@@ -71,9 +78,7 @@ function Apply({ credit, left, bills: offered, onClose }: { credit: Credit; left
         const owed = bills.find((b) => `${b.table}:${b.id}` === bill)?.open;
         if (dec(v.amount).gte(dec(left)) || (bills.length === 1 && typeof owed === 'string' && dec(v.amount).gte(dec(owed)))) toHeading();
       }}>
-      <SelectField name="bill" label={t('books.toPay.credit.col.bill')} options={bills.map((b) => ({ value: `${b.table}:${b.id}`,
-        label: `${b.number ?? b.entryNumber} (${t('books.pay.allocate.due')} ${formatDate(b.due)}, ${t('books.pay.allocate.open')} ${formatMoney(typeof b.open === 'string' ? b.open : '0')})` }))} />
-      <Amount left={left} bills={bills} />
+      <BillAndAmount left={left} bills={bills} />
       <TextField name="businessDate" label={t('books.pay.allocate.date')} type="date" />
     </FormDialog>
   );
