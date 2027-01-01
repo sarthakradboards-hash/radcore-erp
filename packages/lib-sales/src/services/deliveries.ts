@@ -19,6 +19,7 @@ import type {
   updateDelivery,
 } from '../contract.ts';
 import { netDelivered, orderDelivered, picksOf, returnedOf } from './delivered.ts';
+import { swapped } from './swapped.ts';
 import { stillToInvoice } from './document-counts.ts';
 import { INVOICE_LAG_DAYS } from './invoice-post.ts';
 import { bookingsDelivered, linesDone, lockLiveBookings } from './booking-holds.ts';
@@ -130,7 +131,7 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
   if (ship !== undefined) ctx.see('sales:read', { owner: ship.owner });
   const shipTo = ship?.stateCode == null ? null : { name: ship.name, address: ship.address, stateCode: ship.stateCode };
   return { ...d, shipTo, invoiceSameDay: ctx.settings.get(INVOICE_LAG_DAYS) === 0, status: d.status as Status, courier: (await couriersOf(ctx, [id])).get(id) ?? null, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
-    lines: await numberedBatches(ctx, (await labelled(ctx, lines)).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks),
+    lines: await numberedBatches(ctx, (await labelled(ctx, await swapped(ctx, lines))).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks),
       qtyToInvoice: left.get(l.id) ?? '0' }))) };
 }
 

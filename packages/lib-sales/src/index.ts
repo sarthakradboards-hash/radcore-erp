@@ -30,6 +30,7 @@ export {
 } from './services/deliveries.ts';
 export { listAgentsByName, saveAgentRate } from './services/agents.ts';
 export { deliveryOverride } from './services/delivery-checks.ts';
+export { askUnitSwap, unitSwapSpec } from './services/unit-swaps.ts';
 export { addInvoice, changeInvoice, getInvoiceById, listInvoicesPage } from './services/invoices.ts';
 export { salesDashboard } from './services/sales-dashboard.ts';
 export { amendInvoiceNow } from './services/invoice-amendments.ts';

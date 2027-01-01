@@ -76,6 +76,7 @@ export const books = {
   'books.kind.tds_deposit': 'TDS deposit',
   'books.kind.gst_payment': 'GST payment',
   'books.kind.gst_settlement': 'GST settlement',
+  'books.kind.unit_swap': 'Serial correction',
   'books.kind.transfer': 'Transfer',
   'books.kind.year_close': 'Year close',
   'books.kind.bank_charge': 'Bank charge or interest',

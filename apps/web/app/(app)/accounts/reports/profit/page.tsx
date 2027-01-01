@@ -57,7 +57,7 @@ function ByBill({ dates }: { dates: Dates }) {
     <>
       {list.pages[0] === undefined ? null : <ExportButton contract={profitByBillExport} filter={dates} />}
       <Totals x={(list.pages[0] as Bills | undefined)?.totals} />
-      <DataTable caption={t('reports.profit.byBill')} columns={columns} rowKey={(r) => `${r.source.table}:${r.source.id}`} list={list}
+      <DataTable caption={t('reports.profit.byBill')} columns={columns} rowKey={(r) => `${r.source.table}:${r.source.id}:${r.businessDate}:${r.cost}`} list={list}
         empty={t('reports.none')} />
     </>
   );

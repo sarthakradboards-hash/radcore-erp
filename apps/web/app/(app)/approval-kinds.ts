@@ -4,7 +4,7 @@ import { cashLimitApproval, expenseCashApproval, filingUndoApproval, periodUnloc
 import { bankApproval, monthApproval, salaryApproval } from '@radcore/lib-payroll/contract';
 import type { approvalContracts } from '@radcore/lib-platform/contract';
 import { purchaseBillApproval, purchaseOrderApproval } from '@radcore/lib-purchasing/contract';
-import { creditNoteApproval, deliveryOverrideApproval, invoiceOverrideApproval, orderOverrideApproval, priceListApproval } from '@radcore/lib-sales/contract';
+import { creditNoteApproval, deliveryOverrideApproval, invoiceOverrideApproval, orderOverrideApproval, priceListApproval, unitSwapApproval } from '@radcore/lib-sales/contract';
 import { openingBalancesApproval, stockAdjustmentApproval, stockCountApproval } from '@radcore/lib-stock/contract';
 
 export type ApprovalKind = {
@@ -19,6 +19,7 @@ export const APPROVAL_KINDS: readonly ApprovalKind[] = [
   { key: 'overrideDelivery', perm: 'sales:override', approval: deliveryOverrideApproval, href: '/sales/approvals' },
   { key: 'overrideInvoice', perm: 'sales:override', approval: invoiceOverrideApproval, href: '/sales/approvals' },
   { key: 'creditNote', perm: 'credit_notes:approve', approval: creditNoteApproval, href: '/sales/approvals' },
+  { key: 'unitSwap', perm: 'stock:approve', approval: unitSwapApproval, href: '/sales/approvals' },
   { key: 'purchaseOrder', perm: 'purchasing:approve', approval: purchaseOrderApproval, href: '/purchases/approvals' },
   { key: 'purchaseBill', perm: 'bills:approve', approval: purchaseBillApproval, href: '/purchases/bills/approvals' },
   { key: 'stockCount', perm: 'stock:approve', approval: stockCountApproval, href: '/stock/approvals' },

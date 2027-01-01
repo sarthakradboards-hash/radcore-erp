@@ -4,7 +4,7 @@ import { FailedNote } from '../../../../components/ui/page-state.tsx';
 import { formatMoment, formatMoney } from '@radcore/lib-common';
 import { listAccounts } from '@radcore/lib-accounts/contract';
 import {
-  creditNoteApproval, deliveryOverrideApproval, getCreditNote, getDelivery, getInvoice, getOrder, invoiceOverrideApproval, listCreditNotes, listDeliveries, listInvoices, listOrders, orderOverrideApproval,
+  creditNoteApproval, unitSwapApproval, deliveryOverrideApproval, getCreditNote, getDelivery, getInvoice, getOrder, invoiceOverrideApproval, listCreditNotes, listDeliveries, listInvoices, listOrders, orderOverrideApproval,
 } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useContext, useId, useRef, useState } from 'react';
@@ -28,12 +28,16 @@ export const KINDS = [
     refresh: [getInvoice, listInvoices] },
   { key: 'credit', perm: 'credit_notes:approve', approval: creditNoteApproval, href: (id: string) => `/sales/credit-notes/${id}`,
     refresh: [getCreditNote, listCreditNotes] },
+  // Its record is the request itself, so its delivery is named by the version shown.
+  { key: 'swap', perm: 'stock:approve', approval: unitSwapApproval, href: (id: string) => `/sales/deliveries/${id}`,
+    refresh: [getDelivery] },
 ] as const;
 export type Kind = (typeof KINDS)[number];
 export type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null } };
 
 const CODES = ['own_request', 'approver_too_new', 'version_changed', 'not_pending', 'credit_not_posted', 'not_a_rejects_place'] as const;
-const MESSAGES = { ...SALES_MESSAGES, ...Object.fromEntries(CODES.map((c) => [c, t(`sales.approvals.err.${c}`)])) };
+const SWAP = ['swap_not_invoiced', 'not_on_source', 'swap_unit_unavailable', 'chassis_required'] as const;
+const MESSAGES = { ...SALES_MESSAGES, ...Object.fromEntries(SWAP.map((c) => [c, t(`sales.swap.err.${c}`)])), ...Object.fromEntries(CODES.map((c) => [c, t(`sales.approvals.err.${c}`)])) };
 /** Who sent it, by name; never the raw id. */
 export const who = (p: Pending['requestedBy']) => p.displayName ?? t('admin.audit.unknown');
 
@@ -110,6 +114,8 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   };
   const a = q.data;
   const credit = kind.key === 'credit';
+  const swap = kind.key === 'swap' ? a?.version as { deliveryId: string; serialOut: string; serialIn: string; reason: string } | undefined : undefined;
+  const words = kind.key === 'credit' ? 'credit' : kind.key === 'swap' ? 'swap' : 'override';
   const headingId = useId();
   // A credit note is approved only with its figures on screen, as the purchase and payment kinds are: one that can't be
   // opened can still be rejected.
@@ -121,10 +127,16 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   return (
     <section aria-labelledby={headingId}>
       <h2 id={headingId} ref={heading} tabIndex={-1}>{t('sales.approvals.heading', { who: who(a.requestedBy), when: formatMoment(a.requestedAt) })}</h2>
-      <p><Link href={kind.href(a.recordId)}>{t('sales.approvals.open.doc', { doc: t(`sales.approvals.doc.${kind.key}`) })}</Link></p>
+      <p><Link href={kind.href(swap?.deliveryId ?? a.recordId)}>{t('sales.approvals.open.doc', { doc: t(`sales.approvals.doc.${kind.key}`) })}</Link></p>
       {a.changed ? <p role="alert" className="kit-form-alert">{t('sales.approvals.changed')}</p> : null}
       {credit ? <><p>{t('sales.approvals.credit.note')}</p><CreditFigures id={a.recordId} /><CreditLines id={a.recordId} /></>
-        : <Override kind={kind.key as 'order' | 'delivery' | 'invoice'} id={a.recordId} version={a.version} changed={a.changed} />}
+        : swap === undefined ? <Override kind={kind.key as 'order' | 'delivery' | 'invoice'} id={a.recordId} version={a.version} changed={a.changed} /> : (
+          <dl className="admin-facts">
+            <dt>{t('sales.approvals.swap.wrong')}</dt><dd>{swap.serialOut}</dd>
+            <dt>{t('sales.approvals.swap.right')}</dt><dd>{swap.serialIn}</dd>
+            <dt>{t('sales.reason')}</dt><dd>{swap.reason}</dd>
+          </dl>
+        )}
       {a.status !== 'pending' ? <p>{t(`sales.approvals.status.${a.status}`)}</p> : (
         <div className="kit-actions">
           <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t('sales.approvals.reject')}</button>
@@ -134,8 +146,8 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
         </div>
       )}
       <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={MESSAGES}
-        title={t(credit ? 'sales.approvals.approve.credit.title' : 'sales.approvals.approve.override.title')}
-        body={t(credit ? 'sales.approvals.approve.credit.body' : 'sales.approvals.approve.override.body')} action={t('sales.approvals.approve')}
+        title={t(`sales.approvals.approve.${words}.title`)}
+        body={t(`sales.approvals.approve.${words}.body`)} action={t('sales.approvals.approve')}
         done={t('sales.approvals.approved')}
         onConfirm={async () => { await decide({ id: a.id, decision: 'approve', versionHash: a.versionHash }); say(t('sales.approvals.approved')); }} />
       <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={MESSAGES}

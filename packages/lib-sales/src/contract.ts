@@ -156,6 +156,7 @@ export * from './contract/bookings.ts';
 export * from './contract/test-rides.ts';
 // Deliveries and delivery returns (M3-08, RAD-112), in a file of their own.
 export * from './contract/deliveries.ts';
+export * from './contract/unit-swaps.ts';
 // Invoices (M3-09, RAD-113), in a file of their own.
 export * from './contract/invoices.ts';
 export * from './contract/dashboard.ts';
