@@ -13,7 +13,7 @@ import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { ConfirmDialog, MESSAGES } from '../../shared.tsx';
+import { askAgain, ConfirmDialog, MESSAGES } from '../../shared.tsx';
 import { asPrice } from '../../decimal.ts';
 import { costField } from '../cost-field.ts';
 import { editItemSchema, ItemFields } from '../item-fields.tsx';
@@ -29,6 +29,8 @@ export default function ItemPage() {
   const units = useApiQuery(listUnitsOfMeasure, {}).data?.units ?? [];
   const save = useApiMutation(updateItem, { invalidates: [getItem, listItems] });
   const [toggling, setToggling] = useState(false);
+  // The server says how much stock is left; pressing Switch off again is the yes (RAD-278).
+  const [asked, setAsked] = useState(false);
   const item = q.data;
 
   if (q.data === undefined && q.error !== null) return <Missing back={<p><Link href="/admin/items">{t('admin.items.back')}</Link></p>} text={t('admin.items.missing')} error={q.error} retry={q.refetch} />;
@@ -74,12 +76,12 @@ export default function ItemPage() {
             <ItemFields categories={categories} units={units} withSku={false} cost={cost.cost} />
             <SubmitButton>{t('admin.items.save')}</SubmitButton>
           </Form>
-          <ConfirmDialog open={toggling} onOpenChange={setToggling}
+          <ConfirmDialog open={toggling} onOpenChange={(open) => { setToggling(open); setAsked(false); }}
             title={t(item.active ? 'admin.items.switchOff.title' : 'admin.items.switchOn.title', { sku: item.sku })}
             body={t(item.active ? 'admin.items.switchOff.body' : 'admin.items.switchOn.body')}
             action={t(item.active ? 'admin.locations.switchOff' : 'admin.locations.switchOn')}
             done={t(item.active ? 'admin.items.switchedOff' : 'admin.items.switchedOn', { sku: item.sku })}
-            onConfirm={async () => { await save.submit({ id: item.id, active: !item.active }); }} />
+            onConfirm={async () => { await save.submit({ id: item.id, active: !item.active, confirmStock: asked }).catch(askAgain(setAsked)); }} />
         </>
       ) : null}
     </>

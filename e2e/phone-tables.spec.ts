@@ -165,7 +165,7 @@ for (const width of [320, 360]) {
 const money = '1234567.89';
 const supplier = { party: { id: ID, name: 'Made-up Ravi', creditDays: 30 }, outstanding: money, overdue: money, dueThisWeek: money, oldestDue: '2026-03-17', notOnABill: money,
   bills: [{ table: 'purchase_bills', id: ID, entryNumber: 'JV/26-27/0000277', number: 'BILL/26-27/0000277', date: '2026-02-15', due: '2026-03-17', overdue: true,
-    amount: money, paid: money, open: money }] };
+    amount: money, paid: money, open: money }], credits: [], applied: [] };
 
 for (const width of [320, 360]) {
   test(`a supplier's open bills fit a ${width} px screen`, async ({ page }) => {
