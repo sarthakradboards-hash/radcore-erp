@@ -321,7 +321,7 @@ paid in cash. Category "Staff welfare", blocked under 17(5)(b).
   once. The Shopify and card payouts post their own journals directly, as before, and a reversal stays under
   `journal:reverse`.
 - **Supplier payments (D-050, Sarthak, 1 Jan, RAD-278).** When a supplier's payments of one day, by every method, come to
-  more than `payments.supplier_limit` (10,000), the payment waits for the Owner (kind `supplier-payment`; the role, not a
+  more than `accounts.supplier_limit` (10,000), the payment waits for the Owner (kind `supplier-payment`; the role, not a
   key: ADR-001 §8b). The Owner's own posts at once. One that is also over the cash limit asks once, for this. Salaries,
   tax deposits and expenses aren't supplier payments.
 - **Deposits** are recorded under `payments:write`, which already moves money with the second factor.

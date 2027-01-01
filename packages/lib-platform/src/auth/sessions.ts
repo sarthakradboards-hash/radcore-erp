@@ -211,13 +211,13 @@ export async function endCurrentSession(ctx: Ctx): Promise<Record<string, never>
 /** GET /me. */
 export async function getMyself(ctx: Ctx): Promise<Out<typeof getMe>> {
   const { userId, sessionId } = own(ctx);
-  const [row] = await platformTx(ctx).select({ displayName: users.displayName, roleName: roles.name, idle: sessions.idleExpiresAt,
+  const [row] = await platformTx(ctx).select({ displayName: users.displayName, roleName: roles.name, role: users.role, idle: sessions.idleExpiresAt,
     absolute: sessions.absoluteExpiresAt }).from(sessions).innerJoin(users, eq(users.id, sessions.userId))
     .innerJoin(roles, eq(roles.key, users.role))
     .where(eq(sessions.id, sessionId)).limit(1);
   if (row === undefined) throw signedOut();
   return {
-    user: { id: userId, displayName: row.displayName, roleName: row.roleName },
+    user: { id: userId, displayName: row.displayName, roleName: row.roleName, owner: row.role === 'owner' },
     permissions: [...ctx.principal.permissions].toSorted(),
     session: { idleExpiresAt: row.idle.toISOString(), absoluteExpiresAt: row.absolute.toISOString() },
     secondFactor: await secondFactorStatus(ctx, userId),

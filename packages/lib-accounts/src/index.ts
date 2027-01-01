@@ -21,7 +21,7 @@ export {
   type JournalLine, type Posted,
 } from './services/journal.ts';
 export {
-  cancelPayment, cashLimitSpec, DEFAULT_CREDIT_DAYS, heldLeft, holdHeld, moneyAccount, moneyAccountRefusal, PAYMENT_SERIES, RECEIPT_SERIES,
+  cancelPayment, cashLimitSpec, supplierPaymentSpec, DEFAULT_CREDIT_DAYS, heldLeft, holdHeld, moneyAccount, moneyAccountRefusal, PAYMENT_SERIES, RECEIPT_SERIES,
   recordCounterReceipt, recordHeldReceipt, recordPayment, refundCredit, refundHeld, systemAccountId,
 } from './services/payments.ts';
 export { getPaymentById, listPaymentsPage, receiptTotals } from './services/payment-reads.ts';
@@ -81,8 +81,8 @@ import { YEAR_END_CHECKLIST as yearEnd } from './services/period-lock.ts';
 import { MATCH_DAYS as matchDays } from './services/bank-matching.ts';
 import { FILING_FREQUENCY as filingFrequency, FILING_START as filingStart } from './services/filings.ts';
 import { CASH_PAYMENT_LIMIT as cashOut, CASH_RECEIPT_LIMIT as cashIn, DEFAULT_CREDIT_DAYS as creditDays, PAYMENT_SERIES as paid,
-  RECEIPT_SERIES as received } from './services/payments.ts';
-export const settings: readonly SettingDef<unknown>[] = [cashIn, cashOut, creditDays, yearEnd, matchDays, filingFrequency, filingStart, cutOver];
+  RECEIPT_SERIES as received, SUPPLIER_PAYMENT_LIMIT as supplierOut } from './services/payments.ts';
+export const settings: readonly SettingDef<unknown>[] = [cashIn, cashOut, supplierOut, creditDays, yearEnd, matchDays, filingFrequency, filingStart, cutOver];
 export const series: readonly Series[] = [journal, received, paid, transferred, spent, tdsDeposited, gstPaid, opening];
 export { CUT_OVER_DATE, OPENING_SERIES } from './services/cut-over.ts';
 export { closeOpening, OPENING_CLOSED_ON, refuseIfOpeningClosed } from './services/opening-close.ts';
