@@ -145,13 +145,13 @@ for (const kind of ['order', 'delivery'] as const) test(`a waiting ${kind} is ed
 
 for (const kind of ['order', 'delivery'] as const) test(`a waiting draft ${kind} still opens when its GST can't be worked out`, async ({ page, browser, baseURL }) => {
   const limit = (creditLimit: string) => behind(browser, baseURL!, (r) => call(r, 'put', `/parties/${ids.buyer}/credit`, { id: ids.buyer, creditDays: 30, creditLimit, reason: 'E2E: terms' }));
-  const u = `${r6.toUpperCase()}${kind[0]!.toUpperCase()}`, sku = `NOGST-${u}`, made = await behind(browser, baseURL!, async (r) => { const { id: categoryId } = await call<{ id: string }>(r, 'post', '/item-categories', { name: `No GST ${u}` }); return (await call<{ id: string }>(r, 'post', '/items', { sku, name: `No GST part ${u}`, categoryId, hsn: '9503', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: '30' })).id; });
-  await receive(made, ids.store, [{ no: 'B1', qty: '5' }]); const batch = await batchId(made, 'B1');
+  // A priced item, so nothing but the credit limit stands in the way; its HSN is put back at the end.
+  const made = item('free').id, batch = await batchId(made, 'B1');
   const id = await behind(browser, baseURL!, async (r) => kind === 'delivery' ? draftDelivery(r, [{ itemId: made, qty: '2', batch }]) : (await call<{ id: string }>(r, 'post', '/sales/orders', { partyId: ids.buyer, businessDate: today, notes: null, lines: [{ itemId: made, qty: '2', rate: '100.00', discountPercent: '0' }] })).id); await limit('1.00');
   try {
     await behind(browser, baseURL!, (r) => call(r, 'post', `/sales/${kind === 'order' ? 'orders' : 'deliveries'}/${id}/override`, { id }));
     // Its HSN has no rate any more.
     await sql('update radcore.items set hsn = $2 where id = $1', [made, '8714'], true); say('rates for it', await sql('select count(*)::int n from radcore.gst_rates where hsn = $1', ['8714']).catch((e: unknown) => String(e).slice(0, 120)));
     await page.goto(`/sales/${kind === 'order' ? 'orders' : 'deliveries'}/${id}`); await expect(page.getByRole('heading', { level: 1, name: kind === 'order' ? 'Draft order' : 'Draft delivery' })).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(800); say(`${kind} without a rate`, (await main(page).innerText()).slice(0, 700)); await look(page, `no-gst-${kind}`, '#main', [1366, 320]);
-  } finally { await sql('update radcore.items set hsn = $2 where id = $1', [made, '9503'], true); await limit('1000000.00'); }
+  } finally { await sql('update radcore.items set hsn = $2 where id = $1', [made, '4901'], true); await limit('1000000.00'); }
 });
