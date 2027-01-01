@@ -7,3 +7,5 @@ export const PAGES: Partial<Record<string, string>> = {
 };
 /** Sales documents: linked only for a reader who may open them, so never a dead end. */
 export const SALES = new Set(['deliveries', 'delivery_returns', 'invoices', 'sales_orders', 'credit_notes']);
+/** Purchasing documents: the same. */
+export const PURCHASES = new Set(['goods_receipts', 'supplier_returns', 'purchase_bills']);
