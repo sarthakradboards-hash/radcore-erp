@@ -173,10 +173,13 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       const own = await failure(decideApproval(ctx, creditNoteApprovalSpec, asked.id, { decision: 'approve', versionHash: asked.versionHash }));
       const before = await onHand(ctx, at);
       const note = await approve(ctx, id, approver);
-      return { own, before, note: [note.status, note.number?.slice(0, 3), note.total, note.late, note.lines[0]?.cost],
+      // The invoice says it was credited, on its page and in the list (D-038).
+      const seen = await getInvoiceById(ctx, { id: inv.id });
+      const listed = (await listInvoicesPage(ctx, { limit: 10, filter: { partyId: at.partyId } })).items[0]?.credited;
+      return { credited: [seen.credited, seen.creditNotes.map((n) => n.number === note.number), listed], own, before, note: [note.status, note.number?.slice(0, 3), note.total, note.late, note.lines[0]?.cost],
         entry: await entryOf(ctx, id, DATE), after: await onHand(ctx, at), paid: (await paidOf(ctx, 'invoices', [inv.id])).get(inv.id) };
     });
-    expect(out).toEqual({ own: 'own_request', before: { qty: '3', value: '186000.00' },
+    expect(out).toEqual({ credited: ['84000.00', [true], '84000.00'], own: 'own_request', before: { qty: '3', value: '186000.00' },
       note: ['posted', 'CN/', '84000.00', false, '61250.00'],
       entry: ['Sales 80000.00 0.00', 'Output CGST 2000.00 0.00', 'Output SGST 2000.00 0.00', 'Debtors 0.00 84000.00',
         'Stock in Hand 61250.00 0.00', 'Cost of Goods Sold 0.00 61250.00'],

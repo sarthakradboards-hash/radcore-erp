@@ -43,7 +43,9 @@ const header = z.object({
   notes: z.string().nullable(), total: money(),
 });
 /** A list's row: `paymentStatus` is null for a draft or cancelled invoice (RAD-223). */
-const listRow = header.extend({ paymentStatus: paymentStatus().nullable() });
+const listRow = header.extend({ paymentStatus: paymentStatus().nullable(),
+  /** What its posted credit notes have credited, GST included (D-038): a paid invoice stays Paid, so it's said apart. */
+  credited: moneyString() });
 // The buyer's and ship-to addresses are personal data, as on the party (RAD-40): shown to whoever sees a party's contact
 // details (parties:contact) or holds pii:read, and a look at them is logged against the invoice.
 const invoice = piiRecord('invoices', header.extend({
@@ -51,6 +53,8 @@ const invoice = piiRecord('invoices', header.extend({
   note: z.string().nullable(),
   /** As a list row's (RAD-223): null for a draft or cancelled invoice. */
   paymentStatus: paymentStatus().nullable(),
+  /** As a list row's, with the posted notes themselves (D-038). */
+  credited: moneyString(), creditNotes: z.array(z.object({ id: idString(), number: z.string() })),
   texts: z.array(textIn),
   /** When it was last emailed to the party and by whom (RAD-263), never the address; null if it never was. */
   emailedAt: momentString().nullable(), emailedBy: principalOut.nullable(),
