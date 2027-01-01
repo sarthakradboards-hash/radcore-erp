@@ -120,12 +120,18 @@ it('words every refusal a new credit note declares that isn’t the job page’s
   expect((createCreditNote.errors ?? []).filter((c) => c !== 'use_job' && CREDIT_MESSAGES[c] === undefined)).toEqual([]);
 });
 
-it('starts a return with every unit and batch coming back and the invoice refunded, needing only a place, a reason and an account (D-037)', () => {
+it('starts a return with every unit and batch coming back, needing only a place, a reason and an account (D-037)', () => {
   const goods = (batches: [string, string][], serials: string[]) => ({ batches: batches.map(([batchId, qty]) => ({ batchId, batchNo: 'B1', qty })),
     units: serials.map((serialNo) => ({ serialNo, batchId: id(7) })) });
-  const billed = (n: number, of: ReturnType<typeof goods>) => ({ id: id(n), itemId: id(3), name: 'Fan', sku: 'FAN', taxable: '100.00', goods: of });
+  const billed = (n: number, qty: string, of: ReturnType<typeof goods>) => ({ id: id(n), itemId: id(3), name: 'Fan', sku: 'FAN', qty, taxable: '100.00', goods: of });
   // A scooter by its serial, fans by their batch, and a service line, which has no goods to bring back.
-  const start = returnAll({ total: '315.00', lines: [billed(2, goods([[id(7), '2.000']], ['S1', 'S2'])), billed(4, goods([[id(8), '1.500']], [])), billed(5, goods([], []))] } as never);
+  const all = [billed(2, '2.000', goods([[id(7), '2.000']], ['S1', 'S2'])), billed(4, '1.500', goods([[id(8), '1.500']], []))];
+  const service = billed(5, '1.000', goods([], []));
+  const start = returnAll({ total: '315.00', lines: all } as never, false);
+  // The invoice's total is refunded only when the note covers all of it: no service line, no unit already back, nothing credited.
+  const short = billed(2, '3.000', goods([[id(7), '3.000']], ['S1', 'S2']));
+  expect([returnAll({ total: '315.00', lines: [...all, service] } as never, false), returnAll({ total: '315.00', lines: [short] } as never, false),
+    returnAll({ total: '315.00', lines: all } as never, true)].map((r) => r.refund.amount)).toEqual(['', '', '']);
   expect(creditSchema.parse({ ...start, invoiceId: id(1), locationId: id(9), reason: 'Came back', refund: { ...start.refund, accountId: id(6) } })).toMatchObject({
     kind: 'goods', refund: { amount: '315.00', accountId: id(6) },
     lines: [{ invoiceLineId: id(2), qty: '2', batches: [{ batchId: id(7), qty: '2' }], serials: ['S1', 'S2'] },

@@ -100,10 +100,10 @@ export const creditLines = (invoice: z.output<typeof getInvoice.output>): Credit
   invoiceLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, invoiced: l.taxable ?? '', taxable: '', qty: '', pick: {}, serials: [],
 }));
 
-/** A paid invoice returned whole (D-037): every unit still out and every batch coming back, and what was paid refunded from
- * the account the person chooses.
+/** A paid invoice returned (D-037): every unit still out and every batch coming back. The invoice's total is filled as the
+ * refund only when that is the whole of it and nothing is `credited` yet; else the person says what to refund.
  * shortcut: batches are as delivered, so after an earlier part return the server refuses until the person lowers them. */
-export function returnAll(invoice: z.output<typeof getInvoice.output>): CreditInput {
+export function returnAll(invoice: z.output<typeof getInvoice.output>, credited: boolean): CreditInput {
   const lines = creditLines(invoice).map((line, i) => {
     const { batches, units } = invoice.lines[i]!.goods;
     const back = units.length === 0 ? batches.map((b) => [batchKey(b.batchId), dec(b.qty)] as const)
@@ -112,7 +112,8 @@ export function returnAll(invoice: z.output<typeof getInvoice.output>): CreditIn
     return { ...line, qty: held.length === 0 ? '' : sum(held.map(([, qty]) => qty.toString())).toString(),
       pick: Object.fromEntries(held.map(([key, qty]) => [key, qty.toString()])), serials: units.map((u) => u.serialNo) };
   });
-  return { ...NEW_CREDIT, kind: 'goods', invoiceId: invoice.id, refund: { amount: invoice.total, accountId: '' }, lines };
+  const whole = !credited && lines.every((line, i) => line.qty !== '' && dec(line.qty).eq(invoice.lines[i]!.qty));
+  return { ...NEW_CREDIT, kind: 'goods', invoiceId: invoice.id, refund: { amount: whole ? invoice.total : '', accountId: '' }, lines };
 }
 
 type OpeningDocument = z.output<typeof getOpeningDocument.output>;
