@@ -18,6 +18,8 @@ export const agents = {
   'books.agents.change': 'Change {name}',
   'books.agents.switchOff': 'Switch off {name}',
   'books.agents.switchOn': 'Switch on {name}',
+  'books.agents.switchOff.body': 'No new sale can name them. Their terms are kept.',
+  'books.agents.switchOn.body': 'A sale can name them again.',
   'books.agents.basis': 'How they earn',
   'books.agents.basis.percent': 'A percentage of the value before GST',
   'books.agents.basis.fixed': 'A fixed amount for each scooter',
