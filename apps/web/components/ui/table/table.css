@@ -68,7 +68,7 @@
   .kit-list-bar[data-open], .kit-list-bar[data-open] .kit-search { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; }
   .kit-list-bar[data-open] > :is(.kit-search, .kit-table-filter), .kit-list-bar[data-open] .kit-search > :first-child { grid-column: 1 / -1; }
   .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) > label:not(.visually-hidden) { flex: 0 0 5rem; }
-  .kit-list-bar[data-open] :is(input, select) { flex: 1; inline-size: 100%; min-inline-size: 0; }
+  .kit-list-bar[data-open] :is(input:not([type="checkbox"]), select) { flex: 1; inline-size: 100%; min-inline-size: 0; }
 }
 /* Cards go by the table's own width, so a narrow column or a tablet gets them too (RAD-277). */
 .kit-table-cards { container-type: inline-size; inline-size: 100%; }
@@ -116,7 +116,7 @@
   .kit-list-bar[data-open], .kit-list-bar[data-open] .kit-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) { flex-direction: column; align-items: stretch; gap: var(--space-1); }
   .kit-list-bar[data-open] :is(.kit-field, .kit-list-group) > label:not(.visually-hidden) { flex: none; }
-  .kit-list-bar[data-open] :is(input, select) { flex: none; }
+  .kit-list-bar[data-open] :is(input:not([type="checkbox"]), select) { flex: none; }
   /* Two dates side by side: less inner space, so the whole year shows. */
   .kit-list-bar[data-open] input[type="date"] { padding-inline: var(--space-1); }
   .kit-list-bar[data-open] .kit-search > button[type="submit"]:last-child,
