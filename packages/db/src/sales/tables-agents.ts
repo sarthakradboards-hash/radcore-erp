@@ -12,5 +12,5 @@ export const agents = radcoreTable('agents', {
   active: boolean().notNull().default(true),
 }, (t) => [
   check('ck_agents_basis', sql`${t.basis} in ('percent', 'fixed')`),
-  check('ck_agents_figure', sql`${t.figure} > 0 and (${t.basis} <> 'percent' or ${t.figure} <= 100)`),
+  check('ck_agents_figure_range', sql`${t.figure} > 0 and (${t.basis} <> 'percent' or ${t.figure} <= 100)`),
 ]);
