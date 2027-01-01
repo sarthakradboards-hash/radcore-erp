@@ -663,7 +663,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
 
   it('answers every GET route without a 5xx, on one of each kind of document', async () => {
     const who = await person('100000000');
-    const buyer = await person();
+    const buyer = await person('0');
     const seedFailures: string[] = [];
     const ids = await seed(who, buyer, seedFailures);
     const routes = (await apiList()).filter((x) => x.contract.method === 'GET');

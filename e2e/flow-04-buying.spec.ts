@@ -1,5 +1,5 @@
 // The buying journey (RAD-145, M4), in a real browser: stores drafts a purchase order, and placing it asks for approval (the placing limit starts
-// at 0, so every order does); an admin, a different person, approves it from the approvals screen, which places it; stores records the arrival
+// at 5,000, and this order is over it); an admin, a different person, approves it from the approvals screen, which places it; stores records the arrival
 // against it, and QC splits it into accepted and rejected, which posts the receipt and moves the goods: the accepted into the sellable place,
 // the rejects into the rejects place. One person per step, each signed in as their built-in role, and every test ends with the books check (RAD-95).
 // Then the supplier's bills: the match view, one posted at once within the tolerance, one past it approved by someone else. Last, the rejects go
@@ -85,7 +85,7 @@ test.beforeAll(async () => {
 test.describe('stores, ordering', () => {
   test.use({ storageState: stateFor('stores') });
 
-  test('drafts a purchase order for the supplier, and placing it asks for approval: the limit starts at 0', async ({ page }) => {
+  test('drafts a purchase order for the supplier, and placing it asks for approval: the order is over the limit', async ({ page }) => {
     await page.goto('/purchases/orders/new');
     await pick(page, /^Supplier/, SUPPLIER.name);
     for (const [n, item] of ITEMS.entries()) {
@@ -105,7 +105,7 @@ test.describe('stores, ordering', () => {
     await dialog(page).getByRole('button', { name: 'Confirm order' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Above your limit, so it’s waiting for approval').first()).toBeAttached();
-    await expect(page.getByText('This purchase order is above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
+    await expect(page.getByText('This purchase order is at or above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Draft purchase order' })).toBeVisible();
     await expectAccessible(page);
   });
