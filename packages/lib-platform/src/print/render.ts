@@ -1,6 +1,6 @@
 // Blocks to a PDF (RAD-120): the one file that imports @react-pdf/renderer, run only in the print pool's threads.
 // Fonts and images are bytes, so the library never fetches (ADR-003 §7). Noto Sans `latin-ext` has ₹, which the
-// PDF standard fonts lack; Hind's `devanagari` carries Hindi (Noto Sans Devanagari splits ई and ऐ in two glyphs and react-pdf drops one: RAD-233). Every text falls back from `latin` to `latin-ext` to it.
+// PDF standard fonts lack; Hind's `devanagari` carries Hindi, Noto Sans Kannada's `kannada` Kannada (Noto Sans Devanagari splits ई and ऐ in two glyphs and react-pdf drops one: RAD-233). Every text falls back from `latin` to `latin-ext` to these two.
 import { readFileSync } from 'node:fs';
 import { Document, Font, Image, Page, renderToBuffer, Text, View } from '@react-pdf/renderer';
 import QRCode from 'qrcode';
@@ -11,12 +11,12 @@ import { PAPERS, PRINT_LIMITS, type PrintBlock, type PrintRow } from './blocks.t
 const fontFile = (pkg: string, name: string) =>
   `data:font/woff;base64,${readFileSync(new URL(import.meta.resolve(`@fontsource/${pkg}/files/${name}.woff`))).toString('base64')}`;
 for (const [family, pkg, name] of [['NotoSans', 'noto-sans', 'noto-sans-latin'], ['NotoSansExt', 'noto-sans', 'noto-sans-latin-ext'],
-  ['HindDeva', 'hind', 'hind-devanagari']] as const) {
+  ['HindDeva', 'hind', 'hind-devanagari'], ['NotoKannada', 'noto-sans-kannada', 'noto-sans-kannada-kannada']] as const) {
   Font.register({ family, fonts: [{ src: fontFile(pkg, `${name}-400-normal`) }, { src: fontFile(pkg, `${name}-700-normal`), fontWeight: 700 }] });
 }
 // A word is never split with a hyphen: a GSTIN or an invoice number must read whole.
 Font.registerHyphenationCallback((word) => [word]);
-const FONTS = ['NotoSans', 'NotoSansExt', 'HindDeva'];
+const FONTS = ['NotoSans', 'NotoSansExt', 'HindDeva', 'NotoKannada'];
 
 /** The document was past PRINT_LIMITS.pages: the pool answers it `too_large`. */
 export class TooLarge extends Error {
@@ -71,7 +71,9 @@ function blockOf(b: Drawn, paper: Paper, key: number): ReactElement {
   const thermal = paper === 'thermal80';
   switch (b.kind) {
     case 'heading':
-      return h(Text, { key, style: { fontSize: size + 3, fontWeight: 700, marginBottom: GAP, ...align(thermal ? 'center' : 'left') } }, b.text);
+      // A Kannada letter's stacked signs need their own line height, or a wrapped heading's lines touch (D-091); others stay as they were.
+      return h(Text, { key, style: { fontSize: size + 3, fontWeight: 700, marginBottom: GAP, ...align(thermal ? 'center' : 'left'),
+        ...(/\p{Script=Kannada}/u.test(b.text) ? { lineHeight: 1.5 } : {}) } }, b.text);
     case 'text':
       return h(Text, { key, style: { fontSize: b.small === true ? size - 1 : size, fontWeight: b.bold === true ? 700 : 400,
         marginBottom: GAP, ...align(b.align) } }, b.text);
