@@ -34,17 +34,24 @@ export async function supplierNumbers(ctx: Ctx, ids: readonly string[]): Promise
 }
 
 type Due = { due: string | null; open: string | null };
-type Sums = { outstanding: Decimal; overdue: Decimal; dueThisWeek: Decimal; oldestDue: string | null; notOnABill: Decimal };
+type Sums = { outstanding: Decimal; overdue: Decimal; dueThisWeek: Decimal; oldestDue: string | null; notOnABill: Decimal; advances: Decimal };
 const nil = dec('0');
 
 function sumsOf(balance: Decimal, bills: readonly Due[], on: string): Sums {
   const weekEnd = addDays(on, 6);
   const add = (keep: (due: string) => boolean) => bills.reduce((t, b) => (keep(b.due ?? on) ? t.plus(dec(b.open ?? '0')) : t), nil);
-  return { outstanding: balance, overdue: add((d) => d < on), dueThisWeek: add((d) => d >= on && d <= weekEnd),
-    oldestDue: bills.map((b) => b.due ?? on).toSorted()[0] ?? null, notOnABill: balance.minus(add(() => true)) };
+  const open = add(() => true), rest = balance.minus(open);
+  // An advance is never taken off what is owed, not even the same supplier's (D-048): owed less advances is the balance.
+  const notOnABill = rest.gt(0) ? rest : nil;
+  return { outstanding: open.plus(notOnABill), overdue: add((d) => d < on), dueThisWeek: add((d) => d >= on && d <= weekEnd),
+    oldestDue: bills.map((b) => b.due ?? on).toSorted()[0] ?? null, notOnABill, advances: rest.lt(0) ? rest.neg() : nil };
 }
+const total = (all: readonly Sums[]): Sums => all.reduce((t, s) => ({ outstanding: t.outstanding.plus(s.outstanding), overdue: t.overdue.plus(s.overdue),
+  dueThisWeek: t.dueThisWeek.plus(s.dueThisWeek), oldestDue: [t.oldestDue, s.oldestDue].filter((d) => d !== null).toSorted()[0] ?? null,
+  notOnABill: t.notOnABill.plus(s.notOnABill), advances: t.advances.plus(s.advances) }),
+{ outstanding: nil, overdue: nil, dueThisWeek: nil, oldestDue: null, notOnABill: nil, advances: nil });
 const shown = (s: Sums) => ({ outstanding: roundMoney(s.outstanding), overdue: roundMoney(s.overdue), dueThisWeek: roundMoney(s.dueThisWeek),
-  oldestDue: s.oldestDue, notOnABill: roundMoney(s.notOnABill) });
+  oldestDue: s.oldestDue, notOnABill: roundMoney(s.notOnABill), advances: roundMoney(s.advances) });
 
 /** GET /to-pay.
  * shortcut: every supplier's balance and open bills are summed here, then paged by position, as To collect does; a
@@ -60,14 +67,11 @@ export async function toPayPage(ctx: Ctx, { filter: { due }, after, limit }: In<
   const names = ids.length === 0 ? [] : await tx.select({ id: parties.id, name: parties.name }).from(parties).where(inArray(parties.id, ids));
   const rows = names.map((p) => ({ partyId: p.id, name: p.name, sums: sumsOf(balances.get(p.id) ?? nil, bills.get(p.id) ?? [], on) }))
     .toSorted((a, b) => b.sums.overdue.cmp(a.sums.overdue) || b.sums.outstanding.cmp(a.sums.outstanding) || a.name.localeCompare(b.name) || a.partyId.localeCompare(b.partyId));
-  const net = [...balances.values()].reduce((t, b) => t.plus(b), nil);
-  const advances = [...balances.values()].reduce((t, b) => (b.isNegative() ? t.minus(b) : t), nil);
-  // An advance with one supplier doesn't lower what another is owed.
-  const totals = { ...sumsOf(net, [...bills.values()].flat(), on), outstanding: net.plus(advances) };
+  const totals = total(rows.map((r) => r.sums));
   const kept = due === undefined ? rows : rows.filter((r) => (due === 'overdue' ? r.sums.overdue : r.sums.dueThisWeek).gt(0));
   const start = after === undefined ? 0 : Number(after);
   return { items: kept.slice(start, start + limit).map(({ sums, ...p }) => ({ ...p, ...shown(sums) })),
-    next: start + limit < kept.length ? String(start + limit) : null, totals: { ...shown(totals), advances: roundMoney(advances) } };
+    next: start + limit < kept.length ? String(start + limit) : null, totals: shown(totals) };
 }
 
 /** GET /to-pay/:id. */

@@ -4,10 +4,10 @@ import { formatMoney } from '@radcore/lib-common';
 import type { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
 
-export const owedCards = (o: Omit<z.output<typeof listToPay.output>['totals'], 'oldestDue' | 'advances'> & { advances?: string }) => [
+export const owedCards = (o: Omit<z.output<typeof listToPay.output>['totals'], 'oldestDue'>) => [
   { label: t('books.toPay.col.owed'), value: formatMoney(o.outstanding) },
   { label: t('books.toPay.col.overdue'), value: formatMoney(o.overdue) },
   { label: t('books.toPay.col.week'), value: formatMoney(o.dueThisWeek) },
   { label: t('books.toPay.notOnBill'), value: formatMoney(o.notOnABill) },
-  ...(o.advances === undefined ? [] : [{ label: t('books.toPay.advances'), value: formatMoney(o.advances) }]),
+  { label: t('books.toPay.advances'), value: formatMoney(o.advances) },
 ];

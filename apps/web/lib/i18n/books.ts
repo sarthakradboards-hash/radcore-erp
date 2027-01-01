@@ -18,7 +18,7 @@ export const books = {
   'books.toPay.line.week': 'This week',
   'books.toPay.line.oldest': 'Oldest',
   'books.toPay.notOnBill': 'Not on a bill',
-  'books.toPay.notOnBill.note': 'What is not on a bill is an advance, a payment or credit not yet applied, or a journal. In the total, advances with suppliers are taken off it.',
+  'books.toPay.notOnBill.note': 'What is not on a bill is a journal or an opening balance. Advances and credits not yet used are shown apart, and are not taken off what is owed.',
   'books.toPay.advances': 'Advances with suppliers',
   'books.toPay.back': 'Back to To pay',
   'books.toPay.credits': 'Credits not used',
