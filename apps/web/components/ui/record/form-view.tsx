@@ -20,12 +20,12 @@ export function FormView({ actions, more, badge, status, linked, title, fields, 
       <div className="record-sheet">
         {linked === undefined ? null : <div className="record-linked">{linked}</div>}
         <div className="record-fields">{fields}</div>
-        <Tabs.Root defaultValue={tabs[0]?.key ?? ''}>
+        {tabs.length === 0 ? null : <Tabs.Root defaultValue={tabs[0]?.key ?? ''}>
           <Tabs.List className="record-tabs" aria-label={tabsLabel}>
             {tabs.map((x) => <Tabs.Trigger key={x.key} value={x.key}>{x.label}</Tabs.Trigger>)}
           </Tabs.List>
           {tabs.map((x) => <Tabs.Content key={x.key} value={x.key}><TabTitle.Provider value={x.label}>{x.content}</TabTitle.Provider></Tabs.Content>)}
-        </Tabs.Root>
+        </Tabs.Root>}
       </div>
     </>
   );
