@@ -24,8 +24,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: o1193-chromium, args: "o1193 --workers=1 --project=chromium", only: "" }
-          - { name: o1193-firefox, args: "o1193 --workers=1 --project=firefox", only: "" }
+          - { name: o1132-chromium, args: "o1132 --workers=1 --project=chromium", only: "" }
+          - { name: o1132-firefox, args: "o1132 --workers=1 --project=firefox", only: "" }
+          - { name: o1132-webkit, args: "o1132 --workers=1 --project=webkit", only: "" }
+          - { name: o1132-own, args: "quick-bill.spec keep-in-view --workers=1 --project=chromium", only: "" }
     timeout-minutes: 90
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
