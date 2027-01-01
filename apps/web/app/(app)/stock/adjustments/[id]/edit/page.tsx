@@ -35,7 +35,7 @@ export default function EditStockAdjustmentPage() {
             pick: Object.fromEntries(l.batches.map((b) => [batchKey(b.batchId), asWritten(b.qty)])),
             serials: l.direction === 'out' ? l.serials.map((s) => s.serialNo) : [],
             unitsText: l.direction === 'in' ? l.serials.map((s) => (s.chassisNo === null ? s.serialNo : `${s.serialNo}, ${s.chassisNo}`)).join('\n') : '',
-            condition: l.condition ?? '' })) }}
+            condition: l.condition ?? '', batchId: l.direction === 'in' ? l.batches[0]?.batchId ?? '' : '' })) }}
         onSubmit={async (v) => {
           await update.submit({ id, ...v });
           later(t('stock.saved'));
