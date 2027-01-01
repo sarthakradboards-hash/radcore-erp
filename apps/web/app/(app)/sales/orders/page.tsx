@@ -45,7 +45,7 @@ function ProgressFilter({ of, label, value, onChange }: {
     <div className="kit-field"><label htmlFor={id}>{label}</label>
       <select id={id} value={value} onChange={(e) => onChange(e.currentTarget.value as Progress | '')}>
         <option value="">{t('sales.all')}</option>
-        {PROGRESS.map((p) => <option key={p} value={p}>{t(`sales.order.${of}.${p}`)}</option>)}
+        {PROGRESS.map((p) => <option key={p} value={p}>{t(of === 'delivered' ? `sales.order.delivery.choice.${p}` : `sales.order.${of}.${p}`)}</option>)}
       </select>
     </div>
   );

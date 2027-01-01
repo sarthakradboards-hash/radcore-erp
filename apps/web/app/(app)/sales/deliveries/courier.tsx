@@ -14,7 +14,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
 import { SALES_MESSAGES } from '../shared.tsx';
 import { WhatsappSend } from '../whatsapp-send.tsx';
-import type { DeliveryRow } from './shared.tsx';
+import { COURIER_MESSAGES, type DeliveryRow } from './shared.tsx';
 
 type Courier = NonNullable<DeliveryRow['courier']>;
 
@@ -59,7 +59,7 @@ export function CourierSection({ id, number, courier, status, mayWrite }: {
 
       <FormDialog open={dialog === 'edit'} onOpenChange={shut} title={t(courier === null ? 'sales.courier.add' : 'sales.courier.change')}
         schema={schema} defaultValues={{ name: courier?.name ?? '', trackingNumber: courier?.trackingNumber ?? '', ...(status === 'posted' ? { deliveredOn: courier?.deliveredOn ?? '' } : {}) }}
-        messages={SALES_MESSAGES} cancel={t('sales.cancel')} action={t('sales.courier.save')}
+        messages={COURIER_MESSAGES} cancel={t('sales.cancel')} action={t('sales.courier.save')}
         onSubmit={async (v) => { await save.submit({ id, courier: v }); setDialog(null); later(t('sales.courier.saved')); }}>
         <TextField name="name" label={t('sales.courier.name')} />
         <TextField name="trackingNumber" label={t('sales.courier.tracking')} />

@@ -107,6 +107,10 @@ export const sales = {
   'sales.order.delivered.none': 'Not delivered',
   'sales.order.delivered.part': 'Part delivered',
   'sales.order.delivered.all': 'Delivered',
+  // The list's filter covers goods still with a courier too (D-058).
+  'sales.order.delivery.choice.none': 'Not delivered',
+  'sales.order.delivery.choice.part': 'Part delivered or dispatched',
+  'sales.order.delivery.choice.all': 'Delivered or dispatched',
   'sales.order.dispatched.part': 'Part dispatched',
   'sales.order.dispatched.all': 'Dispatched',
   'sales.order.invoiced.none': 'Not billed',
