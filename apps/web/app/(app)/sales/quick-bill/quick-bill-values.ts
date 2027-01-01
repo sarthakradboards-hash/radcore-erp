@@ -3,7 +3,7 @@
 // stock-pick.tsx gives each) and its serials; it goes to the contract as batches with their quantities. A payment is cash, UPI
 // (a bank payment into an account, with its reference) or a card (by the machine's approval code alone: card digits are refused
 // here as the server refuses them). The checks are the contract's own; the tax, the total and what is left are the server's.
-import { type In, indiaDate, looksLikeCardNumber, moneyString, quantityString } from '@radcore/lib-common';
+import { dec, type In, indiaDate, looksLikeCardNumber, moneyString, quantityString } from '@radcore/lib-common';
 import { courierIn, createQuickBill, holdQuickBill } from '@radcore/lib-sales/contract';
 import type { RefObject } from 'react';
 import { z } from 'zod';
@@ -25,6 +25,10 @@ const line = z.object({
   if (batches.length === 0) {
     // On the quantity box, a field that is always drawn: `pick` itself has no box.
     ctx.addIssue({ code: 'custom', message: t('sales.quick.err.pick'), path: ['qty'] });
+    return z.NEVER;
+  }
+  if (l.serials.length > 0 && !dec(l.qty).eq(String(l.serials.length))) {
+    ctx.addIssue({ code: 'custom', message: t('sales.delivery.err.serials'), path: ['qty'] });
     return z.NEVER;
   }
   return { itemId: l.itemId, qty: l.qty, rate: l.rate, discountPercent: l.discountPercent, batches, serials: l.serials };
