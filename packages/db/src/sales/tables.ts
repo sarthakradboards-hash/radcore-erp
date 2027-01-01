@@ -285,6 +285,8 @@ export const invoices = radcoreTable('invoices', {
   placeOfSupply: text(),
   // The e-commerce operator it was sold through (ADR-010 §2, CA-07, RAD-154), for GSTR-1 4C, 7 and 14; Shopify isn't one.
   ecommerceGstin: text(),
+  // Whether the buyer was a franchise, frozen at posting, so editing the party later moves no warranty (D-054).
+  toFranchise: boolean().notNull().default(false),
   // The e-invoice (ADR-010 §12, RC-116), entered by hand once it's posted, each written once.
   irn: text(), irnAckNumber: boundedText({ max: 20 }), irnAckDate: date({ mode: 'string' }), irnQr: boundedText({ max: 2331 }),
   irnCancelledAt: timestamp({ withTimezone: true }),
