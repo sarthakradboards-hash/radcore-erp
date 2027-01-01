@@ -348,6 +348,20 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     expect(await onHand(at.itemId, showroom)).toEqual({ qty: '5', value: '1000.00' });
   });
 
+  // RAD-278 D-081 (ADR-006 §4a): goods found with no batch named take the adjustment's number as their batch.
+  it('brings goods found with nothing on hand in under the adjustment’s number', async () => {
+    const boss = await approver();
+    const at = await setup(['store', 'demo'], { stock: '7', rate: '200' });
+    const [, demo] = at.places as [string, string];
+    const found = { itemId: at.itemId, direction: 'in' as const, qty: q('3'), batches: [], serials: [], condition: null };
+    const { id } = await run((ctx) => addAdjustment(ctx, { locationId: demo, businessDate: DATE, reason: 'Found', lines: [found, { ...found, qty: q('1') }] }));
+    await decide(adjustmentApprovalSpec, boss, await run((ctx) => askAdjustmentApproval(ctx, { id })));
+    const number = (await run((ctx) => getAdjustmentById(ctx, { id }))).number;
+    const batches = (await pool.query<{ n: string }>(`select distinct b.batch_no as n from radcore.stock_movements m join radcore.stock_movement_batches mb on mb.movement_id = m.id join radcore.batches b on b.id = mb.batch_id
+      where m.item_id = $1 and m.location_id = $2`, [at.itemId, demo])).rows.map((r) => r.n);
+    expect([await onHand(at.itemId, demo), batches]).toEqual([{ qty: '4', value: '800.00' }, [number]]);
+  });
+
   // RAD-278 D-067: a line that matches the books has no difference to post, and mustn't stop the rest.
   it('posts a count with a line that matches the books, moving only what differs', async () => {
     const boss = await approver();

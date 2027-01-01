@@ -74,7 +74,7 @@ export async function expectedValues(ctx: Ctx, locationId: string, lines: readon
 }
 
 /** Posts the outs and ins at `locationId`, a serialised shortage `scrapped` and a found unit `received` (with `batchNo`
- * as its batch, the document's number), and the netted entry. Answers each line's value, and the entry's id or null. */
+ * as its batch, as are goods found that name none, the document's number), and the netted entry. Answers each line's value, and the entry's id or null. */
 export async function postDifferences(ctx: Ctx, p: { sourceTable: string; sourceId: string; businessDate: string; locationId: string;
   kind: 'stock_adjustment'; outs: readonly MoveOut[]; ins: readonly MoveIn[]; batchNo: string }): Promise<{ values: Map<string, Money>; entryId: string | null }> {
   const q = (s: string) => quantityString().parse(s);
@@ -94,7 +94,7 @@ export async function postDifferences(ctx: Ctx, p: { sourceTable: string; source
     const moves = outQty.eq(inQty) && i.units.length === 0;
     ins.push({ itemId: i.itemId, locationId: p.locationId, sourceLineId: i.lineId, qty: q(i.qty), rate: await gainRate(ctx, i.itemId, await averageCost(ctx, i.itemId, p.locationId)),
       ...(moves ? { value: shareOf(outValue, sameItem.map((x) => x.qty), sameItem.indexOf(i)) } : {}),
-      batches: i.units.length > 0 ? [{ batchNo: p.batchNo, qty: q(i.qty) }] : i.batches.map((b) => ({ batchId: b.batchId, qty: q(b.qty) })),
+      batches: i.units.length > 0 || i.batches.length === 0 ? [{ batchNo: p.batchNo, qty: q(i.qty) }] : i.batches.map((b) => ({ batchId: b.batchId, qty: q(b.qty) })),
       units: i.units.map((u) => ({ serialNo: u.serialNo, batchNo: p.batchNo, ...(u.chassisNo === null ? {} : { chassisNo: u.chassisNo }),
         ...(u.condition === null ? {} : { condition: u.condition }) })), unitEvent: 'received' as const });
   }

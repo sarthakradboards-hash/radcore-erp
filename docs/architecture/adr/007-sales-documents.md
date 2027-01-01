@@ -288,6 +288,8 @@ M3-07's `checkSale`. What it finds needs someone else's approval, through `defin
 which needs the second factor (D-19, Sarthak, 20 Nov). The stage holds its party (`holdParty`, ADR-006 §1) after
 locking its own documents and before the check, so two sales to one party can't both pass on the same balance.
 `checkSale` itself takes no lock, since it also answers in read-only paths.
+A delivery over the customer's credit keeps needing that approval, and the delivery screen also shows what the customer
+owes, `checkSale`'s own figure (Sarthak, 1 Jan, RAD-278).
 - **Credit, at every stage.** A party's exposure is its net Debtors balance (an advance already reduces it), plus
   what it has been delivered and not billed, at selling value with GST, plus this document, nothing counted twice:
   an invoice replaces the deliveries it bills. It's over when it's above the party's credit limit.

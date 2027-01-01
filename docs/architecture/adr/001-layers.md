@@ -777,6 +777,12 @@ unless:
   began before the approval but wrote after it still counts. Jobs aren't makers. Writes made by a decision itself (a
   send-back's status and reason) don't make the decider a maker. A spec's `approved` and `rejected` change only the
   record's status and decision fields, never what is approved;
+  - **The Owner is the one exception (Sarthak, 1 Jan, RAD-278):** they may decide a request they made, or a record they
+    changed. It's the built-in role by its key, read in the transaction, and held since before the request. It isn't a
+    permission, since admin holds every permission and still needs a second person. Every other check here stands, and
+    so does all that posting refuses. The request and the decision both keep the Owner's name.
+  - **Five kinds still need a second person, the Owner's included,** until Sarthak is asked about them: `salary-change`,
+    `bank-change` and `payroll-month` (ADR-014 §3, §6), `period-unlock` and `gst-filing-undo` (D-06, ADR-009);
 - **the approver's account was created before the request** (`approver_too_new`), so a requester can't invite a
   fresh account to approve it;
 - **the version is the one the approver saw** (`version_changed`). It's a SHA-256 over sorted-key JSON of what the
