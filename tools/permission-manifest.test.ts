@@ -121,7 +121,8 @@ describe('the permission manifest', () => {
       "session:read: a record is seen with it, but the catalogue doesn't mark it unmasks and all-only"]);
     expect(unmaskIssues(used, PERMISSIONS.map((p) => (p.key === 'parties:contact' ? { ...p, allOnly: false } : p)))).toHaveLength(1);
     expect(unmaskIssues([], PERMISSIONS)).toEqual(['parties:contact: marked unmasks, but no record is seen with it',
-      'leads:contact: marked unmasks, but no record is seen with it']);
+      'leads:contact: marked unmasks, but no record is seen with it',
+      'units:register: marked unmasks, but no record is seen with it']);
   });
 
   it('names a link route by its action, and catches a public route that also names a key', () => {

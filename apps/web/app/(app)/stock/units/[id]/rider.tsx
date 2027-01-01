@@ -1,0 +1,51 @@
+'use client';
+// Who rode a franchise's vehicle away (D-054, RAD-278): recorded by our staff, as the franchise has no login.
+import { formatDate, indiaDate, isMasked } from '@radcore/lib-common';
+import { getServiceUnit, registerRider } from '@radcore/lib-service/contract';
+import { useState } from 'react';
+import type { z } from 'zod';
+import { useMe } from '../../../../../components/shell/session-provider.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
+import { TextField } from '../../../../../components/ui/form/fields.tsx';
+import { later } from '../../../../../components/ui/live-region.tsx';
+import { Pii } from '../../../../../components/ui/masked.tsx';
+import { useApiMutation } from '../../../../../lib/api/query.ts';
+import { t } from '../../../../../lib/i18n/index.ts';
+
+type Unit = z.output<typeof getServiceUnit.output>;
+const schema = registerRider.input.omit({ id: true });
+const MESSAGES = { not_franchise_sale: t('stock.rider.err.not_franchise_sale'), rider_date: t('stock.rider.err.rider_date') };
+
+export function Rider({ id, franchise, rider }: { id: string; franchise: boolean; rider: Unit['rider'] }) {
+  const mayRecord = useMe().permissions.includes('units:register');
+  const [open, setOpen] = useState(false);
+  const save = useApiMutation(registerRider, { invalidates: [getServiceUnit] });
+  if (!franchise && rider === null) return null;
+  // What the form opens with: a masked value is never put back into a field.
+  const whole = (v: string | { masked: string } | undefined) => (v === undefined || isMasked(v) ? '' : v);
+  return (
+    <>
+      <h3>{t('stock.rider.title')}</h3>
+      {rider === null ? <p>{t('stock.rider.none')}</p> : (
+        <dl className="admin-facts">
+          <dt>{t('stock.rider.name')}</dt><dd><Pii value={rider.name} /></dd>
+          <dt>{t('stock.rider.phone')}</dt><dd><Pii value={rider.phone} /></dd>
+          <dt>{t('stock.rider.boughtOn')}</dt><dd><span className="kit-date">{formatDate(rider.boughtOn)}</span></dd>
+        </dl>
+      )}
+      {!mayRecord || !franchise ? null : (
+        <>
+          <button type="button" className="kit-button" onClick={() => setOpen(true)}>{t(rider === null ? 'stock.rider.record' : 'stock.rider.change')}</button>
+          <FormDialog open={open} onOpenChange={setOpen} title={t('stock.rider.record')} schema={schema}
+            defaultValues={{ name: whole(rider?.name), phone: whole(rider?.phone).replace(/^\+91/, ''), boughtOn: rider?.boughtOn ?? indiaDate(new Date()) }}
+            messages={MESSAGES} cancel={t('kit.reason.keep')} action={t('stock.rider.save')}
+            onSubmit={async (v) => { await save.submit({ id, ...v }); setOpen(false); later(t('stock.rider.saved')); }}>
+            <TextField name="name" label={t('stock.rider.name')} autoComplete="off" />
+            <TextField name="phone" label={t('stock.rider.phone')} inputMode="numeric" autoComplete="off" />
+            <TextField name="boughtOn" label={t('stock.rider.boughtOn')} type="date" />
+          </FormDialog>
+        </>
+      )}
+    </>
+  );
+}
