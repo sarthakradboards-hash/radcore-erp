@@ -246,7 +246,7 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const { id } = await draft(at, '2', [], maker);
     const waiting = async () => (await run((ctx) => getDeliveryById(ctx, { id }), maker)).waitingApproval;
     await run((ctx) => askDeliveryOverride(ctx, { id }), maker);
-    await run((ctx) => changeDelivery(ctx, { id, locationId: at.placeId, businessDate: DATE, notes: null,
+    await run((ctx) => changeDelivery(ctx, { id, orderId: at.orderId, locationId: at.placeId, businessDate: DATE, notes: null,
       lines: [{ orderLineId: at.orderLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] }), maker);
     expect(await waiting()).toBe(false);
     await run((ctx) => askDeliveryOverride(ctx, { id }), maker);
