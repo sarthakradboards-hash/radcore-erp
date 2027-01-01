@@ -1,22 +1,26 @@
 // A lead's side of a vehicle booking (M3-13, RAD-117, RC-127; the architect's rulings): lib-sales calls these, and no
-// route reaches them. Making a booking converts its lead; cancelling the last live one sends it back to interested,
+// route reaches them. Making a booking or quotation converts its lead; losing the last live one sends it back to interested,
 // due for a follow-up that day, so it doesn't sit in the pipeline unseen. Each locks the lead's row right after the
 // booking's (ADR-006 §1), and leaves a stage activity whose note names the booking.
 import { crmTx, leadActivities, leads } from '@radcore/db/crm';
 import { AppError, type Ctx } from '@radcore/lib-platform';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 const noLead = () => new AppError('not_found', 'There is no such lead', [{ path: ['leadId'], code: 'unknown', message: 'Choose a lead' }]);
 
 /** A booking or quotation made from a lead the maker may read (else not_found, so no lead id can be tied to one blind).
- * The lead becomes converted, unless it is already, which ends its follow-ups and plan and clears a lost reason. */
-export async function leadConverted(ctx: Ctx, leadId: string, note: string): Promise<void> {
+ * The lead becomes converted and a lost reason is cleared. A booking ends its follow-ups and plan; a quotation, still to
+ * be answered, keeps them (D-012). */
+export async function leadConverted(ctx: Ctx, leadId: string, note: string, quoted = false): Promise<void> {
   const tx = crmTx(ctx);
   const [lead] = await tx.select({ owner: leads.owner, stage: leads.stage }).from(leads).where(eq(leads.id, leadId)).for('update');
   if (lead === undefined || !(ctx.can('leads:read', { owner: lead.owner ?? '' }) || (lead.owner === null && ctx.can('leads:unassigned')))) throw noLead();
-  if (lead.stage === 'converted') return;
-  await tx.update(leads).set({ stage: 'converted', lostReasonId: null, followUpOn: null, planId: null, planStep: null })
-    .where(eq(leads.id, leadId));
+  const ends = quoted ? {} : { followUpOn: null, planId: null, planStep: null };
+  if (lead.stage === 'converted') {
+    if (!quoted) await tx.update(leads).set(ends).where(eq(leads.id, leadId));
+    return;
+  }
+  await tx.update(leads).set({ stage: 'converted', lostReasonId: null, ...ends }).where(eq(leads.id, leadId));
   await tx.insert(leadActivities).values({ leadId, kind: 'stage', stage: 'converted', note });
 }
 
@@ -36,13 +40,24 @@ export async function leadOpens(ctx: Ctx, leadId: string): Promise<void> {
   if (lead === undefined || !(ctx.can('leads:read', { owner: lead.owner ?? '' }) || (lead.owner === null && ctx.can('leads:unassigned')))) throw noLead();
 }
 
-/** A lead's last live booking cancelled: back to interested, its follow-up due `on` (the cancellation's day). A system
- * move: the cancellation was keyed already (the architect). The caller judges "last live booking". */
-export async function bookingCancelled(ctx: Ctx, leadId: string, note: string, on: string): Promise<void> {
+/** A lead's quotation accepted: it is an order now, so a lead still converted is chased no more (ADR-007 §12). No
+ * read check, unlike leadConverted: whoever may accept the quotation may not open its lead. */
+export async function endFollowUps(ctx: Ctx, leadId: string): Promise<void> {
+  await crmTx(ctx).update(leads).set({ followUpOn: null, planId: null, planStep: null })
+    .where(and(eq(leads.id, leadId), eq(leads.stage, 'converted')));
+}
+
+/** A lead's last live booking cancelled, or its live quotation declined or expired: back to interested, its follow-up due
+ * `on` (that day). A system move: the cancellation or closing was keyed already (the architect). The caller judges that
+ * nothing live is left. With `onlyConverted`, a lead since moved elsewhere by hand is left where it is. */
+export async function backToInterested(ctx: Ctx, leadId: string, note: string, on: string, onlyConverted = false): Promise<void> {
   const tx = crmTx(ctx);
   // The update locks the row; a lead is never deleted.
   const [moved] = await tx.update(leads).set({ stage: 'interested', lostReasonId: null, followUpOn: on, followUpToldOn: null })
-    .where(eq(leads.id, leadId)).returning({ id: leads.id });
-  if (moved === undefined) throw new Error(`lead ${leadId} named by a booking is gone: leads are never deleted`);
+    .where(and(eq(leads.id, leadId), onlyConverted ? eq(leads.stage, 'converted') : undefined)).returning({ id: leads.id });
+  if (moved === undefined) {
+    if (onlyConverted) return;
+    throw new Error(`lead ${leadId} named by a booking is gone: leads are never deleted`);
+  }
   await tx.insert(leadActivities).values({ leadId, kind: 'stage', stage: 'interested', note });
 }
