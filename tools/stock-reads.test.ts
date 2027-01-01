@@ -177,7 +177,8 @@ describe.skipIf(!url)('the stock reads', () => {
   it('numbers a movement’s document only for someone who may see that document (D-034)', async () => {
     const at = await setup();
     const batchId = (await pool.query<{ id: string }>('select id from radcore.batches where item_id = $1 and batch_no = $2', [at.pad, 'P2'])).rows[0]?.id ?? '';
-    await run((ctx) => addTransfer(ctx, { fromId: at.a, toId: at.b, businessDate: DATE, reason: 'Moved',
+    const mover = { ...staff, permissions: [...staff.permissions, 'stock:move'] };
+    await runInTransaction(db, WRITE, mover, randomUUID(), (ctx) => addTransfer(ctx, { fromId: at.a, toId: at.b, businessDate: DATE, reason: 'Moved',
       lines: [{ itemId: at.pad, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] }));
     const newest = async (who: Principal) => (await get<Page<{ number: string | null }>>(who, '/stock/movements', { filter: { itemId: at.pad }, limit: 1 })).body.items[0]?.number;
     expect(await newest(staff)).toEqual(expect.any(String));
