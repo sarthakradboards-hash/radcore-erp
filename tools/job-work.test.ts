@@ -181,6 +181,8 @@ describe.skipIf(!url || !superUrl)('job work', () => {
     const at = await setup({ kits: '1', serials: [serial] });
     const sent = await send(at, '1', { serials: [serial] });
     expect(await code(receive(at, sent.id, await challanLine(sent.id), { made: { qty: '1', serials: [serial], itemId: at.kit }, used: '1', usedSerials: [serial] }))).toBe('serial_in_stock');
+    // What the refusal says to do works: the same unit come back is counted back.
+    expect(await code(receive(at, sent.id, await challanLine(sent.id), { back: '1', backSerials: [serial] }))).toBe('ok');
   });
 
   it('refuses more than a challan line has left, a line not on it, and inputs used or goods made alone', async () => {
