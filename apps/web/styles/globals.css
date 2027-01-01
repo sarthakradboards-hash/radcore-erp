@@ -45,6 +45,8 @@ h1 { font-size: var(--text-xl); line-height: 1.25; }
 .page-head-title, .page-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-inline-size: 0; }
 /* A sentence among the actions takes its own line, never sharing one with a button. */
 .page-head-actions > p { flex-basis: 100%; }
+/* Its box can be wider than the buttons: they still end at the right edge (RAD-278). */
+@media (min-width: 48.01rem) { .page-head-actions { justify-content: flex-end; } }
 /* Wide, it sits under the buttons and is no wider than them, so a long one cannot push the group under the title (RAD-278). */
 @media (min-width: 48.01rem) { .page-head-actions > p { order: 1; inline-size: 0; min-inline-size: max(100%, 18rem); } }
 .page-intro { margin: var(--space-1) 0 var(--space-4); max-inline-size: 70ch; color: var(--text-muted); font-size: var(--text-sm); }
