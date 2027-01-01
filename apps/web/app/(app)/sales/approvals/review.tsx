@@ -38,7 +38,9 @@ export type Pending = { id: string; recordId: string; requestedAt: string; reque
 
 const CODES = ['own_request', 'approver_too_new', 'version_changed', 'not_pending', 'credit_not_posted', 'not_a_rejects_place'] as const;
 const SWAP = ['swap_not_invoiced', 'not_on_source', 'swap_unit_unavailable', 'chassis_required'] as const;
-const MESSAGES = { ...SALES_MESSAGES, ...Object.fromEntries(SWAP.map((c) => [c, t(`sales.swap.err.${c}`)])), ...Object.fromEntries(CODES.map((c) => [c, t(`sales.approvals.err.${c}`)])) };
+const MESSAGES = { ...SALES_MESSAGES, ...Object.fromEntries(CODES.map((c) => [c, t(`sales.approvals.err.${c}`)])) };
+// A swap's own words: a credit note is refused with the same codes in other words.
+const SWAP_MESSAGES = { ...MESSAGES, ...Object.fromEntries(SWAP.map((c) => [c, t(`sales.swap.err.${c}`)])) };
 /** Who sent it, by name; never the raw id. */
 export const who = (p: Pending['requestedBy']) => p.displayName ?? t('admin.audit.unknown');
 
@@ -146,12 +148,12 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
           )}
         </div>
       )}
-      <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={MESSAGES}
+      <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={kind.key === 'swap' ? SWAP_MESSAGES : MESSAGES}
         title={t(`sales.approvals.approve.${words}.title`)}
         body={t(`sales.approvals.approve.${words}.body`)} action={t('sales.approvals.approve')}
         done={t('sales.approvals.approved')}
         onConfirm={async () => { await decide({ id: a.id, decision: 'approve', versionHash: a.versionHash }); say(t('sales.approvals.approved')); }} />
-      <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={MESSAGES}
+      <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={kind.key === 'swap' ? SWAP_MESSAGES : MESSAGES}
         title={t('sales.approvals.reject.title')} action={t('sales.approvals.reject')} done={t('sales.approvals.rejected')}
         onConfirm={async (reason) => { await decide({ id: a.id, decision: 'reject', reason }); say(t('sales.approvals.rejected')); }} />
     </section>

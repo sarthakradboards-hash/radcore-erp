@@ -21,7 +21,7 @@ export function SwapSerial({ id, lines, open, onOpenChange }: { id: string; open
   const units = lines.flatMap((l) => l.serials.map((s) => ({ value: `${l.id} ${s}`, label: `${s} (${l.name})` })));
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title={t('sales.swap.title')} description={t('sales.swap.body')} schema={schema}
-      defaultValues={{ unit: '', serialIn: '', reason: '' }} messages={MESSAGES} action={t('sales.swap.send')}
+      defaultValues={{ unit: '', serialIn: '', reason: '' }} messages={MESSAGES} cancel={t('sales.cancel')} action={t('sales.swap.send')}
       onSubmit={async ({ unit, serialIn, reason }) => {
         const at = unit.indexOf(' ');
         await ask.submit({ id, deliveryLineId: unit.slice(0, at), serialOut: unit.slice(at + 1), serialIn, reason });
