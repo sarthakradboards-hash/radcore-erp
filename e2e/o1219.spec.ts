@@ -2,7 +2,7 @@
 import type { Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, test } from './fixtures.ts';
-import { add, approve, batchId, behind, CHASSIS, draftDelivery, from, ids, item, seed, STORE } from './o250.ts';
+import { add, approve, batchId, behind, CHASSIS, draftDelivery, from, ids, item, receive, seed, STORE } from './o250.ts';
 import { as, btn, call, enc, main, sql } from './o3.ts';
 import { stateFor } from './people.ts';
 import { bothThemes, faults, LONG, r6, rows } from './rows.ts';
@@ -97,4 +97,18 @@ test('booked units in two conditions: one condition starts ticked', async ({ pag
 test('a very long name on the walk-in choice and in a notice does not push the screen', async ({ page, browser, baseURL }) => {
   const long = `${LONG} ${'Kalyanasundaramvenkataraghavanenterprises'.repeat(2)} ${r6}`.slice(0, 190); const number = `98${String(Date.now()).slice(-8)}`, id = await behind(browser, baseURL!, async (r) => { let last = ''; for (const n of ['A', 'B']) last = (await call<{ id: string }>(r, 'post', '/parties', { name: `${n}${long}`, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: number, email: null, addressLine1: 'Road', addressLine2: null, city: 'Pune', pincode: '411001' })).id; return last; });
   for (const [name, path] of [['long-party', `/admin/parties/${id}`], ['long-bill', `/sales/quick-bill?party=${id}`], ['long-walk-in', '/crm/walk-in']] as const) { await page.goto(path); await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(800); if (name === 'long-walk-in') { await main(page).locator('[name="phone"]').fill(number); await page.keyboard.press('Enter'); await expect(main(page).locator('.kit-radio').filter({ hasText: 'Kalyanasundaram' }).first()).toBeVisible(); await page.waitForTimeout(1500); say('walk-in', (await main(page).innerText()).slice(0, 400)); } await look(page, name, '#main', [390, 320]); }
+});
+
+test('quick bill with ten lines: the page is no longer than with one', async ({ page, browser, baseURL }) => {
+  const u = r6.toUpperCase(), skus = Array.from({ length: 10 }, (_, i) => `TEN${i}-${u}`);
+  const made10 = await behind(browser, baseURL!, async (r) => { const { id: categoryId } = await call<{ id: string }>(r, 'post', '/item-categories', { name: `Ten goods ${u}` }); const out: string[] = []; for (const [i, sku] of skus.entries()) out.push((await call<{ id: string }>(r, 'post', '/items', { sku, name: `Ten lines part ${i} ${u}`, categoryId, hsn: '9503', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: '30' })).id); return out; });
+  for (const id of made10) await receive(id, ids.store, [{ no: 'B1', qty: '5' }]);
+  await page.setViewportSize({ width: 1366, height: 768 }); await page.goto(`/sales/quick-bill?party=${ids.buyer}`); await expect(btn(page, 'Use the Counter customer instead')).toBeVisible({ timeout: 30_000 }); await from(page);
+  // The tiles are filtered to one each time, so the page's height is the ticket's doing and nothing else's.
+  const measure = async () => page.evaluate(() => { const side = document.querySelector('.bill-side')!.getBoundingClientRect(), body = document.querySelector<HTMLElement>('.bill-body')!; return { page: document.documentElement.scrollHeight, below: Math.round(document.documentElement.scrollHeight - (side.bottom + scrollY)), panel: Math.round(side.height), body: [body.clientHeight, body.scrollHeight], lines: document.querySelectorAll('.bill-line').length }; });
+  const search = page.getByRole('searchbox', { name: 'Search or scan' }); let one: Awaited<ReturnType<typeof measure>> | null = null;
+  for (const [i, sku] of skus.entries()) { await search.fill(sku); const tile = page.locator('.quick-tile').filter({ hasText: sku }); await tile.click(); await expect(page.locator('.bill-line')).toHaveCount(i + 1); await page.waitForTimeout(i === 0 ? 800 : 50); if (i === 0) { one = await measure(); say('one line', one); } }
+  await page.waitForTimeout(800); const ten = await measure(); say('ten lines', ten); await page.evaluate(() => scrollTo(0, 0)); await shot(page, 'ten-lines-1366', true);
+  expect(ten.body[1]!, 'the lines scroll inside the panel').toBeGreaterThan(ten.body[0]!); expect.soft(ten.page, 'the page grew with the lines').toBeLessThanOrEqual(one!.page + 1); expect.soft(ten.panel).toBeLessThanOrEqual(one!.panel + 1);
+  const wide = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth); expect.soft(wide).toBeLessThanOrEqual(0);
 });
