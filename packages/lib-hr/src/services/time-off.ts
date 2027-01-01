@@ -7,8 +7,7 @@ import { asc, desc, eq, inArray } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { setLeaveDays, setWeeklyOff, timeOff } from '../contract-leave.ts';
 import { weekdayOf, WEEKLY_OFF } from '../settings.ts';
-import { mine } from './attendance.ts';
-import { employeeProfile } from './hiring.ts';
+import { employeeProfile, signInOf } from './hiring.ts';
 import { refuseIfClosed } from './month-locks.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
@@ -28,7 +27,7 @@ export async function weeklyOffs(ctx: Ctx, company: string, employeeIds: readonl
 /** Nobody sets their own: an absent day would become a paid off day. */
 async function notOwn(ctx: Ctx, employeeId: string): Promise<void> {
   await employeeProfile(ctx, { id: employeeId });
-  if ((await mine(ctx))?.id === employeeId) throw new AppError('own_time_off', 'Someone else must change your own weekly off and leave days');
+  if (ctx.principal.kind === 'user' && ctx.principal.userId === await signInOf(ctx, employeeId)) throw new AppError('own_time_off', 'Someone else must change your own weekly off and leave days');
 }
 
 /** GET /hr/employees/:id/time-off. */
