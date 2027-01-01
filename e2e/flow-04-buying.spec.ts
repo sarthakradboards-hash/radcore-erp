@@ -85,7 +85,7 @@ test.beforeAll(async () => {
 test.describe('stores, ordering', () => {
   test.use({ storageState: stateFor('stores') });
 
-  test('drafts a purchase order for the supplier, and placing it asks for approval: the limit starts at 0', async ({ page }) => {
+  test('drafts a purchase order for the supplier, and placing it asks for approval: the order is over the limit', async ({ page }) => {
     await page.goto('/purchases/orders/new');
     await pick(page, /^Supplier/, SUPPLIER.name);
     for (const [n, item] of ITEMS.entries()) {
@@ -105,7 +105,7 @@ test.describe('stores, ordering', () => {
     await dialog(page).getByRole('button', { name: 'Confirm order' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Above your limit, so it’s waiting for approval').first()).toBeAttached();
-    await expect(page.getByText('This purchase order is above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
+    await expect(page.getByText('This purchase order is at or above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Draft purchase order' })).toBeVisible();
     await expectAccessible(page);
   });

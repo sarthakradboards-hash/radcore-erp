@@ -117,7 +117,7 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
   it('works out a composition or unregistered supplier’s PO at 0% GST', async () => {
     for (const supplier of ['composition', 'unregistered'] as const) {
       const at = await setup(['supplier'], { supplier });
-      const maker = await placer('100000');
+      const maker = await placer('100000.01');
       const { id } = await draft(at, maker);
       const read = () => run((ctx) => getOrderById(ctx, { id }), maker);
       expect([(await read()).amounts.total, (await read()).amounts.taxable]).toEqual(['100000.00', '100000.00']);

@@ -167,7 +167,7 @@ export const core = {
   'approvals.why.over_limit': 'Over the credit limit by {amount}',
   'approvals.why.refund': 'Counter refund of {amount}',
   'approvals.why.late': 'Past section 34’s limit',
-  'approvals.fixed.purchaseOrder': 'Above the limit of the person placing it',
+  'approvals.fixed.purchaseOrder': 'At or above the limit of the person placing it',
   'approvals.fixed.purchaseBill': 'Above the price tolerance',
   'approvals.fixed.expenseCash': 'Cash past the day’s limit',
   'approvals.fixed.cashLimit': 'Cash past the day’s limit',
