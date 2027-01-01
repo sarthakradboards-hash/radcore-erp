@@ -23,7 +23,7 @@ export { closeHeldPayoutNow, importSettlementsNow, listHeldPayoutsNow, markSettl
 export { shopifyRefundJob, takeShopifyRefund } from './services/shopify-refunds.ts';
 export { findSalesDocuments } from './services/find.ts';
 export { salesStockNumbers } from './services/document-numbers.ts';
-export { unitBuyer } from './services/unit-buyer.ts';
+export { franchiseBilledOn, unitBuyer } from './services/unit-buyer.ts';
 export { deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts } from './services/document-counts.ts';
 export {
   addDelivery, askDeliveryOverride, changeDelivery, DELIVERY_SERIES, dropDelivery, getDeliveryById, listDeliveriesPage, listToInvoicePage,
