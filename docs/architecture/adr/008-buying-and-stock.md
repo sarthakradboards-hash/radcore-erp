@@ -289,16 +289,8 @@ document is worked out; what's placed or posted keeps its figures. A bill from o
   It's refused if the goods are no longer where it put them, or a unit on it has moved since (`goods_moved_on`).
 - **Stock for a franchise is sold, not transferred** (D-053, Sarthak, 1 Jan, RAD-278). A transfer into a `franchisee`
   place is refused (`sell_to_franchise`), and no new place of that kind is made. One out of it still posts, so stock
-  there can come back. This replaces the setting below.
-- **No approval, except into a franchisee's store when an admin turns it on.** Plan flow 7 asks a reason of a transfer
-  and an approval of counts and adjustments only. `stock.franchisee_transfer_approval` (yes or no, **default no**,
-  Sarthak, 22 Nov, "Setting, default no"):
-  - **off:** every transfer posts at once;
-  - **on:** a transfer into a location of kind `franchisee` waits as a draft for `defineApproval`, kind
-    `stock-transfer`, under `stock:approve`, from someone other than its maker. The approver sees the lines and their
-    values. Its `approved` step posts, so the spec declares `lockFirst`, and deleting the pending draft closes the
-    request (`withdrawPending`);
-  - the setting is read when the transfer is sent, so turning it on doesn't catch transfers already posted.
+  there can come back.
+- **No approval.** Plan flow 7 asks a reason of a transfer and an approval of counts and adjustments only.
 - **What posts** is one `stock_transfer` entry with a Stock in Hand line for each location (ADR-006 §6, F13). It's one
   account, but its lines carry the location, so books by place agree with stock by place (ADR-006 §7). The total
   doesn't move.
@@ -418,7 +410,7 @@ The duplicate-bill check is held by its unique index, not by a lock, so two save
 | `supplier_returns:write` | return rejects, raise debit notes, undo a return | admin, stores, accounts |
 | `stock:move` | transfer stock and undo a transfer | admin, stores |
 | `stock:count` | count stock and propose adjustments | admin, stores |
-| `stock:approve` | approve counts and adjustments (and franchisee transfers, when §9's setting is on), and cancel them | admin, owner |
+| `stock:approve` | approve counts and adjustments, and cancel them | admin, owner |
 | `job_work:write` | send and receive job work | admin, stores, operations |
 
 - **Record scope (E7):** `purchasing:read` names `purchase_orders`, `goods_receipts`, `purchase_bills` and
@@ -496,8 +488,7 @@ Beyond each document's own happy path and ADR-006's figures:
   - rejects to any place but another rejects place, a demo place included, are refused `needs_qc`, and pass to a
     sellable one as a re-inspection under `inward:qc`;
   - a transfer undone, and refused once the goods have moved on;
-  - with `stock.franchisee_transfer_approval` on, a transfer into a franchisee's store waits for another person,
-    while one to any other place posts at once; with it off, both post;
+  - a transfer into a franchisee's store is refused `sell_to_franchise`, and one out of it posts;
   - a count listing an item twice merges into one line (RC-123);
   - a sale between `counted_at` and the approval is neither missed nor counted twice;
   - nothing posts until another person approves;

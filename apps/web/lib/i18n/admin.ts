@@ -42,6 +42,7 @@ export const admin = {
   'admin.err.unknown_category': 'That category no longer exists. Choose another.',
   'admin.err.unknown_unit': 'That unit no longer exists. Choose another.',
   'admin.err.chassis_needs_serial': 'Only a serialised item can have a chassis number.',
+  'admin.err.sell_to_franchise': 'A franchise buys its stock, so it has no place of its own here.',
   'admin.err.gstin_taken': 'Another party has this GSTIN.',
 
   'admin.users.title': 'People',

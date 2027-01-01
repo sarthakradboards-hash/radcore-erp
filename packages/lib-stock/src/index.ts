@@ -32,9 +32,8 @@ export {
   type UnitChange, type UnitOnLine,
 } from './engine/units.ts';
 export {
-  addTransfer, askTransferApproval, cancelTransferNow, dropTransfer, FRANCHISEE_TRANSFER_APPROVAL, fittedPicks, getTransferById, listTransfersPage, requalifyTransfer, transferForJob,
+  addTransfer, cancelTransferNow, dropTransfer, fittedPicks, getTransferById, listTransfersPage, requalifyTransfer, transferForJob,
   TRANSFER_SERIES,
-  transferApprovalSpec,
 } from './services/transfers.ts';
 export {
   addCount, askCountApproval, cancelCountNow, changeCount, COUNT_SERIES, countApprovalSpec, dropCount, getCountById, listCountsPage,
@@ -61,7 +60,7 @@ import { ADJUSTMENT_SERIES as adjusted } from './services/adjustments.ts';
 import { COUNT_SERIES as counted } from './services/counts.ts';
 import { JOB_WORK_CHALLAN_SERIES as sent, JOB_WORK_RETURN_DAYS as returnDays } from './services/job-work-challans.ts';
 import { JOB_WORK_RECEIPT_SERIES as received } from './services/job-work-receipts.ts';
-import { FRANCHISEE_TRANSFER_APPROVAL as franchisee, TRANSFER_SERIES as moved } from './services/transfers.ts';
+import { TRANSFER_SERIES as moved } from './services/transfers.ts';
 import { SHOPIFY_LOCATION, SHOPIFY_PLACES } from './services/channel-marks.ts';
-export const settings: readonly SettingDef<unknown>[] = [negative, sellDamaged, franchisee, returnDays, SHOPIFY_PLACES, SHOPIFY_LOCATION, ...Object.values(KIND_LABELS)];
+export const settings: readonly SettingDef<unknown>[] = [negative, sellDamaged, returnDays, SHOPIFY_PLACES, SHOPIFY_LOCATION, ...Object.values(KIND_LABELS)];
 export const series: readonly Series[] = [moved, counted, adjusted, sent, received];

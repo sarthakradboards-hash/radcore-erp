@@ -4,7 +4,7 @@
 import { formatMoney } from '@radcore/lib-common';
 import { getPurchaseBill, getPurchaseOrder } from '@radcore/lib-purchasing/contract';
 import { getCreditNote, getDelivery, getInvoice, getOrder } from '@radcore/lib-sales/contract';
-import { getStockAdjustment, getStockCount, getStockTransfer } from '@radcore/lib-stock/contract';
+import { getStockAdjustment, getStockCount } from '@radcore/lib-stock/contract';
 import type { ReactNode } from 'react';
 import { FailedNote } from '../../../components/ui/page-state.tsx';
 import { Table } from '../../../components/ui/table/table.tsx';
@@ -87,11 +87,5 @@ export function AdjustmentLines({ id }: { id: string }) {
   return <Lines q={q} rows={q.data?.lines} columns={[
     item(), { header: t('stock.adjustment.direction'), cell: (l) => t(l.direction === 'in' ? 'stock.adjustment.direction.in' : 'stock.adjustment.direction.out') },
     { header: t('stock.adjustment.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
-  ]} />;
-}
-export function TransferLines({ id }: { id: string }) {
-  const q = useApiQuery(getStockTransfer, { id });
-  return <Lines q={q} rows={q.data?.lines} columns={[
-    item(), qty(),
   ]} />;
 }

@@ -1,19 +1,15 @@
 // Stock transfers (M4-06, RAD-141; ADR-008 §9, §12; ADR-006 §6, F13): goods from one location to another with a
-// reason, posted at once through the engine, their entry one Stock in Hand line per location (ADR-006 §7). Into a
-// franchisee's place while `stock.franchisee_transfer_approval` is on (Sarthak, default off), the transfer waits as a
-// draft for someone else's approval (stock:approve), and approving posts it. Undone by its mirror (RC-124). A transfer
-// is its maker's (created_by) for record scope.
+// reason, posted at once through the engine, their entry one Stock in Hand line per location (ADR-006 §7). Never into a
+// franchisee's place: stock for a franchise is sold (D-053). Undone by its mirror (RC-124). A transfer is its maker's
+// (created_by) for record scope.
 import { locations, stockTransferLines, stockTransfers, stockTx, unitEvents } from '@radcore/db/stock';
-import { holdPeriod, lockPeriod } from '@radcore/lib-accounts';
+import { holdPeriod } from '@radcore/lib-accounts';
 import { type In, type Out, type Quantity, quantityString, roundMoney, type UnitCondition } from '@radcore/lib-common';
 import {
-  AppError, type ApprovalSpec, approvedFor, awaitingApproval, type Ctx, defineSeries, defineSetting, insertOne, listScope, nextNumber,
-  requestApproval, rowOf, withdrawPending, wrongStatus, aboutEach, readableIds } from '@radcore/lib-platform';
+  AppError, type Ctx, defineSeries, insertOne, listScope, nextNumber, rowOf, wrongStatus } from '@radcore/lib-platform';
 import { and, asc, eq, inArray, or } from 'drizzle-orm';
-import { z } from 'zod';
 import type {
   cancelStockTransfer, createStockTransfer, deleteStockTransfer, getStockTransfer, listStockTransfers, requalifyStockTransfer,
-  requestStockTransferApproval,
 } from '../contract.ts';
 import { conditionBefore } from '../engine/undo.ts';
 import { postUnitEvents } from '../engine/units.ts';
@@ -28,13 +24,6 @@ type Status = 'draft' | 'posted' | 'cancelled';
 
 /** Stock transfers' numbers (ADR-008 §3): ST/26-27/00001, drawn as one posts. */
 export const TRANSFER_SERIES = defineSeries('stock.transfer', 'ST', { digits: 5, label: 'Stock transfers' });
-/** Whether a transfer into a franchisee's place waits for someone else's approval (Sarthak, 22 Nov: "Setting, default no"). */
-export const FRANCHISEE_TRANSFER_APPROVAL = defineSetting('stock.franchisee_transfer_approval', z.boolean(), false, {
-  label: 'Approve transfers to franchisees',
-  description: 'Whether a stock transfer into a franchisee’s store waits for someone else’s approval before it posts.',
-  input: { kind: 'yes_no' },
-});
-
 const header = { id: stockTransfers.id, number: stockTransfers.number, fromId: stockTransfers.fromId, toId: stockTransfers.toId,
   businessDate: stockTransfers.businessDate, status: stockTransfers.status, reason: stockTransfers.reason, createdAt: stockTransfers.createdAt };
 
@@ -51,6 +40,14 @@ function notSame(from: Place, to: Place): void {
   }
 }
 
+/** Stock reaches a franchisee by a sale (D-053); stock already in such a place may still be moved out. */
+function notToFranchise(to: Place): void {
+  if (to.kind === 'franchisee') {
+    throw new AppError('sell_to_franchise', 'Stock for a franchise is sold to it, not transferred',
+      [{ path: ['toId'], code: 'sell_to_franchise', message: 'Make a sale instead' }]);
+  }
+}
+
 /**
  * Where a transfer may go (§9): never to the same place, never to or from a job work place (its own documents, §11),
  * and out of `rejected` only to another `rejected` place (the architect on RAD-141): through demo or in transit, rejects
@@ -59,6 +56,7 @@ function notSame(from: Place, to: Place): void {
  */
 function checkRoute(from: Place, to: Place): void {
   notSame(from, to);
+  notToFranchise(to);
   if (from.kind === 'job_work' || to.kind === 'job_work') {
     throw new AppError('use_job_work', 'Goods go to and from a job worker on a job work challan and receipt',
       [{ path: [from.kind === 'job_work' ? 'fromId' : 'toId'], code: 'use_job_work', message: 'Use job work for this place' }]);
@@ -72,6 +70,7 @@ function checkRoute(from: Place, to: Place): void {
 /** A re-inspection's route (§9): out of a rejects place, into a sellable one, never the same place. */
 function checkRequalify(from: Place, to: Place): void {
   notSame(from, to);
+  notToFranchise(to);
   if (from.kind !== 'rejected') {
     throw new AppError('not_a_rejects_place', 'A re-inspection takes goods out of a rejects place',
       [{ path: ['fromId'], code: 'not_a_rejects_place', message: 'Choose a place of kind Rejected' }]);
@@ -80,22 +79,15 @@ function checkRequalify(from: Place, to: Place): void {
     throw new AppError('place_not_sellable', 'Goods passed at re-inspection go back to a sellable place',
       [{ path: ['toId'], code: 'not_sellable', message: 'Choose a sellable place' }]);
   }
-  // Into one of our own: a franchisee's store is reached by a plain transfer after, which keeps its own approval
-  // (stock.franchisee_transfer_approval), so QC and that approval stay two steps (auditor-2 on #372).
-  if (to.kind === 'franchisee') {
-    throw new AppError('requalify_to_own_place', 'Re-inspect into one of our own places, then transfer to the franchisee',
-      [{ path: ['toId'], code: 'requalify_to_own_place', message: 'Choose one of our own places' }]);
-  }
 }
 
 /** Posts a draft transfer: its stock, its entry, its lines' values and its number, last (ADR-008 §12). */
 async function postTransfer(ctx: Ctx, id: string, viaJob = false): Promise<string> {
   const tx = stockTx(ctx);
   const [t] = await tx.select().from(stockTransfers).where(eq(stockTransfers.id, id)).for('update');
-  // Its maker posting it at once (stock:move, or inward:qc for a re-inspection), or its approver approving it
-  // (stock:approve), within scope.
+  // Its maker posting it at once (stock:move, or inward:qc for a re-inspection), within scope.
   const may = (key: string) => t !== undefined && ctx.can(key, { owner: t.createdBy });
-  if (t === undefined || !(viaJob || (t.requalified ? may('inward:qc') : may('stock:move') || may('stock:approve')))) {
+  if (t === undefined || !(viaJob || may(t.requalified ? 'inward:qc' : 'stock:move'))) {
     throw new AppError('not_found', 'There is no such transfer');
   }
   if (t.status !== 'draft') throw wrongStatus('transfer', t.status, 'posted');
@@ -125,36 +117,6 @@ async function postTransfer(ctx: Ctx, id: string, viaJob = false): Promise<strin
   return number;
 }
 
-/** What the approver approves (§9): the transfer as drafted. */
-type TransferVersion = { fromId: string; toId: string; businessDate: string; reason: string;
-  lines: { itemId: string; qty: string; picks: { batches: { batchId: string | null; qty: string }[]; serials: string[] } }[] };
-
-/** The franchisee transfer's approval (RAD-38): its maker asks (stock:move), someone else approves (stock:approve), and
- * approving posts it, so the period's locks come first (lockFirst, ADR-006 §1). */
-export const transferApprovalSpec: ApprovalSpec<TransferVersion> = {
-  kind: 'stock-transfer',
-  table: 'stock_transfers',
-  parts: ['stock_transfer_lines'],
-  lockFirst: async (ctx) => { await lockPeriod(ctx); },
-  async version(ctx, id, { forUpdate }) {
-    const sel = stockTx(ctx).select().from(stockTransfers).where(eq(stockTransfers.id, id));
-    const [t] = forUpdate ? await sel.for('update') : await sel;
-    if (t === undefined || (!ctx.can('stock:move', { owner: t.createdBy }) && !ctx.can('stock:approve', { owner: t.createdBy }))) return null;
-    const lines = await stockTx(ctx).select().from(stockTransferLines).where(eq(stockTransferLines.transferId, id)).orderBy(asc(stockTransferLines.lineNo));
-    return { fromId: t.fromId, toId: t.toId, businessDate: t.businessDate, reason: t.reason,
-      lines: lines.map((l) => ({ itemId: l.itemId, qty: quantityString().parse(l.qty), picks: picksOf<string>(l.picks) })) };
-  },
-  async about(ctx, rows) {
-    const made = await stockTx(ctx).select({ id: stockTransfers.id, owner: stockTransfers.createdBy }).from(stockTransfers)
-      .where(inArray(stockTransfers.id, rows.map((r) => r.recordId)));
-    const names = await placeNames(ctx, rows.flatMap((r) => [r.version.fromId, r.version.toId]));
-    return aboutEach(rows, readableIds(made, (owner) => ctx.can('stock:read', { owner })), (v) => ({ name: `${names.get(v.fromId) ?? ''} → ${names.get(v.toId) ?? ''}`,
-      date: v.businessDate, note: v.reason }));
-  },
-  approved: async (ctx, id) => { await postTransfer(ctx, id); },
-  // A refused transfer stays a draft, for its maker to throw away or send again.
-};
-
 /** A transfer and its lines, written as drafted. */
 async function insertTransfer(ctx: Ctx, input: In<typeof createStockTransfer>, extra: { requalified?: true; condition?: 'new' | 'used' }) {
   const tx = stockTx(ctx);
@@ -165,7 +127,7 @@ async function insertTransfer(ctx: Ctx, input: In<typeof createStockTransfer>, e
   return row;
 }
 
-/** POST /stock/transfers (stock:move): posted at once, or kept and sent for approval into a franchisee's place. */
+/** POST /stock/transfers (stock:move): posted at once. */
 export async function addTransfer(ctx: Ctx, input: In<typeof createStockTransfer>): Promise<Out<typeof createStockTransfer>> {
   // ADR-006 §1's step 1 first: the company profile and period lock, then the transfer, the positions, the numbers.
   await holdPeriod(ctx, input.businessDate);
@@ -173,10 +135,7 @@ export async function addTransfer(ctx: Ctx, input: In<typeof createStockTransfer
   checkRoute(from, to);
   await checkLines(ctx, input.lines);
   const row = await insertTransfer(ctx, input, {});
-  if (to.kind === 'franchisee' && ctx.settings.get(FRANCHISEE_TRANSFER_APPROVAL)) {
-    return { id: row.id, number: null, approval: await requestApproval(ctx, transferApprovalSpec, row.id) };
-  }
-  return { id: row.id, number: await postTransfer(ctx, row.id), approval: null };
+  return { id: row.id, number: await postTransfer(ctx, row.id) };
 }
 
 /** A part issued to a job (ADR-011 §6, RAD-185): from the parts store into the service bay, posted at once under the caller's
@@ -210,18 +169,10 @@ export async function requalifyTransfer(ctx: Ctx, input: In<typeof requalifyStoc
   return { id: row.id, number: await postTransfer(ctx, row.id) };
 }
 
-/** POST /stock/transfers/:id/approval (stock:move): a waiting transfer sent again, after a refusal. */
-export async function askTransferApproval(ctx: Ctx, { id }: In<typeof requestStockTransferApproval>): Promise<Out<typeof requestStockTransferApproval>> {
-  const t = await transferOf(ctx, id, 'stock:move', true);
-  if (t.status !== 'draft') throw wrongStatus('transfer', t.status, 'sent for approval');
-  return requestApproval(ctx, transferApprovalSpec, id);
-}
-
-/** DELETE /stock/transfers/:id (stock:move): a waiting draft, with its pending request closed (withdrawPending). */
+/** DELETE /stock/transfers/:id (stock:move): a draft left from when a franchisee transfer waited for approval. */
 export async function dropTransfer(ctx: Ctx, { id }: In<typeof deleteStockTransfer>): Promise<Out<typeof deleteStockTransfer>> {
   const t = await transferOf(ctx, id, 'stock:move', true);
   if (t.status !== 'draft') throw wrongStatus('transfer', t.status, 'deleted');
-  await withdrawPending(ctx, transferApprovalSpec, id);
   await stockTx(ctx).delete(stockTransfers).where(eq(stockTransfers.id, id));
   return {};
 }
@@ -269,18 +220,15 @@ export async function listTransfersPage(ctx: Ctx, input: In<typeof listStockTran
   return { items: page.map((r) => ({ ...r, status: r.status as Status, fromName: names.get(r.fromId) ?? '', toName: names.get(r.toId) ?? '' })), next };
 }
 
-/** GET /stock/transfers/:id (stock:read): with its lines, their values once posted, and where its approval stands. */
+/** GET /stock/transfers/:id (stock:read): with its lines, their values once posted. */
 export async function getTransferById(ctx: Ctx, { id }: In<typeof getStockTransfer>): Promise<Out<typeof getStockTransfer>> {
   const t = await transferOf(ctx, id, 'stock:read');
   const lines = await stockTx(ctx).select().from(stockTransferLines).where(eq(stockTransferLines.transferId, id)).orderBy(asc(stockTransferLines.lineNo));
-  const [labels, names, pending] = [await itemLabels(ctx, lines.map((l) => l.itemId)), await placeNames(ctx, [t.fromId, t.toId]),
-    t.status === 'draft' && (await awaitingApproval(ctx, transferApprovalSpec, [id])).has(id)];
-  // A posted one shows the approval it was posted by, if any (auditor-2 on #339).
-  const approved = t.status !== 'draft' && (await approvedFor(ctx, transferApprovalSpec, [id])).has(id);
+  const [labels, names] = [await itemLabels(ctx, lines.map((l) => l.itemId)), await placeNames(ctx, [t.fromId, t.toId])];
   const batchNos = await batchNumbers(ctx, lines.flatMap((l) => batchIdsOf(picksOf<string>(l.picks).batches)));
   return { id: t.id, number: t.number, fromId: t.fromId, fromName: names.get(t.fromId) ?? '', toId: t.toId, toName: names.get(t.toId) ?? '',
     businessDate: t.businessDate, status: t.status as Status, reason: t.reason,
-    approval: approved ? 'approved' : pending ? 'pending' : 'none', requalified: t.condition as 'new' | 'used' | null,
+    requalified: t.condition as 'new' | 'used' | null,
     lines: lines.map((l) => {
       const picks = picksOf<string>(l.picks);
       return { id: l.id, lineNo: l.lineNo, itemId: l.itemId, ...skuName(labels, l.itemId), qty: quantityString().parse(l.qty), serials: picks.serials,
