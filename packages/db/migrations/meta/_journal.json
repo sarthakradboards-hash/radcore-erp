@@ -1440,6 +1440,13 @@
     {
       "idx": 205,
       "version": "7",
+      "when": 1798789221349,
+      "tag": "0207_role_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 206,
+      "version": "7",
       "when": 1798791336752,
       "tag": "0208_sales_dashboard",
       "breakpoints": true
