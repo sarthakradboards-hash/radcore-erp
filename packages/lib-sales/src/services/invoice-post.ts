@@ -9,7 +9,7 @@ import { companyForInvoice, getCompanyProfile, getPartyById, holdParty, holdPeri
 import { dec, type Decimal, type In, type Money, moneyString, type Out, roundMoney } from '@radcore/lib-common';
 import { gstRateFor, namingItem } from '@radcore/lib-gst';
 import {
-  AppError, type Ctx, defineSeries, defineSetting, nextNumber, requestApproval, today, withdrawPending, wrongStatus,
+  AppError, approvedAskedOn, type Ctx, defineSeries, defineSetting, nextNumber, principalId, requestApproval, roleOf, today, withdrawPending, wrongStatus,
 } from '@radcore/lib-platform';
 import { itemLabels, soldCondition } from '@radcore/lib-stock';
 import { and, asc, eq } from 'drizzle-orm';
@@ -31,7 +31,7 @@ export const INVOICE_SERIES = defineSeries('sales.invoice', 'INV', { digits: 5, 
 /** How many days after its earliest delivery an invoice may be dated (ADR-007 §4): 0 until CA-09 says otherwise. */
 export const INVOICE_LAG_DAYS = defineSetting('sales.invoice_lag_days', z.number().int().min(0).max(30), 0, {
   label: 'Invoice lag',
-  description: 'How many days after its earliest delivery an invoice may be dated.',
+  description: 'How many days after its earliest delivery an invoice may be dated. 0 means the same day. Ask your CA before raising it.',
   input: { kind: 'integer' },
 });
 /** At what amount an unregistered buyer must be named, with their address and state (Rule 46), and whether that's
@@ -116,7 +116,7 @@ async function workedOut(ctx: Ctx, inv: Invoice, company: Company, o: { forUpdat
   const lines = await checkedLines(ctx, inv.partyId, drafted.map((l) => ({ ...l, qty: l.qty as never, rate: l.rate as never,
     discountPercent: l.discountPercent as never })), { ...o, priceListId: inv.priceListId, on: inv.businessDate });
   // Its date against its deliveries before any rate is looked up for it (ADR-007 §4), so the date is what's refused.
-  checkInvoiceDate(inv.businessDate, lines.map((l) => l.delivery.businessDate), ctx.settings.get(INVOICE_LAG_DAYS));
+  checkInvoiceDate(inv.businessDate, lines.map((l) => l.delivery.businessDate), ctx.settings.get(INVOICE_LAG_DAYS), await isOwner(ctx));
   const party = await getPartyById(ctx, { id: inv.partyId });
   const place = placeOfSupply(company.stateCode, party.stateCode, inv.shipToStateCode);
   const figures = await priced(ctx, inv, lines, place.intraState);
@@ -145,10 +145,24 @@ export const invoiceOverride = overrideApproval({
   // It records what was approved; posting the invoice is its maker's next step.
 });
 
+const isOwner = async (ctx: Ctx) => ctx.principal.kind === 'user' && await roleOf(ctx, principalId(ctx.principal)) === 'owner';
+
+/** Only the built-in Owner posts an invoice dated before today (D-089), or asks for its approval then; one approved on a
+ * request made on its date may still post later, until the draft is edited (which clears `approved`). A job or a webhook
+ * is nobody's back-dating. */
+async function refuseBackdate(ctx: Ctx, id: string, date: string, approved: string | null): Promise<void> {
+  if (date >= today() || ctx.principal.kind !== 'user') return;
+  const asked = approved === null ? null : await approvedAskedOn(ctx, invoiceOverride, id);
+  if ((asked !== null && asked <= date) || await isOwner(ctx)) return;
+  const said = 'Only the Owner can date an invoice before today';
+  throw new AppError('backdate_owner_only', said, [{ path: ['businessDate'], code: 'backdate_owner_only', message: said }]);
+}
+
 /** POST /sales/invoices/:id/override (invoices:write): asks someone holding sales:override to approve the draft's issues. */
 export async function askInvoiceOverride(ctx: Ctx, { id }: In<typeof requestInvoiceOverride>): Promise<Out<typeof requestInvoiceOverride>> {
   const now = await invoiceOf(ctx, id, 'invoices:write', true);
   if (now.status !== 'draft') throw wrongStatus('invoice', now.status);
+  await refuseBackdate(ctx, id, now.businessDate, now.overrideVersion);
   return requestApproval(ctx, invoiceOverride, id);
 }
 
@@ -204,7 +218,8 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   if (inv.businessDate !== held) throw new AppError('version_changed', 'This invoice changed while it was being posted: post it again');
   await sameBookings(ctx, id, advances);
   checkDate(inv.businessDate, today());
-  await sellingTo(ctx, inv.partyId);
+  await refuseBackdate(ctx, id, inv.businessDate, inv.overrideVersion);
+  await sellingTo(ctx, inv.partyId, true);
   // The deliveries it bills, locked by id, and what's still to invoice on each read again under those locks.
   const w = await workedOut(ctx, inv, company, { forUpdate: true, permission: 'invoices:write' });
   // A draft with no ship-to is taxed on the billing state: refused when its orders go to different addresses (RAD-254), which migration 0197

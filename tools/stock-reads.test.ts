@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { quantityString, unitPriceString } from '@radcore/lib-common';
 import { loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { addCategory, addItem, addPlace, stockReportExports } from '@radcore/lib-stock';
+import { addCategory, addItem, addPlace, addTransfer, stockReportExports } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -153,5 +153,58 @@ describe.skipIf(!url)('the stock reads', () => {
       ['received', `Place A${at.t}`, SOURCE_TABLE], ['moved', `Place B${at.t}`, SOURCE_TABLE]]);
     const missing = await get<{ code: string }>(operations, `/stock/units/${randomUUID()}`, {});
     expect([missing.status, missing.body.code]).toEqual([404, 'not_found']);
+  });
+
+  it('lists an item’s movements newest first with a running balance, its value only for cost:read (D-034)', async () => {
+    const at = await setup();
+    type Move = { direction: string; qty: string; balance: string; value: unknown; locationName: string; number: string | null; batches: { batchNo: string | null; qty: string }[] };
+    const read = async (who: Principal, filter: object) => {
+      const first = await get<Page<Move>>(who, '/stock/movements', { filter, limit: 3 });
+      const rest = first.body.next === null ? [] : (await get<Page<Move>>(who, '/stock/movements', { filter, limit: 3, after: first.body.next })).body.items;
+      return [...first.body.items, ...rest];
+    };
+    const all = await read(staff, { itemId: at.pad });
+    // 3 and 2 came into A in one save, then 1 of P1 moved to B in another. Newest first; one save's lines have no order.
+    expect(all.map((m) => `${m.direction} ${m.qty} ${m.locationName.slice(0, 7)} ${m.number}`).toSorted()).toEqual(
+      ['in 1.000 Place B null', 'in 2.000 Place A null', 'in 3.000 Place A null', 'out 1.000 Place A null']);
+    expect([all[0]?.balance, all.slice(2).map((m) => m.direction), all[2]?.balance]).toEqual(['5.000', ['in', 'in'], '5.000']);
+    expect(all.find((m) => m.qty === '3.000')?.batches).toEqual([{ batchNo: 'P1', qty: '3.000' }]);
+    expect((await read(staff, { itemId: at.pad, locationId: at.b })).map((m) => [m.direction, m.balance])).toEqual([['in', '1.000']]);
+    expect(typeof all[0]?.value).toBe('string');
+    expect(typeof (await read(operations, { itemId: at.pad }))[0]?.value).toBe('object');
+  });
+
+  it('numbers a movement’s document only for someone who may see that document (D-034)', async () => {
+    const at = await setup();
+    const batchId = (await pool.query<{ id: string }>('select id from radcore.batches where item_id = $1 and batch_no = $2', [at.pad, 'P2'])).rows[0]?.id ?? '';
+    const mover = { ...staff, permissions: [...staff.permissions, 'stock:move'] };
+    await runInTransaction(db, WRITE, mover, randomUUID(), (ctx) => addTransfer(ctx, { fromId: at.a, toId: at.b, businessDate: DATE, reason: 'Moved',
+      lines: [{ itemId: at.pad, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] }));
+    const newest = async (who: Principal) => (await get<Page<{ number: string | null }>>(who, '/stock/movements', { filter: { itemId: at.pad }, limit: 1 })).body.items[0]?.number;
+    expect(await newest(staff)).toEqual(expect.any(String));
+    // Their own stock documents only, and this transfer is someone else's.
+    expect(await newest({ kind: 'user', userId: randomUUID(), permissions: ['stock:read'], ownScope: ['stock:read'] })).toBeNull();
+  });
+
+  it('lists the items short of their minimum, counting only what is on hand at sellable places (D-033)', async () => {
+    const t = tag();
+    await run(async (ctx) => {
+      const { id: categoryId } = await addCategory(ctx, { name: `Min ${t}` });
+      const item = async (sku: string, minQty: string | null) => (await addItem(ctx, { sku: `${sku}-${t}`, name: `${sku} ${t}`, categoryId, hsn: '8714',
+        unit: 'NOS', barcode: null, serialised: false, hasChassis: false, minQty: minQty === null ? null : q(minQty) })).id;
+      const place = async (kind: 'stores' | 'rejected') => (await addPlace(ctx, { code: `${kind}${t}`, name: `${kind} ${t}`, kind, partyId: null })).id;
+      const [shelf, rejects] = [await place('stores'), await place('rejected')];
+      const [short, enough] = [await item('SHORT', '3'), await item('ENOUGH', '1')];
+      await item('NONE', '1');
+      await item('UNWATCHED', null);
+      const lot = (itemId: string, locationId: string, qty: string) => ({ itemId, locationId, qty: q(qty), rate: r('10'), batches: [{ batchNo: 'M1', qty: q(qty) }] });
+      await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+        ins: [lot(short, shelf, '1'), lot(short, rejects, '5'), lot(enough, shelf, '1')] });
+    });
+    const read = async (after?: string) => (await get<Page<{ itemId: string; sku: string; qty: string; minQty: string }>>(operations, '/stock/below-minimum',
+      { filter: { search: t }, limit: 1, ...(after === undefined ? {} : { after }) })).body;
+    const first = await read();
+    expect([...first.items, ...(await read(first.next ?? '')).items].map((i) => [i.sku, i.qty, i.minQty]))
+      .toEqual([[`NONE-${t}`, '0.000', '1.000'], [`SHORT-${t}`, '1.000', '3.000']]);
   });
 });

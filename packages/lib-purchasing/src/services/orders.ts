@@ -17,6 +17,7 @@ import type {
   cancelPurchaseOrder, closePurchaseOrder, createPurchaseOrder, deletePurchaseOrder, getPurchaseOrder, listPurchaseOrders, placePurchaseOrder,
   updatePurchaseOrder,
 } from '../contract.ts';
+import { checkCurrency, inRupees, type LineIn } from './order-currency.ts';
 import { orderLimitOf } from './order-limits.ts';
 import { toBillOf } from './to-bill.ts';
 import { linesBilled, linesReceived, receivedOf } from './received.ts';
@@ -24,7 +25,6 @@ import { at, labelOf, needCost, pageKey, sumOf, taxOrNote } from './shared.ts';
 import { buyingFrom, supplierNames, supplierRateFor } from './suppliers.ts';
 
 type Status = 'draft' | 'placed' | 'closed' | 'cancelled';
-type LineIn = { itemId: string; qty: string; rate: string };
 type Row = typeof purchaseOrders.$inferSelect;
 type LineAmounts = Out<typeof getPurchaseOrder>['lines'][number]['amounts'];
 
@@ -95,7 +95,7 @@ async function writeLines(ctx: Ctx, orderId: string, lines: readonly LineIn[], p
   await tx.delete(purchaseOrderLines).where(eq(purchaseOrderLines.orderId, orderId));
   await tx.insert(purchaseOrderLines).values(lines.map((l, i) => {
     const p = priced?.[i];
-    return { orderId, lineNo: i + 1, itemId: l.itemId, qty: l.qty, rate: l.rate, ...(p === undefined ? {} : frozenLine(p)) };
+    return { orderId, lineNo: i + 1, itemId: l.itemId, qty: l.qty, rate: l.rate, foreignRate: l.foreignRate ?? null, ...(p === undefined ? {} : frozenLine(p)) };
   }));
 }
 
@@ -113,7 +113,8 @@ async function writeTexts(ctx: Ctx, orderId: string, texts: In<typeof createPurc
 }
 
 /** What the approver sees and approves (RAD-38): the supplier, the date and the lines, and their total with GST. */
-type Version = { supplierId: string; businessDate: string; lines: { itemId: string; qty: string; rate: string }[]; total: string | null };
+type Version = { supplierId: string; businessDate: string; lines: { itemId: string; qty: string; rate: string; foreignRate?: string | null }[];
+  total: string | null; currency?: string; fxRate?: string | null };
 
 /** The PO approval's spec (ADR-008 §5): kind purchase-order, under purchasing:approve. Approving places the PO, which
  * checks its date against the year and the period lock, so it declares lockFirst (the architect on RAD-136). */
@@ -130,12 +131,15 @@ export const orderApproval: ApprovalSpec<Version> = {
     // refuses one no longer a draft.
     if (o === undefined) return null;
     if (!ctx.can('purchasing:write', { owner: o.createdBy }) && !ctx.can('purchasing:approve', { owner: o.createdBy })) return null;
-    const lines = (await linesOf(ctx, id)).map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate }));
+    // A rupee order's version names no currency, so one already waiting keeps its hash.
+    const lines = (await linesOf(ctx, id)).map((l) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate,
+      ...(o.currency === null ? {} : { foreignRate: l.foreignRate }) }));
     // It refuses nothing: the approver's queue reads it for every request, and approving re-checks (approved()). A total
     // that can't be worked out now hashes as null, so approving answers version_changed.
     const supplier = await getPartyById(ctx, { id: o.partyId });
     const amounts = await amountsOf(ctx, supplier, o.businessDate, lines).catch(() => null);
-    return { supplierId: o.partyId, businessDate: o.businessDate, lines, total: amounts?.totals.total ?? null };
+    return { supplierId: o.partyId, businessDate: o.businessDate, lines, total: amounts?.totals.total ?? null,
+      ...(o.currency === null ? {} : { currency: o.currency, fxRate: o.fxRate }) };
   },
   async about(ctx, rows) {
     const made = await purchasingTx(ctx).select({ id: purchaseOrders.id, owner: purchaseOrders.createdBy }).from(purchaseOrders)
@@ -160,7 +164,8 @@ export const orderApproval: ApprovalSpec<Version> = {
 async function place(ctx: Ctx, o: Row, approved: boolean): Promise<string> {
   if (o.status !== 'draft') throw wrongStatus('purchase order', o.status, 'placed');
   await holdPeriod(ctx, o.businessDate);
-  const supplier = await buyingFrom(ctx, o.partyId, { goods: true });
+  const supplier = await buyingFrom(ctx, o.partyId);
+  checkCurrency(supplier, o);
   const lines = await linesOf(ctx, o.id);
   await checkLines(ctx, lines);
   const amounts = await amountsOf(ctx, supplier, o.businessDate, lines);
@@ -229,11 +234,11 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getPurchaseOrder>
   const open = await toBillOf(ctx, lines.map((l) => l.id));
   return {
     id: o.id, number: o.number, supplierId: o.partyId, supplierName: supplier.name, businessDate: o.businessDate, expectedBy: o.expectedBy,
-    status: o.status as Status, total: o.total as Money | null, awaitingApproval: waiting.has(id), notes: o.notes, amounts: header,
+    status: o.status as Status, total: o.total as Money | null, awaitingApproval: waiting.has(id), currency: o.currency, fxRate: o.fxRate, notes: o.notes, amounts: header,
     texts: await orderTexts(ctx, id),
     approvedTotal: o.approvedTotal as Money | null, closedReason: o.closeReason, rejection: o.status === 'draft' ? await rejectionOf(ctx, orderApproval, id) : null,
     // What has come in against each line: its posted receipts' received quantities, accepted and rejected (M4-02).
-    lines: lines.map((l, i) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, qty: l.qty, rate: l.rate, ...labelOf(labels.get(l.itemId)),
+    lines: lines.map((l, i) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, qty: l.qty, rate: l.rate, foreignRate: l.foreignRate, ...labelOf(labels.get(l.itemId)),
       received: (got.get(l.id) ?? dec('0')).toFixed(3),
       toReceive: dec(l.qty).minus(asked.get(l.id) ?? dec('0')).gt(0) ? dec(l.qty).minus(asked.get(l.id) ?? dec('0')).toFixed(3) : '0.000', toBill: open.get(l.id) ?? [],
       amounts: lineAmounts[i] ?? { gstRate: null, gstRateSource: null, taxable: '0.00', ...none, lineTotal: null } })),
@@ -244,11 +249,11 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getPurchaseOrder>
 export async function addOrder(ctx: Ctx, input: In<typeof createPurchaseOrder>): Promise<Out<typeof createPurchaseOrder>> {
   needCost(ctx, 'set purchase prices');
   checkDraftDate(input.businessDate);
-  await buyingFrom(ctx, input.supplierId, { goods: true });
+  checkCurrency(await buyingFrom(ctx, input.supplierId), input);
   await checkLines(ctx, input.lines);
   const row = await insertOne(purchasingTx(ctx).insert(purchaseOrders).values({ partyId: input.supplierId, businessDate: input.businessDate,
-    expectedBy: input.expectedBy, notes: input.notes }).returning({ id: purchaseOrders.id }));
-  await writeLines(ctx, row.id, input.lines, null);
+    expectedBy: input.expectedBy, notes: input.notes, currency: input.currency ?? null, fxRate: input.fxRate ?? null }).returning({ id: purchaseOrders.id }));
+  await writeLines(ctx, row.id, inRupees(input, input.lines), null);
   await writeTexts(ctx, row.id, input.texts, input.lines.length);
   return { id: row.id };
 }
@@ -261,22 +266,27 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updatePu
   checkDraftDate(input.businessDate);
   await checkLines(ctx, input.lines);
   if (o.status === 'draft') {
-    await buyingFrom(ctx, input.supplierId, { goods: true });
+    checkCurrency(await buyingFrom(ctx, input.supplierId), input);
     await purchasingTx(ctx).update(purchaseOrders).set({ partyId: input.supplierId, businessDate: input.businessDate, expectedBy: input.expectedBy,
-      notes: input.notes }).where(eq(purchaseOrders.id, id));
-    await writeLines(ctx, id, input.lines, null);
+      notes: input.notes, currency: input.currency ?? null, fxRate: input.fxRate ?? null }).where(eq(purchaseOrders.id, id));
+    await writeLines(ctx, id, inRupees(input, input.lines), null);
     await writeTexts(ctx, id, input.texts, input.lines.length);
     return {};
   }
-  // A placed PO keeps its supplier and date: its number and any approval were given for them (the auditor on #333).
-  if (input.supplierId !== o.partyId || input.businessDate !== o.businessDate) {
-    throw new AppError('fixed_once_placed', 'A placed purchase order keeps its supplier and date: close it short and raise another',
-      [{ path: [input.supplierId !== o.partyId ? 'supplierId' : 'businessDate'], code: 'fixed_once_placed', message: 'This can’t change once placed' }]);
+  // A placed PO keeps its supplier, date, currency and rate of exchange: its number and any approval were given for them
+  // (the auditor on #333), and goods already in were valued at that rate (D-001).
+  const sameRate = input.fxRate == null ? o.fxRate === null : o.fxRate !== null && dec(input.fxRate).eq(dec(o.fxRate));
+  const changed = input.supplierId !== o.partyId ? 'supplierId' : input.businessDate !== o.businessDate ? 'businessDate'
+    : (input.currency ?? null) !== o.currency ? 'currency' : sameRate ? null : 'fxRate';
+  if (changed !== null) {
+    throw new AppError('fixed_once_placed', 'A placed purchase order keeps its supplier, date, currency and rate: close it short and raise another',
+      [{ path: [changed], code: 'fixed_once_placed', message: 'This can’t change once placed' }]);
   }
   // No line below what has come in against it, nor a line receipts name removed or turned into another item (po_received).
   await checkReceived(ctx, id, input.lines);
-  const supplier = await buyingFrom(ctx, o.partyId, { goods: true });
-  const amounts = await amountsOf(ctx, supplier, o.businessDate, input.lines);
+  const supplier = await buyingFrom(ctx, o.partyId);
+  const lines = inRupees(input, input.lines);
+  const amounts = await amountsOf(ctx, supplier, o.businessDate, lines);
   const now = dec(o.total ?? '0');
   const next = dec(amounts.totals.total);
   // A raise commits spend now, so it's the editor's call: it must stay under the editor's limit or within what an approval
@@ -288,9 +298,10 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updatePu
     throw new AppError('over_approved', 'This raises the purchase order past what was approved: put the extra goods on a new purchase order',
       [{ path: ['lines'], code: 'over_approved', message: `The total would be ${amounts.totals.total}` }]);
   }
-  await purchasingTx(ctx).update(purchaseOrders).set({ expectedBy: input.expectedBy, notes: input.notes, ...frozenHeader(amounts) })
+  await purchasingTx(ctx).update(purchaseOrders).set({ expectedBy: input.expectedBy, notes: input.notes, currency: input.currency ?? null,
+    fxRate: input.fxRate ?? null, ...frozenHeader(amounts) })
     .where(eq(purchaseOrders.id, id));
-  await placedLines(ctx, id, input.lines, amounts.lines);
+  await placedLines(ctx, id, lines, amounts.lines);
   await writeTexts(ctx, id, input.texts, input.lines.length);
   return {};
 }
@@ -325,7 +336,7 @@ async function placedLines(ctx: Ctx, orderId: string, lines: readonly LineIn[], 
   const tx = purchasingTx(ctx);
   const now = await linesOf(ctx, orderId);
   for (const [i, l] of lines.entries()) {
-    const values = { itemId: l.itemId, qty: l.qty, rate: l.rate, ...(priced[i] === undefined ? {} : frozenLine(priced[i])) };
+    const values = { itemId: l.itemId, qty: l.qty, rate: l.rate, foreignRate: l.foreignRate ?? null, ...(priced[i] === undefined ? {} : frozenLine(priced[i])) };
     const at = now[i];
     if (at === undefined) await tx.insert(purchaseOrderLines).values({ orderId, lineNo: i + 1, ...values });
     else await tx.update(purchaseOrderLines).set(values).where(eq(purchaseOrderLines.id, at.id));
@@ -351,7 +362,8 @@ export async function placeOrder(ctx: Ctx, { id }: In<typeof placePurchaseOrder>
   await holdPeriod(ctx, seen.businessDate);
   const o = await orderOf(ctx, id, 'purchasing:write', true);
   if (o.status !== 'draft') throw wrongStatus('purchase order', o.status, 'placed');
-  const supplier = await buyingFrom(ctx, o.partyId, { goods: true });
+  const supplier = await buyingFrom(ctx, o.partyId);
+  checkCurrency(supplier, o);
   const lines = await linesOf(ctx, id);
   await checkLines(ctx, lines);
   const amounts = await amountsOf(ctx, supplier, o.businessDate, lines);

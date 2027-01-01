@@ -21,7 +21,7 @@ import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import accountsRoutes from '../apps/api/src/routes/accounts.ts';
 import salesRoutes from '../apps/api/src/routes/sales.ts';
@@ -32,6 +32,7 @@ import { takeBooksTurn } from './books-turn.ts';
 import { actingAs } from './invoice-fixture.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { owners } from './owner-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -51,6 +52,7 @@ class RolledBack extends Error {}
 describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
   const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  beforeAll(() => owners(su, staff));
   const db = createDatabase(pool);
   afterAll(async () => {
     await pool.end();
@@ -59,8 +61,10 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
   // The counter role's own grants, as a new counter person gets them (the architect's Q6 test).
   const counter = async (): Promise<Principal> => {
     const { rows } = await su.query<{ permission: string; scope: string }>("select permission, scope from radcore.role_grants where role = 'counter'");
-    return { kind: 'user', userId: randomUUID(), role: 'counter', permissions: rows.map((r) => r.permission),
+    const clerk: Principal = { kind: 'user', userId: randomUUID(), role: 'counter', permissions: rows.map((r) => r.permission),
       ownScope: rows.filter((r) => r.scope === 'own').map((r) => r.permission) };
+    await owners(su, clerk);
+    return clerk;
   };
   const run = <T>(fn: (ctx: Ctx) => Promise<T>, as: Principal = staff) => runInTransaction(db, WRITE, as, randomUUID(), fn);
   const failure = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e instanceof AppError ? `${e.code}${e.code === 'forbidden' ? `: ${e.message}` : ''}` : String(e)));
@@ -520,7 +524,7 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
     });
     expect(out.saved).toEqual(['31.05', '0.00', '407.00']);
     expect(out.preview).toEqual(out.saved);
-    expect(out.courier).toEqual({ name: 'Blue Dart', trackingNumber: 'BD123' });
+    expect(out.courier).toEqual({ name: 'Blue Dart', trackingNumber: 'BD123', deliveredOn: null });
   });
 
   // invoices:extend_due: judged by the server wherever a due date is taken, the save and the hold; no other route takes one.
@@ -547,6 +551,7 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
     const at = await setup({ rate: '345', gst: '18' });
     const partyId = await named('29', '100000');
     const biller: Principal = { kind: 'user', userId: randomUUID(), permissions: ['sales:read', 'invoices:write', 'invoices:cancel', 'parties:read'] };
+    await owners(su, biller);
     const out = await atCounter(at, async (ctx) => {
       const b = await bill(ctx, at, '1', [], partyId);
       const deliveryLineId = (await getDeliveryById(ctx, { id: b.delivery.id })).lines[0]?.id ?? '';

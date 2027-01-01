@@ -92,7 +92,7 @@ type PartyKind = 'customer' | 'supplier';
 const partyFilter = (kind: PartyKind) =>
   ({ ...(kind === 'customer' ? { sellsTo: true as const } : { buysFrom: true as const }), active: true as const });
 
-const blankParty = { gstin: '', pan: '', stateCode: '', composition: false, overseas: false, phone: '', email: '',
+const blankParty = { gstin: '', pan: '', stateCode: '', composition: false, overseas: false, country: '', currency: '', phone: '', email: '',
   addressLine1: '', addressLine2: '', city: '', pincode: '' };
 
 /** A sales form's customer box: by name or GSTIN, or, for someone who sees phones (parties:contact), by a full phone number.
@@ -152,7 +152,7 @@ function NewItem({ name, close, added }: { name: string; close: () => void; adde
   const add = useApiMutation(createItem, { invalidates: [listItems] });
   return (
     <FormDialog onOpenChange={close} title={t('admin.items.add')} schema={newItemSchema}
-      defaultValues={{ sku: '', name, categoryId: '', hsn: '', unit: '', barcode: '', weightKg: '', serialised: false, hasChassis: false, ...cost.defaults }}
+      defaultValues={{ sku: '', name, categoryId: '', hsn: '', unit: '', barcode: '', weightKg: '', minQty: '', serialised: false, hasChassis: false, ...cost.defaults }}
       messages={MESSAGES} cancel={t('admin.cancel')} action={t('admin.items.add')}
       onSubmit={async (v) => { const { id } = await add.submit(v); close(); later(t('admin.items.added', { sku: v.sku })); added(id, v.name); }}>
       {categoryList.error === null && unitList.error === null ? null : (

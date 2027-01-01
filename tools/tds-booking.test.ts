@@ -19,7 +19,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
 const WRITE = { readOnly: false, isolation: 'read committed' } as const;
-const staff: Principal = { kind: 'user', userId: randomUUID(), permissions: ['expenses:read', 'expenses:write', 'accounts:write', 'parties:write',
+const staff: Principal = { kind: 'user', role: 'owner', userId: randomUUID(), permissions: ['expenses:read', 'expenses:write', 'accounts:write', 'parties:write',
   'payments:write', 'journal:read'] };
 const letters = (n: number) => [...randomBytes(n)].map((b) => String.fromCharCode(65 + (b % 26))).join('');
 const digits = () => String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0');

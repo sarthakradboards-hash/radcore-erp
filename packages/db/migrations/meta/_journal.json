@@ -1545,8 +1545,57 @@
     {
       "idx": 220,
       "version": "7",
-      "when": 1798837982558,
-      "tag": "0232_sale_agent_commissions",
+      "when": 1798838463850,
+      "tag": "0223_owner_own_approval",
+      "breakpoints": true
+    },
+    {
+      "idx": 221,
+      "version": "7",
+      "when": 1798838490194,
+      "tag": "0224_manual_journals",
+      "breakpoints": true
+    },
+    {
+      "idx": 222,
+      "version": "7",
+      "when": 1798838501623,
+      "tag": "0225_delivered_on",
+      "breakpoints": true
+    },
+    {
+      "idx": 223,
+      "version": "7",
+      "when": 1798840627997,
+      "tag": "0226_import_orders",
+      "breakpoints": true
+    },
+    {
+      "idx": 224,
+      "version": "7",
+      "when": 1798841963465,
+      "tag": "0227_item_min_qty",
+      "breakpoints": true
+    },
+    {
+      "idx": 225,
+      "version": "7",
+      "when": 1798843548210,
+      "tag": "0228_unit_swaps",
+      "breakpoints": true
+    },
+    {
+      "idx": 226,
+      "version": "7",
+      "when": 1798844052905,
+      "tag": "0229_party_merge",
+      "breakpoints": true
+    },
+    {
+      "idx": 227,
+      "version": "7",
+      "when": 1798846126213,
+      "tag": "0230_sale_agent_commissions",
       "breakpoints": true
     }
   ]

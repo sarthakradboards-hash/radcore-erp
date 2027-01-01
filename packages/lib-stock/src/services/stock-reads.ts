@@ -6,7 +6,7 @@ import { dec, type In, indiaDate, LOCATION_KIND_CODES, type Out, roundMoney, rou
 import { type Ctx, cursorOf, found, pageRows } from '@radcore/lib-platform';
 import { and, asc, count, eq, inArray, isNotNull, isNull, like, lte, ne, or, sum as total, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
-import type { getStockUnit, listStockOnHand, listStockUnits, stockValuationContract } from '../contract.ts';
+import type { getStockUnit, listStockMovements, listStockOnHand, listStockUnits, stockValuationContract } from '../contract.ts';
 import { chassisKey, serialKey, unitsWrittenLike } from '../engine/units.ts';
 import { batchQuantities, netQty } from '../rules/on-hand.ts';
 import { prefix } from './on-hand.ts';
@@ -162,4 +162,36 @@ export async function getUnitById(ctx: Ctx, { id }: In<typeof getStockUnit>): Pr
   return { ...unitOut(u), events: events.map((e) => ({ id: e.id, kind: eventKindOf.parse(e.kind), businessDate: e.businessDate,
     postedAt: e.postedAt.toISOString(), locationId: e.locationId, locationName: e.locationName,
     condition: e.condition === null ? null : conditionOf.parse(e.condition), source: { table: e.sourceTable, id: e.sourceId } })) };
+}
+
+const MOVEMENT_KEY = z.object({ id: z.uuid() });
+
+/**
+ * GET /stock/movements, each row's `number` left null: the documents are other modules' too, so lib-service names them.
+ * shortcut: each page reads every movement of the item, to work the balance out; when that's slow, keep it with positions.
+ */
+export async function listMovements(ctx: Ctx, input: In<typeof listStockMovements>): Promise<Out<typeof listStockMovements>> {
+  const tx = stockTx(ctx);
+  const m = stockMovements;
+  const { itemId, locationId } = input.filter;
+  const all = await tx.select({ id: m.id, businessDate: m.businessDate, direction: m.direction, qty: m.qty, value: m.value, locationName: locations.name,
+    sourceTable: m.sourceTable, sourceId: m.sourceId, reverses: m.reversesMovementId }).from(m).innerJoin(locations, eq(locations.id, m.locationId))
+    .where(and(eq(m.itemId, itemId), locationId === undefined ? undefined : eq(m.locationId, locationId), inArray(m.direction, ['in', 'out'])))
+    .orderBy(asc(m.businessDate), asc(m.postedAt), asc(m.id));
+  let running = dec('0');
+  const history = all.map((r) => {
+    running = r.direction === 'in' ? running.plus(dec(r.qty)) : running.minus(dec(r.qty));
+    return { ...r, balance: running.toString() };
+  }).toReversed();
+  const key = cursorOf(MOVEMENT_KEY, input.after);
+  const from = key === undefined ? 0 : history.findIndex((r) => r.id === key.id) + 1;
+  const { page, next } = pageRows(history.slice(from, from + input.limit + 1), input.limit, (r) => ({ id: r.id }));
+  const lots = page.length === 0 ? [] : await tx.select({ movementId: stockMovementBatches.movementId, batchNo: batches.batchNo, qty: stockMovementBatches.qty })
+    .from(stockMovementBatches).leftJoin(batches, eq(batches.id, stockMovementBatches.batchId))
+    .where(inArray(stockMovementBatches.movementId, page.map((r) => r.id))).orderBy(asc(batches.batchNo));
+  const lotsOf = Map.groupBy(lots, (l) => l.movementId);
+  return { next, items: page.map((r) => ({ id: r.id, businessDate: r.businessDate, direction: r.direction === 'in' ? 'in' as const : 'out' as const,
+    qty: roundQty(r.qty, 3), balance: roundQty(r.balance, 3), value: roundMoney(r.value), locationName: r.locationName,
+    source: { table: r.sourceTable, id: r.sourceId }, number: null, reversal: r.reverses !== null,
+    batches: (lotsOf.get(r.id) ?? []).map((l) => ({ batchNo: l.batchNo, qty: roundQty(l.qty, 3) })) })) };
 }

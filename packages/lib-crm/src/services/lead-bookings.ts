@@ -3,24 +3,25 @@
 // due for a follow-up that day, so it doesn't sit in the pipeline unseen. Each locks the lead's row right after the
 // booking's (ADR-006 §1), and leaves a stage activity whose note names the booking.
 import { crmTx, leadActivities, leads } from '@radcore/db/crm';
-import { AppError, type Ctx } from '@radcore/lib-platform';
+import { AppError, type Ctx, today } from '@radcore/lib-platform';
 import { and, eq, inArray } from 'drizzle-orm';
 
 const noLead = () => new AppError('not_found', 'There is no such lead', [{ path: ['leadId'], code: 'unknown', message: 'Choose a lead' }]);
 
 /** A booking or quotation made from a lead the maker may read (else not_found, so no lead id can be tied to one blind).
  * The lead becomes converted and a lost reason is cleared. A booking ends its follow-ups and plan; a quotation, still to
- * be answered, keeps them (D-012). */
+ * be answered, keeps them (D-012), or makes one due today where there is none (ADR-007 §12). */
 export async function leadConverted(ctx: Ctx, leadId: string, note: string, quoted = false): Promise<void> {
   const tx = crmTx(ctx);
-  const [lead] = await tx.select({ owner: leads.owner, stage: leads.stage }).from(leads).where(eq(leads.id, leadId)).for('update');
+  const [lead] = await tx.select({ owner: leads.owner, stage: leads.stage, followUpOn: leads.followUpOn }).from(leads).where(eq(leads.id, leadId)).for('update');
   if (lead === undefined || !(ctx.can('leads:read', { owner: lead.owner ?? '' }) || (lead.owner === null && ctx.can('leads:unassigned')))) throw noLead();
-  const ends = quoted ? {} : { followUpOn: null, planId: null, planStep: null };
+  const followUp = !quoted ? { followUpOn: null, planId: null, planStep: null }
+    : lead.followUpOn === null ? { followUpOn: today(), followUpToldOn: null } : null;
   if (lead.stage === 'converted') {
-    if (!quoted) await tx.update(leads).set(ends).where(eq(leads.id, leadId));
+    if (followUp !== null) await tx.update(leads).set(followUp).where(eq(leads.id, leadId));
     return;
   }
-  await tx.update(leads).set({ stage: 'converted', lostReasonId: null, ...ends }).where(eq(leads.id, leadId));
+  await tx.update(leads).set({ stage: 'converted', lostReasonId: null, ...followUp }).where(eq(leads.id, leadId));
   await tx.insert(leadActivities).values({ leadId, kind: 'stage', stage: 'converted', note });
 }
 
@@ -40,7 +41,7 @@ export async function leadOpens(ctx: Ctx, leadId: string): Promise<void> {
   if (lead === undefined || !(ctx.can('leads:read', { owner: lead.owner ?? '' }) || (lead.owner === null && ctx.can('leads:unassigned')))) throw noLead();
 }
 
-/** A lead's quotation accepted: it is an order now, so a lead still converted is chased no more (ADR-007 §12). No
+/** A lead's quotation accepted, or its last one gone while a booking stands: nothing is left to answer, so a lead still converted is chased no more (ADR-007 §12). No
  * read check, unlike leadConverted: whoever may accept the quotation may not open its lead. */
 export async function endFollowUps(ctx: Ctx, leadId: string): Promise<void> {
   await crmTx(ctx).update(leads).set({ followUpOn: null, planId: null, planStep: null })

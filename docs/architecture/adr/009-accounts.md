@@ -321,7 +321,7 @@ paid in cash. Category "Staff welfare", blocked under 17(5)(b).
   once. The Shopify and card payouts post their own journals directly, as before, and a reversal stays under
   `journal:reverse`.
 - **Supplier payments (D-050, Sarthak, 1 Jan, RAD-278).** When a supplier's payments of one day, by every method, come to
-  more than `payments.supplier_limit` (10,000), the payment waits for the Owner (kind `supplier-payment`; the role, not a
+  more than `accounts.supplier_limit` (10,000), the payment waits for the Owner (kind `supplier-payment`; the role, not a
   key: ADR-001 §8b). The Owner's own posts at once. One that is also over the cash limit asks once, for this. Salaries,
   tax deposits and expenses aren't supplier payments.
 - **Deposits** are recorded under `payments:write`, which already moves money with the second factor.
@@ -478,7 +478,8 @@ paid in cash. Category "Staff welfare", blocked under 17(5)(b).
 
 - **The list:** the day book; account and party ledgers; receivables and payables ageing by due date, with a "not on a
   bill" column for receipts and payments not yet applied (ADR-005 §7a); the trial balance; profit and loss; the balance
-  sheet; the cash book and the bank book; stock valuation as at a date; profit by bill and by customer; the HSN summary.
+  sheet; the cash book and the bank book; stock valuation as at a date; profit by bill and by customer; the HSN summary; the purchase register;
+  the sales report by product, salesperson, channel, store and payment account (D-094).
   Each is a GET under `reports:read`, paged, with an export (`defineExport`, csv-stringify's `escape_formulas`).
 - **Added up in the database (RC-176).** No report reads a whole ledger to show a page. Totals are SQL aggregates. A
   page is a keyset page on `(business_date, posted_at, id)`, so a day's rows stand in the order they were posted

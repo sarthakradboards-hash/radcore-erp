@@ -7,17 +7,20 @@
 // party, item and place, so the shuffled order doesn't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
-import { dec, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { dateString, dec, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
-import { AppError, decideApproval, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, saveSetting, Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addDeliveryReturn, addInvoice, askOrderOverride, orderOverride, postInvoiceNow, listDeliveryReturnsPage, addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
-  dropDelivery,
+  addDelivery, changeDelivery, addDeliveryReturn, addInvoice, postInvoiceNow, listDeliveryReturnsPage,
+  addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride,
+  cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride, askOrderOverride,
+  orderOverride, cancelInvoiceNow, dropDelivery, addCreditNote, askCreditNoteApproval, askUnitSwap,
+  creditNoteApprovalSpec, getInvoiceById, unitSwapSpec,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow, salesDraftCounts,
 } from '@radcore/lib-sales';
 import { checkBooks } from '@radcore/lib-service';
-import { NEGATIVE_STOCK, addCategory, addItem, addPlace } from '@radcore/lib-stock';
+import { NEGATIVE_STOCK, postUnitEvents, addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { priceListFrom } from './price-list-fixture.ts';
@@ -29,8 +32,10 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 // A fixed past day, so no test reads the run date (RC-156); the services bound dates by the real one.
 const DATE = '2026-11-15';
 const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'deliveries:cancel', 'parties:write', 'parties:manage', 'items:write', 'locations:write',
-  'cost:read', 'gst:write', 'invoices:write'];
+  'cost:read', 'gst:write', 'invoices:write', 'invoices:cancel', 'credit_notes:write'];
 const person = (ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope });
+/** Posts invoices dated before today, which a person who isn't the Owner can't (D-089). */
+const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: [...KEYS, 'invoices:cancel'] };
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 
@@ -177,6 +182,26 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect([await counted(), page.items.map((d) => d.id), page.next]).toEqual([1, [second.id], null]);
   });
 
+  it('keeps a part-invoiced delivery to invoice, and brings it back when its invoice is cancelled', async () => {
+    const mine = person(['sales:read']);
+    const at = await setup({ stock: '2', rate: '30', ordered: '2', maker: mine });
+    const sent = await deliver(at, '2');
+    const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
+    const bill = async () => {
+      const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
+      await run((ctx) => postInvoiceNow(ctx, { id }), SYSTEM);
+      return id;
+    };
+    const waits = async () => [(await run((ctx) => salesDraftCounts(ctx), mine)).toInvoice,
+      (await run((ctx) => listToInvoicePage(ctx, { limit: 5, filter: {} }), mine)).items.map((d) => d.id)];
+    await bill();
+    expect(await waits()).toEqual([1, [sent.id]]);
+    const last = await bill();
+    expect(await waits()).toEqual([0, []]);
+    await run((ctx) => cancelInvoiceNow(ctx, { id: last, businessDate: DATE, reason: 'Billed in error' }), SYSTEM);
+    expect(await waits()).toEqual([1, [sent.id]]);
+  });
+
   // RC-111 (ADR-007 §4): a delivery is dated neither after today nor before its order.
   it('dates a delivery no earlier than its order and no later than today', async () => {
     const at = await setup({ stock: '1', rate: '30', ordered: '1' });
@@ -210,11 +235,11 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
   });
 
   // A person, made now in a transaction of its own, as the approval engine reads their account's age (RAD-38).
-  const newUser = async (permissions: string[]): Promise<Principal> => {
+  const newUser = async (permissions: string[], role = 'stores'): Promise<Principal> => {
     const { rows } = await pool.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
-      insert into radcore.users (email, display_name, role) select $1, 'Test person', 'stores' from p returning id`,
-    [`deliveries-${randomUUID()}@example.test`]);
-    return { kind: 'user', userId: rows[0]?.id ?? '', permissions, role: 'stores' };
+      insert into radcore.users (email, display_name, role) select $1, 'Test person', $2 from p returning id`,
+    [`deliveries-${randomUUID()}@example.test`, role]);
+    return { kind: 'user', userId: rows[0]?.id ?? '', permissions, role };
   };
 
   // M3-07 at 'deliver' (RC-061, ADR-007 §9): credit is checked again as the goods go, counting what was delivered and
@@ -230,10 +255,38 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const refused = await run((ctx) => postDeliveryNow(ctx, { id }), maker).then(() => null, (e: unknown) => e as AppError);
     expect([refused?.code, refused?.issues.map((i) => i.code)]).toEqual(['needs_override', ['over_limit']]);
     const request = await run((ctx) => askDeliveryOverride(ctx, { id }), maker);
+    // The page then offers no second request.
+    expect((await run((ctx) => getDeliveryById(ctx, { id }), maker)).waitingApproval).toBe(true);
     expect(await failure(run((ctx) => decideApproval(ctx, deliveryOverride, request.id, { decision: 'approve', versionHash: request.versionHash }),
       maker))).toBe('own_request');
     await run((ctx) => decideApproval(ctx, deliveryOverride, request.id, { decision: 'approve', versionHash: request.versionHash }), approver);
     expect((await run((ctx) => postDeliveryNow(ctx, { id }), maker)).number).toMatch(/^DC\//);
+  });
+
+  // ADR-007 §9: a draft edited while its request waits can't be approved as asked, so its maker asks again.
+  it('offers the override again once the waiting delivery is edited', async () => {
+    const at = await setup({ stock: '2', rate: '30', ordered: '2' });
+    await run((ctx) => setCreditTerms(ctx, { id: at.partyId, creditDays: 30, creditLimit: moneyString().parse('0'), reason: 'No credit' }));
+    const maker = await newUser(KEYS);
+    const { id } = await draft(at, '2', [], maker);
+    const waiting = async () => (await run((ctx) => getDeliveryById(ctx, { id }), maker)).waitingApproval;
+    await run((ctx) => askDeliveryOverride(ctx, { id }), maker);
+    await run((ctx) => changeDelivery(ctx, { id, orderId: at.orderId, locationId: at.placeId, businessDate: DATE, notes: null,
+      lines: [{ orderLineId: at.orderLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] }), maker);
+    expect(await waiting()).toBe(false);
+    await run((ctx) => askDeliveryOverride(ctx, { id }), maker);
+    expect(await waiting()).toBe(true);
+  });
+
+  // A draft whose item has lost its rate says why, as a draft order does.
+  it('says why a draft delivery’s GST can’t be worked out', async () => {
+    const at = await setup({ stock: '1', rate: '30', ordered: '1' });
+    const { id } = await draft(at, '1');
+    const note = async () => (await run((ctx) => getDeliveryById(ctx, { id }))).gstNote;
+    expect(await note()).toBeNull();
+    await su.query(`with p as (select set_config('app.principal', 'system:test', true))
+      update radcore.items set hsn = $2 from p where id = $1`, [at.itemId, `9998${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`]);
+    expect(await note()).toContain('No GST rate covers');
   });
 
   // The architect on RAD-114: a draft delivery thrown away closes its pending override request, superseded.
@@ -268,6 +321,78 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect((await unit())?.ownership).toBe('ours');
   });
 
+  // D-068: the customer has unit B, the sale says A. The swap brings A back and sends B out on the same line, the costs
+  // changing places; however the sale is then undone, Cost of Goods Sold and GDNI end at nothing.
+  it('puts a sold serial right once invoiced and approved, and the sale still unwinds to nothing', async () => {
+    const approver = await newUser(['stock:approve', 'credit_notes:approve']);
+    for (const undo of ['credit note', 'cancel and return'] as const) {
+      const [a, b] = [`SN-${tag()}`, `SN-${tag()}`];
+      const at = await setup({ stock: '1', rate: '30', ordered: '1', serials: [a] });
+      await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: at.itemId,
+        locationId: at.placeId, qty: q('1'), rate: unitPriceString().parse('32'), batches: [{ batchNo: 'B1', qty: q('1') }], units: [{ serialNo: b }] }] }));
+      const sent = await deliver(at, '1', [a]);
+      const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
+      const ask = (serialOut: string, serialIn: string) => run((ctx) => askUnitSwap(ctx, { id: sent.id, deliveryLineId: lineId,
+        serialOut, serialIn, reason: 'Wrong one typed' }));
+      expect(await failure(ask(a, b))).toBe('swap_not_invoiced');
+      const { id: invoiceId } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+        lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
+      await run((ctx) => postInvoiceNow(ctx, { id: invoiceId }), SYSTEM);
+      const swap = async (serialOut: string, serialIn: string, waiting?: Awaited<ReturnType<typeof ask>>) => {
+        const asked = waiting ?? await ask(serialOut, serialIn);
+        await run((ctx) => decideApproval(ctx, unitSwapSpec, asked.id, { decision: 'approve', versionHash: asked.versionHash }), approver);
+        return (await su.query<{ id: string }>('select record_id as id from radcore.approvals where id = $1', [asked.id])).rows[0]?.id ?? '';
+      };
+      // Held for someone else's order: not free to take.
+      const other = await another(at, '1');
+      const hold = (kind: 'reserved' | 'released') => run((ctx) => postUnitEvents(ctx, { sourceTable: 'bookings', sourceId: randomUUID(),
+        businessDate: today(), changes: [{ itemId: at.itemId, serialNo: b, kind, ...(kind === 'reserved' ? { promisedTo: other.orderLineId } : {}) }] }));
+      await hold('reserved');
+      expect(await failure(ask(a, b))).toBe('swap_unit_unavailable');
+      await hold('released');
+      const chassis = (on: boolean) => su.query(`with p as (select set_config('app.principal', 'system:test', true))
+        update radcore.items set has_chassis = $2 from p where id = $1`, [at.itemId, on]);
+      await chassis(true);
+      expect(await failure(ask(a, b))).toBe('chassis_required');
+      await chassis(false);
+      const waiting = await ask(a, b);
+      expect(await failure(ask(a, b))).toBe('swap_pending');
+      const first = await swap(a, b, waiting);
+      expect(await entryOf('unit_swaps', first)).toEqual(['stock 30.00 0.00', 'stock 0.00 32.00', 'cogs 2.00 0.00']);
+      expect((await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.serials).toEqual([b]);
+      expect(await failure(ask(a, b))).toBe('not_on_source');
+      // A second swap on the same line, and back again.
+      const second = await swap(b, a);
+      expect(await entryOf('unit_swaps', second)).toEqual(['stock 32.00 0.00', 'stock 0.00 30.00', 'cogs 0.00 2.00']);
+      const third = await swap(a, b);
+      const documents: [string, string][] = [['invoices', invoiceId], ['unit_swaps', first], ['unit_swaps', second], ['unit_swaps', third],
+        ['deliveries', sent.id]];
+      let refused: string | undefined;
+      if (undo === 'credit note') {
+        const rejects = (await run((ctx) => addPlace(ctx, { code: `L${tag()}`, name: `Rejects ${tag()}`, kind: 'rejected' }))).id;
+        const inv = await run((ctx) => getInvoiceById(ctx, { id: invoiceId }));
+        const { id } = await run((ctx) => addCreditNote(ctx, { invoiceId, kind: 'goods', businessDate: today(), locationId: rejects,
+          reason: 'Came back', refund: null, lines: [{ invoiceLineId: inv.lines[0]?.id ?? '', qty: q('1'),
+            batches: [{ batchId: at.batchId, qty: q('1') }], serials: [b] }] }));
+        const asked = await run((ctx) => askCreditNoteApproval(ctx, { id }));
+        await run((ctx) => decideApproval(ctx, creditNoteApprovalSpec, asked.id, { decision: 'approve', versionHash: asked.versionHash }), approver);
+        documents.push(['credit_notes', id]);
+      } else {
+        await run((ctx) => cancelInvoiceNow(ctx, { id: invoiceId, businessDate: today(), reason: 'Sale undone' }));
+        refused = await failure(run((ctx) => cancelDeliveryNow(ctx, { id: sent.id, businessDate: today(), reason: 'Sale undone' })));
+        documents.push(['delivery_returns', (await takeBack(at, sent.id, '1', [b])).id]);
+      }
+      // A swapped delivery is not cancelled: it is taken back.
+      expect(refused).toBe(undo === 'credit note' ? undefined : 'serial_swapped');
+      const lines = (await Promise.all(documents.map(([table, id]) => entryOf(table, id)))).flat();
+      for (const account of ['cogs ', 'gdni ']) {
+        expect([account, lines.filter((l) => l.startsWith(account))
+          .reduce((t, l) => t.plus(dec(l.split(' ')[1] ?? '0')).minus(dec(l.split(' ')[2] ?? '0')), dec('0')).toFixed(2)]).toEqual([account, '0.00']);
+      }
+      expect((await su.query('select 1 from radcore.units where item_id = $1 and ownership <> $2', [at.itemId, 'ours'])).rowCount).toBe(0);
+    }
+  });
+
   // D-105: GDNI gives back the line's share, whatever the returned unit itself cost, so it ends at 0 once the rest is billed.
   it('clears GDNI when units of two costs go out on one line and the cheaper comes back, before or after billing', async () => {
     for (const billedFirst of [false, true]) {
@@ -279,7 +404,7 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
       const bill = async () => {
         const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
-        await run((ctx) => postInvoiceNow(ctx, { id }));
+        await run((ctx) => postInvoiceNow(ctx, { id }), SYSTEM);
         return ['invoices', id] as const;
       };
       const back = async () => ['delivery_returns', (await takeBack(at, sent.id, '1', [cheap])).id] as const;
@@ -474,6 +599,27 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(checked.problems.filter((p) => p.itemId === at.itemId || p.locationId === at.placeId)).toEqual([]);
   });
 
+  it('marks a couriered delivery delivered on a day from its own to today, and the order dispatched until then (D-058)', async () => {
+    const at = await setup({ stock: '2', rate: '30', ordered: '1' });
+    const { id } = await draft(at, '1');
+    await expect(run((ctx) => saveDeliveryCourier(ctx, { id, courier: { name: 'DTDC', trackingNumber: null, deliveredOn: dateString().parse(DATE) } })))
+      .rejects.toMatchObject({ code: 'wrong_status' });
+    await run((ctx) => postDeliveryNow(ctx, { id }));
+    const { orderId } = await run((ctx) => getDeliveryById(ctx, { id }));
+    const inTransit = async () => (await run((ctx) => getOrderById(ctx, { id: orderId }))).inTransit;
+    const save = (deliveredOn?: string | null) => run((ctx) => saveDeliveryCourier(ctx, { id, courier: { name: 'DTDC', trackingNumber: null,
+      ...(deliveredOn === undefined ? {} : { deliveredOn: deliveredOn === null ? null : dateString().parse(deliveredOn) }) } }));
+    expect(await inTransit()).toBe(false);
+    await save();
+    expect(await inTransit()).toBe(true);
+    await expect(save('2026-11-14')).rejects.toMatchObject({ code: 'date_before_source' });
+    await expect(save('2099-01-01')).rejects.toMatchObject({ code: 'date_in_future' });
+    await save(DATE);
+    // A later save without the date keeps it.
+    await save();
+    expect([await inTransit(), (await run((ctx) => getDeliveryById(ctx, { id }))).courier?.deliveredOn]).toEqual([false, DATE]);
+  });
+
   // RAD-244 (ADR-005 §7b): the courier sits beside the delivery, so a posted one takes it with its own row unchanged.
   it('adds, changes and removes courier details after posting, each in the audit, the challan as before', async () => {
     const at = await setup({ stock: '2', rate: '30', ordered: '1' });
@@ -484,8 +630,8 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const read = async () => [(await run((ctx) => getDeliveryById(ctx, { id }))).courier,
       (await run((ctx) => listDeliveriesPage(ctx, { limit: 50, filter: { partyId: at.partyId } }))).items[0]?.courier];
     const before = [await row(), await challan()];
-    const first = { name: 'Blue Dart', trackingNumber: null };
-    const second = { name: 'DTDC', trackingNumber: 'X123' };
+    const first = { name: 'Blue Dart', trackingNumber: null, deliveredOn: null };
+    const second = { name: 'DTDC', trackingNumber: 'X123', deliveredOn: null };
     await save(first);
     expect(await read()).toEqual([first, first]);
     await save(second);
@@ -525,7 +671,8 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       }
     });
     const approver = await newUser(['sales:override']);
-    const maker = await newUser(KEYS);
+    // The Owner, who alone posts an invoice dated in the past (D-089).
+    const maker = await newUser(KEYS, 'owner');
     const approve = async (id: string) => {
       const request = await run((ctx) => askDeliveryOverride(ctx, { id }), maker);
       await run((ctx) => decideApproval(ctx, deliveryOverride, request.id, { decision: 'approve', versionHash: request.versionHash }), approver);
@@ -534,9 +681,10 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(await failure(run((ctx) => postDeliveryNow(ctx, { id }), maker))).toBe('needs_override');
     await approve(id);
     // Approved for that unit: the same draft with the dearer one asks again.
-    await run((ctx) => dropDelivery(ctx, { id }), maker);
-    const swapped = await draft(at, '1', [dearer], maker);
-    expect(await failure(run((ctx) => postDeliveryNow(ctx, { id: swapped.id }), maker))).toBe('needs_override');
+    await run((ctx) => changeDelivery(ctx, { id, orderId: at.orderId, locationId: at.placeId, businessDate: DATE, notes: null,
+      lines: [{ orderLineId: at.orderLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [dearer] }] }), maker);
+    const swapped = { id };
+    expect(await failure(run((ctx) => postDeliveryNow(ctx, { id }), maker))).toBe('needs_override');
     await approve(swapped.id);
     await run((ctx) => postDeliveryNow(ctx, { id: swapped.id }), maker);
     // On the invoice a changed price under the delivered unit's cost asks again; the unchanged one isn't judged again.

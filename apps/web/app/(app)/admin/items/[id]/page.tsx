@@ -19,6 +19,7 @@ import { askAgain, ConfirmDialog, MESSAGES } from '../../shared.tsx';
 import { asPrice, asWritten } from '../../decimal.ts';
 import { costField } from '../cost-field.ts';
 import { editItemSchema, ItemFields } from '../item-fields.tsx';
+import { History } from './history.tsx';
 import { Pictures } from './pictures.tsx';
 import { useState } from 'react';
 
@@ -58,13 +59,15 @@ export default function ItemPage() {
             <dt>{t('admin.items.barcode')}</dt><dd>{item.barcode ?? t('admin.items.none')}</dd>
             <dt>{t('admin.items.weightKg')}</dt><dd>{item.weightKg === null ? t('admin.items.none') : asWritten(item.weightKg)}</dd>
             <dt>{t('admin.items.purchasePrice')}</dt><dd><Pii value={item.purchasePrice === null ? t('admin.items.none') : isMasked(item.purchasePrice) ? item.purchasePrice : asPrice(item.purchasePrice)} /></dd>
+            <dt>{t('admin.items.minQty')}</dt><dd>{item.minQty === null ? t('admin.items.none') : asWritten(item.minQty)}</dd>
             <dt>{t('admin.items.tracking')}</dt>
             <dd>{t(item.hasChassis ? 'admin.items.tracking.chassis' : item.serialised ? 'admin.items.tracking.serial' : 'admin.items.tracking.none')}</dd>
             <dt>{t('admin.locations.col.status')}</dt><dd>{t(item.active ? 'admin.locations.active' : 'admin.locations.inactive')}</dd>
           </dl>
         )}
         tabsLabel={t('admin.items.facts')}
-        tabs={[{ key: 'pictures', label: t('admin.items.pictures'), content: <Pictures item={item} mayWrite={mayWrite} changed={() => void q.refetch()} /> }]} />
+        tabs={[{ key: 'pictures', label: t('admin.items.pictures'), content: <Pictures item={item} mayWrite={mayWrite} changed={() => void q.refetch()} /> },
+          ...(!item.serialised && permissions.includes('stock:read') ? [{ key: 'history', label: t('admin.items.history'), content: <History itemId={item.id} /> }] : [])]} />
 
       {editing ? (
         <FormDialog onOpenChange={setEditing} title={t('admin.items.edit')} schema={editItemSchema} messages={MESSAGES}
@@ -72,7 +75,7 @@ export default function ItemPage() {
           // sends, so the type the schema reads (a string) never sees it (cost-field.ts).
           defaultValues={{
             name: item.name, categoryId: item.categoryId, hsn: item.hsn, unit: item.unit, barcode: item.barcode ?? '', weightKg: item.weightKg === null ? '' : asWritten(item.weightKg),
-            serialised: item.serialised, hasChassis: item.hasChassis, ...cost.defaults,
+            serialised: item.serialised, hasChassis: item.hasChassis, minQty: item.minQty === null ? '' : asWritten(item.minQty), ...cost.defaults,
           } as unknown as z.input<typeof editItemSchema>}
           cancel={t('admin.cancel')} action={t('admin.items.save')}
           onSubmit={async (v) => { await save.submit({ id: item.id, ...v }); setEditing(false); later(t('admin.items.saved')); }}>

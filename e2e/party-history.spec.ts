@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { indiaDate } from '@radcore/lib-common';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { inMore } from './more.ts';
 import { apiSignIn, seedOwnScope, seedPerson, seedRole, stateFor } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
@@ -183,7 +184,7 @@ test('an order with two couriers keeps each fact beside its heading, long names 
   const long = `Courier-${'x'.repeat(120)}`;
   await page.route(/\/api\/sales\/deliveries\?/, async (route) => {
     const body = (await (await route.fetch()).json()) as { items: unknown[] };
-    body.items = [['D-1', 'Blue Dart'], ['D-2', long]].map(([number, name]) => ({ id: number, number, status: 'posted', courier: { name, trackingNumber: null } }));
+    body.items = [['D-1', 'Blue Dart'], ['D-2', long]].map(([number, name]) => ({ id: number, number, status: 'posted', courier: { name, trackingNumber: null, deliveredOn: null } }));
     await route.fulfill({ json: body });
   });
   const list = await page.request.get(`/api/sales/orders?input=${enc({ filter: { partyId }, limit: 20 })}`);
@@ -203,4 +204,32 @@ test('an order with two couriers keeps each fact beside its heading, long names 
     expect(astray, `at ${width}`).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `sideways at ${width}`).toBeLessThanOrEqual(0);
   }
+});
+
+// D-073: two records of one customer. A merged one is switched off, points at the one kept, and that one shows its history.
+test('merges one record into another, shows it under Also, and undoes it', async ({ page }) => {
+  const add = (name: string) => send<{ id: string }>(page.request, '/parties', { name, kinds: ['customer'], gstin: null, pan: null, composition: false,
+    stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
+  const [kept, twice] = [`Merge kept ${R}`, `Merge twice ${R}`];
+  const { id: keptId } = await add(kept);
+  const { id: twiceId } = await add(twice);
+  await page.goto(`/admin/parties/${twiceId}`);
+  await inMore(page, 'Merge into another record');
+  const dialog = page.getByRole('dialog', { name: `Merge ${twice} into another record?` });
+  await expect(dialog).toContainText(`Orders, leads or jobs still open on ${twice} finish on it.`);
+  await dialog.getByRole('combobox', { name: 'Record to keep' }).fill(kept);
+  await page.getByRole('option', { name: kept }).click();
+  await dialog.getByRole('textbox', { name: 'Reason' }).fill('Entered twice');
+  await expectAccessible(page);
+  await dialog.getByRole('button', { name: 'Merge', exact: true }).click();
+  await expect(main(page).getByRole('link', { name: kept })).toBeVisible();
+  await main(page).getByRole('link', { name: kept }).click();
+  await expect(page).toHaveURL(new RegExp(keptId));
+  await expect(main(page).getByRole('heading', { name: `Also: ${twice}` })).toBeVisible();
+  await page.goto(`/admin/parties/${twiceId}`);
+  await inMore(page, 'Undo merge');
+  const undo = page.getByRole('dialog', { name: `Undo the merge of ${twice}?` });
+  await undo.getByRole('textbox', { name: 'Reason' }).fill('Two people after all');
+  await undo.getByRole('button', { name: 'Undo merge' }).click();
+  await expect(main(page).getByText('Merged into')).toHaveCount(0);
 });

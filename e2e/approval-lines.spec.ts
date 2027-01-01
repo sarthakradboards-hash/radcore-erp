@@ -74,11 +74,15 @@ test('an override shows its lines and reasons at 320 px, and only what the appro
   const failed = await review(page);
   await expect(failed.panel.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 15_000 });
   await expect(failed.panel).not.toContainText('can’t see this document');
+  // Lines not on screen are not approved (RAD-278); Reject stays.
+  await expect(failed.panel.getByRole('button', { name: 'Reject' })).toBeVisible();
+  await expect(failed.panel.getByRole('button', { name: 'Approve', exact: true })).toHaveCount(0);
   await page.unroute('**/api/sales/orders/*');
   await failed.panel.getByRole('button', { name: 'Try again' }).click();
 
   const line = failed.lines.getByRole('row').filter({ hasText: `Lines part ${R}` });
   await expect(line).toContainText('100.00');
+  await expect(failed.panel.getByRole('button', { name: 'Approve', exact: true })).toBeVisible();
   await expect(line).toContainText('priced below the item’s cost');
   await expect(failed.panel).not.toContainText('777');
   await expect(failed.panel).not.toContainText('List price');

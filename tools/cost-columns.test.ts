@@ -11,7 +11,7 @@ const url = process.env['TEST_DATABASE_URL'];
 /** Audited numeric columns that aren't costs, each with why. */
 const NOT_COSTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   commissions: { value: 'the sale’s value before GST (agents:read)' },
-  items: { weight_kg: 'one unit’s weight in kilograms, not money' },
+  items: { weight_kg: 'one unit’s weight in kilograms, not money', min_qty: 'the quantity below which an item is short' },
   estimate_lines: { rate: 'a price quoted to the customer (estimates:read)' },
   discount_limits: { max_percent: 'a role’s discount limit, a percentage (prices:read)' },
   gst_rates: { rate: 'a tax rate' },
@@ -40,6 +40,7 @@ const NOT_COSTS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   // A purchase order's (RAD-136): its quantities and tax rates. Its rates, values, tax and totals are costs since RAD-232
   // (COST_COLUMNS).
   purchase_order_lines: { qty: 'a quantity', gst_rate: 'a tax rate' },
+  purchase_orders: { fx_rate: 'a rate of exchange, the market’s and not our price' },
   purchase_order_limits: { max_total: 'a role’s PO limit (purchasing:read)' },
   // A goods receipt's (RAD-137): quantities; the PO rates its goods came in at and their values are costs (COST_COLUMNS).
   goods_receipt_lines: { received: 'a quantity', accepted: 'a quantity', rejected: 'a quantity' },

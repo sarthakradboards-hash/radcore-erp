@@ -24,22 +24,23 @@ import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { Balance } from '../../quick-bill/balance.tsx';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
-import { SALES_MESSAGES } from '../../shared.tsx';
+import { AmountsNote, SALES_MESSAGES } from '../../shared.tsx';
 import { deliverySteps } from '../../status.ts';
 import { CreateInvoice } from '../../orders/create-invoice.tsx';
 import { CourierSection } from '../courier.tsx';
+import { SwapSerial } from './swap-serial.tsx';
 import { DELIVERY_CANCEL_MESSAGES, DELIVERY_MESSAGES, DocumentLines, PlaceName } from '../shared.tsx';
 import { PrintButtons } from '../../print-buttons.tsx';
 import { ShipFact } from '../../ship-to.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelDelivery.input.shape.reason });
-type Dialogs = 'post' | 'cancel' | 'delete' | null;
+type Dialogs = 'post' | 'cancel' | 'delete' | 'swap' | null;
 
 export default function DeliveryPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { permissions } = useMe();
+  const { permissions, user } = useMe();
   const mayWrite = permissions.includes('deliveries:write');
   const mayCancel = permissions.includes('deliveries:cancel');
   const q = useApiQuery(getDelivery, { id });
@@ -65,6 +66,9 @@ export default function DeliveryPage() {
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const taken = returns.items;
+  // A serial is corrected only once the sale is invoiced; before that the delivery is cancelled and made again.
+  const maySwap = mayWrite && delivery.status === 'posted' && billed.items.some((i) => i.status === 'posted')
+    && delivery.lines.some((l) => l.serials.length > 0);
 
   return (
     <>
@@ -81,12 +85,14 @@ export default function DeliveryPage() {
             {order.data === undefined || delivery.status !== 'posted' ? null
               : <CreateInvoice partyId={delivery.partyId} texts={order.data.texts} deliveryIds={[id]}
                   note={!delivery.invoiceSameDay ? undefined : delivery.businessDate === indiaDate(new Date()) ? t('sales.delivery.invoiceToday')
-                    : t('sales.delivery.invoiceDated', { date: formatDate(delivery.businessDate) })} />}
+                    : t(user.owner === true ? 'sales.delivery.invoiceDated' : 'sales.delivery.invoiceDated.ask', { date: formatDate(delivery.businessDate) })} />}
+            {order.error === null || order.data !== undefined || delivery.status !== 'posted' ? null : <p role="alert" className="kit-form-alert">{t('sales.delivery.noOrder')}</p>}
           </>
         )}
         more={[
           mayWrite && delivery.status === 'draft' ? { label: t('sales.delete'), onSelect: open('delete') } : null,
           mayWrite && delivery.status === 'posted' ? { label: t('sales.delivery.return'), href: `/sales/delivery-returns/new?deliveryId=${id}` } : null,
+          maySwap ? { label: t('sales.swap.title'), onSelect: open('swap') } : null,
           mayCancel && delivery.status === 'posted' ? { label: t('sales.delivery.cancel'), onSelect: open('cancel') } : null,
         ].filter((x) => x !== null)}
         badge={t(`sales.delivery.status.${delivery.status}` as MessageKey)}
@@ -108,7 +114,8 @@ export default function DeliveryPage() {
           </>
         )}
         title={delivery.number === null ? t('sales.delivery.title.draft') : t('sales.delivery.title', { number: delivery.number })}
-        fields={(
+        fields={(<>
+          {delivery.gstNote === null ? null : <AmountsNote text={delivery.gstNote} />}
           <dl className="admin-facts" aria-label={t('sales.facts')}>
             <dt>{t('sales.party')}</dt><dd>{delivery.partyName}</dd>
             <dt>{t('sales.date')}</dt><dd>{formatDate(delivery.businessDate)}</dd>
@@ -117,7 +124,7 @@ export default function DeliveryPage() {
             <dt>{t('sales.notes')}</dt><dd>{delivery.notes ?? t('sales.noNotes')}</dd>
             {delivery.approvedBy === null ? null : <><dt>{t('sales.approvedBy')}</dt><dd><Link href={`/sales/orders/${delivery.approvedBy.id}`}>{delivery.approvedBy.number}</Link></dd></>}
           </dl>
-        )}
+        </>)}
         tabsLabel={t('sales.lines')}
         tabs={[{ key: 'lines', label: t('sales.lines'), content: (
           <>
@@ -126,7 +133,9 @@ export default function DeliveryPage() {
           </>
         ) }]} />
 
-      <OverrideConfirm open={dialog === 'post'} onOpenChange={shut} title={t('sales.delivery.post.title')} body={t('sales.delivery.post.body')}
+      <SwapSerial id={id} lines={delivery.lines} open={dialog === 'swap'} onOpenChange={shut} />
+
+      <OverrideConfirm waiting={delivery.waitingApproval} open={dialog === 'post'} onOpenChange={shut} title={t('sales.delivery.post.title')} body={t('sales.delivery.post.body')}
         action={t('sales.delivery.post')} messages={DELIVERY_MESSAGES} note={<Balance partyId={delivery.partyId} />} overrideBody={t('sales.delivery.override.body')} overrideAction={t('sales.delivery.override')}
         onConfirm={async () => t('sales.delivery.posted', { number: (await post.submit({ id })).number })}
         onAskOverride={async () => { await override.submit({ id }); return t('sales.delivery.overridden'); }} />

@@ -12,7 +12,9 @@ export { channelStockStatusNow, markStockDirty, SHOPIFY_LOCATION, SHOPIFY_PLACES
 export { SHOPIFY_ADMIN_TOKEN, shopifyPushJob, SHOPIFY_PUSH, type ShopifyPushDeps } from './services/channel-stock.ts';
 export { revaluesOf } from './services/revalues.ts';
 export { dearestCost, receivedUnits, revaluedUnits, shared } from './engine/unit-cost.ts';
-export { getUnitById, listPositions, listUnitsPage, stockValuation } from './services/stock-reads.ts';
+export { getUnitById, listMovements, listPositions, listUnitsPage, stockValuation } from './services/stock-reads.ts';
+export { stockDocumentNumbers } from './services/document-numbers.ts';
+export { listShortItems, shortItemCount } from './services/below-minimum.ts';
 export { stockReportExports } from './services/report-exports.ts';
 export { checkSheetItems, writeSheetItems, type SheetItem } from './services/item-import.ts';
 export {

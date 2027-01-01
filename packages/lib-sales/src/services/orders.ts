@@ -7,7 +7,7 @@ import { vOrderProgress } from '@radcore/db/views';
 import { getPartyById, holdParty, holdPeriod, listFilterOf, shipAddressText } from '@radcore/lib-accounts';
 import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
 import {
-  AppError, awaitingApproval, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
+  AppError, awaitingApproval, awaitingAsIs, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
   today, withdrawPending, refuseStale,
   checkedTexts, resolvedTexts,
 } from '@radcore/lib-platform';
@@ -132,7 +132,7 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
   const [delivered, invoiced] = [await netDelivered(ctx, ids), await invoicedOf(ctx, ids)];
   // Where its override stands (auditor-3 on #278): a request waiting, one approved for it (confirming checks it still
   // fits), or neither. A change clears an approved one.
-  const pending = (await awaitingApproval(ctx, orderOverride, [id])).has(id);
+  const pending = await awaitingAsIs(ctx, orderOverride, id);
   const override = pending ? 'pending' as const : row.overrideVersion !== null ? 'approved' as const : 'none' as const;
   const { source, ship, updatedAt, agentId, ...rest } = row;
   const [read] = await withProgress(ctx, [rest]);
@@ -168,7 +168,8 @@ async function addOrderFor(ctx: Ctx, input: In<typeof createOrder>, counter?: { 
   const job = counter?.job;
   checkDate(input.businessDate, today());
   if (counter === undefined) await refuseCounterCustomer(ctx, input.partyId);
-  await sellingTo(ctx, input.partyId);
+  // A job's bill finishes the job (D-073).
+  await sellingTo(ctx, input.partyId, job !== undefined);
   const agentId = await agentFor(ctx, input.agentId, null);
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
   const texts = checkedTexts(input.texts, lines.length);
@@ -232,7 +233,7 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOr
   // A draft or posted delivery fixes the order's lines: close the order short instead. A cancelled one doesn't.
   if (await hasDeliveries(ctx, id)) throw new AppError('order_delivered', 'This order has deliveries, so its lines are fixed');
   if (input.partyId !== now.partyId) await refuseCounterCustomer(ctx, input.partyId);
-  await sellingTo(ctx, input.partyId);
+  await sellingTo(ctx, input.partyId, input.partyId === now.partyId);
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
   const texts = await resolvedTexts(input.texts, () => orderTexts(ctx, id), lines.length);
   const tx = salesTx(ctx);
@@ -300,7 +301,7 @@ async function confirmFor(ctx: Ctx, id: string, picks?: HeldPicks): Promise<Out<
   mayMove('order', now.status, 'confirmed');
   await refuseWhileHeld(ctx, id, 'confirm');
   checkDate(now.businessDate, today(), fromQuote(now));
-  await sellingTo(ctx, now.partyId);
+  await sellingTo(ctx, now.partyId, true);
   // ADR-006 §1's step 3: the party, after the order, so two sales to it take turns at the credit check (ADR-007 §9).
   await holdParty(ctx, now.partyId);
   // The checks run on the amounts it then stores: its credit check judges the total it's confirmed at.

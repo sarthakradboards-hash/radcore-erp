@@ -58,7 +58,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'parties:write', module: 'Parties', label: 'Add and change parties' },
   { key: 'parties:contact', module: 'Parties', label: 'See customers’, dealers’ and franchisees’ contact details', allOnly: true, unmasks: true },
   { key: 'suppliers:contact', module: 'Parties', label: 'See suppliers’ contact details', allOnly: true, unmasks: true },
-  { key: 'parties:manage', module: 'Parties', label: 'Set a party’s credit days and credit limit', secondFactor: true },
+  { key: 'parties:manage', module: 'Parties', label: 'Set a party’s credit days and credit limit, and merge two records of one customer', secondFactor: true },
   { key: 'accounts:write', module: 'Journal', label: 'Change the chart of accounts: codes, and switching accounts off and on' },
   // The accounts a payment may name, for a screen's picker (RAD-116, the architect): no balance, so no second factor.
   { key: 'money_accounts:read', module: 'Payments', label: 'See the cash and bank accounts a payment may use', allOnly: true },
@@ -83,6 +83,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
     records: ['@radcore/db/accounts#partyManagers'] },
   { key: 'journal:read', module: 'Journal', label: 'See the chart of accounts and the journal' },
   { key: 'journal:post', module: 'Journal', label: 'Post a manual journal', secondFactor: true },
+  { key: 'journal:approve', module: 'Journal', label: 'Approve a manual journal', secondFactor: true },
   { key: 'journal:reverse', module: 'Journal', label: 'Reverse a journal entry', secondFactor: true },
   // The period lock and year close (M5-09, ADR-009 §6, §9): company rows, not owned records, so all-only. The lock moves
   // either way alone (D-104); reopening a year needs a second person's books:unlock (D-06). Both have the second factor.

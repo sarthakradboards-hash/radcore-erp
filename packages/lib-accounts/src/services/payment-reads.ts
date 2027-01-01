@@ -2,13 +2,13 @@
 // and one with what it's applied to. Under payments:read, an all-only key, as receipts:print: payments isn't a scoped
 // table, so a role sees every one or none.
 import { accounts, accountsTx, after, onDates, parties, paymentAllocations, payments } from '@radcore/db/accounts';
-import { dec, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
-import { awaitingApproval, cursorOf, DATED_PAGE_KEY, found, isoMoment, pageRows, type Ctx } from '@radcore/lib-platform';
-import { and, asc, count, desc, eq, inArray, sum as sumOf } from 'drizzle-orm';
+import { dec, roundMoney, sum, type Decimal, type In, type Out } from '@radcore/lib-common';
+import { cursorOf, DATED_PAGE_KEY, found, isoMoment, pageRows, type Ctx } from '@radcore/lib-platform';
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, lte, or, sum as sumOf } from 'drizzle-orm';
 import type { getPaymentContract, getReceiptTotals, listPaymentsContract } from '../contract.ts';
 import { paymentUsed } from './allocations.ts';
 import { listFilterOf } from './list-filter.ts';
-import { cashLimitSpec } from './payments.ts';
+import { waitingOf } from './payments.ts';
 
 type Row = Out<typeof listPaymentsContract>['items'][number];
 
@@ -56,7 +56,7 @@ export async function listPaymentsPage(ctx: Ctx, input: In<typeof listPaymentsCo
   )).orderBy(desc(payments.businessDate), desc(payments.createdAt), desc(payments.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (r) => ({ date: r.businessDate, at: r.recordedAt, id: r.id }));
   const left = await leftOf(ctx, page.filter((r) => r.status === 'posted' && r.kind !== 'refund'));
-  const waiting = await awaitingApproval(ctx, cashLimitSpec, page.filter((r) => r.status === 'draft').map((r) => r.id));
+  const waiting = await waitingOf(ctx, page.filter((r) => r.status === 'draft').map((r) => r.id));
   return { items: page.map((r) => ({ ...shown(r), left: left.get(r.id) ?? null, awaitingApproval: waiting.has(r.id) })), next };
 }
 
@@ -72,7 +72,7 @@ export async function getPaymentById(ctx: Ctx, { id }: In<typeof getPaymentContr
   const reversed = new Set(applied.flatMap((a) => (a.reversesId === null ? [] : [a.reversesId])));
   const live = applied.filter((a) => a.direction === 'apply' && !reversed.has(a.id));
   const used = await paymentUsed(ctx, id);
-  const waiting = await awaitingApproval(ctx, cashLimitSpec, row.status === 'draft' ? [id] : []);
+  const waiting = await waitingOf(ctx, row.status === 'draft' ? [id] : []);
   return {
     ...shown(row), awaitingApproval: waiting.has(id), narration: row.narration, cancelReason: row.cancelReason,
     allocations: live.map((a) => ({ id: a.id, documentTable: a.documentTable, documentId: a.documentId, amount: roundMoney(a.amount),
@@ -94,4 +94,20 @@ export async function receiptTotals(ctx: Ctx, { dates }: In<typeof getReceiptTot
     return { month, count: own.reduce((n, r) => n + r.n, 0), total: roundMoney(sum(own.map((r) => r.total ?? '0'))) };
   });
   return { months, count: months.reduce((n, m) => n + m.count, 0), total: roundMoney(sum(months.map((m) => m.total))) };
+}
+
+/** What customers paid from `from` to `to`, by the money account it went into, less TDS: posted receipts less the refunds
+ * of receipts and of credit notes (the sales report by payment, D-094). */
+export async function moneyReceivedByAccount(ctx: Ctx, from: string, to: string): Promise<{ accountId: string; amount: string }[]> {
+  const rows = await accountsTx(ctx).select({ accountId: payments.accountId, kind: payments.kind, amount: sumOf(payments.amount),
+    tds: sumOf(payments.tds) }).from(payments)
+    .where(and(eq(payments.status, 'posted'), gte(payments.businessDate, from), lte(payments.businessDate, to), or(eq(payments.kind, 'receipt'),
+      and(eq(payments.kind, 'refund'), or(isNotNull(payments.refundOfId), eq(payments.creditTable, 'credit_notes'))))))
+    .groupBy(payments.accountId, payments.kind);
+  const net = new Map<string, Decimal>();
+  for (const r of rows) {
+    const moved = dec(r.amount ?? '0').minus(dec(r.tds ?? '0'));
+    net.set(r.accountId, (net.get(r.accountId) ?? dec('0')).plus(r.kind === 'receipt' ? moved : moved.times('-1')));
+  }
+  return [...net].map(([accountId, amount]) => ({ accountId, amount: roundMoney(amount) }));
 }

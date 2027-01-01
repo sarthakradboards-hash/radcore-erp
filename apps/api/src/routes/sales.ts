@@ -1,10 +1,10 @@
 // lib-sales's routes (ADR-001 §6).
-import { defineApproval, defineImport, defineRoute } from '@radcore/lib-platform';
+import { defineApproval, defineExport, defineImport, defineRoute } from '@radcore/lib-platform';
 import {
   addList, askApproval, changeList, getChanges, getList, getVersion, listLimits, listListsPage, listRatesPage, priceListApproval,
   priceOf, putRates, listAgentsByName, agentNames, commissionsOfMonth, saveAgentRate, vyaparItems, setLimit, setTax, startDraft, getPartyList, salePrice, setPartyList, acceptQuoteNow, addOrder, addQuote, cancelOrderNow, changeOrder, changeQuote,
   closeOrderNow, closeQuoteNow, confirmOrderNow, dropOrder, dropQuote, getOrderById, getQuoteById, listOrdersPage, listQuotesPage,
-  sendQuoteNow, emailQuoteNow, b2cLimit, quoteFromLead, askOrderOverride, orderOverride, addDelivery, askDeliveryOverride, changeDelivery, deliveryOverride, dropDelivery,
+  sendQuoteNow, emailQuoteNow, b2cLimit, quoteFromLead, askOrderOverride, orderOverride, addDelivery, askDeliveryOverride, askUnitSwap, unitSwapSpec, changeDelivery, deliveryOverride, dropDelivery,
   getDeliveryById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, saveDeliveryCourier, addDeliveryReturn, changeDeliveryReturn, dropDeliveryReturn,
   getDeliveryReturnById, listDeliveryReturnsPage, postDeliveryReturnNow, addInvoice, askInvoiceOverride, changeInvoice, dropInvoice,
   getInvoiceById, invoiceOverride, listInvoicesPage, postInvoiceNow, salesDashboard,
@@ -13,14 +13,14 @@ import {
   cancelDeliveryNow, cancelDeliveryReturnNow,
   deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts,
   addAdvance, addBooking, cancelBookingNow, getBookingById, listBookingsPage, refundBookingNow,
-  closeOnlineOrderRefundNow, closeHeldPayoutNow, listHeldPayoutsNow, importSettlementsNow, settlementImportById, settlementImportsPage, undoSettlementImportNow, listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, listTestRidesPage, recordRide, saveChecklist, scheduleRide, quickBill, holdBillNow, completeBillNow, previewBill, heldBillsPage,
+  closeOnlineOrderRefundNow, closeHeldPayoutNow, listHeldPayoutsNow, salesBy, salesExports, importSettlementsNow, settlementImportById, settlementImportsPage, undoSettlementImportNow, listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, listTestRidesPage, recordRide, saveChecklist, scheduleRide, quickBill, holdBillNow, completeBillNow, previewBill, heldBillsPage,
 } from '@radcore/lib-sales';
 import {
-  closeOnlineOrderRefund, closeHeldPayout, listHeldPayouts, getSettlementImport, importSettlements, listSettlementImports, undoSettlementImport, listOnlineOrders, rejectOnlineOrder, releaseOnlineOrder, createPriceList, getPrice, getPriceList, getPriceListChanges, getPriceListVersion, listDiscountLimits, listPriceListRates, listPriceLists, priceListApproval as
+  closeOnlineOrderRefund, closeHeldPayout, listHeldPayouts, salesByContract, getSettlementImport, importSettlements, listSettlementImports, undoSettlementImport, listOnlineOrders, rejectOnlineOrder, releaseOnlineOrder, createPriceList, getPrice, getPriceList, getPriceListChanges, getPriceListVersion, listDiscountLimits, listPriceListRates, listPriceLists, priceListApproval as
   priceListApprovalContracts, putPriceListRates, requestPriceListApproval, setDiscountLimit, setPriceListTax, startPriceListDraft,
   updatePriceList, acceptQuote, cancelOrder, closeOrder, closeQuote, confirmOrder, createOrder, createQuote, deleteOrder, deleteQuote,
   emailQuote, getB2cLimit, getOrder, getQuote, listOrders, listQuotes, quoteLead, sendQuote, updateOrder, updateQuote, orderOverrideApproval, requestOrderOverride,
-  createDelivery, createDeliveryReturn, deleteDelivery, deleteDeliveryReturn, deliveryOverrideApproval, getDelivery, getDeliveryReturn,
+  createDelivery, createDeliveryReturn, deleteDelivery, deleteDeliveryReturn, deliveryOverrideApproval, requestUnitSwap, unitSwapApproval, getDelivery, getDeliveryReturn,
   listDeliveries, listDeliveryReturns, listToInvoice, postDelivery, postDeliveryReturn, requestDeliveryOverride, setDeliveryCourier, updateDelivery,
   getSalesDashboard, updateDeliveryReturn, createInvoice, deleteInvoice, getInvoice, invoiceOverrideApproval, listInvoices, postInvoice,
   requestInvoiceOverride, updateInvoice,
@@ -91,6 +91,8 @@ export default [
   defineRoute(postDelivery, postDeliveryNow),
   defineRoute(requestDeliveryOverride, askDeliveryOverride),
   ...defineApproval(deliveryOverrideApproval, deliveryOverride),
+  defineRoute(requestUnitSwap, askUnitSwap),
+  ...defineApproval(unitSwapApproval, unitSwapSpec),
   defineRoute(listDeliveryReturns, listDeliveryReturnsPage),
   defineRoute(getDeliveryReturn, getDeliveryReturnById),
   defineRoute(createDeliveryReturn, addDeliveryReturn),
@@ -154,4 +156,7 @@ export default [
   defineRoute(undoSettlementImport, undoSettlementImportNow),
   // Moving from Vyapar (RAD-162): step 2, the items, after the parties.
   ...defineImport(vyaparItems),
+  // The sales report (D-094) and its download.
+  defineRoute(salesByContract, salesBy),
+  ...defineExport(salesExports),
 ];

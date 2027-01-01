@@ -13,8 +13,9 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import { addCreditNote, addInvoice, postInvoiceNow } from '@radcore/lib-sales';
 import { addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { postedDelivery } from './delivered-fixture.ts';
+import { owners } from './owner-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -35,6 +36,7 @@ it('takes a supply kind that agrees with the rate: taxable above 0%, nil, exempt
 describe.skipIf(!url || !superUrl)('what GSTR-1 reads', { timeout: 60_000 }, () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
   const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  beforeAll(() => owners(su, staff));
   const db = createDatabase(pool);
   afterAll(async () => {
     await pool.end();

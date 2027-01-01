@@ -22,6 +22,7 @@ export { shopifyPayoutJob, takeShopifyPayout } from './services/shopify-payouts.
 export { closeHeldPayoutNow, importSettlementsNow, listHeldPayoutsNow, markSettlementUnreadable, readSettlementFile, settlementImportById, settlementImportJob, settlementImportsPage, undoSettlementImportNow, storeSettlements } from './services/settlement-imports.ts';
 export { shopifyRefundJob, takeShopifyRefund } from './services/shopify-refunds.ts';
 export { findSalesDocuments } from './services/find.ts';
+export { salesStockNumbers } from './services/document-numbers.ts';
 export { unitBuyer } from './services/unit-buyer.ts';
 export { deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts } from './services/document-counts.ts';
 export {
@@ -31,8 +32,10 @@ export {
 export { commissionsOfMonth } from './services/commission.ts';
 export { agentNames, listAgentsByName, saveAgentRate } from './services/agents.ts';
 export { deliveryOverride } from './services/delivery-checks.ts';
+export { askUnitSwap, unitSwapSpec } from './services/unit-swaps.ts';
 export { addInvoice, changeInvoice, getInvoiceById, listInvoicesPage } from './services/invoices.ts';
 export { salesDashboard } from './services/sales-dashboard.ts';
+export { salesBy, salesExports } from './services/sales-report.ts';
 export { amendInvoiceNow } from './services/invoice-amendments.ts';
 export { cancelInvoiceNow } from './services/invoice-cancel.ts';
 export { cancelEInvoiceNow, recordEInvoiceNow } from './services/e-invoice.ts';

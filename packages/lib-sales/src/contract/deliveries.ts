@@ -35,8 +35,9 @@ const deliveryLineIn = z.object({ orderLineId: idString(), qty: quantityString()
 /** Where the goods are (RAD-244): not part of the posted document, so it's changed until the delivery is cancelled. */
 const courier = z.object({ name: z.string().trim().min(1, 'Name the courier').max(80),
   trackingNumber: z.string().trim().min(1).max(60).nullable() }).nullable();
+const deliveredOn = dateString().nullable();
 const delivery = z.object({
-  courier,
+  courier: courier.unwrap().extend({ deliveredOn }).nullable(),
   id: idString(), number: z.string().nullable(), orderId: idString(), partyId: idString(), partyName: z.string(),
   locationId: idString(), businessDate: dateString(), status, notes: z.string().nullable(),
   // Each line's quantity still to invoice, posted lines' only, worked out on read (auditor-3 on #285).
@@ -59,14 +60,18 @@ export const getDelivery = sessionContract('GET', '/sales/deliveries/:id', 'sale
   input: z.object({ id: idString() }),
   output: piiRecord('deliveries', delivery.extend({ approvedBy: z.object({ id: idString(), number: z.string() }).nullable(), shipTo: shipToOut,
     // True while an invoice must be dated the day the goods left (the lag setting is 0).
-    invoiceSameDay: z.boolean() }),
+    invoiceSameDay: z.boolean(), waitingApproval: z.boolean(),
+    // Why a draft's GST can't be worked out, as a draft order's `amounts.note` says it.
+    gstNote: z.string().nullable() }),
     { seenWith: 'parties:contact' }),
 });
 /** A courier's details as a save gives them. */
 export const courierIn = courier.unwrap();
 /** Sets, corrects or (with null) removes a delivery's courier details, draft or posted (RAD-244). */
 export const setDeliveryCourier = sessionContract('PUT', '/sales/deliveries/:id/courier', 'deliveries:write', {
-  input: z.object({ id: idString(), courier }), output: z.object({}), errors: ['wrong_status'],
+  // `deliveredOn` (D-058) left out keeps what's there.
+  input: z.object({ id: idString(), courier: courier.unwrap().extend({ deliveredOn: deliveredOn.optional() }).nullable() }), output: z.object({}),
+  errors: ['wrong_status', 'date_in_future', 'date_before_source'],
 });
 /** A new draft delivery against a confirmed order's lines. */
 export const createDelivery = sessionContract('POST', '/sales/deliveries', 'deliveries:write', {
@@ -90,7 +95,7 @@ export const requestDeliveryOverride = sessionContract('POST', '/sales/deliverie
   input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }), errors: ['wrong_status', 'no_gst_rate'],
 });
 /** The delivery overrides' approval routes (RAD-38). */
-export const deliveryOverrideApproval = approvalContracts('sales-delivery-override', 'sales:override');
+export const deliveryOverrideApproval = approvalContracts('sales-delivery-override', 'sales:override', ['no_gst_rate', 'company_profile_incomplete']);
 
 /** The posted deliveries not yet fully invoiced, oldest first (ADR-007 §4): what's waiting for its invoice. */
 export const listToInvoice = sessionContract('GET', '/sales/deliveries/to-invoice', 'sales:read', {
@@ -157,7 +162,7 @@ const cancelIn = z.object({ id: idString(), businessDate: dateString(), reason: 
 /** Cancels a posted delivery while nothing on it is invoiced or taken back: its goods come back at the values they went out
  * at, its units with them, and an order it closed opens again. */
 export const cancelDelivery = sessionContract('POST', '/sales/deliveries/:id/cancel', 'deliveries:cancel', {
-  input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS, 'delivery_in_use', 'fitted_parts'],
+  input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS, 'delivery_in_use', 'fitted_parts', 'serial_swapped'],
 });
 /** Cancels a posted delivery return: its goods go back out to the customer at the values they came back at (RC-207). */
 export const cancelDeliveryReturn = sessionContract('POST', '/sales/delivery-returns/:id/cancel', 'deliveries:cancel', {

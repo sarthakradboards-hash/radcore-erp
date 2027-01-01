@@ -5,7 +5,7 @@
 import { accountsTx, after, escapeLike, parties, searchWords } from '@radcore/db/accounts';
 import { normaliseEmail, normalisePhone, sightOf, type In, type Out } from '@radcore/lib-common';
 import { AppError, cursorOf, found, insertOne, pageRows, type Ctx } from '@radcore/lib-platform';
-import { and, asc, eq, ilike, inArray, isNull, ne, not, or } from 'drizzle-orm';
+import { and, asc, eq, ilike, inArray, isNotNull, isNull, ne, not, or } from 'drizzle-orm';
 import { z } from 'zod';
 import { BUYS_FROM_KINDS, CONTACT_KEYS, PARTY_KINDS, partyTaxIssues, SELLS_TO_KINDS, type createParty, type getParty, type findParties, type setPartyCredit, type updateParty } from '../contract.ts';
 import { companyForInvoice } from './company.ts';
@@ -14,7 +14,8 @@ import { setPartyManager } from './party-managers.ts';
 const columns = {
   id: parties.id, name: parties.name, customer: parties.customer, dealer: parties.dealer, franchisee: parties.franchisee,
   supplier: parties.supplier, gstin: parties.gstin, pan: parties.pan,
-  composition: parties.composition, overseas: parties.overseas, stateCode: parties.stateCode, phone: parties.phone, email: parties.email,
+  composition: parties.composition, overseas: parties.overseas, stateCode: parties.stateCode, country: parties.country, currency: parties.currency,
+  phone: parties.phone, email: parties.email,
   addressLine1: parties.addressLine1, addressLine2: parties.addressLine2, city: parties.city, pincode: parties.pincode,
   shipAddressLine1: parties.shipAddressLine1, shipAddressLine2: parties.shipAddressLine2, shipCity: parties.shipCity,
   shipPincode: parties.shipPincode, shipStateCode: parties.shipStateCode,
@@ -30,7 +31,7 @@ const flags = (kinds: readonly Kind[] | undefined): Partial<KindFlags> =>
   (kinds === undefined ? {} : Object.fromEntries(PARTY_KINDS.map((k) => [k, kinds.includes(k)])));
 /** A party's own fields, picked by name from what was sent: never the input spread whole, so a caller that skips the
  * contract can't set credit terms or anything else through create or change (the auditor on #180). */
-const OWN = ['name', 'gstin', 'pan', 'composition', 'overseas', 'stateCode', 'phone', 'email', 'addressLine1', 'addressLine2', 'city', 'pincode',
+const OWN = ['name', 'gstin', 'pan', 'composition', 'overseas', 'stateCode', 'country', 'currency', 'phone', 'email', 'addressLine1', 'addressLine2', 'city', 'pincode',
   'shipAddressLine1', 'shipAddressLine2', 'shipCity', 'shipPincode', 'shipStateCode'] as const;
 type Own = Pick<In<typeof createParty>, (typeof OWN)[number]>;
 const own = (p: { [K in keyof Own]?: Own[K] | undefined }): Partial<Own> =>
@@ -107,26 +108,36 @@ export async function getPartyById(ctx: Ctx, { id }: In<typeof getParty>): Promi
 
 /** A seeded party (the Counter customer) is code's, kept as seeded: never switched off, re-stated or given credit by hand
  * (auditor-2 on #304, RAD-115). Its state follows the company's (setCompanyProfile). */
-const systemParty = () => new AppError('system_party', 'This party is kept by RadCore itself and can’t be changed here');
+export const systemParty = () => new AppError('system_party', 'This party is kept by RadCore itself and can’t be changed here');
 
 /** The party with this phone, as parties' phones are normalised, other than a system party; or null (RAD-115: the
  * counter offers it rather than make another). */
 export async function partyWithPhone(ctx: Ctx, phone: string): Promise<string | null> {
-  const p = normalisePhone(phone);
-  if (p === null || p === undefined) return null;
-  // A switched-on one: a party switched off doesn't stand in a new one's way (backend on #318).
-  const [row] = await accountsTx(ctx).select({ id: parties.id }).from(parties)
-    .where(and(eq(parties.phone, p), isNull(parties.systemKey), eq(parties.active, true))).limit(1);
-  return row?.id ?? null;
+  return (await partiesWithPhone(ctx, phone))[0]?.id ?? null;
 }
 
 /** Every switched-on party with exactly this phone, other than a system party, by name: the workshop desk's lookup
- * (ADR-011 §4, the architect on RAD-180), since phones aren't unique. */
+ * (ADR-011 §4, the architect on RAD-180), since phones aren't unique. A merged record's number answers the party kept,
+ * once (D-073). A party switched off doesn't stand in a new one's way (backend on #318). */
 export async function partiesWithPhone(ctx: Ctx, phone: string): Promise<{ id: string; name: string }[]> {
   const p = normalisePhone(phone);
   if (p === null || p === undefined) return [];
-  return accountsTx(ctx).select({ id: parties.id, name: parties.name }).from(parties)
-    .where(and(eq(parties.phone, p), isNull(parties.systemKey), eq(parties.active, true))).orderBy(asc(parties.name), asc(parties.id));
+  const tx = accountsTx(ctx);
+  const hits = await tx.select({ id: parties.id, into: parties.mergedInto }).from(parties)
+    .where(and(eq(parties.phone, p), or(eq(parties.active, true), isNotNull(parties.mergedInto))));
+  if (hits.length === 0) return [];
+  return tx.select({ id: parties.id, name: parties.name }).from(parties)
+    .where(and(inArray(parties.id, hits.map((h) => h.into ?? h.id)), isNull(parties.systemKey), eq(parties.active, true)))
+    .orderBy(asc(parties.name), asc(parties.id));
+}
+
+/** The customer a party record stands for, and every record of theirs (D-073): for what is judged per person. */
+export async function samePerson(ctx: Ctx, partyId: string): Promise<{ person: string; ids: string[] }> {
+  const tx = accountsTx(ctx);
+  const [row] = await tx.select({ into: parties.mergedInto }).from(parties).where(eq(parties.id, partyId)).limit(1);
+  const person = row?.into ?? partyId;
+  const others = await tx.select({ id: parties.id }).from(parties).where(eq(parties.mergedInto, person));
+  return { person, ids: [person, ...others.map((o) => o.id)] };
 }
 
 /** The party holding this GSTIN, switched off or not (a GSTIN names one party), or null (RAD-229). */
@@ -193,10 +204,15 @@ export async function changeParty(ctx: Ctx, { id, ...change }: In<typeof updateP
   const now = await found(tx.select({ gstin: parties.gstin, pan: parties.pan, stateCode: parties.stateCode, composition: parties.composition,
     overseas: parties.overseas, customer: parties.customer, dealer: parties.dealer, franchisee: parties.franchisee, supplier: parties.supplier,
     shipAddressLine1: parties.shipAddressLine1, shipAddressLine2: parties.shipAddressLine2, shipCity: parties.shipCity,
-    shipPincode: parties.shipPincode, shipStateCode: parties.shipStateCode,
-    systemKey: parties.systemKey }).from(parties).where(eq(parties.id, id)).limit(1).for(change.gstin === undefined ? 'no key update' : 'update'),
+    shipPincode: parties.shipPincode, shipStateCode: parties.shipStateCode, country: parties.country, currency: parties.currency,
+    systemKey: parties.systemKey, mergedInto: parties.mergedInto }).from(parties).where(eq(parties.id, id)).limit(1).for(change.gstin === undefined ? 'no key update' : 'update'),
     'There is no such party');
   if (now.systemKey !== null) throw systemParty();
+  if (change.active === true && now.mergedInto !== null) {
+    throw new AppError('merged_party', 'This record is merged into another: undo the merge to switch it on');
+  }
+  // Unticking overseas takes its country and currency with it.
+  if (change.overseas === false) Object.assign(change, { country: null, currency: null });
   // A change of types never opens contacts to the person making it (D-110): the row is locked, so its types hold.
   if (change.kinds !== undefined) {
     // Decided by the person's keys alone: ctx.shows also says no to a request with no Sec-Fetch-Site, which would let the save through.
@@ -210,6 +226,7 @@ export async function changeParty(ctx: Ctx, { id, ...change }: In<typeof updateP
   const issues = partyTaxIssues({ gstin: change.gstin === undefined ? now.gstin : change.gstin, pan: change.pan === undefined ? now.pan : change.pan,
     stateCode: change.stateCode ?? now.stateCode, composition: change.composition ?? now.composition, overseas: change.overseas ?? now.overseas,
     kinds: change.kinds ?? answer(now).kinds,
+    country: change.country === undefined ? now.country : change.country, currency: change.currency === undefined ? now.currency : change.currency,
     // The shipping address as it will be: a field left out stays as it is.
     ...Object.fromEntries((['shipAddressLine1', 'shipAddressLine2', 'shipCity', 'shipPincode', 'shipStateCode'] as const)
       .map((k) => [k, change[k] === undefined ? now[k] : change[k]])) });

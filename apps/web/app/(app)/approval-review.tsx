@@ -18,7 +18,7 @@ import { ConfirmDialog } from './admin/shared.tsx';
 type Approval = ReturnType<typeof approvalContracts<string>>;
 type Request = z.output<Approval['getApproval']['output']>;
 type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: Request['requestedBy'] };
-type Prefix = 'hr.payApprovals' | 'stock.approvals' | 'purchases.approvals' | 'books.unlocks' | 'books.expense.approvals' | 'books.pay.approvals';
+type Prefix = 'hr.payApprovals' | 'stock.approvals' | 'purchases.approvals' | 'books.unlocks' | 'books.expense.approvals' | 'books.pay.approvals' | 'books.jv.approvals';
 
 /** Decides a request, for every kind's review. When someone else got there first, the request and its queue are read again,
  *  so it leaves its list without a reload (RAD-272); the refusal still reaches the dialog. */
@@ -77,7 +77,7 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
     setTimeout(() => { if (document.activeElement === document.body) heading.current?.focus(); }, 50);
   };
   const a = q.data;
-  const may = a !== undefined && !a.changed && hideActions !== true && (mayApprove?.(a) ?? true);
+  const may = a !== undefined && !a.changed && a.blocked === null && hideActions !== true && (mayApprove?.(a) ?? true);
   useFocusWhenGone(may, heading, focus === true);
   if (q.error !== null) return <FailedNote error={q.error} retry={q.refetch} />;
   if (a === undefined) return <p>{t('loading')}</p>;
@@ -89,6 +89,7 @@ export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages
       </H>
       {link === undefined ? null : <p>{link(a.recordId)}</p>}
       {a.changed ? <p role="alert" className="kit-form-alert">{t(`${p}.changed`)}</p> : null}
+      {a.blocked === null ? null : <p role="alert" className="kit-form-alert">{a.blocked}</p>}
       {children?.(a)}
       {a.status !== 'pending' ? <p>{t(`${p}.status.${a.status}`)}</p> : hideActions === true ? null : (
         <div className="kit-actions">

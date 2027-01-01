@@ -12,10 +12,11 @@ import { recordEInvoice } from '@radcore/lib-sales/contract';
 import { addPlace } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import printRoutes from '../apps/api/src/routes/print.ts';
 import { postedDelivery } from './delivered-fixture.ts';
+import { owners } from './owner-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -34,6 +35,7 @@ const config = () => loadConfig(testSettings(), 'api');
 describe.skipIf(!url || !superUrl)('sales printouts', () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
   const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  beforeAll(() => owners(su, staff));
   const db = createDatabase(pool);
   const printing = createPrintPool({ size: 1 });
   afterAll(async () => {
