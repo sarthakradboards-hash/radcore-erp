@@ -37,4 +37,5 @@ export const agents = {
   'books.agents.earned.col.value': 'Scooters’ value before GST',
   'books.agents.earned.col.amount': 'Earned',
   'books.agents.earned.due': 'Earned when the invoice posts. It’s due to the agent only once the customer has paid, so this is not a list to pay from.',
+  'books.agents.err.version_changed': 'Nothing was saved: this supplier is already an agent, or their terms changed since this page was loaded. Reload the page and use Change.',
 } as const;
