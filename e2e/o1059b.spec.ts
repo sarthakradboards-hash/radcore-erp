@@ -1,7 +1,7 @@
 // Test round only (#1059, D-065): goods made by a job worker, their serials spelled other ways; and one receipt again. Made-up data.
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { btn, call, main, sql, today } from './o3.ts';
-import { batchId, behind, ids, item, receive, seed, STORE, u } from './o250.ts';
+import { batchId, behind, CHASSIS, sell, ids, item, receive, seed, STORE, u } from './o250.ts';
 import { stateFor } from './people.ts';
 test.use({ storageState: stateFor('admin'), actionTimeout: 15_000, expectedStatuses: [409, 422] });
 test.describe.configure({ timeout: 150_000 });
@@ -19,4 +19,12 @@ test('1059 job work receipt: a made unit spelled another way', async ({ page, br
   const twice = await press(['KN-77', 'KN77']); say('KN-77 and KN77 together', twice); expect(twice.status).toBe(422); const same = await press(['JW-1234']); say('JW-1234 as it is held', same); expect(same.status).toBe(422); expect(same.said.join(' ')).toContain('JW-1234 is already in stock');
   await expectAccessible(page); expect((await sql('select serial_no from radcore.units where item_id = $1', [made])).map((r) => r['serial_no'])).toEqual(['JW-1234']);
   const fine = await press(['JW-1235', 'KN-78']); say('two new serials', fine); expect(fine.status).toBe(200); await expect(page).toHaveURL(/job-work\/receipts\/[0-9a-f-]{36}$/); expect((await sql('select serial_no from radcore.units where item_id = $1 order by 1', [made])).map((r) => r['serial_no'])).toEqual(['JW-1234', 'JW-1235', 'KN-78']);
+});
+test('1059 an adjustment: a unit found that was sold, or is in stock, is refused by name', async ({ page, browser, baseURL }) => {
+  const sold = `S${CHASSIS[0]}`, here = `S${CHASSIS[1]}`, name = `OB scooter ${u}`; await behind(browser, baseURL!, async (r) => { await sell(r, item('scooter').id, ids.store, await batchId(item('scooter').id, 'B1'), '1', [sold]); });
+  await page.goto('/stock/adjustments/new'); const pick = async (box: RegExp, what: string) => { const c = page.getByRole('combobox', { name: box }); await c.fill(what); await page.getByRole('option', { name: what }).first().click(); };
+  await pick(/^Place$/, STORE); await page.getByLabel('Reason').fill('E2E: found behind a shelf'); await pick(/^Item/, name); await page.getByRole('radio', { name: 'In: found' }).check(); await page.getByLabel('Quantity', { exact: true }).fill('1'); await page.getByLabel('Condition of a found unit').selectOption('new');
+  const box = page.getByLabel('Serials'), before = await sql('select count(*)::int as n from radcore.stock_adjustments');
+  for (const [what, typed, code] of [['sold', `${sold}, ${CHASSIS[0]}`, 'serial_sold'], ['in stock', `${here}, ${CHASSIS[1]}`, 'serial_elsewhere']] as const) { await box.fill(typed); const [res] = await Promise.all([page.waitForResponse((x) => x.request().method() === 'POST' && /stock\/adjustments$/.test(new URL(x.url()).pathname)), btn(page, 'Save the adjustment').click()]); const body = await res.text(); await expect(main(page).locator('.kit-form-alert, .kit-field-error').first()).toBeVisible(); say(`found, ${what}`, { status: res.status(), body: body.slice(0, 400), said: await main(page).locator('.kit-form-alert, .kit-field-error').allInnerTexts(), onBox: await box.getAttribute('aria-invalid'), kept: await box.inputValue() }); expect(res.status()).toBe(422); expect(body).toContain(code); }
+  await expectAccessible(page); expect(await sql('select count(*)::int as n from radcore.stock_adjustments')).toEqual(before);
 });
