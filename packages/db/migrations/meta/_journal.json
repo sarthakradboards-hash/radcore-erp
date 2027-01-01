@@ -1541,6 +1541,13 @@
       "when": 1798834743402,
       "tag": "0222_franchise_warranty",
       "breakpoints": true
+    },
+    {
+      "idx": 220,
+      "version": "7",
+      "when": 1798838463850,
+      "tag": "0223_owner_own_approval",
+      "breakpoints": true
     }
   ]
 }
