@@ -73,6 +73,7 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
 - **An employee's own weekly off** (D-090, Sarthak, 1 Jan, RAD-278): `employee_weekly_offs` (employee, from day,
   weekday or none). The latest row on or before a day decides it, else `hr.weekly_off`. The register, leave and
   payroll ask one function. A change dated in a closed month is refused (`month_closed`).
+  From a day on, `company` goes back to the company's setting, following later changes to it; null stays no weekly off.
 - **Late marks:** after `hr.late_after_minutes` (15); each `hr.lates_per_half_day` (3) costs a half day.
 - **No change to a day in an approved or paid month** (`month_closed`).
 
