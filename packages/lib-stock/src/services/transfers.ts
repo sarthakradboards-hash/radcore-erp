@@ -6,7 +6,7 @@ import { locations, stockTransferLines, stockTransfers, stockTx, unitEvents } fr
 import { holdPeriod } from '@radcore/lib-accounts';
 import { type In, type Out, type Quantity, quantityString, roundMoney, type UnitCondition } from '@radcore/lib-common';
 import {
-  AppError, type Ctx, defineSeries, insertOne, listScope, nextNumber, rowOf, wrongStatus } from '@radcore/lib-platform';
+  AppError, type Ctx, defineSeries, insertOne, listScope, nextNumber, rowOf, withdrawPending, wrongStatus } from '@radcore/lib-platform';
 import { and, asc, eq, inArray, or } from 'drizzle-orm';
 import type {
   cancelStockTransfer, createStockTransfer, deleteStockTransfer, getStockTransfer, listStockTransfers, requalifyStockTransfer,
@@ -173,6 +173,8 @@ export async function requalifyTransfer(ctx: Ctx, input: In<typeof requalifyStoc
 export async function dropTransfer(ctx: Ctx, { id }: In<typeof deleteStockTransfer>): Promise<Out<typeof deleteStockTransfer>> {
   const t = await transferOf(ctx, id, 'stock:move', true);
   if (t.status !== 'draft') throw wrongStatus('transfer', t.status, 'deleted');
+  // Its request, from before transfers stopped asking: closed, as no page is left to answer it.
+  await withdrawPending(ctx, { kind: 'stock-transfer' }, id);
   await stockTx(ctx).delete(stockTransfers).where(eq(stockTransfers.id, id));
   return {};
 }
