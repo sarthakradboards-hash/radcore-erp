@@ -21,6 +21,7 @@ export const find = {
   'find.n.jobsOpen': 'jobs open',
   'find.n.tasksOpen': 'tasks for you',
   'find.n.tasksOverdue': 'tasks overdue',
+  'find.n.belowMinimum': 'items below minimum',
   'find.table.filter': 'Filter these rows',
   'find.table.noMatch': 'No rows shown so far match. Show more loads more.',
   'find.search.failed': 'The search did not work. Try again.',

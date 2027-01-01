@@ -193,7 +193,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     const batchOf = async (itemId: string) => (await su.query<{ id: string }>('select id from radcore.batches where item_id = $1 order by batch_no',
       [itemId])).rows[0]?.id ?? '';
     const b1 = await batchOf(base.plain);
-    add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId', 'GET /to-pay/:id'],
+    add(['GET /parties/:id', 'GET /parties/:id/merged', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId', 'GET /to-pay/:id'],
       base.customer, base.supplier);
     add(['GET /items/:id'], base.plain, base.serial);
     // A ready picture on the plain item, so its reads make a view link through the app's file store (#508).
@@ -456,6 +456,16 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       add(['GET /approvals/sales-order-override/:id'], asked.order.id);
       add(['GET /approvals/sales-delivery-override/:id'], asked.delivery.id);
       add(['GET /approvals/sales-invoice-override/:id'], invoice.id);
+
+      // A serial correction, waiting (D-068): written as rows, as only the version and the queue read it here.
+      const { rows: [swap] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.unit_swaps (delivery_line_id, invoice_id, serial_out, serial_in, reason)
+        select l.delivery_line_id, l.invoice_id, 'SWEEP-A', 'SWEEP-B', 'Sweep' from p, radcore.invoice_lines l
+        where l.delivery_line_id = $1 limit 1 returning id`, [d.deliveryLineId]);
+      const { rows: [swapAsked] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.approvals (kind, record_id, version_digest, requested_by) select 'unit-swap', $1, repeat('0', 64), 'system:test'
+        from p returning id`, [swap?.id]);
+      add(['GET /approvals/unit-swap/:id'], swapAsked?.id);
     });
 
     // A cash payment past the day's limit (10,000.00 by default) waits for approval.
@@ -750,7 +760,8 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         const res = await fetch(`http://127.0.0.1:${server.port}${sent}`,
           { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } });
         if (res.status >= 500) broken.push(`GET ${path} as ${as.kind}: ${res.status}`);
-        return res.status === 200 ? ((await res.json()) as { items: { about: About }[] }).items.map((i) => i.about) : [];
+        // A request whose GST can't be worked out says why instead of what it's about (another file may hold one).
+        return res.status === 200 ? ((await res.json()) as { items: { about: About; blocked: string | null }[] }).items.filter((i) => i.blocked === null).map((i) => i.about) : [];
       };
       const without = (p: Principal & { kind: 'user' }, keys: readonly string[]) => ({ ...p, permissions: p.permissions.filter((k) => !keys.includes(k)) });
       const full = who.kind === 'user' ? { ...who, permissions: [...who.permissions, 'pay:read'] } : undefined;
@@ -765,10 +776,11 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         'cash-limit': ['name', 'date', 'amount'], 'supplier-payment': ['name', 'date', 'amount'], 'stock-count': ['name', 'date'],
         'stock-adjustment': ['name', 'date'], 'price-list': ['name'], 'period-unlock': ['date'], 'gst-filing-undo': ['date'],
         'opening-balances': ['date'], 'salary-change': ['name', 'date', 'amount'], 'bank-change': ['name', 'date'], 'manual-journal': ['date', 'amount', 'note'],
+        'unit-swap': ['ref', 'note'],
       };
       // Their own-scope key can be held over one's own records only; the rest are all-or-nothing.
       const SCOPED = ['sales-order-override', 'sales-delivery-override', 'sales-invoice-override', 'credit-note', 'purchase-order',
-        'purchase-bill', 'expense-cash', 'stock-count', 'stock-adjustment'];
+        'purchase-bill', 'expense-cash', 'stock-count', 'stock-adjustment', 'unit-swap'];
       const wrong: string[] = [];
       for (const path of lists) {
         const kind = path.slice('/approvals/'.length);

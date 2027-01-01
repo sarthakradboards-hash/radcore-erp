@@ -27,13 +27,15 @@ export const approvalContracts = <K extends string>(kind: K, perm: `${string}:${
   const hash = () => z.string().regex(/^[0-9a-f]{64}$/, 'Not a version');
   return Object.freeze({
     listPending: sessionContract('GET', `/approvals/${kind}`, perm, { input: listInput(z.object({})),
-      output: listOf(z.object({ id: idString(), recordId: idString(), requestedBy: principalOut, requestedAt: momentString(), about: approvalAbout.nullable() })),
+      output: listOf(z.object({ id: idString(), recordId: idString(), requestedBy: principalOut, requestedAt: momentString(), about: approvalAbout.nullable(),
+        // Why what's asked can't be worked out now: it can then only be rejected.
+        blocked: z.string().nullable() })),
     }),
     countPending: sessionContract('GET', `/approval-counts/${kind}`, perm, { input: z.object({}),
       output: z.object({ pending: z.number().int().nonnegative() }),
     }),
     getApproval: sessionContract('GET', `/approvals/${kind}/:id`, perm, { input: z.object({ id: idString() }), errors: viewErrors,
-      output: request.extend({ version: z.json(), versionHash: hash(), currentHash: hash(), changed: z.boolean() }),
+      output: request.extend({ version: z.json(), versionHash: hash(), currentHash: hash(), changed: z.boolean(), blocked: z.string().nullable() }),
     }),
     decide: sessionContract('POST', `/approvals/${kind}/:id/decision`, perm, {
       input: z.object({ id: idString(), decision: z.enum(['approve', 'reject']), versionHash: hash().optional(),

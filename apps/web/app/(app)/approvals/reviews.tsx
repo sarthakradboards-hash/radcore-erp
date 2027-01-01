@@ -17,7 +17,7 @@ import { KINDS as SALES, Review as SalesReview } from '../sales/approvals/review
 import { KINDS as STOCK, Review as StockReview } from '../stock/approvals/review.tsx';
 import type { Row } from './about.tsx';
 
-const [order, delivery, invoice, credit] = SALES;
+const [order, delivery, invoice, credit, swap] = SALES;
 const [count, adjustment] = STOCK;
 
 const REVIEWS: Partial<Record<string, (request: Row) => ReactNode>> = {
@@ -25,6 +25,7 @@ const REVIEWS: Partial<Record<string, (request: Row) => ReactNode>> = {
   overrideDelivery: (r) => <SalesReview kind={delivery} request={r} />,
   overrideInvoice: (r) => <SalesReview kind={invoice} request={r} />,
   creditNote: (r) => <SalesReview kind={credit} request={r} />,
+  unitSwap: (r) => <SalesReview kind={swap} request={r} />,
   purchaseOrder: (r) => <PurchaseReview request={r} />,
   purchaseBill: (r) => <BillReview request={r} />,
   stockCount: (r) => <StockReview kind={count} request={r} />,

@@ -9,6 +9,8 @@ export const ENTRY_KINDS = [
   'manual', 'year_close', 'bank_charge',
   // GST paid into the portal's cash ledger, and a filed 3B's settlement (M5-07, ADR-010 §8).
   'gst_payment', 'gst_settlement',
+  // A sold serial put right (D-068): the two units' costs change places.
+  'unit_swap',
 ] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 
@@ -23,7 +25,7 @@ export type ControlKind = (typeof CONTROL_KINDS)[number];
 export const POSTING_RULES: Readonly<Record<Exclude<ControlKind, 'none'>, readonly EntryKind[]>> = {
   party: ['opening', 'invoice', 'credit_note', 'purchase_bill', 'supplier_return', 'supplier_credit', 'expense', 'payment_in', 'payment_out'],
   stock: ['opening', 'goods_receipt', 'purchase_bill', 'supplier_return', 'delivery', 'delivery_return', 'credit_note',
-    'stock_transfer', 'stock_adjustment', 'job_work', 'revaluation'],
+    'stock_transfer', 'stock_adjustment', 'job_work', 'revaluation', 'unit_swap'],
   gdni: ['opening', 'delivery', 'delivery_return', 'invoice', 'credit_note'],
   grni: ['opening', 'goods_receipt', 'purchase_bill', 'supplier_return', 'job_work'],
   gst: ['opening', 'invoice', 'credit_note', 'purchase_bill', 'supplier_return', 'supplier_credit', 'expense', 'gst_payment', 'gst_settlement'],
