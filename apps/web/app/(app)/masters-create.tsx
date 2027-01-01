@@ -149,7 +149,7 @@ function NewItem({ name, close, added }: { name: string; close: () => void; adde
   const add = useApiMutation(createItem, { invalidates: [listItems] });
   return (
     <FormDialog onOpenChange={close} title={t('admin.items.add')} schema={newItemSchema}
-      defaultValues={{ sku: '', name, categoryId: '', hsn: '', unit: '', barcode: '', serialised: false, hasChassis: false, ...cost.defaults }}
+      defaultValues={{ sku: '', name, categoryId: '', hsn: '', unit: '', barcode: '', weightKg: '', serialised: false, hasChassis: false, ...cost.defaults }}
       messages={MESSAGES} cancel={t('admin.cancel')} action={t('admin.items.add')}
       onSubmit={async (v) => { const { id } = await add.submit(v); close(); later(t('admin.items.added', { sku: v.sku })); added(id, v.name); }}>
       {categoryList.error === null && unitList.error === null ? null : (

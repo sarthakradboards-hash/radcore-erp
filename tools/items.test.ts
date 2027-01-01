@@ -8,6 +8,7 @@ import {
   addCategory, addItem, addItemPicture, changeItem, checkQuantity, dropItemPicture, getItemById, listItemsPage, listUnits, purchasePrices,
   renameCategory,
 } from '@radcore/lib-stock';
+import { createItem } from '@radcore/lib-stock/contract';
 import { unitPriceString } from '@radcore/lib-common';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -133,6 +134,18 @@ describe.skipIf(!url)('items and units of measure', { timeout: 30_000 }, () => {
     expect(await code(run((ctx) => changeItem(ctx, { id, purchasePrice: null })))).toBe('forbidden');
     expect(await code(run((ctx) => changeItem(ctx, { id, name: 'Priced, renamed' })))).toBe('ok');
     expect(await run((ctx) => getItemById(ctx, { id }))).toMatchObject({ name: 'Priced, renamed', purchasePrice: '64000.500000' });
+  });
+
+  // D-001: a shipment's freight is shared by these weights.
+  it('keeps one unit’s weight in kg, clears it, and refuses nothing or less', async () => {
+    const { id } = await newItem({ weightKg: '12.5' });
+    const weight = async () => (await run((ctx) => getItemById(ctx, { id }))).weightKg;
+    expect(await weight()).toBe('12.500');
+    await run((ctx) => changeItem(ctx, { id, name: 'Weighed' }));
+    expect(await weight()).toBe('12.500');
+    await run((ctx) => changeItem(ctx, { id, weightKg: null }));
+    expect(await weight()).toBeNull();
+    for (const bad of ['0', '0.000', '-1', '1.2345']) expect(createItem.input.shape.weightKg.safeParse(bad).success, bad).toBe(false);
   });
 
   // RAD-111: a sale's below-cost check reads purchase prices by id, with no pictures and so no file store.
