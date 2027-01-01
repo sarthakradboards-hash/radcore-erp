@@ -98,15 +98,17 @@ export async function listShipmentsPage(ctx: Ctx, input: In<typeof listImportShi
       after([importShipments.businessDate, importShipments.createdAt, importShipments.id], key && [key.date, key.at, key.id], 'desc')))
     .orderBy(desc(importShipments.businessDate), desc(importShipments.createdAt), desc(importShipments.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, pageKey);
-  return { items: page.map(({ createdAt: _, ...r }) => r), next };
+  return { items: page.map(({ id, businessDate, reference }) => ({ id, businessDate, reference })), next };
 }
 
 export async function getShipmentById(ctx: Ctx, { id }: In<typeof getImportShipment>): Promise<Out<typeof getImportShipment>> {
   const s = await shipmentOf(ctx, id, 'purchasing:read');
   const receipts = await purchasingTx(ctx).select({ id: goodsReceipts.id, number: goodsReceipts.number, partyId: goodsReceipts.partyId,
-    status: goodsReceipts.status }).from(importShipmentReceipts)
+    status: goodsReceipts.status, owner: goodsReceipts.createdBy }).from(importShipmentReceipts)
     .innerJoin(goodsReceipts, eq(goodsReceipts.id, importShipmentReceipts.receiptId))
     .where(eq(importShipmentReceipts.shipmentId, id)).orderBy(asc(goodsReceipts.number));
+  // Leaving one out would change every share, so a receipt outside the scope refuses the shipment.
+  for (const r of receipts) ctx.see('purchasing:read', { owner: r.owner });
   const costs = await purchasingTx(ctx).select().from(importShipmentCosts).where(eq(importShipmentCosts.shipmentId, id))
     .orderBy(asc(importShipmentCosts.lineNo));
   // Only what was kept carries the costs; a receipt cancelled since carries none.
