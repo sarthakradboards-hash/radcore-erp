@@ -69,6 +69,6 @@ export async function quoteFromLead(ctx: Ctx, { id, partyId, gstin, stateCode, n
   }
   await tx.update(salesQuotes).set({ leadId: id }).where(eq(salesQuotes.id, quoteId));
   await linkLeadParty(ctx, id, party);
-  await leadConverted(ctx, id, 'Quotation made');
+  await leadConverted(ctx, id, 'Quotation made', true);
   return { quoteId, partyId: party, partyCreated, existing: false };
 }

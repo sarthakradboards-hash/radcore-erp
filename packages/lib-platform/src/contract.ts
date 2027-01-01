@@ -22,7 +22,8 @@ const permissionKeys = z.array(z.string().regex(/^[a-z][a-z0-9_]*:[a-z][a-z0-9_]
 export const getMe = sessionContract('GET', '/me', 'session:read', {
   input: z.object({}),
   output: z.object({
-    user: z.object({ id: idString(), displayName: z.string(), roleName: z.string() }), // roleName: shown in the profile menu
+    user: z.object({ id: idString(), displayName: z.string(), roleName: z.string(),
+      owner: z.literal(true).optional() }), // roleName: shown in the profile menu; owner: the built-in Owner (D-089)
     permissions: permissionKeys, // the person's keys now, such as "sales:write"
     session: z.object({
       idleExpiresAt: momentString(), // moves forward on activity

@@ -131,6 +131,7 @@ type UndoVersion = { filingId: string; return: string; month: string; reason: st
  * lockFirst takes the filed-month row FOR UPDATE before the request, so two decisions take turns (ADR-009 §7).
  */
 export const filingUndoSpec: ApprovalSpec<UndoVersion> = {
+  alwaysTwo: true,
   kind: 'gst-filing-undo',
   table: 'filing_undo_requests',
   async version(ctx, id, { forUpdate }) {

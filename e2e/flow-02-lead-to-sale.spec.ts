@@ -282,6 +282,18 @@ test.describe('stores', () => {
     await page.goto(run.orderPath);
     await expect(fact(page, 'Courier')).toContainText(`${number}: DTDC, tracking number ${TRACKING}`);
     await fitsPhone(page);
+
+    // D-058: a courier has it until its delivered date is entered.
+    const row = page.getByRole('row').filter({ hasText: BUYER });
+    await page.goto('/sales/orders');
+    await expect(row).toContainText(/dispatched/i);
+    await page.goto(run.deliveryPath);
+    await btn(page, 'Change courier details').click();
+    await dialog(page).getByLabel(/^Delivered on/).fill(today());
+    await dialog(page).getByRole('button', { name: 'Save' }).click();
+    await expect(courier(page)).toContainText('Delivered on');
+    await page.goto('/sales/orders');
+    await expect(row).not.toContainText(/dispatched/i);
   });
 });
 

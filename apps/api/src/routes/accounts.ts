@@ -1,6 +1,6 @@
 // lib-accounts' routes (ADR-001 §6).
 import {
-  addParty, allocatePayment, applyCredit, cancelPayment, getPaymentById, listPaymentsPage, receiptTotals, reverseAllocation, reverseCreditApplication, cashLimitSpec, changeAccount, changeParty, chartOfAccounts, recordPayment, getCompanyProfile, getPartyById, journalEntryById, journalPage, listPartiesPage, postManual,
+  addParty, allocatePayment, applyCredit, cancelPayment, getPaymentById, listPaymentsPage, receiptTotals, reverseAllocation, reverseCreditApplication, cashLimitSpec, changeAccount, changeParty, chartOfAccounts, recordPayment, getCompanyProfile, getPartyById, journalEntryById, journalPage, manualJournalSpec, ownJournalRequests, listPartiesPage, postManual,
   addExpense, cancelExpenseNow, changeExpense, dropExpenseDraft, expenseCashSpec, getExpenseById, listExpensesPage, postExpenseNow,
   askToUndoFiling, depositTds, cancelGstPaymentNow, gstPaymentsPage, payGst, addAdjustment, gstAdjustmentsOf, removeAdjustment, filingsPage, filingUndoSpec, markFiling, putTdsRate, setTdsTerms, tdsDeductionsPage, tdsTermsOf, tdsRatesPage, tdsSectionsList,
   addAccount, addExpenseCategory, changeExpenseCategory, expenseCategoriesList, partyStatement, remindersPage, reverseJournalEntry, setCompanyProfile, setCreditTerms, toCollectPage, listMoneyAccountsNow,
@@ -10,9 +10,9 @@ import {
 import { closeOpeningImport } from '@radcore/lib-stock';
 import {
   allocatePaymentContract, applyCreditContract, cancelPaymentContract, cashLimitApproval, getPaymentContract, getReceiptTotals, listPaymentsContract, reverseAllocationContract,
-  reverseCreditApplicationContract, createParty, getCompany, recordPaymentContract, getJournal, getParty, listAccounts, listMoneyAccounts, listJournal, listParties, findParties, postJournal, reverseJournal, setAccount,
+  reverseCreditApplicationContract, createParty, getCompany, recordPaymentContract, getJournal, listOwnJournalRequests, getParty, listAccounts, listMoneyAccounts, listJournal, listParties, findParties, postJournal, reverseJournal, setAccount,
   cancelExpense, createExpense, dropExpense, expenseCashApproval, getExpense, listExpenses, postExpense, replaceExpense,
-  askFilingUndo, filingUndoApproval, listGstFilings, cancelGstPayment, listGstPayments, recordGstPayment, addGstAdjustment, listGstAdjustments, removeGstAdjustment, listTdsDeductions, listTdsRates, markGstFiling, listTdsSections, recordTdsDeposit, getPartyTds, setPartyTds, setTdsRate,
+  askFilingUndo, filingUndoApproval, listGstFilings, manualJournalApproval, cancelGstPayment, listGstPayments, recordGstPayment, addGstAdjustment, listGstAdjustments, removeGstAdjustment, listTdsDeductions, listTdsRates, markGstFiling, listTdsSections, recordTdsDeposit, getPartyTds, setPartyTds, setTdsRate,
   createAccount, createExpenseCategory, listExpenseCategories, setExpenseCategory, getPartyStatement, listReminders, listToCollect, recordReminder, setCompany, setPartyCredit, updateParty,
   askUnlockContract, closeOpeningContract, getOpeningDocument, listOpeningDocuments, closeYearContract, getPeriodContract, lockPeriodContract, periodUnlockApproval,
   accountLedgerContract, ageingContract, getToPay, listToPay, balanceSheetContract, cashBookContract, profitByBillContract, profitByCustomerContract, dayBookContract, partyLedgerContract, profitAndLossContract, trialBalanceContract,
@@ -74,6 +74,7 @@ export default [
   defineRoute(markGstFiling, markFiling),
   defineRoute(askFilingUndo, askToUndoFiling),
   ...defineApproval(filingUndoApproval, filingUndoSpec),
+  ...defineApproval(manualJournalApproval, manualJournalSpec),
   defineRoute(createAccount, addAccount),
   defineRoute(setAccount, changeAccount),
   defineRoute(listExpenses, listExpensesPage),
@@ -89,6 +90,7 @@ export default [
   defineRoute(setExpenseCategory, changeExpenseCategory),
   defineRoute(listJournal, journalPage),
   defineRoute(getJournal, journalEntryById),
+  defineRoute(listOwnJournalRequests, ownJournalRequests),
   defineRoute(postJournal, postManual),
   defineRoute(reverseJournal, reverseJournalEntry),
   // Bank statements (RAD-159): the import is queued here and done by the worker.

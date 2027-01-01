@@ -1,5 +1,5 @@
 {
-  "id": "07eb33bb-5ca4-48f5-beb2-52ca5e70075f",
+  "id": "5aca777f-5fce-4a65-b668-eec075884f14",
   "prevId": "a8ffcf22-d7c7-4d70-a55b-e821d0749b08",
   "version": "7",
   "dialect": "postgresql",
@@ -1514,18 +1514,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "country": {
-          "name": "country",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "phone": {
           "name": "phone",
           "type": "text",
@@ -1683,10 +1671,6 @@
           "name": "ck_parties_name",
           "value": "char_length(\"radcore\".\"parties\".\"name\") <= 200"
         },
-        "ck_parties_country": {
-          "name": "ck_parties_country",
-          "value": "char_length(\"radcore\".\"parties\".\"country\") <= 56"
-        },
         "ck_parties_email": {
           "name": "ck_parties_email",
           "value": "char_length(\"radcore\".\"parties\".\"email\") <= 254"
@@ -1746,10 +1730,6 @@
         "ck_parties_overseas": {
           "name": "ck_parties_overseas",
           "value": "\"radcore\".\"parties\".\"overseas\" = (\"radcore\".\"parties\".\"state_code\" = '96') and (not \"radcore\".\"parties\".\"overseas\" or (\"radcore\".\"parties\".\"gstin\" is null and \"radcore\".\"parties\".\"pan\" is null\n    and not \"radcore\".\"parties\".\"composition\" and \"radcore\".\"parties\".\"supplier\" and not \"radcore\".\"parties\".\"customer\" and not \"radcore\".\"parties\".\"dealer\" and not \"radcore\".\"parties\".\"franchisee\"))"
-        },
-        "ck_parties_abroad": {
-          "name": "ck_parties_abroad",
-          "value": "(\"radcore\".\"parties\".\"overseas\" or (\"radcore\".\"parties\".\"country\" is null and \"radcore\".\"parties\".\"currency\" is null)) and \"radcore\".\"parties\".\"currency\" ~ '^[A-Z]{3}$'"
         },
         "ck_parties_phone": {
           "name": "ck_parties_phone",
@@ -5502,7 +5482,7 @@
         },
         "ck_approvals_decided": {
           "name": "ck_approvals_decided",
-          "value": "(\"radcore\".\"approvals\".\"status\" = 'pending') = (\"radcore\".\"approvals\".\"decided_at\" is null)\n    and (\"radcore\".\"approvals\".\"status\" in ('approved', 'rejected')) = (\"radcore\".\"approvals\".\"decided_by\" is not null)\n    and (\"radcore\".\"approvals\".\"decided_by\" is null or \"radcore\".\"approvals\".\"decided_by\" <> \"radcore\".\"approvals\".\"requested_by\")"
+          "value": "(\"radcore\".\"approvals\".\"status\" = 'pending') = (\"radcore\".\"approvals\".\"decided_at\" is null)\n    and (\"radcore\".\"approvals\".\"status\" in ('approved', 'rejected')) = (\"radcore\".\"approvals\".\"decided_by\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -23484,12 +23464,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "foreign_rate": {
-          "name": "foreign_rate",
-          "type": "numeric(18, 6)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "gst_rate": {
           "name": "gst_rate",
           "type": "numeric(9, 6)",
@@ -23612,10 +23586,6 @@
         "ck_purchase_order_lines_rate": {
           "name": "ck_purchase_order_lines_rate",
           "value": "\"radcore\".\"purchase_order_lines\".\"rate\" >= 0 and \"radcore\".\"purchase_order_lines\".\"rate\" <> 'NaN'"
-        },
-        "ck_purchase_order_lines_foreign_rate": {
-          "name": "ck_purchase_order_lines_foreign_rate",
-          "value": "\"radcore\".\"purchase_order_lines\".\"foreign_rate\" >= 0 and \"radcore\".\"purchase_order_lines\".\"foreign_rate\" <> 'NaN'"
         },
         "ck_purchase_order_lines_gst_rate": {
           "name": "ck_purchase_order_lines_gst_rate",
@@ -23874,18 +23844,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "fx_rate": {
-          "name": "fx_rate",
-          "type": "numeric(18, 8)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "place_of_supply": {
           "name": "place_of_supply",
           "type": "text",
@@ -24013,10 +23971,6 @@
           "name": "ck_purchase_orders_approved_total",
           "value": "\"radcore\".\"purchase_orders\".\"approved_total\" >= 0 and \"radcore\".\"purchase_orders\".\"approved_total\" <> 'NaN'"
         },
-        "ck_purchase_orders_fx_rate": {
-          "name": "ck_purchase_orders_fx_rate",
-          "value": "\"radcore\".\"purchase_orders\".\"fx_rate\" > 0 and \"radcore\".\"purchase_orders\".\"fx_rate\" <> 'NaN'"
-        },
         "ck_purchase_orders_taxable": {
           "name": "ck_purchase_orders_taxable",
           "value": "\"radcore\".\"purchase_orders\".\"taxable\" >= 0 and \"radcore\".\"purchase_orders\".\"taxable\" <> 'NaN'"
@@ -24040,10 +23994,6 @@
         "ck_purchase_orders_total": {
           "name": "ck_purchase_orders_total",
           "value": "\"radcore\".\"purchase_orders\".\"total\" >= 0 and \"radcore\".\"purchase_orders\".\"total\" <> 'NaN'"
-        },
-        "ck_purchase_orders_currency": {
-          "name": "ck_purchase_orders_currency",
-          "value": "num_nulls(\"radcore\".\"purchase_orders\".\"currency\", \"radcore\".\"purchase_orders\".\"fx_rate\") in (0, 2) and \"radcore\".\"purchase_orders\".\"currency\" ~ '^[A-Z]{3}$'"
         },
         "ck_purchase_orders_frozen": {
           "name": "ck_purchase_orders_frozen",
