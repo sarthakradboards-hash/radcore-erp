@@ -5,8 +5,9 @@ import {
   stockCountApproval,
 } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
+import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { ApprovalReview } from '../../approval-review.tsx';
+import { ApprovalReview, onScreen } from '../../approval-review.tsx';
 import { STOCK_MESSAGES } from '../shared.tsx';
 import { AdjustmentLines, CountLines } from '../../approvals/lines.tsx';
 
@@ -22,8 +23,10 @@ const LINES = { count: CountLines, adjustment: AdjustmentLines };
 
 export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   const Lines = LINES[kind.key];
+  // Approve only with the lines on screen (the same read they show); each kind's first refresh is that read.
+  const shown = onScreen(useApiQuery(kind.refresh[0], { id: request.recordId }));
   return (
-    <ApprovalReview approval={kind.approval} id={request.id} refresh={kind.refresh} p="stock.approvals" who={who} messages={STOCK_MESSAGES}
+    <ApprovalReview approval={kind.approval} id={request.id} refresh={kind.refresh} p="stock.approvals" who={who} messages={STOCK_MESSAGES} focus mayApprove={() => shown}
       link={(id) => <Link href={kind.href(id)}>{t('stock.approvals.open')}</Link>} h3>
       {(a) => <Lines id={a.recordId} />}
     </ApprovalReview>
