@@ -31,7 +31,7 @@ const CLERK: Principal = { kind: 'user', userId: randomUUID(), ownScope: [], per
 type Row = { partyId: string; name: string; outstanding: string; overdue: string; dueThisWeek: string; oldestDue: string | null; notOnABill: string };
 type Party = { outstanding: string; overdue: string; notOnABill: string; bills: Bill[]; credits: { left: unknown }[];
   applied: { amount: unknown }[] };
-type List = { items: Row[]; next: string | null; totals: Omit<Row, 'partyId' | 'name'> };
+type List = { items: Row[]; next: string | null; totals: Omit<Row, 'partyId' | 'name'> & { advances: string } };
 type Bill = { table: string; id: string; entryNumber: string; number: string | null; due: string; overdue: boolean; open: unknown };
 
 it.runIf(process.env['CI'] && !adminUrl)('has its test database in CI', () => {
@@ -207,14 +207,15 @@ describe.skipIf(!adminUrl)('To pay', { timeout: 120_000 }, () => {
     // Most overdue first, then most owed; paid ahead of us comes last.
     expect(all.items.map((r) => r.partyId)).toEqual([credited, named, mixed, week, later, overpaid]);
 
-    for (const column of ['outstanding', 'overdue', 'dueThisWeek', 'notOnABill'] as const) {
+    // The rows add up to the totals, but for what is owed: that leaves out the supplier we've paid ahead (D-048).
+    for (const column of ['overdue', 'dueThisWeek', 'notOnABill'] as const) {
       expect(all.items.reduce((t, r) => t.plus(dec(r[column])), dec('0')).toFixed(2)).toBe(all.totals[column]);
     }
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     const aged = await runInTransaction(made(own.db), { readOnly: true, isolation: 'repeatable read' }, CLERK, randomUUID(),
       (ctx) => ageing(ctx, { filter: { side: 'payable' }, limit: 200 })).finally(() => vi.useRealTimers());
     // An advance with one supplier doesn't lower what the others are owed (D-048); together they are still the ageing's.
-    expect(Number(all.totals.advances)).toBeGreaterThanOrEqual(25);
+    expect([all.totals.outstanding, all.totals.advances]).toEqual(['265.00', '25.00']);
     expect(dec(all.totals.outstanding).minus(dec(all.totals.advances)).toFixed(2)).toBe(aged.totals.balance);
     expect(all.items.map((r) => [r.partyId, r.outstanding]).toSorted()).toEqual(aged.items.map((r) => [r.partyId, r.balance]).toSorted());
     const [ledger] = await owner<{ v: string }>(`select (sum(l.credit) - sum(l.debit))::numeric(18, 2)::text v from radcore.journal_lines l
