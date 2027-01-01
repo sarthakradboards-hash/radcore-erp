@@ -14,6 +14,7 @@ export function useTrackingLink(id: string) {
   const make = useApiMutation(shareJob, {});
   const [address, setAddress] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
   if (!may) return null;
   return {
     button: (
@@ -21,18 +22,21 @@ export function useTrackingLink(id: string) {
         onClick={() => {
           if (make.isPending) return;
           setFailed(false);
+          setCopied(false);
           make.submit({ id }).then((r) => { setAddress(`${window.location.origin}${r.path}`); later(t('service.track.made')); }, () => setFailed(true));
         }}>{t('service.track.make')}</button>
     ),
     rest: !failed && address === null ? undefined : (
-      <div>
+      <div className="record-full">
       {failed ? <p role="alert" className="kit-form-alert">{t('service.err.unknown')}</p> : null}
       {address === null ? null : (
-        <p>
-          <label>{t('service.track.address')}{' '}
-            <input type="text" readOnly value={address} onFocus={(e) => e.currentTarget.select()} aria-describedby="track-once" /></label>
-          <span id="track-once" className="kit-field-hint"> {t('service.track.once')}</span>
-        </p>
+        <div className="kit-field">
+          <label htmlFor="track-link">{t('service.track.address')}</label>
+          <input id="track-link" type="text" readOnly value={address} onFocus={(e) => e.currentTarget.select()} aria-describedby="track-once" />
+          <button type="button" className="kit-button" onClick={() => void navigator.clipboard.writeText(address).then(() => { setCopied(true); later(t('service.track.copied')); }, () => later(t('service.track.copyFailed')))}>
+            {t(copied ? 'service.track.copied' : 'service.track.copy')}</button>
+          <span id="track-once" className="kit-field-hint">{t('service.track.once')}</span>
+        </div>
       )}
       </div>
     ),

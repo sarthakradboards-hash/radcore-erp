@@ -4,8 +4,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { Balance } from './balance.tsx';
 
 const seen = vi.hoisted(() => ({ permissions: [] as string[], toCollect: { outstanding: '0.00', overdue: '0.00' }, asked: false }));
-vi.mock('../../../components/shell/session-provider.tsx', () => ({ useMe: () => ({ permissions: seen.permissions }) }));
-vi.mock('../../../lib/api/query.ts', () => ({
+vi.mock('../../../../components/shell/session-provider.tsx', () => ({ useMe: () => ({ permissions: seen.permissions }) }));
+vi.mock('../../../../lib/api/query.ts', () => ({
   useApiQuery: (_c: unknown, _i: unknown, o: { enabled: boolean }) => {
     seen.asked = o.enabled;
     return { data: o.enabled ? { toCollect: seen.toCollect } : undefined };

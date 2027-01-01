@@ -349,11 +349,12 @@ const CREDIT_DB_ERRORS = {
   '23503:fk_credit_applications_document_table': { code: 'not_allocatable', message: 'Credits aren’t applied to that kind of document' },
   'RA006:credit_application_before_source': { code: 'date_before_source', message: 'A credit is applied on or after both documents’ dates' },
 } as const;
+const positiveMoney = () => moneyString().refine((a) => !moneyString().safeParse(a).success || dec(a).gt(0), 'Enter an amount more than 0'); // shape errors stay the shape's (RAD-96)
 
 /** POST /payments/:id/allocations: applies a posted receipt (to customers' charges) or payment (to suppliers') to
  * documents, within what's left of each, gross of TDS held back (F8). */
 export const allocatePaymentContract = sessionContract('POST', '/payments/:id/allocations', 'payments:write', {
-  input: z.object({ id: idString(), businessDate: dateString(), lines: z.array(z.object({ documentTable: documentTable(), documentId: idString(), amount: moneyString() }))
+  input: z.object({ id: idString(), businessDate: dateString(), lines: z.array(z.object({ documentTable: documentTable(), documentId: idString(), amount: positiveMoney() }))
     .min(1, 'Apply it to one document or more').max(50) }),
   output: z.object({ ids: z.array(idString()) }),
   errors: ['not_allocatable', 'not_posted', 'exceeds_payment', 'exceeds_document', 'party_mismatch', 'side_mismatch', 'document_not_posted',
@@ -371,8 +372,7 @@ export const reverseAllocationContract = sessionContract('POST', '/allocations/:
 /** POST /credit-applications: applies a posted credit (a credit note) to a posted charge on its side, of its party. */
 export const applyCreditContract = sessionContract('POST', '/credit-applications', 'payments:write', {
   input: z.object({ creditTable: documentTable(), creditId: idString(), documentTable: documentTable(), documentId: idString(),
-    amount: moneyString(), businessDate: dateString() }),
-  output: z.object({ id: idString() }),
+    amount: positiveMoney(), businessDate: dateString() }), output: z.object({ id: idString() }),
   errors: ['not_allocatable', 'exceeds_credit', 'exceeds_document', 'party_mismatch', 'side_mismatch', 'document_not_posted', 'document_missing',
     'date_in_future', 'date_before_source', 'period_locked', 'month_filed', 'year_not_open'],
   dbErrors: CREDIT_DB_ERRORS,

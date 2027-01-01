@@ -27,6 +27,7 @@ import { BOOKING_MESSAGES } from '../shared.ts';
 const shape = addBookingAdvance.input.shape;
 const advanceSchema = z.object({
   amount: shape.amount, accountId: z.string().min(1, t('sales.booking.advance.account.none')).pipe(shape.accountId), businessDate: dateString(),
+  reference: z.string().trim().transform((s) => (s === '' ? undefined : s)).pipe(shape.reference),
 });
 
 export default function BookingPage() {
@@ -80,7 +81,7 @@ export default function BookingPage() {
 
       <Dialog open={dialog === 'advance'} onOpenChange={(open) => setDialog(open ? 'advance' : null)} title={t('sales.booking.advance.title')} description={t('sales.booking.advance.body')}>
         {accounts === 'hidden' ? null : (
-          <Form schema={advanceSchema} saved={false} messages={BOOKING_MESSAGES} defaultValues={{ amount: '', accountId: '', businessDate: indiaDate(new Date()) }}
+          <Form schema={advanceSchema} saved={false} messages={BOOKING_MESSAGES} defaultValues={{ amount: '', accountId: '', reference: '', businessDate: indiaDate(new Date()) }}
             onSubmit={async (v) => {
               const receipt = await add.submit({ id, ...v });
               setDialog(null);
@@ -90,6 +91,7 @@ export default function BookingPage() {
             <TextField name="amount" label={t('sales.booking.advance.amount')} inputMode="decimal" autoComplete="off" />
             <SelectField name="accountId" label={t('sales.booking.advance.account')} placeholder={t('sales.booking.advance.account.none')} options={accounts ?? []} />
             <TextField name="businessDate" label={t('sales.booking.advance.date')} type="date" />
+            <TextField name="reference" label={t('books.pay.reference')} hint={t('books.pay.reference.hint')} autoComplete="off" />
             <FormActions cancel={t('sales.cancel')} submit={t('sales.booking.advance.add')} />
           </Form>
         )}

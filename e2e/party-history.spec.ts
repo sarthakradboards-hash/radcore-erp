@@ -124,6 +124,9 @@ test('a supplier has its purchase history too', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await expectAccessible(page);
   await page.setViewportSize(wide);
+  // D-047: the statement is the customer's side; what we owe a supplier is on To pay.
+  await main(page).getByRole('link', { name: 'What we owe them' }).click();
+  await expect(page).toHaveURL(new RegExp(`/accounts/to-pay/${supplierId}$`));
 });
 
 test('a balance that failed to load keeps the focus when “Try again” loads it', async ({ page, pageProblems }) => {

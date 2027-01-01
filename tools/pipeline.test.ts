@@ -148,9 +148,22 @@ describe.skipIf(!url || !superUrl)('pipeline', { timeout: 30_000 }, () => {
     await expect(as(asha, (ctx) => followUpDone(ctx, { id }))).rejects.toMatchObject({ code: 'wrong_stage' });
     await expect(as(asha, (ctx) => putOnPlan(ctx, { id, planId }))).rejects.toMatchObject({ code: 'wrong_stage' });
     await as(asha, (ctx) => moveLeadStage(ctx, { id, stage: 'interested' }));
-    expect(await row(id)).toMatchObject({ stage: 'interested', lost_reason_id: null });
+    // Back in the pipeline, it is due today, so it doesn't sit there unseen (D-078).
+    expect(await row(id)).toMatchObject({ stage: 'interested', lost_reason_id: null, follow_up_on: TODAY });
     expect(await timeline(id)).toEqual([{ kind: 'stage', stage: 'lost', note: 'Went for a cheaper board' },
       { kind: 'stage', stage: 'interested', note: null }]);
+  });
+
+  it('refuses a follow-up moved to a past day, and lets an old date already kept be saved again (D-077)', async () => {
+    const asha = sales(await person());
+    const id = await newLead(asha);
+    const past = addDays(TODAY, -1);
+    await expect(as(asha, (ctx) => followUpDone(ctx, { id, nextOn: past }))).rejects.toMatchObject({ code: 'past_follow_up' });
+    await expect(as(asha, (ctx) => updateLeadDetails(ctx, { id, followUpOn: past }))).rejects.toMatchObject({ code: 'past_follow_up' });
+    expect(await row(id)).toMatchObject({ follow_up_on: TODAY });
+    await owner('update radcore.leads set follow_up_on = $2 where id = $1', [id, past]);
+    await as(asha, (ctx) => updateLeadDetails(ctx, { id, followUpOn: past, score: 10 }));
+    expect(await row(id)).toMatchObject({ follow_up_on: past, score: 10 });
   });
 
   it('walks a follow-up plan a step at a time, and a date given wins without spending a step', async () => {

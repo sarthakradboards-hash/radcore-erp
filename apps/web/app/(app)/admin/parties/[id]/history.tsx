@@ -35,17 +35,22 @@ type PurchaseOrderRow = z.output<typeof listPurchaseOrders.output>['items'][numb
 type BillRow = z.output<typeof listPurchaseBills.output>['items'][number];
 type SupplierReturnRow = z.output<typeof listSupplierReturns.output>['items'][number];
 
-export function PartyBalance({ partyId }: { partyId: string }) {
-  const mayRead = useMe().permissions.includes('receivables:read');
+/** The statement is the customer's side only, so a party bought from also gets the way to what we owe them (D-047). */
+export function PartyBalance({ partyId, bought }: { partyId: string; bought: boolean }) {
+  const { permissions } = useMe();
+  const owedTo = bought && permissions.includes('reports:read')
+    ? <p><Link href={`/accounts/to-pay/${partyId}`}>{t('admin.parties.weOwe')}</Link></p> : null;
+  const mayRead = permissions.includes('receivables:read');
   const today = indiaDate(new Date());
   const q = useApiQuery(getPartyStatement, { id: partyId, from: today, to: today }, { enabled: mayRead });
   const box = useRef<HTMLDivElement>(null);
   // not_found: at own scope, a party this person doesn't manage. Nothing to say about them.
-  if (!mayRead || (q.error instanceof ApiError && q.error.code === 'not_found')) return null;
+  if (!mayRead || (q.error instanceof ApiError && q.error.code === 'not_found')) return owedTo;
   const owed = q.data?.toCollect;
   const inCredit = owed?.outstanding.startsWith('-') === true; // an advance or credit: money of theirs with us
   return (
-    // Stays through a failed read and its retry, so focus has somewhere to go when "Try again" leaves.
+    <>
+    {/* Stays through a failed read and its retry, so focus has somewhere to go when "Try again" leaves. */}
     <div ref={box} role="group" aria-label={t('admin.parties.balance')} tabIndex={-1}>
       {q.error !== null ? <Missing level={2} back={null} text={t('admin.parties.balance.failed')} error={q.error} retry={() => { box.current?.focus(); q.refetch(); }} />
         : owed === undefined ? <p>{t('loading')}</p> : (
@@ -60,6 +65,8 @@ export function PartyBalance({ partyId }: { partyId: string }) {
           </>
         )}
     </div>
+    {owedTo}
+    </>
   );
 }
 

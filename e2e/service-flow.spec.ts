@@ -80,15 +80,17 @@ async function newJob(page: Page, customer: string, issue: string, warranty: boo
   await page.getByRole('link', { name: 'New job' }).focus();
   await page.keyboard.press('Enter');
 
-  // The customer is made in Masters from the box; the unit is searched there, and the box offers to make one too.
+  // The customer is made in Masters from the box; the unit box lists only the models the workshop services.
   await expect(page.getByRole('heading', { level: 1, name: 'New job' })).toBeVisible();
   const box = page.getByRole('combobox', { name: 'Customer' });
   await box.fill(customer);
   await page.getByRole('option', { name: `Create “${customer}”` }).click();
   await expect(box).toHaveValue(customer);
   const unit = page.getByRole('combobox', { name: 'Unit (model)' });
+  await unit.fill(`E2E controller ${R}`);
+  // The list's own options: the Product type box beside it has options too.
+  await expect(page.getByRole('listbox').getByRole('option')).toHaveCount(0);
   await unit.fill(`E2E scooter ${R}`);
-  await expect(page.getByRole('option', { name: 'Create and edit…' })).toBeVisible();
   await page.getByRole('option', { name: new RegExp(`E2E scooter ${R}`) }).click();
   // The warranty is worked out as the serial is typed; a choice made before the answer would be set back by it.
   const worked = page.waitForResponse(/\/jobs\/device/);

@@ -2,8 +2,8 @@
 // note booked from its own number, date and file. Dr Creditors, Cr Cost of Goods Sold, Cr Input GST at the note's rates; its tax
 // lines reverse in gst_inward_lines (sign -1); its number is unique per supplier; it's a payable credit.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addParty, journalEntryById, journalPage, openFinancialYear } from '@radcore/lib-accounts';
-import { gstinCheckChar, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { addParty, applyCredit, journalEntryById, journalPage, openFinancialYear, postEntry, reverseCreditApplication, toPayParty } from '@radcore/lib-accounts';
+import { gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -105,6 +105,45 @@ describe.skipIf(!url || !superUrl)('supplier credits', { timeout: 60_000 }, () =
     expect(g).toEqual([{ sign: -1, cgst: '50.00', credit_cgst: '50.00' }]);
     // A payable credit with its supplier, so accounts can apply it to a bill.
     expect((await su.query("select 1 from radcore.allocatable_documents where document_table = 'supplier_credits' and kind = 'credit'")).rowCount).toBe(1);
+  });
+
+  // RAD-275: what hasn't been applied to a bill shows on the supplier's To pay page, under its own number.
+  it('is listed on the supplier’s To pay page as credit not used', async () => {
+    const at = await setup();
+    const number = `CN/${tag()}`;
+    const { id } = await book(at, number);
+    expect((await run((ctx) => toPayParty(ctx, { id: at.supplierId }), at.staff)).credits)
+      .toEqual([{ table: 'supplier_credits', id, entryNumber: expect.any(String) as unknown, number, date: DATE, amount: '2100.00', left: '2100.00' }]);
+  });
+
+  // RAD-275: onto a bill brought from Vyapar, in part, with the server's refusals for a credit, and undone once.
+  it('applies to an opening bill and undoes once, refusing more than either side holds and another supplier’s bill', async () => {
+    const at = await setup();
+    const { id } = await book(at, `CN/${tag()}`);
+    const opening = async (supplierId: string, total: string) => {
+      let billId = '';
+      await asSu(async (c) => {
+        billId = (await c.query<{ id: string }>(`insert into radcore.opening_bills (party_id, business_date, number, document_date, total, due_date, place_of_supply)
+          values ($1, '2026-04-10', $2, '2026-02-15', $3, '2026-03-15', '27') returning id`, [supplierId, `VY-${tag()}`, total])).rows[0]?.id ?? '';
+      });
+      const amount = moneyString().parse(total);
+      await run((ctx) => postEntry(ctx, { kind: 'opening', businessDate: '2026-04-10', source: { table: 'opening_bills', id: billId },
+        lines: [{ account: { system: 'sales' }, debit: amount }, { account: { system: 'creditors' }, partyId: supplierId, credit: amount }] }), at.staff);
+      return billId;
+    };
+    const small = await opening(at.supplierId, '100.00');
+    const large = await opening(at.supplierId, '5000.00');
+    const theirs = await opening((await setup()).supplierId, '100.00');
+    const apply = (documentId: string, amount: string) => run((ctx) => applyCredit(ctx, { creditTable: 'supplier_credits', creditId: id,
+      documentTable: 'opening_bills', documentId, amount: moneyString().parse(amount), businessDate: DATE }), at.staff);
+    // The database says these at commit, by name; the route's dbErrors turns each into the screen's code.
+    const rule = (p: Promise<unknown>) => p.then(() => 'ok', (e: unknown) => (e as { cause?: { constraint?: string } }).cause?.constraint);
+    expect([await rule(apply(large, '2100.01')), await rule(apply(small, '100.01')), await rule(apply(theirs, '1'))])
+      .toEqual(['credit_application_exceeds_credit', 'credit_application_exceeds_document', 'credit_application_party_mismatch']);
+    const { id: applied } = await apply(small, '40');
+    const left = async () => (await run((ctx) => toPayParty(ctx, { id: at.supplierId }), at.staff)).credits[0]?.left;
+    const undo = () => run((ctx) => reverseCreditApplication(ctx, { id: applied, businessDate: DATE, reason: 'Applied in error' }), at.staff);
+    expect([await left(), await rule(undo()), await left(), await rule(undo())]).toEqual(['2060.00', 'ok', '2100.00', 'ux_credit_applications_reverses']);
   });
 
   it('reverses IGST from a supplier in another state, and no GST from one with no GSTIN', async () => {

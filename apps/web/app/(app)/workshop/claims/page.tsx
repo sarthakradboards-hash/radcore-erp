@@ -11,6 +11,8 @@ import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SelectField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
+import { PageHead } from '../../../../components/ui/page/page-head.tsx';
+import '../../../../components/ui/table/table.css';
 import { ConfirmDialog } from '../../admin/shared.tsx';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
@@ -79,8 +81,7 @@ export default function WarrantyClaimsPage() {
   const parts = claimable.data?.parts ?? [];
   return (
     <>
-      <h1>{t('claims.title')}</h1>
-      <p>{t('claims.intro')}</p>
+      <PageHead title={t('claims.title')} intro={t('claims.intro')} />
       <h2>{t('claims.new')}</h2>
       {!mayPick ? <p className="admin-notice">{t('jobs.cannot')}</p> : parts.length === 0 ? <p>{t('claims.none.claimable')}</p> : (
         <Form schema={newSchema} saved={t('claims.made')} messages={MESSAGES} defaultValues={{ jobPartId: '', count: '1', supplierId: '', notes: '' }}
@@ -96,12 +97,12 @@ export default function WarrantyClaimsPage() {
         </Form>
       )}
       <h2>{t('claims.list')}</h2>
-      <div ref={list} role="group" aria-label={t('claims.list')} tabIndex={-1}>
+      <div ref={list} className="kit-card" role="group" aria-label={t('claims.list')} tabIndex={-1}>
       {claims.items.length > 0 ? (
         <ul>
           {claims.items.map((c) => (
             <li key={c.id}>
-              <strong>{t(`claims.status.${c.status}` as MessageKey)}</strong>{' '}
+              <span className="kit-badge">{t(`claims.status.${c.status}` as MessageKey)}</span>{' '}
               {t('claims.line', { supplier: c.supplier, date: formatDate(c.claimedOn), parts: c.lines.map((l) => `${l.count} × ${l.name} (${l.number ?? '—'})`).join(', ') })}
               {c.credit === null ? null : ` ${t('claims.credit.line', { number: c.credit.noteNumber, total: formatMoney(c.credit.total) })}`}{' '}
               {c.status !== 'open' ? null : booking === c.id ? <Credit claim={c} done={() => setBooking(null)} /> : (
