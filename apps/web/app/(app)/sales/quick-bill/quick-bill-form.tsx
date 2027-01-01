@@ -4,6 +4,7 @@
 // here, and the payments, split as the customer pays: cash, UPI or a bank transfer (both into an account, with a reference), or a card
 // by its approval code alone. What the bill totals, the tax, whether it needs an approval, the day's cash limit and what is left unpaid
 // are the server's to work out and refuse; this form only fills the contract in and words what comes back.
+import { AgentField } from '../agent-field.tsx';
 import { dec, formatMoney, type Issue, moneyString, quantityString, roundMoney, sum } from '@radcore/lib-common';
 import { listMoneyAccounts } from '@radcore/lib-accounts/contract';
 import { getSalePrice } from '@radcore/lib-sales/contract';
@@ -378,6 +379,7 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
         <div className="bill" ref={keepInView}>
           <div className="bill-main bill-card">
             <Payments figures={figures} />
+            <AgentField />
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
             <HoldChoice figures={figures} refused={refused} />
             {/* Their rates are set on the ticket, so a customer picked here goes back to it. */}
