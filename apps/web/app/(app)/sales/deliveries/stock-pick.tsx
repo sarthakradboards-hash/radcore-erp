@@ -189,10 +189,10 @@ export function StockPick({ index, itemId, forDocument, fill = false, onSplit }:
         <fieldset>
           <legend>{t('sales.delivery.form.serials')}</legend>
           <p className="kit-field-hint">{t('sales.delivery.form.serials.hint')}</p>
-          <label>
-            {t('sales.delivery.form.serials.search')}
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
-          </label>
+          <div className="kit-field">
+            <label htmlFor={`serial-search-${String(index)}`}>{t('sales.delivery.form.serials.search')}</label>
+            <input id={`serial-search-${String(index)}`} type="search" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" />
+          </div>
           {units.items.length === 0 ? <p>{t('sales.delivery.form.serials.none')}</p> : <Units index={index} units={units.items} complete={q.trim() === '' && units.next === null} />}
           <button type="button" className="kit-button" onClick={onSplit}>{t('sales.delivery.form.serials.split')}</button>
         </fieldset>

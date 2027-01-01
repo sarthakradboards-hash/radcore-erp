@@ -2,12 +2,12 @@
 // and the serialised units, with each one's trail. Quantities and values come from the movements, as getOnHand's do
 // (the architect on RAD-112): in less out, a revaluation moving value and no quantity.
 import { after, batches, items, locations, searchWords, stockMovementBatches, stockMovements, stockTx, unitEvents, units } from '@radcore/db/stock';
-import { dec, type In, indiaDate, LOCATION_KIND_CODES, type Out, roundMoney, roundRate, UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS } from '@radcore/lib-common';
+import { dec, type In, indiaDate, LOCATION_KIND_CODES, type Out, roundMoney, roundQty, roundRate, UNIT_CONDITIONS, UNIT_EVENT_KINDS, UNIT_OWNERSHIPS } from '@radcore/lib-common';
 import { type Ctx, cursorOf, found, pageRows } from '@radcore/lib-platform';
-import { and, asc, eq, inArray, isNull, like, lte, ne, or, sum as total, type SQL } from 'drizzle-orm';
+import { and, asc, count, eq, inArray, isNotNull, isNull, like, lte, ne, or, sum as total, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getStockUnit, listStockOnHand, listStockUnits, stockValuationContract } from '../contract.ts';
-import { chassisKey, serialKey } from '../engine/units.ts';
+import { chassisKey, serialKey, unitsWrittenLike } from '../engine/units.ts';
 import { batchQuantities, netQty } from '../rules/on-hand.ts';
 import { prefix } from './on-hand.ts';
 
@@ -16,7 +16,7 @@ const UNIT_KEY = z.object({ serialKey: z.string().max(80), id: z.uuid() });
 const kindOf = z.enum(LOCATION_KIND_CODES);
 const ownershipOf = z.enum(UNIT_OWNERSHIPS);
 const conditionOf = z.enum(UNIT_CONDITIONS);
-const eventKindOf = z.enum(UNIT_EVENT_KINDS);
+const eventKindOf = z.enum(UNIT_EVENT_KINDS).exclude(['revalued']);
 const pairKey = (itemId: string, locationId: string) => `${itemId} ${locationId}`;
 
 /**
@@ -24,10 +24,18 @@ const pairKey = (itemId: string, locationId: string) => `${itemId} ${locationId}
  * place with only outs (a negative-stock sale) or only ins counted too.
  * shortcut: each page sums every movement of the filtered items and places; when that's slow, keep positions in a table.
  */
-export const listPositions = (ctx: Ctx, input: In<typeof listStockOnHand>): Promise<Out<typeof listStockOnHand>> => positionsPage(ctx, input);
+export async function listPositions(ctx: Ctx, input: In<typeof listStockOnHand>): Promise<Out<typeof listStockOnHand>> {
+  const page = await positionsPage(ctx, input);
+  // The serialised units there that are promised to an order or a booking (D-064).
+  const rows = page.items.length === 0 ? [] : await stockTx(ctx).select({ itemId: units.itemId, locationId: units.locationId, n: count() }).from(units)
+    .where(and(isNotNull(units.promisedTo), or(...page.items.map((p) => and(eq(units.itemId, p.itemId), eq(units.locationId, p.locationId))))))
+    .groupBy(units.itemId, units.locationId);
+  const held = new Map(rows.map((r) => [pairKey(r.itemId, r.locationId!), r.n]));
+  return { ...page, items: page.items.map((p) => ({ ...p, held: roundQty(String(held.get(pairKey(p.itemId, p.locationId)) ?? 0), 3) })) };
+}
 
 /** The positions page, as at `asAt` when it's given (stock valuation, RAD-160), else every movement. */
-async function positionsPage(ctx: Ctx, input: In<typeof listStockOnHand>, asAt?: string): Promise<Out<typeof listStockOnHand>> {
+async function positionsPage(ctx: Ctx, input: In<typeof listStockOnHand>, asAt?: string) {
   const tx = stockTx(ctx);
   const f = input.filter;
   const key = cursorOf(POSITION_KEY, input.after);
@@ -132,11 +140,12 @@ const unitOut = (u: { id: string; serialNo: string; chassisNo: string | null; it
 export async function listUnitsPage(ctx: Ctx, input: In<typeof listStockUnits>): Promise<Out<typeof listStockUnits>> {
   const f = input.filter;
   const key = cursorOf(UNIT_KEY, input.after);
+  const bare = f.search === undefined ? [] : await unitsWrittenLike(ctx, f.search);
   const rows = await unitsFrom(ctx).where(and(
     f.itemId === undefined ? undefined : eq(units.itemId, f.itemId),
     f.locationId === undefined ? undefined : eq(units.locationId, f.locationId),
     f.ownership === undefined ? undefined : eq(units.ownership, f.ownership),
-    f.search === undefined ? undefined : or(like(units.serialKey, prefix(serialKey(f.search))), like(units.chassisKey, prefix(chassisKey(f.search)))),
+    f.search === undefined ? undefined : or(like(units.serialKey, prefix(serialKey(f.search))), inArray(units.id, bare), like(units.chassisKey, prefix(chassisKey(f.search)))),
     after([units.serialKey, units.id], key && [key.serialKey, key.id], 'asc'),
   )).orderBy(asc(units.serialKey), asc(units.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (last) => ({ serialKey: last.serialKey, id: last.id }));

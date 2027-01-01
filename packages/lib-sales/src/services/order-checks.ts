@@ -8,7 +8,7 @@ import { asPrice, asWritten, dec, roundRate } from '@radcore/lib-common';
 import { AppError, versionHash, type Ctx } from '@radcore/lib-platform';
 import { itemLabels, promisedSerials } from '@radcore/lib-stock';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import { checkSale, overridden, overrideApproval, type ApprovedThrough, type SaleCheck, type SaleCheckResult } from './checks.ts';
+import { checkSale, overridden, overrideApproval, toldTo, type ApprovedThrough, type SaleCheck, type SaleCheckResult } from './checks.ts';
 import { deliveredNotInvoiced } from './delivered.ts';
 import { amountsOf, type Amounts } from './document-amounts.ts';
 import { listRateBeforeTax, netRate } from './document-rules.ts';
@@ -160,7 +160,10 @@ export async function lockOrdersOf(ctx: Ctx, deliveryIds: readonly string[]): Pr
  * never a cost or a balance. */
 export async function orderIssues(ctx: Ctx, o: Order, lines: readonly Line[], paid: string): Promise<string[]> {
   const sale = await saleOf(ctx, o, lines, await amountsOf(ctx, o.partyId, o.businessDate, lines, null), paid);
-  return (await checkSale(ctx, sale)).issues.map((i) => i.code);
+  const { issues } = await checkSale(ctx, sale);
+  const told = toldTo(ctx, issues).map((i) => i.code);
+  // Only a hidden cost reason: the preview still says approval is needed (D-095).
+  return issues.length > 0 && told.length === 0 ? ['needs_approval'] : told;
 }
 
 /**
@@ -176,7 +179,7 @@ export async function checkOrder(ctx: Ctx, orderId: string, o: Order & { overrid
   const r = await checkSale(ctx, sale);
   const items = await itemLabels(ctx, r.issues.flatMap((i) => (i.code === 'over_discount' ? [lines[i.line]!.itemId] : [])));
   // A discount refusal says what was compared (RAD-277): the typed rate, and the list price for who may see prices.
-  overridden(o, figuresOf(o, lines), r, 'order', 'confirmed', (i) => {
+  overridden(ctx, o, figuresOf(o, lines), r, 'order', 'confirmed', (i) => {
     if (i.code !== 'over_discount') return undefined;
     const { itemId, rate, discountPercent } = lines[i.line]!;
     const off = dec(discountPercent).gt('0') ? ` less ${asWritten(discountPercent)}%` : '';

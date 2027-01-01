@@ -206,14 +206,21 @@ const ISSUE_WORDS: Readonly<Record<string, string>> = {
   over_discount: 'This line’s price is further below its list price than your discount limit allows',
 };
 
+/** The issues a person may be told of. A cost reason would let someone without cost:read find the cost by trying prices
+ * (RAD-278, D-095), so it's left out: the refusal still says approval is needed. The approval's own version keeps it. */
+export function toldTo(ctx: Ctx, issues: readonly CheckIssue[]): readonly CheckIssue[] {
+  if (ctx.principal.kind !== 'user' || ctx.can('cost:read')) return issues;
+  return issues.filter((i) => i.code !== 'below_cost' && i.code !== 'cost_unknown');
+}
+
 /** A stage's check passes with no issues, or with an override approved for exactly these figures and issues (and no more
  * owed, refuseGrown); else it's refused, `needs_override`, naming each issue: `This <what> needs … before it’s <done>`. */
-export function overridden(d: { overrideVersion: string | null; overrideAfter: string | null }, figures: ApprovalVersion,
+export function overridden(ctx: Ctx, d: { overrideVersion: string | null; overrideAfter: string | null }, figures: ApprovalVersion,
   r: SaleCheckResult, what: string, done: string, say?: (issue: CheckIssue) => string | undefined): void {
   if (r.issues.length === 0) return;
   if (d.overrideVersion === null || d.overrideVersion !== versionHash({ figures, issues: r.issues } satisfies OverrideVersion)) {
     throw new AppError('needs_override', `This ${what} needs someone else to approve an override before it’s ${done}`,
-      r.issues.map((i) => ({ path: 'line' in i ? ['lines', i.line] : ['partyId'], code: i.code, message: say?.(i) ?? ISSUE_WORDS[i.code] ?? i.code })));
+      toldTo(ctx, r.issues).map((i) => ({ path: 'line' in i ? ['lines', i.line] : ['partyId'], code: i.code, message: say?.(i) ?? ISSUE_WORDS[i.code] ?? i.code })));
   }
   refuseGrown(d.overrideAfter, r, what);
 }
