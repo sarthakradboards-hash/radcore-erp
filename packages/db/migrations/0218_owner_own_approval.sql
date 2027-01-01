@@ -5,7 +5,9 @@ ALTER TABLE "radcore"."approvals" ADD CONSTRAINT "ck_approvals_decided" CHECK ((
 CREATE FUNCTION radcore.guard_approval_decider() RETURNS trigger LANGUAGE plpgsql
 SET search_path = pg_catalog, radcore, pg_temp AS $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM radcore.users WHERE 'user:' || id = NEW.requested_by AND role = 'owner') THEN
+  -- Pay and closed books always take two people, the Owner included (alwaysTwo in the code).
+  IF NEW.kind IN ('salary-change', 'bank-change', 'payroll-month', 'period-unlock', 'gst-filing-undo')
+    OR NOT EXISTS (SELECT 1 FROM radcore.users WHERE 'user:' || id = NEW.requested_by AND role = 'owner') THEN
     RAISE EXCEPTION 'only the Owner decides their own request' USING ERRCODE = 'check_violation', CONSTRAINT = 'ck_approvals_decided';
   END IF;
   RETURN NEW;

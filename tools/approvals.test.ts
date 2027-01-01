@@ -7,7 +7,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { filingUndoSpec, periodUnlockSpec } from '@radcore/lib-accounts';
 import { bankSpec, monthSpec, salarySpec } from '@radcore/lib-payroll';
 import { approvalContracts } from '@radcore/lib-platform/contract';
-import { defineApproval, loadConfig, requestApproval, type ApprovalSpec, type Principal } from '@radcore/lib-platform';
+import { decideApproval, defineApproval, loadConfig, requestApproval, type ApprovalSpec, type Principal } from '@radcore/lib-platform';
 import { runInTransaction } from '@radcore/lib-platform/runtime';
 import { testPassword, testSettings } from '@radcore/test-helpers';
 import { eq } from 'drizzle-orm';
@@ -235,6 +235,17 @@ describe.skipIf(!url)('maker-checker', () => {
 
   it('keeps pay and closed books to two people, the Owner included (D-041)', () => {
     for (const s of [salarySpec, bankSpec, monthSpec, periodUnlockSpec, filingUndoSpec]) expect([s.kind, s.alwaysTwo]).toEqual([s.kind, true]);
+  });
+
+  it('refuses the Owner their own request of a kind that takes two people, in the code and in the database (D-041)', async () => {
+    const owner = await asOwner();
+    const own = await askedBy(owner);
+    await expect(runInTransaction(db, WRITE, person(owner), randomUUID(), (ctx) => decideApproval(ctx, { ...spec, alwaysTwo: true }, own.id,
+      { decision: 'approve', versionHash: own.versionHash }))).rejects.toMatchObject({ code: 'own_request' });
+    // A salary change decided by the Owner who asked, written past the code; the statement fails, so nothing is kept.
+    await expect(pool.query(`with p as (select set_config('app.principal', 'system:test', true))
+      update radcore.approvals set kind = 'salary-change', status = 'approved', decided_by = requested_by, decided_at = now() from p where id = $1`,
+      [own.id])).rejects.toMatchObject({ code: '23514', constraint: 'ck_approvals_decided' });
   });
 
   it('refuses in the database a request decided by its own requester who is not the Owner (D-041)', async () => {
