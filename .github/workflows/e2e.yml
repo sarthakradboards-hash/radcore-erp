@@ -24,8 +24,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: bar-leads-chromium, args: "o1134 o1135 o1059 o1059b --workers=1 --retries=0 --project=chromium", only: "" }
-          - { name: bar-leads-firefox, args: "o1134 o1135 o1059 o1059b --workers=1 --retries=0 --project=firefox", only: "" }
+          - { name: leads-chromium, args: "o1135 --workers=1 --retries=0 --project=chromium", only: "" }
+          - { name: bar-chromium, args: "o1134 --workers=1 --retries=0 --project=chromium", only: "" }
+          - { name: serials-chromium, args: "o1059 o1059b --workers=1 --retries=0 --project=chromium", only: "" }
+          - { name: bar-leads-firefox, args: "o1134 o1135 --workers=1 --retries=0 --project=firefox", only: "" }
     timeout-minutes: 90
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
