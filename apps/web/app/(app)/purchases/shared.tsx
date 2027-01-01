@@ -22,6 +22,9 @@ const CODES = ['cost_read_needed', 'date_in_future', 'year_not_open', 'period_lo
   'unknown_location', 'location_inactive', 'not_a_rejects_place', 'qty_not_positive', 'unknown_batch', 'batches_mismatch', 'serials_mismatch', 'serial_twice', 'not_serialised', 'not_enough_stock', 'units_mismatch', 'unit_held', 'unit_batch', 'no_estimate', 'replacement_received', 'not_reversible', 'already_reversed'] as const;
 /** The purchasing contracts' refusals in the screen's words, for Form's, ReasonDialog's and ConfirmDialog's `messages`. */
 export const PURCHASE_MESSAGES: Partial<Record<string, string>> = Object.fromEntries(CODES.map((c) => [c, t(`purchases.err.${c}`)]));
+/** A supplier return's: these codes' words above are about bills, so the server's own sentence shows instead (D-099). */
+const BILL_WORDED = ['over_received', 'other_supplier', 'date_before_source', 'qty_not_positive', 'receipt_not_posted'];
+export const RETURN_MESSAGES: Partial<Record<string, string>> = Object.fromEntries(Object.entries(PURCHASE_MESSAGES).filter(([c]) => !BILL_WORDED.includes(c)));
 
 /** A finished step's button leaves with the status, taking the keyboard: the page's heading takes it (as the payment dialog does). */
 export const toHeading = () => setTimeout(() => {
