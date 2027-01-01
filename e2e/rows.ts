@@ -5,7 +5,7 @@ import { LEAD_STAGES } from '../packages/lib-crm/src/contract.ts';
 import { expect, expectAccessible } from './fixtures.ts';
 import { sql } from './o3.ts';
 import { apiSignIn, seedPerson, seedReadyFile } from './people.ts';
-export const r6 = randomUUID().slice(0, 6).toUpperCase();
+export let r6 = randomUUID().slice(0, 6).toUpperCase();
 export const LONG = 'Kalyanasundaram Venkataraghavan Enterprises and Sporting Goods Private Limited';
 const phone = () => `9${String(randomBytes(4).readUInt32BE() % 1_000_000_000).padStart(9, '0')}`;
 export async function send<T>(api: APIRequestContext, method: 'post' | 'put', url: string, data: unknown): Promise<T> {
@@ -13,6 +13,7 @@ export async function send<T>(api: APIRequestContext, method: 'post' | 'put', ur
 }
 const may = (text: string, values: unknown[]) => sql(text, values, true).catch((e: unknown) => { console.log(`ROWS skipped: ${String(e).slice(0, 160)}`); });
 export async function rows(baseURL: string) {
+  r6 = randomUUID().slice(0, 6).toUpperCase(); // a second file in the same worker makes rows of its own
   const admin = await apiSignIn(baseURL, (await seedPerson('admin', { name: `Rows admin ${r6}` })).email), head = await apiSignIn(baseURL, (await seedPerson('service_head', { name: `Rows head ${r6}` })).email);
   try {
     for (const [n, stage] of LEAD_STAGES.entries()) for (const name of [`Asha ${r6} ${n}`, `Bela ${r6} ${n} ${LONG}`, `Chitra ${r6} ${n}`]) {
