@@ -67,6 +67,9 @@ export default function PurchaseOrderPage() {
   const toBill = po.lines.some((l) => l.toBill.length > 0);
   const receiving = !held && po.status === 'placed' && toReceive && permissions.includes('inward:write');
   const bill = !held && (po.status === 'placed' || po.status === 'closed') && permissions.includes('bills:write') && sees && toBill ? `/purchases/bills/new?orderId=${id}` : null;
+  // All of it is on an arrival nobody has checked: checking that is the next step.
+  const unchecked = !held && po.status === 'placed' && !toReceive && bill === null && permissions.includes('inward:qc')
+    ? receipts.items.find((r) => r.status === 'draft') : undefined;
   const after = <T,>(r: T, status: (typeof PURCHASE_ORDER_STATUSES)[number], number: string | null = null, awaiting = false): T => { setTook({ from: read.status, status, number, awaiting }); toHeading(); return r; };
   return (
     <>
@@ -78,6 +81,7 @@ export default function PurchaseOrderPage() {
             {held ? <Stale refetch={q.refetch} /> : null}
             {po.status === 'draft' || !sees ? null : <PrintButtons contract={printPurchaseOrder} id={id} />}
             {bill !== null && !receiving ? <Link className="kit-button kit-button-primary" href={bill}>{t('purchases.order.createBill')}</Link> : null}
+            {unchecked === undefined ? null : <Link className="kit-button kit-button-primary" href={`/purchases/receipts/${unchecked.id}/qc`}>{t('inward.qc')}</Link>}
             {receiving
               ? <Link className="kit-button kit-button-primary" href={`/purchases/receipts/new?orderId=${id}`}>{t('purchases.order.receive')}</Link> : null}
             {mayWrite && editable && !held && po.status === 'draft' && !po.awaitingApproval && sees

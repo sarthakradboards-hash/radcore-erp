@@ -217,6 +217,8 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const refused = await run((ctx) => postDeliveryNow(ctx, { id }), maker).then(() => null, (e: unknown) => e as AppError);
     expect([refused?.code, refused?.issues.map((i) => i.code)]).toEqual(['needs_override', ['over_limit']]);
     const request = await run((ctx) => askDeliveryOverride(ctx, { id }), maker);
+    // The page then offers no second request.
+    expect((await run((ctx) => getDeliveryById(ctx, { id }), maker)).waitingApproval).toBe(true);
     expect(await failure(run((ctx) => decideApproval(ctx, deliveryOverride, request.id, { decision: 'approve', versionHash: request.versionHash }),
       maker))).toBe('own_request');
     await run((ctx) => decideApproval(ctx, deliveryOverride, request.id, { decision: 'approve', versionHash: request.versionHash }), approver);
