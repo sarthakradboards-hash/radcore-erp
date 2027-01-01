@@ -7,7 +7,7 @@ export { createCustomRole, deleteCustomRole, renameRole, resetRoleToTemplate } f
 export { listPeople } from './auth/people-list.ts';
 export { assignRole } from './auth/roles.ts';
 export { createClientErrors, ERROR_CLASSES, pageOf, WEB_PAGES } from './client-errors.ts';
-export { AppError, found, insertOne, RecordedRefusal, rowOf, wrongStatus } from './errors.ts';
+export { AppError, found, insertOne, RecordedRefusal, refuseStale, rowOf, wrongStatus } from './errors.ts';
 export {
   ADDRESS_LIMITS, createRequestGuards, isRateLimitClass, PERSON_LIMIT, type RateLimitClass, type RequestGuards,
 } from './guards.ts';
