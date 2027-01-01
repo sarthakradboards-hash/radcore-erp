@@ -1,0 +1,62 @@
+// Test round only, never merged (RAD-278, #1098: D-024 and follow-ups): a delivery's Validate says what the customer owes; a waiting order says so once. Made-up data.
+import { randomUUID } from 'node:crypto';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { indiaDate } from '@radcore/lib-common';
+import { expect, expectAccessible, test } from './fixtures.ts';
+import { apiSignIn, changePerson, seedPerson, seedRole, stateFor } from './people.ts';
+import { openYearFor, receiveStock } from './seed-stock.ts';
+
+test.use({ storageState: stateFor('admin'), actionTimeout: 20_000, expectedStatuses: [422] });
+test.describe.configure({ mode: 'serial', timeout: 240_000 });
+const u = randomUUID().slice(0, 6).toUpperCase(), today = indiaDate(new Date()), old = indiaDate(new Date(Date.now() - 60 * 86_400_000)), DEALER = `Owes dealer ${u}`;
+const id = { item: '', dear: '', shop: '', party: '' }, run = { first: '', second: '', third: '', late: '', lateLine: '', waiting: '' }; let batch = '', seller: Parameters<typeof changePerson>[1];
+const N = (what: string, v: unknown) => console.log(`VW ${test.info().project.name} ${what} => ${JSON.stringify(v)}`), q = (v: unknown) => encodeURIComponent(JSON.stringify(v));
+async function post<T = { id: string }>(r: APIRequestContext, method: 'post' | 'put', path: string, data: unknown): Promise<T> { const res = await r[method](`/api${path}`, { data, headers: { 'idempotency-key': randomUUID(), origin: `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}` } }); expect(res.status(), `${method} ${path}: ${await res.text()}`).toBe(200); return (await res.json()) as T; }
+async function get<T>(r: APIRequestContext, path: string, input: object): Promise<T> { const res = await r.get(`/api${path}?input=${q(input)}`); expect(res.status(), `${path}: ${await res.text()}`).toBe(200); return (await res.json()) as T; }
+const bill = async (r: APIRequestContext, delivery: string, on: string) => { const d = await get<{ lines: { id: string; qty: string }[] }>(r, `/sales/deliveries/${delivery}`, { id: delivery }), { id: inv } = await post(r, 'post', '/sales/invoices', { partyId: id.party, businessDate: on, notes: null, shipTo: null, lines: d.lines.map((l) => ({ deliveryLineId: l.id, qty: l.qty })) }); await post(r, 'post', `/sales/invoices/${inv}/post`, { id: inv }); };
+test.beforeAll(async ({ browser, baseURL }) => {
+  test.setTimeout(180_000); await openYearFor(today); await openYearFor(old); const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! }), owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! }), r = admin.request, o = owner.request;
+  try {
+    await post(r, 'put', '/gst/rates', { hsn: '9503', effectiveFrom: '2020-01-01', rate: '5', source: 'E2E notification', note: null, reason: 'E2E: GST rate' }); const { id: categoryId } = await post(r, 'post', '/item-categories', { name: `Owes goods ${u}` });
+    for (const [k, name, cost] of [['item', `Owes part ${u}`, '500'], ['dear', `Owes dear ${u}`, '1200']] as const) id[k] = (await post(r, 'post', '/items', { sku: `VW${k.toUpperCase()}-${u}`, name, categoryId, hsn: '9503', unit: 'NOS', barcode: null, serialised: false, hasChassis: false, purchasePrice: cost })).id;
+    id.shop = (await post(r, 'post', '/stock/locations', { code: `VW-${u}`, name: `Owes shop ${u}`, kind: 'store' })).id; batch = (await receiveStock([{ itemId: id.item, qty: '20', rate: '500' }], id.shop, old))[id.item]!;
+    id.party = (await post(r, 'post', '/parties', { name: DEALER, kinds: ['customer', 'dealer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null, addressLine1: '1 Sample Road', addressLine2: null, city: 'Pune', pincode: '411001' })).id; await post(r, 'put', `/parties/${id.party}/credit`, { id: id.party, creditDays: 30, creditLimit: '1000000.00', reason: 'E2E: terms' });
+    const list = await post<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name: `Owes list ${u}`, taxInclusive: false }); await post(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: [id.item, id.dear].map((itemId) => ({ itemId, rate: '1000.00' })) }); await post(r, 'post', `/price-lists/versions/${list.draftId}/approval`, { id: list.draftId });
+    const ask = (await get<{ items: { id: string; recordId: string }[] }>(o, '/approvals/price-list', { filter: {}, limit: 100 })).items.find((p) => p.recordId === list.draftId)!.id, { versionHash } = await get<{ versionHash: string }>(o, `/approvals/price-list/${ask}`, { id: ask });
+    await post(o, 'post', `/approvals/price-list/${ask}/decision`, { id: ask, decision: 'approve', versionHash }); await post(o, 'put', `/sales/party-price-lists/${id.party}`, { partyId: id.party, priceListId: list.id, reason: 'E2E: price list' });
+    const draft = async (qty: string, on: string, rate = '1000.00') => { const { id: order } = await post(r, 'post', '/sales/orders', { partyId: id.party, businessDate: on, notes: null, lines: [{ itemId: id.item, qty, rate, discountPercent: '0' }] }); await post(r, 'post', `/sales/orders/${order}/confirm`, { id: order }); const l = (await get<{ lines: { id: string }[] }>(r, `/sales/orders/${order}`, { id: order })).lines[0]!.id; return (await post(r, 'post', '/sales/deliveries', { orderId: order, locationId: id.shop, businessDate: on, notes: null, lines: [{ orderLineId: l, qty, batches: [{ batchId: batch, qty }], serials: [] }] })).id; };
+    // All drafted before anything is owed, so none waits for an approval of its own.
+    run.first = await draft('1', today); run.second = await draft('1', today); run.third = await draft('1', today);
+    run.waiting = (await post(r, 'post', '/sales/orders', { partyId: id.party, businessDate: today, notes: null, lines: [{ itemId: id.dear, qty: '1', rate: '1000.00', discountPercent: '0' }] })).id;
+  } finally { await admin.close(); await owner.close(); }
+  await seedRole('vw_store', 'E2E store, no dues', ['session:read', 'items:read', 'stock:read', 'locations:read', 'parties:read', 'sales:read', 'deliveries:write']); const s = await apiSignIn(baseURL!, (await seedPerson('vw_store')).email); seller = (await s.storageState()).cookies; await s.dispose();
+});
+const main = (page: Page) => page.locator('#main'), d = (page: Page) => page.getByRole('dialog'), text = async (page: Page) => (await d(page).innerText()).replace(/\s+/g, ' ');
+const open = async (page: Page, delivery: string) => { await page.goto(`/sales/deliveries/${delivery}`); await main(page).getByRole('button', { name: 'Validate', exact: true }).click(); await expect(d(page)).toBeVisible(); };
+const go = (page: Page) => d(page).getByRole('button', { name: 'Validate', exact: true }).click();
+const fits = async (page: Page, what: string) => { for (const width of [1366, 768, 390, 320]) { await page.setViewportSize({ width, height: 800 }); await expect.poll(() => page.evaluate(() => { const x = document.querySelector('[role="dialog"]'); return Math.max(document.documentElement.scrollWidth - document.documentElement.clientWidth, x === null ? 0 : x.scrollWidth - x.clientWidth); }), `${what} at ${width}`).toBeLessThanOrEqual(0); if (width === 1366 || width === 320) await expectAccessible(page); } await page.setViewportSize({ width: 1366, height: 800 }); };
+
+test('p1 a customer who owes nothing: it says so, and it validates', async ({ page }) => {
+  await open(page, run.first); await page.waitForTimeout(1500); N('owes nothing', await text(page)); await expect(d(page)).toContainText('This customer owes nothing.'); await go(page); await expect(d(page)).toHaveCount(0); await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Delivery \S+/);
+});
+test('p2 after a bill of 1,050.00 it says that much, before the press', async ({ page, request }) => {
+  await bill(request, run.first, today); await open(page, run.second); await expect(d(page)).toContainText('This customer owes ₹1,050.00.'); const t = await text(page); N('owes 1,050', t); expect(t).not.toMatch(/overdue/i); await fits(page, 'owes'); await go(page); await expect(d(page)).toHaveCount(0); await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Delivery \S+/);
+});
+test('p3 a store person without dues access sees none of it, and nothing is asked for', async ({ page }) => {
+  const asked: string[] = []; page.on('request', (x) => { if (/statement/.test(x.url())) asked.push(x.url()); }); await changePerson(page, seller); await open(page, run.third); await page.waitForTimeout(2000); const t = await text(page); N('without dues access', t); expect(t).not.toMatch(/₹|owe/i); expect(asked).toEqual([]);
+});
+test('p4 past the credit limit: what is owed stays beside the refusal; an overdue part is named', async ({ page, request }) => {
+  await post(request, 'put', `/parties/${id.party}/credit`, { id: id.party, creditDays: 30, creditLimit: '100.00', reason: 'E2E: lower limit' }); await open(page, run.third); await expect(d(page)).toContainText('This customer owes ₹1,050.00.');
+  await go(page); await expect(d(page).getByRole('button', { name: /override/i })).toBeVisible(); N('refused', await text(page)); await expect(d(page)).toContainText('This customer owes ₹1,050.00.'); await fits(page, 'refused');
+  await d(page).getByRole('button', { name: /override/i }).click(); await expect(d(page)).toHaveCount(0); await open(page, run.third); await go(page); await expect(d(page).getByRole('alert').first()).toBeVisible(); N('asked already, pressed again', await text(page));
+  // The answer altered: a bill past its days can't be made here without an approval chain of its own.
+  await page.route(/statement/, async (route) => { const res = await route.fetch(), b = (await res.json()) as { toCollect: object }; await route.fulfill({ response: res, json: { ...b, toCollect: { ...b.toCollect, outstanding: '3150.00', overdue: '2100.00' } } }); });
+  await open(page, run.third); await expect(d(page)).toContainText('This customer owes ₹3,150.00. ₹2,100.00 of it is overdue.'); await fits(page, 'overdue'); await page.unrouteAll({ behavior: 'wait' }); await post(request, 'put', `/parties/${id.party}/credit`, { id: id.party, creditDays: 30, creditLimit: '1000000.00', reason: 'E2E: terms' });
+});
+test('p5 an order waiting for approval says so, and isn’t offered again; the lists and history agree', async ({ page }) => {
+  await page.goto(`/sales/orders/${run.waiting}`); const confirm = main(page).getByRole('button', { name: 'Confirm', exact: true }); await confirm.click(); await d(page).getByRole('button', { name: 'Confirm', exact: true }).click(); await d(page).getByRole('button', { name: 'Ask for an override' }).click(); await expect(d(page)).toHaveCount(0);
+  await expect(main(page)).toContainText('An override has been asked for.'); await confirm.click(); await d(page).getByRole('button', { name: 'Confirm', exact: true }).click(); await expect(d(page)).toContainText('An override has been asked for.'); await expect(d(page).getByRole('button', { name: 'Ask for an override' })).toHaveCount(0); await fits(page, 'waiting');
+  await page.goto('/sales/orders'); const row = page.getByRole('row').filter({ hasText: DEALER }).filter({ hasText: 'Waiting for approval' }); await expect(row).toHaveCount(1); const words = async () => (await row.getByRole('cell').filter({ hasText: 'Waiting for approval' }).innerText()).replace(/\s+/g, ' '); N('in the list', await words());
+  for (const width of [390, 320]) { await page.setViewportSize({ width, height: 800 }); await expect(row.locator('.kit-badge', { hasText: 'Waiting for approval' })).toHaveText('Waiting for approval'); await expect(page.locator('.kit-badge .kit-badge')).toHaveCount(0); await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0); await expectAccessible(page); } await page.setViewportSize({ width: 1366, height: 800 });
+  await page.goto(`/admin/parties/${id.party}`); await main(page).getByRole('tab', { name: 'Orders' }).click(); const mine = main(page).getByRole('row').filter({ hasText: 'Waiting for approval' }); await expect(mine).toHaveCount(1); N('in the history', (await mine.innerText()).replace(/\s+/g, ' ')); for (const width of [390, 320]) { await page.setViewportSize({ width, height: 800 }); await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0); await expectAccessible(page); }
+});
