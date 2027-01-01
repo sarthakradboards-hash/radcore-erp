@@ -13,7 +13,7 @@ type Why = NonNullable<Row['about']>['why'][number];
 type Key = Parameters<typeof t>[0];
 
 /** Kinds with one reason for waiting, whatever the record says. */
-const FIXED = ['purchaseOrder', 'purchaseBill', 'expenseCash', 'cashLimit'];
+const FIXED = ['purchaseOrder', 'purchaseBill', 'expenseCash', 'cashLimit', 'supplierPayment'];
 /** What a number that isn't the record's own belongs to. */
 const REFS = ['overrideDelivery', 'creditNote', 'purchaseBill', 'expenseCash'];
 
@@ -21,7 +21,7 @@ function reason(key: string, w: Why, date: string | null): string {
   switch (key) {
     case 'creditNote':
       return w.code === 'refund' ? t('approvals.why.refund', { amount: formatMoney(w.amount ?? '0') }) : t('approvals.why.late');
-    case 'cashLimit': return t(`books.pay.kind.short.${w.code}` as Key);
+    case 'cashLimit': case 'supplierPayment': return t(`books.pay.kind.short.${w.code}` as Key);
     case 'filingUndo': return t(`gst.fil.return.${w.code}` as Key);
     case 'openingBalances': return t(`books.opening.kind.${w.code}` as Key);
     case 'periodUnlock':
@@ -37,7 +37,7 @@ export const who = (r: Row) => r.requestedBy.displayName ?? '—';
 export function about(kind: string, row: Row) {
   const a = row.about;
   // A cash entry is named by what it is (receipt, payment or refund), which is then not said again as its reason.
-  const cash = kind === 'cashLimit' ? a?.why[0] : undefined;
+  const cash = kind === 'cashLimit' || kind === 'supplierPayment' ? a?.why[0] : undefined;
   const doc = cash === undefined ? t(`approvals.doc.${kind}` as Key) : reason(kind, cash, null);
   if (a === null) return { doc, cash, line: '', title: doc };
   const ref = a.ref === null ? null : REFS.includes(kind) ? t(`approvals.ref.${kind}` as Key, { ref: a.ref }) : a.ref;

@@ -422,7 +422,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       await allocatePayment(ctx, { id: paymentId, businessDate: DATE, lines: [{ documentTable: 'purchase_bills', documentId: id,
         amount: moneyString().parse(amount) }] });
       return paymentId;
-    }, at.staff);
+    }, { ...at.staff, role: 'owner' } as Principal); // past the supplier limit (D-050)
     // RAD-276 (Rule 37's list): what's unpaid is of the amount owed, so the TDS held back is never "unpaid".
     const listed = async () => (await run((ctx) => unpaidCreditOf(ctx, { asAt: '2027-06-30' }), at.staff))
       .items.filter((i) => i.documentId === id).map((i) => i.unpaid);
@@ -503,7 +503,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
         accountId: bank });
       await allocatePayment(ctx, { id: paymentId, businessDate: DATE, lines: [{ documentTable: 'purchase_bills', documentId: id,
         amount: moneyString().parse(amount) }] });
-    }, at.staff);
+    }, { ...at.staff, role: 'owner' } as Principal); // past the supplier limit (D-050)
     expect(await code(pay('130000.01'))).toBe('allocation_exceeds_document');
     await pay('130000');
     expect((await run((ctx) => getBillById(ctx, { id }), at.staff)).open).toBe('0.00');
@@ -540,7 +540,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
         accountId: bank });
       await allocatePayment(ctx, { id: paymentId, businessDate: DATE, lines: [{ documentTable: 'purchase_bills', documentId: id,
         amount: moneyString().parse(amount) }] });
-    }, at.staff);
+    }, { ...at.staff, role: 'owner' } as Principal); // past the supplier limit (D-050)
     await pay('100000');
     const config = loadConfig(testSettings(), 'api');
     const app = createApp(config, { info: () => undefined, error: () => undefined }, { db, authenticate: async () => at.staff, routes: purchasingRoutes });

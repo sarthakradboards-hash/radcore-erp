@@ -1,6 +1,6 @@
 {
-  "id": "de3c4694-b176-4886-9397-e5860b8c9442",
-  "prevId": "07eb33bb-5ca4-48f5-beb2-52ca5e70075f",
+  "id": "d82240dc-7f98-415e-ba50-5d88fedabe2c",
+  "prevId": "5aca777f-5fce-4a65-b668-eec075884f14",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -1409,6 +1409,83 @@
       },
       "isRLSEnabled": false
     },
+    "radcore.manual_journals": {
+      "name": "manual_journals",
+      "schema": "radcore",
+      "columns": {
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_by": {
+          "name": "updated_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "nullif(current_setting('app.principal', true), '')"
+        },
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "business_date": {
+          "name": "business_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lines": {
+          "name": "lines",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "applied_at": {
+          "name": "applied_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "ck_manual_journals_reason": {
+          "name": "ck_manual_journals_reason",
+          "value": "char_length(\"radcore\".\"manual_journals\".\"reason\") <= 500"
+        }
+      },
+      "isRLSEnabled": false
+    },
     "radcore.parties": {
       "name": "parties",
       "schema": "radcore",
@@ -1513,18 +1590,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
-        },
-        "country": {
-          "name": "country",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "phone": {
           "name": "phone",
@@ -1683,10 +1748,6 @@
           "name": "ck_parties_name",
           "value": "char_length(\"radcore\".\"parties\".\"name\") <= 200"
         },
-        "ck_parties_country": {
-          "name": "ck_parties_country",
-          "value": "char_length(\"radcore\".\"parties\".\"country\") <= 56"
-        },
         "ck_parties_email": {
           "name": "ck_parties_email",
           "value": "char_length(\"radcore\".\"parties\".\"email\") <= 254"
@@ -1746,10 +1807,6 @@
         "ck_parties_overseas": {
           "name": "ck_parties_overseas",
           "value": "\"radcore\".\"parties\".\"overseas\" = (\"radcore\".\"parties\".\"state_code\" = '96') and (not \"radcore\".\"parties\".\"overseas\" or (\"radcore\".\"parties\".\"gstin\" is null and \"radcore\".\"parties\".\"pan\" is null\n    and not \"radcore\".\"parties\".\"composition\" and \"radcore\".\"parties\".\"supplier\" and not \"radcore\".\"parties\".\"customer\" and not \"radcore\".\"parties\".\"dealer\" and not \"radcore\".\"parties\".\"franchisee\"))"
-        },
-        "ck_parties_abroad": {
-          "name": "ck_parties_abroad",
-          "value": "(\"radcore\".\"parties\".\"overseas\" or (\"radcore\".\"parties\".\"country\" is null and \"radcore\".\"parties\".\"currency\" is null)) and \"radcore\".\"parties\".\"currency\" ~ '^[A-Z]{3}$'"
         },
         "ck_parties_phone": {
           "name": "ck_parties_phone",
@@ -5502,7 +5559,7 @@
         },
         "ck_approvals_decided": {
           "name": "ck_approvals_decided",
-          "value": "(\"radcore\".\"approvals\".\"status\" = 'pending') = (\"radcore\".\"approvals\".\"decided_at\" is null)\n    and (\"radcore\".\"approvals\".\"status\" in ('approved', 'rejected')) = (\"radcore\".\"approvals\".\"decided_by\" is not null)\n    and (\"radcore\".\"approvals\".\"decided_by\" is null or \"radcore\".\"approvals\".\"decided_by\" <> \"radcore\".\"approvals\".\"requested_by\")"
+          "value": "(\"radcore\".\"approvals\".\"status\" = 'pending') = (\"radcore\".\"approvals\".\"decided_at\" is null)\n    and (\"radcore\".\"approvals\".\"status\" in ('approved', 'rejected')) = (\"radcore\".\"approvals\".\"decided_by\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -23484,12 +23541,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "foreign_rate": {
-          "name": "foreign_rate",
-          "type": "numeric(18, 6)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "gst_rate": {
           "name": "gst_rate",
           "type": "numeric(9, 6)",
@@ -23612,10 +23663,6 @@
         "ck_purchase_order_lines_rate": {
           "name": "ck_purchase_order_lines_rate",
           "value": "\"radcore\".\"purchase_order_lines\".\"rate\" >= 0 and \"radcore\".\"purchase_order_lines\".\"rate\" <> 'NaN'"
-        },
-        "ck_purchase_order_lines_foreign_rate": {
-          "name": "ck_purchase_order_lines_foreign_rate",
-          "value": "\"radcore\".\"purchase_order_lines\".\"foreign_rate\" >= 0 and \"radcore\".\"purchase_order_lines\".\"foreign_rate\" <> 'NaN'"
         },
         "ck_purchase_order_lines_gst_rate": {
           "name": "ck_purchase_order_lines_gst_rate",
@@ -23874,18 +23921,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "fx_rate": {
-          "name": "fx_rate",
-          "type": "numeric(18, 8)",
-          "primaryKey": false,
-          "notNull": false
-        },
         "place_of_supply": {
           "name": "place_of_supply",
           "type": "text",
@@ -24013,10 +24048,6 @@
           "name": "ck_purchase_orders_approved_total",
           "value": "\"radcore\".\"purchase_orders\".\"approved_total\" >= 0 and \"radcore\".\"purchase_orders\".\"approved_total\" <> 'NaN'"
         },
-        "ck_purchase_orders_fx_rate": {
-          "name": "ck_purchase_orders_fx_rate",
-          "value": "\"radcore\".\"purchase_orders\".\"fx_rate\" > 0 and \"radcore\".\"purchase_orders\".\"fx_rate\" <> 'NaN'"
-        },
         "ck_purchase_orders_taxable": {
           "name": "ck_purchase_orders_taxable",
           "value": "\"radcore\".\"purchase_orders\".\"taxable\" >= 0 and \"radcore\".\"purchase_orders\".\"taxable\" <> 'NaN'"
@@ -24040,10 +24071,6 @@
         "ck_purchase_orders_total": {
           "name": "ck_purchase_orders_total",
           "value": "\"radcore\".\"purchase_orders\".\"total\" >= 0 and \"radcore\".\"purchase_orders\".\"total\" <> 'NaN'"
-        },
-        "ck_purchase_orders_currency": {
-          "name": "ck_purchase_orders_currency",
-          "value": "num_nulls(\"radcore\".\"purchase_orders\".\"currency\", \"radcore\".\"purchase_orders\".\"fx_rate\") in (0, 2) and \"radcore\".\"purchase_orders\".\"currency\" ~ '^[A-Z]{3}$'"
         },
         "ck_purchase_orders_frozen": {
           "name": "ck_purchase_orders_frozen",
@@ -26964,376 +26991,6 @@
         "ck_supplier_returns_debit": {
           "name": "ck_supplier_returns_debit",
           "value": "num_nulls(\"radcore\".\"supplier_returns\".\"taxable\", \"radcore\".\"supplier_returns\".\"cgst\", \"radcore\".\"supplier_returns\".\"sgst\", \"radcore\".\"supplier_returns\".\"igst\", \"radcore\".\"supplier_returns\".\"round_off\", \"radcore\".\"supplier_returns\".\"total\") in (0, 6)\n    and (\"radcore\".\"supplier_returns\".\"status\" <> 'draft' or \"radcore\".\"supplier_returns\".\"total\" is null) and (\"radcore\".\"supplier_returns\".\"debit_note_number\" is null or \"radcore\".\"supplier_returns\".\"total\" is not null)\n    and (\"radcore\".\"supplier_returns\".\"total\" is null or (\"radcore\".\"supplier_returns\".\"total\" = \"radcore\".\"supplier_returns\".\"taxable\" + \"radcore\".\"supplier_returns\".\"cgst\" + \"radcore\".\"supplier_returns\".\"sgst\" + \"radcore\".\"supplier_returns\".\"igst\" + \"radcore\".\"supplier_returns\".\"round_off\" and abs(\"radcore\".\"supplier_returns\".\"round_off\") < 1))"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "radcore.import_shipment_costs": {
-      "name": "import_shipment_costs",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "shipment_id": {
-          "name": "shipment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "line_no": {
-          "name": "line_no",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "amount": {
-          "name": "amount",
-          "type": "numeric(18, 2)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ux_import_shipment_costs_line": {
-          "name": "ux_import_shipment_costs_line",
-          "columns": [
-            {
-              "expression": "shipment_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "line_no",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "import_shipment_costs_shipment_id_import_shipments_id_fk": {
-          "name": "import_shipment_costs_shipment_id_import_shipments_id_fk",
-          "tableFrom": "import_shipment_costs",
-          "tableTo": "import_shipments",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "shipment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_import_shipment_costs_amount": {
-          "name": "ck_import_shipment_costs_amount",
-          "value": "\"radcore\".\"import_shipment_costs\".\"amount\" >= 0 and \"radcore\".\"import_shipment_costs\".\"amount\" <> 'NaN'"
-        },
-        "ck_import_shipment_costs_note": {
-          "name": "ck_import_shipment_costs_note",
-          "value": "char_length(\"radcore\".\"import_shipment_costs\".\"note\") <= 200"
-        },
-        "ck_import_shipment_costs_kind": {
-          "name": "ck_import_shipment_costs_kind",
-          "value": "\"radcore\".\"import_shipment_costs\".\"kind\" in ('freight', 'duty', 'insurance', 'clearing', 'other')"
-        },
-        "ck_import_shipment_costs_positive": {
-          "name": "ck_import_shipment_costs_positive",
-          "value": "\"radcore\".\"import_shipment_costs\".\"amount\" > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "radcore.import_shipment_receipts": {
-      "name": "import_shipment_receipts",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "shipment_id": {
-          "name": "shipment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "receipt_id": {
-          "name": "receipt_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "ux_import_shipment_receipts_receipt": {
-          "name": "ux_import_shipment_receipts_receipt",
-          "columns": [
-            {
-              "expression": "receipt_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_import_shipment_receipts_shipment": {
-          "name": "ix_import_shipment_receipts_shipment",
-          "columns": [
-            {
-              "expression": "shipment_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "import_shipment_receipts_shipment_id_import_shipments_id_fk": {
-          "name": "import_shipment_receipts_shipment_id_import_shipments_id_fk",
-          "tableFrom": "import_shipment_receipts",
-          "tableTo": "import_shipments",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "shipment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "import_shipment_receipts_receipt_id_goods_receipts_id_fk": {
-          "name": "import_shipment_receipts_receipt_id_goods_receipts_id_fk",
-          "tableFrom": "import_shipment_receipts",
-          "tableTo": "goods_receipts",
-          "schemaTo": "radcore",
-          "columnsFrom": [
-            "receipt_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "radcore.import_shipments": {
-      "name": "import_shipments",
-      "schema": "radcore",
-      "columns": {
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_by": {
-          "name": "updated_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nullif(current_setting('app.principal', true), '')"
-        },
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "business_date": {
-          "name": "business_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reference": {
-          "name": "reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "ix_import_shipments_date": {
-          "name": "ix_import_shipments_date",
-          "columns": [
-            {
-              "expression": "business_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "ix_import_shipments_created_by": {
-          "name": "ix_import_shipments_created_by",
-          "columns": [
-            {
-              "expression": "created_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "ck_import_shipments_reference": {
-          "name": "ck_import_shipments_reference",
-          "value": "char_length(\"radcore\".\"import_shipments\".\"reference\") <= 60"
-        },
-        "ck_import_shipments_notes": {
-          "name": "ck_import_shipments_notes",
-          "value": "char_length(\"radcore\".\"import_shipments\".\"notes\") <= 500"
         }
       },
       "isRLSEnabled": false

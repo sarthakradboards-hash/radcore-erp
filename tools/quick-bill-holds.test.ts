@@ -162,6 +162,33 @@ describe.skipIf(!url || !superUrl)('held quick bills', { timeout: 60_000 }, () =
     expect(out).toEqual(['quick_bill_held', 'approval_code_required', 'version_changed']);
   });
 
+  // D-105: the named scooter cost 400.00, over the 345.00 it sells for, while the PADs' average is 200.00: the owner's
+  // approval of the held bill covers its order, delivery and invoice.
+  it('completes a held bill naming a unit that cost more than its price, once approved', async () => {
+    const at = await setup('100000');
+    const serial = `DEAR-${tag()}`;
+    const itemId = await run(async (ctx) => {
+      const { rows: [like] } = await su.query<{ category_id: string; hsn: string }>('select category_id, hsn from radcore.items where id = $1', [at.itemId]);
+      const { id } = await addItem(ctx, { sku: `S-${tag()}`, name: 'Made-up scooter', categoryId: like?.category_id ?? '', hsn: like?.hsn ?? '',
+        unit: 'NOS', barcode: null, serialised: true, hasChassis: false });
+      await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: id, locationId: at.placeId,
+        qty: q('1'), rate: unitPriceString().parse('400'), batches: [{ batchNo: 'S1', qty: q('1') }], units: [{ serialNo: serial }] }] });
+      return id;
+    });
+    // Read once committed: the superuser's connection doesn't see the open transaction.
+    const { rows: [batch] } = await su.query<{ id: string }>('select id from radcore.batches where item_id = $1', [itemId]);
+    const batchId = batch?.id ?? '';
+    const listId = await priceListFrom(su, DATE, { [itemId]: '345' });
+    const out = await atCounter({ ...at, listId }, async (ctx, approve) => {
+      const h = await holdBillNow(ctx, { partyId: at.partyId, businessDate: DATE, locationId: at.placeId, notes: null, payments: [cash('407')],
+        lines: [{ itemId, qty: q('1'), rate: unitPriceString().parse('345'), discountPercent: percentString({ max: '100' }).parse('0'),
+          batches: [{ batchId, qty: q('1') }], serials: [serial] }] });
+      await approve(h);
+      return [h.status, (await complete(ctx, h.orderId)).total];
+    });
+    expect(out).toEqual(['pending_override', '407.00']);
+  });
+
   // auditor-2 on #318: the plan is checked before anything is written, since a hold keeps it for good (its row and its
   // audit trail): no card digits in a bank payment's reference, and only an account that takes money.
   it('refuses card digits in a planned reference, or an account that takes no money, with no hold written', async () => {
@@ -192,7 +219,7 @@ describe.skipIf(!url || !superUrl)('held quick bills', { timeout: 60_000 }, () =
       return { due: inv.dueDate, tax: [inv.cgst, inv.igst, inv.shipTo?.name],
         courier: (await getDeliveryById(ctx, { id: b.delivery.id })).courier };
     });
-    expect(out).toEqual({ due: '2026-11-25', tax: ['0.00', '27.00', 'Site office'], courier: { name: 'Blue Dart', trackingNumber: null } });
+    expect(out).toEqual({ due: '2026-11-25', tax: ['0.00', '27.00', 'Site office'], courier: { name: 'Blue Dart', trackingNumber: null, deliveredOn: null } });
   });
 
   // RC-190's hold and recall (the architect on RAD-115): the till finds its held bills, at the order's scope; a list

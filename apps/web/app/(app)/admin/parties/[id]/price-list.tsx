@@ -41,8 +41,8 @@ export function PartyPriceList({ partyId, partyName }: { partyId: string; partyN
   const close = () => { setChoosing(false); setPicked(null); setQuery(''); };
 
   if (!mayRead) return null;
-  if (current.error !== null) return <FailedNote error={current.error} retry={current.refetch} />;
-  if (current.data === undefined) return <p>{t('loading')}</p>;
+  // A failed re-read keeps the list on screen, and an open dialog with its typed reason.
+  if (current.data === undefined) return current.error === null ? <p>{t('loading')}</p> : <FailedNote error={current.error} retry={current.refetch} />;
   const own = current.data.own;
   const text = listId === null ? t('admin.parties.priceList.none')
     : nameQuery.isError ? ''

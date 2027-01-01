@@ -23,7 +23,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/accounts/tds',
   '/accounts/tds/rates',
   '/accounts/journal',
-  '/accounts/journal/[id]', '/accounts/journal/new', '/accounts/payments', '/accounts/payments/[id]', '/accounts/payments/new',
+  '/accounts/journal/[id]', '/accounts/journal/approvals', '/accounts/journal/new', '/accounts/payments', '/accounts/payments/[id]', '/accounts/payments/new',
   '/accounts/period',
   '/accounts/payments/approvals', '/accounts/period/approvals',
   '/accounts/reports/day-book', '/accounts/reports/ledger', '/accounts/reports/party-ledger',

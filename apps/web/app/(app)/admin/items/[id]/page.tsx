@@ -19,6 +19,7 @@ import { askAgain, ConfirmDialog, MESSAGES } from '../../shared.tsx';
 import { asPrice, asWritten } from '../../decimal.ts';
 import { costField } from '../cost-field.ts';
 import { editItemSchema, ItemFields } from '../item-fields.tsx';
+import { History } from './history.tsx';
 import { Pictures } from './pictures.tsx';
 import { useState } from 'react';
 
@@ -64,7 +65,8 @@ export default function ItemPage() {
           </dl>
         )}
         tabsLabel={t('admin.items.facts')}
-        tabs={[{ key: 'pictures', label: t('admin.items.pictures'), content: <Pictures item={item} mayWrite={mayWrite} changed={() => void q.refetch()} /> }]} />
+        tabs={[{ key: 'pictures', label: t('admin.items.pictures'), content: <Pictures item={item} mayWrite={mayWrite} changed={() => void q.refetch()} /> },
+          ...(!item.serialised && permissions.includes('stock:read') ? [{ key: 'history', label: t('admin.items.history'), content: <History itemId={item.id} /> }] : [])]} />
 
       {editing ? (
         <FormDialog onOpenChange={setEditing} title={t('admin.items.edit')} schema={editItemSchema} messages={MESSAGES}
