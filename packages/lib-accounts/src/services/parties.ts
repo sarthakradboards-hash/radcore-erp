@@ -3,7 +3,7 @@
 // stored values. A phone is kept as E.164 and an email in lower case, so a party is found the same way however it was
 // typed. Every write is audited by the table's trigger, with the personal columns redacted.
 import { accountsTx, after, escapeLike, parties, searchWords } from '@radcore/db/accounts';
-import { normaliseEmail, normalisePhone, type In, type Out } from '@radcore/lib-common';
+import { normaliseEmail, normalisePhone, sightOf, type In, type Out } from '@radcore/lib-common';
 import { AppError, cursorOf, found, insertOne, pageRows, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, ilike, inArray, isNull, ne, not, or } from 'drizzle-orm';
 import { z } from 'zod';
@@ -199,7 +199,9 @@ export async function changeParty(ctx: Ctx, { id, ...change }: In<typeof updateP
   if (now.systemKey !== null) throw systemParty();
   // A change of types never opens contacts to the person making it (D-110): the row is locked, so its types hold.
   if (change.kinds !== undefined) {
-    const sees = (kinds: typeof change.kinds & {}) => ctx.shows('whole', kinds.map((k) => CONTACT_KEYS[k]));
+    // Decided by the person's keys alone: ctx.shows also says no to a request with no Sec-Fetch-Site, which would let the save through.
+    const shows = sightOf(ctx.principal.permissions);
+    const sees = (kinds: typeof change.kinds & {}) => shows('whole', kinds.map((k) => CONTACT_KEYS[k]));
     if (!sees(answer(now).kinds) && sees(change.kinds)) {
       const message = 'You can’t see this party’s contact details, so you can’t add this type. Ask someone who can see them. Don’t add the party a second time.';
       throw new AppError('contacts_hidden', message, [{ path: ['kinds'], code: 'contacts_hidden', message }]);
