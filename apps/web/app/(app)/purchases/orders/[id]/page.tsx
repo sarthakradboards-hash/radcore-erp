@@ -21,6 +21,7 @@ import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
+import { asWritten } from '../../../admin/decimal.ts';
 import { AmountsSummary, useNoteStop } from '../../../sales/shared.tsx';
 import { numberText, OrderLines, orderSteps, PURCHASE_MESSAGES, showCost, Stale, statusName, toHeading } from '../../shared.tsx';
 
@@ -107,6 +108,8 @@ export default function PurchaseOrderPage() {
               <dt>{t('purchases.order.expectedBy')}</dt><dd>{po.expectedBy === null ? t('purchases.none') : formatDate(po.expectedBy)}</dd>
               {po.amounts.placeOfSupply === null ? null
                 : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(po.amounts.placeOfSupply) ?? po.amounts.placeOfSupply}</dd></>}
+              {po.currency === null || po.fxRate === null ? null
+                : <><dt>{t('purchases.order.currency')}</dt><dd>{t('purchases.order.rateOf', { currency: po.currency, rate: asWritten(po.fxRate) })}</dd></>}
               {po.approvedTotal === null ? null : <><dt>{t('purchases.order.approvedTotal')}</dt><dd>{showCost(po.approvedTotal)}</dd></>}
               <dt>{t('purchases.order.notes')}</dt><dd>{po.notes ?? t('purchases.order.noNotes')}</dd>
               {po.closedReason === null ? null : <><dt>{t('purchases.order.closedReason')}</dt><dd>{po.closedReason}</dd></>}
@@ -116,7 +119,7 @@ export default function PurchaseOrderPage() {
         tabsLabel={t('purchases.lines')}
         tabs={[{ key: 'lines', label: t('purchases.lines'), content: (
           <>
-            <OrderLines number={po.number} lines={po.lines} texts={po.texts} />
+            <OrderLines number={po.number} lines={po.lines} texts={po.texts} currency={po.currency} />
             <AmountsSummary number={numberText(po.number)} amounts={po.amounts} />
           </>
         ) }]} />

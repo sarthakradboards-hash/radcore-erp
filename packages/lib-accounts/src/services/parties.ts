@@ -14,7 +14,8 @@ import { setPartyManager } from './party-managers.ts';
 const columns = {
   id: parties.id, name: parties.name, customer: parties.customer, dealer: parties.dealer, franchisee: parties.franchisee,
   supplier: parties.supplier, gstin: parties.gstin, pan: parties.pan,
-  composition: parties.composition, overseas: parties.overseas, stateCode: parties.stateCode, phone: parties.phone, email: parties.email,
+  composition: parties.composition, overseas: parties.overseas, stateCode: parties.stateCode, country: parties.country, currency: parties.currency,
+  phone: parties.phone, email: parties.email,
   addressLine1: parties.addressLine1, addressLine2: parties.addressLine2, city: parties.city, pincode: parties.pincode,
   shipAddressLine1: parties.shipAddressLine1, shipAddressLine2: parties.shipAddressLine2, shipCity: parties.shipCity,
   shipPincode: parties.shipPincode, shipStateCode: parties.shipStateCode,
@@ -189,13 +190,16 @@ export async function changeParty(ctx: Ctx, { id, ...change }: In<typeof updateP
   const now = await found(tx.select({ gstin: parties.gstin, pan: parties.pan, stateCode: parties.stateCode, composition: parties.composition,
     overseas: parties.overseas, customer: parties.customer, dealer: parties.dealer, franchisee: parties.franchisee, supplier: parties.supplier,
     shipAddressLine1: parties.shipAddressLine1, shipAddressLine2: parties.shipAddressLine2, shipCity: parties.shipCity,
-    shipPincode: parties.shipPincode, shipStateCode: parties.shipStateCode,
+    shipPincode: parties.shipPincode, shipStateCode: parties.shipStateCode, country: parties.country, currency: parties.currency,
     systemKey: parties.systemKey }).from(parties).where(eq(parties.id, id)).limit(1).for(change.gstin === undefined ? 'no key update' : 'update'),
     'There is no such party');
   if (now.systemKey !== null) throw systemParty();
+  // Unticking overseas takes its country and currency with it.
+  if (change.overseas === false) Object.assign(change, { country: null, currency: null });
   const issues = partyTaxIssues({ gstin: change.gstin === undefined ? now.gstin : change.gstin, pan: change.pan === undefined ? now.pan : change.pan,
     stateCode: change.stateCode ?? now.stateCode, composition: change.composition ?? now.composition, overseas: change.overseas ?? now.overseas,
     kinds: change.kinds ?? answer(now).kinds,
+    country: change.country === undefined ? now.country : change.country, currency: change.currency === undefined ? now.currency : change.currency,
     // The shipping address as it will be: a field left out stays as it is.
     ...Object.fromEntries((['shipAddressLine1', 'shipAddressLine2', 'shipCity', 'shipPincode', 'shipStateCode'] as const)
       .map((k) => [k, change[k] === undefined ? now[k] : change[k]])) });

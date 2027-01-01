@@ -57,6 +57,9 @@ const partyFields = {
   addressLine2: addressLineString().nullable(),
   city: cityString().nullable(),
   pincode: pincodeString().nullable(),
+  // An overseas supplier's only (D-001): where it is, and the currency we pay it in.
+  country: z.string().trim().min(2).max(56).nullable().optional(),
+  currency: z.string().trim().toUpperCase().regex(/^(?!INR$)[A-Z]{3}$/, 'Write the currency’s 3 letters, such as USD').nullable().optional(),
   // The shipping address, when it isn't the one above (RAD-254): line 1, city, PIN and state together, or none.
   shipAddressLine1: addressLineString().nullable().optional(),
   shipAddressLine2: addressLineString().nullable().optional(),
@@ -75,7 +78,8 @@ export const shipAddressText = (p: ShipParts): string =>
  * a composition dealer is registered, and an overseas supplier (ADR-010 §4) is a supplier only, in state 96, with no
  * GSTIN or PAN. Each missing shipping part is marked on its own box. The database holds the same rules as CHECKs. */
 export function partyTaxIssues(p: { gstin: string | null; pan: string | null; stateCode: string; composition: boolean; overseas?: boolean | undefined;
-  kinds?: readonly string[] | undefined; shipStateCode?: string | null | undefined } & ShipParts) {
+  kinds?: readonly string[] | undefined; shipStateCode?: string | null | undefined; country?: string | null | undefined;
+  currency?: string | null | undefined } & ShipParts) {
   const issues: { path: string[]; code: string; message: string }[] = [];
   const parts = ['shipAddressLine1', 'shipCity', 'shipPincode', 'shipStateCode'] as const;
   const missing = parts.filter((k) => p[k] === null || p[k] === undefined);
@@ -92,6 +96,9 @@ export function partyTaxIssues(p: { gstin: string | null; pan: string | null; st
   }
   if (p.overseas === true && (p.gstin !== null || p.pan !== null || p.composition)) {
     issues.push({ path: ['overseas'], code: 'overseas_unregistered', message: 'An overseas supplier has no GSTIN or PAN' });
+  }
+  if (p.overseas !== true && (p.country != null || p.currency != null)) {
+    issues.push({ path: ['overseas'], code: 'abroad_not_overseas', message: 'Only an overseas supplier has a country and a currency' });
   }
   if (p.overseas === true && p.kinds !== undefined && (p.kinds.length !== 1 || p.kinds[0] !== 'supplier')) {
     issues.push({ path: ['kinds'], code: 'overseas_supplier_only', message: 'An overseas party is a supplier only' });
@@ -114,6 +121,7 @@ export function partyTaxIssues(p: { gstin: string | null; pan: string | null; st
 const party = piiRecord('parties', z.object({
   id: idString(), name: z.string(), kinds: z.array(z.enum(PARTY_KINDS)), gstin: z.string().nullable(),
   pan: z.string().nullable(), composition: z.boolean(), overseas: z.boolean(), stateCode: z.string(),
+  country: z.string().nullable(), currency: z.string().nullable(),
   phone: pii(z.string().nullable(), 'last4'), email: pii(z.string().nullable()),
   addressLine1: pii(z.string().nullable()), addressLine2: pii(z.string().nullable()), city: pii(z.string().nullable()),
   pincode: pii(z.string().nullable()),

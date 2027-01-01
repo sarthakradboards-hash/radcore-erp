@@ -4,7 +4,7 @@
 import { sql } from 'drizzle-orm';
 import { check, date, index, smallint, text, uniqueIndex, uuid, type AnyPgColumn } from 'drizzle-orm/pg-core';
 import { parties } from '../accounts/tables.ts';
-import { boundedText, createdMoment, frozenLine, frozenTotals, id, money, qty, radcoreTable, textColumns, unitPrice } from '../columns.ts';
+import { boundedText, createdMoment, frozenLine, frozenTotals, fxRate, id, money, qty, radcoreTable, textColumns, unitPrice } from '../columns.ts';
 import { roles } from '../platform/tables.ts';
 import { items } from '../stock/tables.ts';
 
@@ -25,8 +25,12 @@ export const purchaseOrders = radcoreTable('purchase_orders', {
   notes: boundedText({ max: 500 }),
   closeReason: boundedText({ max: 500 }),
   approvedTotal: money(),
+  // An overseas supplier's order (D-001): its currency, and the rupees one unit of it is. Null is a rupee order.
+  currency: text(),
+  fxRate: fxRate(),
   ...frozenTotals(),
 }, (t) => [
+  check('ck_purchase_orders_currency', sql`num_nulls(${t.currency}, ${t.fxRate}) in (0, 2) and ${t.currency} ~ '^[A-Z]{3}$'`),
   // A cancelled one keeps what it had.
   check('ck_purchase_orders_frozen', sql`num_nulls(${t.placeOfSupply}, ${t.taxable}, ${t.cgst}, ${t.sgst}, ${t.igst}, ${t.roundOff}, ${t.total}) in (0, 7)
     and case ${t.status} when 'draft' then ${t.total} is null when 'cancelled' then true else ${t.total} is not null end and coalesce(${t.placeOfSupply}, '00') ~ '^[0-9]{2}$'`),
@@ -56,7 +60,9 @@ export const purchaseOrderLines = radcoreTable('purchase_order_lines', {
   lineNo: smallint().notNull(),
   itemId: uuid().notNull().references(() => items.id, { onDelete: 'restrict' }),
   qty: qty({ line: true }).notNull(),
+  // In rupees, whatever the order's currency; foreign_rate is it as ordered, in that currency (D-001).
   rate: unitPrice().notNull(),
+  foreignRate: unitPrice(),
   ...frozenLine(),
 }, (t) => [
   check('ck_purchase_order_lines_frozen', sql`num_nulls(${t.gstRate}, ${t.gstRateSource}, ${t.taxable}, ${t.cgst}, ${t.sgst}, ${t.igst},

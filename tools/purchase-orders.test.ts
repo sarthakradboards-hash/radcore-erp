@@ -112,6 +112,26 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect(await code(run((ctx) => placeOrder(ctx, { id }), maker))).toBe('wrong_status');
   });
 
+  // D-001: an overseas supplier's order is in its currency; amounts and the limit are rupees.
+  it('keeps an overseas supplier’s order in its currency and judges it in rupees', async () => {
+    const at = await setup();
+    const { id: abroad } = await run((ctx) => addParty(ctx, { name: `Cells abroad ${tag()}`, kinds: ['supplier'], gstin: null, pan: null,
+      composition: false, overseas: true, stateCode: '96', country: 'China', currency: 'USD', phone: null, email: null, addressLine1: null,
+      addressLine2: null, city: null, pincode: null }));
+    const order = (supplierId: string, o: { currency?: string; fxRate?: string }) => run((ctx) => addOrder(ctx, { supplierId,
+      businessDate: DATE, expectedBy: null, notes: null, ...o,
+      lines: [{ itemId: at.itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('100') }] }), maker);
+    const maker = await placer('16700');
+    expect(await code(order(abroad, {}))).toBe('currency_needed');
+    expect(await code(order(at.supplierId, { currency: 'USD', fxRate: '83.5' }))).toBe('currency_not_taken');
+    const { id } = await order(abroad, { currency: 'USD', fxRate: '83.5' });
+    const o = await run((ctx) => getOrderById(ctx, { id }), maker);
+    expect([o.currency, o.fxRate, o.lines[0]?.foreignRate, o.lines[0]?.rate, o.amounts.total]).toEqual(
+      ['USD', '83.50000000', '100.000000', '8350.000000', '16700.00']);
+    // 200 US dollars is 16,700.00: at the limit, so it waits.
+    expect((await run((ctx) => placeOrder(ctx, { id }), maker)).status).toBe('pending_approval');
+  });
+
   // RAD-267: a supplier that can't charge GST has its order at the goods' own value, on the draft, against the placer's
   // limit and once placed; a regular one's 105,000.00 (above) is over that limit. With no rate to look up, its item needs none.
   it('works out a composition or unregistered supplier’s PO at 0% GST', async () => {

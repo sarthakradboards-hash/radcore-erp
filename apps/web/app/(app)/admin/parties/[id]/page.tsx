@@ -57,6 +57,8 @@ export default function PartyPage() {
         <dt>{t('admin.parties.gstin')}</dt><dd>{p.gstin ?? t('admin.parties.unregistered')}</dd>
         <dt>{t('admin.parties.pan')}</dt><dd>{p.pan ?? t('admin.items.none')}</dd>
         <dt>{t('admin.parties.state')}</dt><dd>{partyStateName(p.stateCode)} ({p.stateCode})</dd>
+        {p.overseas ? <><dt>{t('admin.parties.country')}</dt><dd>{p.country ?? t('admin.items.none')}</dd>
+          <dt>{t('admin.parties.currency')}</dt><dd>{p.currency ?? t('admin.items.none')}</dd></> : null}
         <dt>{t('admin.parties.composition')}</dt><dd>{t(p.composition ? 'admin.parties.yes' : 'admin.parties.no')}</dd>
         <dt>{t('admin.parties.phone')}</dt><dd><Pii value={p.phone ?? t('admin.items.none')} /></dd>
         <dt>{t('admin.parties.email')}</dt><dd><Pii value={p.email ?? t('admin.items.none')} /></dd>
@@ -89,7 +91,7 @@ export default function PartyPage() {
           <Form key={JSON.stringify(p)} aria-labelledby="party-form" schema={editPartySchema} messages={PARTY_MESSAGES}
             saved={t('admin.parties.saved')}
             defaultValues={{
-              name: p.name, kinds: p.kinds, gstin: p.gstin ?? '', pan: p.pan ?? '', stateCode: p.stateCode, composition: p.composition, overseas: p.overseas,
+              name: p.name, kinds: p.kinds, gstin: p.gstin ?? '', pan: p.pan ?? '', stateCode: p.stateCode, composition: p.composition, overseas: p.overseas, country: p.country ?? '', currency: p.currency ?? '',
               phone: plain(p.phone), email: plain(p.email), addressLine1: plain(p.addressLine1), addressLine2: plain(p.addressLine2),
               city: plain(p.city), pincode: plain(p.pincode),
               shipAddressLine1: plain(p.shipAddressLine1), shipAddressLine2: plain(p.shipAddressLine2), shipCity: plain(p.shipCity),

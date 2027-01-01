@@ -18,7 +18,7 @@ const roleKey = () => z.string().regex(/^[a-z][a-z_]{1,31}$/, 'Not a role');
 export { textIn };
 const texts = () => z.array(textIn).max(50, 'At most 50 sections and notes').optional();
 
-/** A line as sent: an item, how many, and its rate per unit before tax (ADR-008 §5). */
+/** A line as sent: an item, how many, and its rate per unit before tax (ADR-008 §5), in the order's currency. */
 const lineIn = z.object({ itemId: idString(), qty: quantityString(), rate: unitPriceString() });
 /** A line's tax, worked out by lib-gst as a sale's is, from the supplier's state against ours: on read while a draft,
  * stored when placed. While it can't be worked out (our state isn't set, or the item has no rate), only its taxable
@@ -30,7 +30,7 @@ const lineAmounts = z.object({ gstRate: z.string().nullable(), gstRateSource: z.
 const amounts = z.object({ placeOfSupply: z.string().nullable(), taxable: cost(moneyString()), cgst: money(), sgst: money(), igst: money(),
   roundOff: cost(z.string().nullable()), total: money(), note: z.string().nullable() });
 /** A line as answered, with its item's SKU, name and unit, and how much of it has come in (M4-02; 0 until then). */
-const lineOut = lineIn.extend({ rate: cost(unitPriceString()), id: idString(), lineNo: z.number().int().positive(), sku: z.string(), name: z.string(), unit: z.string(),
+const lineOut = lineIn.extend({ rate: cost(unitPriceString()), foreignRate: cost(unitPriceString().nullable()), id: idString(), lineNo: z.number().int().positive(), sku: z.string(), name: z.string(), unit: z.string(),
   received: quantityString(), amounts: lineAmounts,
   /** How many can still be received: ordered, less every receipt posted or in draft (the sum `over_ordered` checks), 0 if none. */
   toReceive: quantityString(),
@@ -45,6 +45,8 @@ const header = z.object({
   awaitingApproval: z.boolean(),
 });
 const order = header.extend({
+  /** An overseas supplier's order: its currency, and the rupees one unit of it is. Null for a rupee order. */
+  currency: z.string().nullable(), fxRate: z.string().nullable(),
   notes: z.string().nullable(), amounts, lines: z.array(lineOut), texts: z.array(textIn),
   /** The total its approval was for, where one was needed: a change above it is refused (over_approved). */
   approvedTotal: money(),
@@ -54,6 +56,9 @@ const order = header.extend({
   rejection: z.object({ reason: z.string().nullable(), at: z.string() }).nullable(),
 });
 const orderShape = z.object({ supplierId: idString(), businessDate: dateString(), expectedBy: dateString().nullable(),
+  // Both or neither (D-001): an overseas supplier's order takes them, anyone else's doesn't.
+  currency: z.string().trim().toUpperCase().regex(/^(?!INR$)[A-Z]{3}$/, 'Write the currency’s 3 letters, such as USD').nullable().optional(),
+  fxRate: z.string().regex(/^(?!0+(\.0+)?$)\d{1,6}(\.\d{1,6})?$/, 'Write what one unit of the currency is in rupees').nullable().optional(),
   notes: z.string().trim().max(500).nullable(), lines: lines(), texts: texts() });
 /** Its expected-by date, when given, isn't before its own (the auditor on #333). Applied to each input: a refined
  * object can't be extended. */
@@ -62,7 +67,7 @@ const expectedAfter = <T extends z.ZodType<{ businessDate: string; expectedBy: s
 const orderIn = expectedAfter(orderShape);
 
 // What a draft's save can refuse: its dates (ADR-008 §4), its supplier and items, and its status.
-const DRAFT_ERRORS = ['cost_read_needed', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'unknown_party', 'not_a_supplier', 'overseas_services_only', 'unknown_item',
+const DRAFT_ERRORS = ['cost_read_needed', 'date_in_future', 'year_not_open', 'period_locked', 'month_filed', 'unknown_party', 'not_a_supplier', 'currency_needed', 'currency_not_taken', 'unknown_item',
   'item_inactive', 'quantity_too_precise', 'wrong_status'] as const;
 // What placing adds: the tax worked out and stored, the number drawn, and a check that the approved version still holds.
 const PLACE_ERRORS = [...DRAFT_ERRORS, 'no_gst_rate', 'company_profile_incomplete', 'version_changed', 'series_full'] as const;
@@ -116,7 +121,7 @@ export const placePurchaseOrder = sessionContract('POST', '/purchasing/orders/:i
  * (the auditor on #333). */
 export const purchaseOrderApproval = approvalContracts('purchase-order', 'purchasing:approve',
   ['cost_read_needed', 'wrong_status', 'no_gst_rate', 'company_profile_incomplete', 'year_not_open', 'period_locked', 'month_filed', 'series_full', 'not_a_supplier',
-    'overseas_services_only', 'item_inactive'], {}, ['cost_read_needed']);
+    'currency_needed', 'currency_not_taken', 'item_inactive'], {}, ['cost_read_needed']);
 /** Closes a placed PO with lines still to come, with the reason (closed short). */
 export const closePurchaseOrder = sessionContract('POST', '/purchasing/orders/:id/close', 'purchasing:write', {
   input: z.object({ id: idString(), reason: reason() }), output: z.object({}), errors: ['wrong_status'],

@@ -889,7 +889,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
       expect(await code_(post(at, id))).toBe('ok');
     });
 
-    it('takes an overseas supplier for services only: no PO or goods line (overseas_services_only), and its charge is IGST reverse charge', async () => {
+    it('takes an overseas supplier for services only: a PO needs its currency, no goods line (overseas_services_only), and its charge is IGST reverse charge', async () => {
       const at = await setup();
       const code = await sac();
       const made = await run(async (ctx) => {
@@ -898,7 +898,7 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
           stateCode: '96', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
       }, at.staff);
       expect(await code_(run((ctx) => addOrder(ctx, { supplierId: made.id, businessDate: DATE, expectedBy: null, notes: null,
-        lines: [{ itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('100') }] }), at.staff))).toBe('overseas_services_only');
+        lines: [{ itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('100') }] }), at.staff))).toBe('currency_needed');
       const bill = (lines: Parameters<typeof addBill>[1]['lines']) => run((ctx) => addBill(ctx, { supplierId: made.id, businessDate: DATE,
         supplierInvoiceNumber: `META/${tag()}`, supplierInvoiceDate: DATE, supplierGstin: null, statedTotal: moneyString().parse('2000'), fileId: null,
         notes: null, lines }), at.staff);

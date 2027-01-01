@@ -3,10 +3,11 @@
 // notes and its lines, one item each with a quantity and a rate before GST. It's checked with the contract's own
 // schema, so it refuses what the server would; limits, tax and what's been received are the server's to judge. A placed
 // PO keeps its supplier and date (fixed_once_placed): they show as text, and are sent as they were.
-import { findParties } from '@radcore/lib-accounts/contract';
-import { formatDate, indiaDate } from '@radcore/lib-common';
+import { findParties, getParty } from '@radcore/lib-accounts/contract';
+import { dec, formatDate, indiaDate } from '@radcore/lib-common';
 import { createPurchaseOrder } from '@radcore/lib-purchasing/contract';
 import { getItem, listItems } from '@radcore/lib-stock/contract';
+import { useEffect } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
@@ -50,6 +51,8 @@ const poSchema = z.object({
   businessDate: shape.businessDate,
   expectedBy: emptyIsNull(shape.expectedBy),
   notes: emptyIsNull(shape.notes),
+  currency: emptyIsNull(shape.currency.unwrap()),
+  fxRate: emptyIsNull(shape.fxRate.unwrap()),
   lines: rows,
 }).refine((o) => o.expectedBy === null || o.expectedBy >= o.businessDate, {
   path: ['expectedBy'], error: t('purchases.order.expectedBy.bad'),
@@ -59,7 +62,7 @@ export type PoInput = z.input<typeof poSchema>;
 
 const blankLine = { kind: 'item' as const, itemId: '', qty: '1', rate: '' };
 /** What a new PO starts from: today, one empty line. */
-export const NEW_PO: PoInput = { supplierId: '', businessDate: indiaDate(new Date()), expectedBy: '', notes: '', lines: [blankLine] };
+export const NEW_PO: PoInput = { supplierId: '', businessDate: indiaDate(new Date()), expectedBy: '', notes: '', currency: '', fxRate: '', lines: [blankLine] };
 
 // The parties a purchase may name (BUYS_FROM_KINDS), switched on.
 const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
@@ -76,16 +79,40 @@ function ItemBox({ index }: { index: number }) {
   );
 }
 
+/** An overseas supplier's currency and its rate (D-001): boxes only for one, started from the currency on its page. */
+function Currency() {
+  const { control, getValues, setValue } = useFormContext<PoInput>();
+  const id = useWatch({ control, name: 'supplierId' });
+  const party = useApiQuery(getParty, { id }, { enabled: id !== '' }).data;
+  useEffect(() => {
+    if (party === undefined) return;
+    if (!party.overseas) { setValue('currency', ''); setValue('fxRate', ''); } else if (getValues('currency') === '') setValue('currency', party.currency ?? '');
+  }, [party, getValues, setValue]);
+  return party?.overseas !== true ? null : (
+    <>
+      <TextField name="currency" label={t('purchases.order.currency')} hint={t('purchases.order.currency.hint')} autoComplete="off" />
+      <TextField name="fxRate" label={t('purchases.order.fxRate')} hint={t('purchases.order.fxRate.hint')} inputMode="decimal" autoComplete="off" />
+    </>
+  );
+}
+
+/** A row's amount is shown in rupees, so a rate in another currency is turned into them; a half-typed one is left as it is. */
+function inRupees(row: Row | undefined, fxRate: string): Row | undefined {
+  if (row?.kind !== 'item' || fxRate === '') return row;
+  try { return { ...row, rate: dec(row.rate).times(dec(fxRate)).toFixed(6) }; } catch { return row; }
+}
+
 function Lines() {
   const { control } = useFormContext<PoInput>();
   const { fields, append, remove, move } = useFieldArray({ control, name: 'lines' });
   const rows = useWatch({ control, name: 'lines' });
+  const fxRate = useWatch({ control, name: 'fxRate' });
   const items = rows.filter((r) => r.kind === 'item');
   // A row's number counts those of its own kind before it. After a removal focus goes to the row that took its place.
   const removeAt = (i: number) => { remove(i); focusSoon(fields.length < 2 ? '[data-add]' : `.record-lines [data-row="${Math.min(i, fields.length - 2)}"]`); };
   const numberOf = (i: number) => String(rows.slice(0, i + 1).filter((r) => r.kind === rows[i]?.kind).length);
   return (
-    <InlineLines lines={items} heads={[t('purchases.line.item'), t('purchases.line.qty'), t('purchases.line.rate')]} note={t('purchases.order.rate.note')} actions={(
+    <InlineLines lines={items.map((r) => inRupees(r, fxRate) as typeof r)} heads={[t('purchases.line.item'), t('purchases.line.qty'), t('purchases.line.rate')]} note={t('purchases.order.rate.note')} actions={(
       <>
         {fields.length < 250 ? <button type="button" className="kit-button" onClick={() => append(blankLine)}>{t('purchases.line.add')}</button> : null}
         <AddTextButtons onSection={() => append({ kind: 'section', text: '' })} onNote={() => append({ kind: 'note', text: '' })} />
@@ -102,7 +129,7 @@ function Lines() {
           <TextField name={`lines.${i}.qty`} label={t('purchases.line.qty')} inputMode="decimal" autoComplete="off" />
           <TextField name={`lines.${i}.rate`} label={t('purchases.line.rate')} inputMode="decimal" autoComplete="off" />
           {/* The watched row can still be the one that was here before a move or a removal: no amount for that draw. */}
-          <LineAmount line={rows[i]?.kind === 'item' ? rows[i] : undefined} />
+          <LineAmount line={rows[i]?.kind === 'item' ? inRupees(rows[i], fxRate) as (typeof items)[number] : undefined} />
           {items.length > 1 ? (
             <RemoveLine label={t('purchases.line.remove', { n: numberOf(i) })} onClick={() => removeAt(i)} />
           ) : null}
@@ -135,6 +162,7 @@ export function PoForm({ labelledBy, initial, supplier, placed = false, submit, 
           <TextField name="businessDate" label={t('purchases.order.date')} type="date" />
         </>
       )}
+      <Currency />
       <TextField name="expectedBy" label={t('purchases.order.expectedBy')} hint={t('purchases.order.expectedBy.hint')} type="date" />
       <TextAreaField name="notes" label={t('purchases.order.notes')} />
       <Lines />
