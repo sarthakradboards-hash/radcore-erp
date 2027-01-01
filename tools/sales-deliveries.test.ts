@@ -7,12 +7,12 @@
 // party, item and place, so the shuffled order doesn't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
-import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { dec, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, addDeliveryReturn, listDeliveryReturnsPage, addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
+  addDelivery, addDeliveryReturn, addInvoice, postInvoiceNow, listDeliveryReturnsPage, addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
   dropDelivery,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow,
 } from '@radcore/lib-sales';
@@ -246,6 +246,30 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(await unit()).toEqual({ ownership: 'customer', sale: d.lines[0]?.id });
     await takeBack(at, sent.id, '1', [serial]);
     expect((await unit())?.ownership).toBe('ours');
+  });
+
+  // D-105: GDNI gives back the line's share, whatever the returned unit itself cost, so it ends at 0 once the rest is billed.
+  it('clears GDNI when units of two costs go out on one line and the cheaper comes back, before or after billing', async () => {
+    for (const billedFirst of [false, true]) {
+      const [dear, cheap] = [`SN-${tag()}`, `SN-${tag()}`];
+      const at = await setup({ stock: '1', rate: '40', ordered: '2', serials: [dear] });
+      await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: at.itemId,
+        locationId: at.placeId, qty: q('1'), rate: unitPriceString().parse('20'), batches: [{ batchNo: 'B1', qty: q('1') }], units: [{ serialNo: cheap }] }] }));
+      const sent = await deliver(at, '2', [dear, cheap]);
+      const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
+      const bill = async () => {
+        const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
+        await run((ctx) => postInvoiceNow(ctx, { id }));
+        return ['invoices', id] as const;
+      };
+      const back = async () => ['delivery_returns', (await takeBack(at, sent.id, '1', [cheap])).id] as const;
+      const steps = billedFirst ? [await bill(), await back()] : [await back(), await bill()];
+      const gdni = [];
+      for (const [table, id] of [['deliveries', sent.id] as const, ...steps]) {
+        gdni.push(...(await entryOf(table, id)).filter((l) => l.startsWith('gdni ')));
+      }
+      expect(gdni.reduce((t, l) => t.plus(dec(l.split(' ')[1] ?? '0')).minus(dec(l.split(' ')[2] ?? '0')), dec('0')).toFixed(2)).toBe('0.00');
+    }
   });
 
   // auditor-2 on #365: a return's unit that has moved on since (here to a demo place) can't be sent out again by

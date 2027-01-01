@@ -273,6 +273,8 @@ export async function postStock(ctx: Ctx, p: StockPosting): Promise<PostedMoveme
     if (applied.every((v) => dec(v).isZero())) continue;
     await write({ ...r, direction: 'revalue', qty: NO_UNITS, value: totalOf(applied) }, []);
     for (const [n, u] of on.entries()) {
+      // The next difference on the same unit starts from what this one left.
+      costs.set(unitKey(u), roundMoney(dec(costs.get(unitKey(u)) ?? '0').plus(dec(applied[n] ?? '0'))));
       events.push({ itemId: u.itemId, serialNo: u.serialNo, kind: 'revalued', revalueMovementId: lastId(), value: applied[n] });
     }
   }

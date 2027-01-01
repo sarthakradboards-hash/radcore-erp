@@ -195,9 +195,9 @@ export async function postDeliveryReturnNow(ctx: Ctx, { id }: In<typeof postDeli
   // The lines' figures first: once the return is posted, its lines are fixed (guard_document_line).
   for (const [i, l] of drafted.entries()) {
     const s = shares[i];
-    // The value the goods came back at is the movement's, which the stock engine decides (D-105).
-    const value = moved.find((m) => m.direction === 'in' && m.sourceLineId === l.id)?.value;
-    await tx.update(deliveryReturnLines).set({ value: value ?? '0', taxable: s?.taxable ?? '0', gst: s?.gst ?? '0' })
+    // `value` is what left Goods Delivered Not Invoiced, the line's share: the next invoice and the books check take it
+    // off the delivery's. What the goods came back into stock at is the movement's (D-105).
+    await tx.update(deliveryReturnLines).set({ value: s?.value ?? '0', taxable: s?.taxable ?? '0', gst: s?.gst ?? '0' })
       .where(eq(deliveryReturnLines.id, l.id));
   }
   // A serialised unit comes back at its own cost, which a part-billed line's share by quantity may not be: Goods
