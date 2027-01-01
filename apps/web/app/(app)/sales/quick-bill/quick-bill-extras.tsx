@@ -4,10 +4,10 @@
 // walk-in who leaves a balance (a name and mobile, and the address a big bill needs), under sales:counter_credit. Nothing is worked
 // out here: the total, the tax, the round-off, what the payments leave and which checks need an approval are the preview's; whether a
 // hold may be made, and a buyer's phone matching a customer already, are the server's refusals, worded.
-import { dec, formatMoney, type Issue, moneyString, stateName } from '@radcore/lib-common';
+import { dec, formatMoney, isMasked, type Issue, moneyString, stateName } from '@radcore/lib-common';
 import { findParties, getParty } from '@radcore/lib-accounts/contract';
 import { previewQuickBill } from '@radcore/lib-sales/contract';
-import { type RefObject, useEffect, useMemo, useState } from 'react';
+import { type RefObject, useEffect, useId, useMemo, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { RadioField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -131,20 +131,21 @@ export function HoldChoice({ figures, refused }: { figures: Figures | null; refu
   );
 }
 
-/** The customer a bill's buyer already is, by phone (parties:contact, which the lookup needs): offered in place of making them again. */
+/** The customers a bill's buyer already is, by phone (parties:contact, which the lookup needs): offered in place of making them again.
+ * Phones may be shared, so every one is listed, told apart by city and GSTIN, and the cashier chooses. */
 export function PhoneMatch({ phone, onUse }: { phone: string; onUse?: () => void }) {
   const { setValue } = useFormContext<QuickBillInput>();
   const may = useMe().permissions.includes('parties:contact');
   const found = useApiList(findParties, { filter: { phone } }, { enabled: may && phone.replaceAll(/\D/g, '').length >= 10 });
-  const party = found.items[0];
-  if (!may || party === undefined) return null;
-  return (
-    <p>
-      {t('sales.quick.buyer.exists', { name: party.name })}{' '}
-      <button type="button" className="kit-button"
+  const id = useId();
+  if (!may) return null;
+  return found.items.map((party) => (
+    <p key={party.id}>
+      <span id={`${id}-${party.id}`}>{t('sales.quick.buyer.exists', { name: [party.name, isMasked(party.city) ? null : party.city, party.gstin].filter(Boolean).join(', ') })}</span>{' '}
+      <button type="button" className="kit-button" aria-describedby={`${id}-${party.id}`}
         onClick={() => { setValue('customer', 'named'); setValue('partyId', party.id); onUse?.(); }}>{t('sales.quick.buyer.use')}</button>
     </p>
-  );
+  ));
 }
 
 /** The walk-in who leaves a balance, on a hold (sales:counter_credit). Without a name and mobile the Counter customer pays in full. */

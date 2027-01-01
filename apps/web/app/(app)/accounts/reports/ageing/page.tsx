@@ -63,7 +63,7 @@ function AgeingReport() {
               </dl>
             </section>
           )}
-          <DataTable caption={t(`reports.ageing.caption.${side}`)} columns={columns} rowKey={(r) => r.partyId} list={list}
+          <DataTable cards={false} caption={t(`reports.ageing.caption.${side}`)} columns={columns} rowKey={(r) => r.partyId} list={list}
             empty={t(`reports.ageing.empty.${side}`)} />
         </>
       )}

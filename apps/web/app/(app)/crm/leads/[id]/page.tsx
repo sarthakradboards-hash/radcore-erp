@@ -85,12 +85,12 @@ export default function LeadPage() {
         actions={mayWrite ? (
           <>
             {lead.stage === 'converted' ? null : <button type="button" className="kit-button" aria-disabled={move.isPending || undefined} onClick={won}>{t('crm.action.won')}</button>}
+            {lead.stage === 'lost' ? null : <button type="button" className="kit-button" onClick={open('lost')}>{t('crm.action.lost')}</button>}
             <button type="button" className="kit-button" onClick={open('followUp')}>{t('crm.action.followUp')}</button>
             {mayQuote ? <Link className="kit-button kit-button-primary" href={`/crm/leads/${id}/quote`}>{t('crm.action.quote')}</Link> : null}
           </>
         ) : null}
         more={mayWrite ? [
-          lead.stage === 'lost' ? null : { label: t('crm.action.lost'), onSelect: open('lost') },
           { label: t('crm.action.stage'), onSelect: open('move') },
           { label: t('crm.action.plan'), onSelect: open('plan') },
           lead.optedOutAt === null ? { label: t('crm.action.reply'), onSelect: open('reply') } : null,
