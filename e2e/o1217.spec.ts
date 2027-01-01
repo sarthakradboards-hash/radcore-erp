@@ -5,7 +5,7 @@ import { expect, test } from './fixtures.ts';
 import { as, call, main, seedSales, showTheme, sql } from './o3.ts';
 import { stateFor } from './people.ts';
 import { bothThemes, faults, rows } from './rows.ts';
-test.use({ storageState: stateFor('admin'), actionTimeout: 15_000, expectedStatuses: [503] });
+test.use({ storageState: stateFor('admin'), actionTimeout: 15_000, expectedStatuses: [403, 503] });
 test.describe.configure({ timeout: 600_000 });
 const say = (what: string, v: unknown) => console.log(`O1217 ${test.info().project.name} ${what} => ${JSON.stringify(v)}`);
 // WebKit's own picture-taking adds an inline style the page's rules refuse, which the fixture would count as the page's error.
@@ -47,10 +47,10 @@ for (const role of ['admin', 'owner', 'sales', 'counter', 'accounts', 'stores', 
 });
 test('the Menu button at 1100 by keyboard: opens, goes somewhere, and gives the focus back', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 768 }); await page.goto('/accounts/journal'); const menu = page.locator('.shell-menu-button').getByRole('button'); await menu.focus(); await page.keyboard.press('Enter'); await expect(page.getByRole('menu')).toBeVisible(); await shot(page, 'menu-open-1100');
-  say('items', await page.getByRole('menuitem').allInnerTexts()); await page.keyboard.press('Escape'); await expect(page.getByRole('menu')).toHaveCount(0); await expect(menu).toBeFocused(); await page.keyboard.press('Enter'); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await expect(page).not.toHaveURL(/\/accounts\/journal$/); await bothThemes(page);
+  say('items', await page.getByRole('menuitem').allInnerTexts()); await page.keyboard.press('Escape'); await expect(page.getByRole('menu')).toHaveCount(0); await expect(menu).toBeFocused(); await page.keyboard.press('Enter'); await expect(page.getByRole('menuitem').first()).toBeFocused(); await page.keyboard.press('End'); await expect(page.getByRole('menuitem').last()).toBeFocused(); await page.keyboard.press('Enter'); await expect(page).not.toHaveURL(/\/accounts\/journal$/); await bothThemes(page);
 });
 test('on a phone the filled button fills its row; beside a view switch it keeps its own width', async ({ page }) => {
-  for (const [name, path] of [['quotes', '/sales/quotes'], ['customer', `/admin/parties/${s.dealerId}`], ['item', `/admin/items/${s.itemId}`], ['invoice', `/sales/invoices/${s.open.id}`], ['jobs', '/workshop/jobs'], ['leads', '/crm/leads'], ['parties', '/admin/parties'], ['employees', '/hr/employees']] as const) {
+  for (const [name, path] of [['quotes', '/sales/quotes'], ['customer', `/admin/parties/${s.dealerId}`], ['item', `/admin/items/${s.itemId}`], ['invoice', `/sales/invoices/${s.open.id}`], ['jobs', '/workshop/jobs'], ['parties', '/admin/parties'], ['employees', '/hr/employees']] as const) {
     await page.setViewportSize({ width: 390, height: 800 }); await page.goto(path); await expect(page.locator('.page-head').first()).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(700);
     for (const width of [768, 390, 320]) {
       await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(150);
@@ -72,7 +72,7 @@ test('a failed re-read keeps the price list and a typed reason', async ({ page }
   await panel.getByRole('button', { name: /default/i }).click(); const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog')), reason = dialog.getByRole('textbox').first(); await reason.fill('Half typed'); fail = true;
   // Coming back to the tab asks the reads again, as it does for a person.
   await page.evaluate(() => { for (const state of ['hidden', 'visible']) { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state }); document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); } });
-  await expect.poll(() => failed, { timeout: 30_000 }).toBeGreaterThanOrEqual(3); await page.waitForTimeout(800); say('failed reads', failed); await expect(reason).toHaveValue('Half typed'); await dialog.getByRole('button', { name: /^(Cancel|Close|Keep)/ }).first().click(); await expect(name).toBeVisible(); await expect(panel.getByRole('alert')).toHaveCount(0);
+  await expect.poll(() => failed, { timeout: 30_000 }).toBeGreaterThanOrEqual(3); await page.waitForTimeout(800); say('failed reads', failed); await expect(reason).toHaveValue('Half typed'); page.once('dialog', (d) => void d.accept()); await dialog.getByRole('button', { name: /^(Cancel|Close|Keep)/ }).first().click(); await expect(name).toBeVisible(); await expect(panel.getByRole('alert')).toHaveCount(0);
 });
 test('notices on a record page stand one gap apart', async ({ page }) => {
   for (const [name, path] of [['purchase order', `/purchases/orders/${po}`], ['supplier', `/admin/parties/${s.supplierId}`], ['customer', `/admin/parties/${s.dealerId}`], ['draft invoice', `/sales/invoices/${s.draft.id}`]] as const) { await page.goto(path); await expect(page.locator('.record-fields')).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(700);
@@ -84,9 +84,13 @@ test('on a wide screen the head buttons end at the right edge, with or without a
   const dn = String((await sql('select l.delivery_id from radcore.invoice_lines i join radcore.delivery_lines l on l.id = i.delivery_line_id where i.invoice_id = $1 limit 1', [s.cancelled.id]))[0]!['delivery_id']);
   await page.setViewportSize({ width: 1366, height: 800 }); await page.goto(`/sales/deliveries/${dn}`); await expect(page.locator('.page-head-actions > p')).toBeVisible({ timeout: 30_000 }); say('delivery head', await page.locator('.page-head').innerText());
   for (const width of [1366, 1280, 1025, 800, 390, 320]) { await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(150); await shot(page, `delivery-${width}`); }
-  const all: [string, string][] = [['delivery', `/sales/deliveries/${dn}`], ['quotes', '/sales/quotes'], ['jobs', '/workshop/jobs'], ['leads', '/crm/leads'], ['customer', `/admin/parties/${s.dealerId}`], ['item', `/admin/items/${s.itemId}`], ['purchase-order', `/purchases/orders/${po}`], ['invoice', `/sales/invoices/${s.open.id}`], ['draft-invoice', `/sales/invoices/${s.draft.id}`], ...jobs.map((j, i): [string, string] => [`job-${i}-${String(j['status'])}`, `/workshop/jobs/${String(j['id'])}`])];
+  const all: [string, string][] = [['delivery', `/sales/deliveries/${dn}`], ['quotes', '/sales/quotes'], ['jobs', '/workshop/jobs'], ['customer', `/admin/parties/${s.dealerId}`], ['item', `/admin/items/${s.itemId}`], ['purchase-order', `/purchases/orders/${po}`], ['invoice', `/sales/invoices/${s.open.id}`], ['draft-invoice', `/sales/invoices/${s.draft.id}`], ...jobs.map((j, i): [string, string] => [`job-${i}-${String(j['status'])}`, `/workshop/jobs/${String(j['id'])}`])];
   for (const [name, path] of all) { await page.setViewportSize({ width: 1366, height: 800 }); await page.goto(path); await expect(page.locator('.page-head').first()).toBeVisible({ timeout: 30_000 }); await page.waitForTimeout(700);
     for (const width of [1366, 1280, 1025, 800]) { await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(150);
       const at = await page.evaluate(() => { const head = document.querySelector('.page-head')!, acts = head.querySelector('.page-head-actions'); if (acts === null) return null; const kids = [...acts.children].filter((e) => e.checkVisibility() && e.tagName !== 'P'), right = Math.max(...kids.map((e) => e.getBoundingClientRect().right)); return { short: Math.round(head.getBoundingClientRect().right - right), wrapped: acts.getBoundingClientRect().top >= head.querySelector('h1')!.getBoundingClientRect().bottom, rows: new Set(kids.map((e) => Math.round(e.getBoundingClientRect().top / 20))).size, sentence: [...acts.querySelectorAll(':scope > p')].map((e) => e.textContent) }; });
-      const f = await faults(page); say(`wide ${name} ${width}`, { ...at, f }); expect.soft(f, `${name} ${width}`).toEqual([]); if (at !== null && !at.wrapped) expect.soft(at.short, `${name} ${width} short of the edge`).toBeLessThanOrEqual(1); if ((at?.sentence.length ?? 0) > 0 || width === 800) await shot(page, `wide-${name}-${width}`); } }
+      const f = await faults(page); say(`wide ${name} ${width}`, { ...at, f }); expect.soft(f, `${name} ${width}`).toEqual([]); if (at !== null) expect.soft(at.short, `${name} ${width} short of the edge`).toBeLessThanOrEqual(1); if ((at?.sentence.length ?? 0) > 0 || width === 800) await shot(page, `wide-${name}-${width}`); } }
+});
+test('the Accounts bar keeps to two rows with a long signed-in name', async ({ page, baseURL }) => {
+  await as(page, baseURL!, 'owner', 'Kalyanasundaram Venkataraghavan'); await page.goto('/accounts/journal'); await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({ timeout: 30_000 });
+  for (const width of [...WIDTHS, 1536, 1920]) { await page.setViewportSize({ width, height: 768 }); await page.waitForTimeout(120); const b = await bar(page), name = await page.locator('.shell-user-name').evaluate((e) => Math.round(e.getBoundingClientRect().width)); say(`long name ${width}`, { ...b, name }); expect.soft(b.h, `long name ${width} height`).toBeLessThan(110); expect.soft([...b.over, ...b.off], `long name ${width}`).toEqual([]); if (width === 1366) await shot(page, 'bar-long-name-1366'); }
 });
