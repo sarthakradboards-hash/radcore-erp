@@ -114,7 +114,7 @@ test('a form that stays open saves again after a change', async ({ page }) => {
   for (const line of [`Twice ${u}`, '']) {
     await page.getByLabel('Address, second line (optional)').fill(line);
     await page.getByRole('textbox', { name: /^Reason/ }).fill('Pressed twice');
-    const saved = page.waitForResponse((r) => r.url().includes('/api/company') && r.request().method() !== 'GET');
+    const saved = page.waitForResponse((r) => r.url().endsWith('/api/admin/company') && r.request().method() !== 'GET');
     await page.getByRole('button', { name: 'Save company' }).click();
     expect((await saved).status()).toBe(200);
     await expect(page.getByRole('textbox', { name: /^Reason/ })).toHaveValue('');

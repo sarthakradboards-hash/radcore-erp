@@ -111,20 +111,24 @@ async function partyPage(page: Page, baseURL: string) {
   return `/admin/parties/${((await res.json()) as { id: string }).id}`;
 }
 
-test('two half-filled forms on a page ask once, whichever the answer', async ({ page }) => {
-  await page.goto('/accounts/period');
-  const reason = page.getByRole('textbox', { name: /^Reason/ });
-  await reason.nth(0).fill('Half');
-  await reason.nth(1).fill('Typed');
-  const home = page.locator('header .shell-apps');
-  const asked = answers(page, false);
-  await home.click();
-  expect(asked).toEqual(['confirm']);
-  page.removeAllListeners('dialog');
-  const again = answers(page, true);
-  await home.click();
-  await expect(page).not.toHaveURL(/\/accounts\/period/);
-  expect(again).toEqual(['confirm']);
+// The period lock's two forms are an admin's (books:lock), not the owner's.
+test.describe(() => {
+  test.use({ storageState: stateFor('admin') });
+  test('two half-filled forms on a page ask once, whichever the answer', async ({ page }) => {
+    await page.goto('/accounts/period');
+    const reason = page.getByRole('textbox', { name: /^Reason/ });
+    await reason.nth(0).fill('Half');
+    await reason.nth(1).fill('Typed');
+    const home = page.locator('header .shell-apps');
+    const asked = answers(page, false);
+    await home.click();
+    expect(asked).toEqual(['confirm']);
+    page.removeAllListeners('dialog');
+    const again = answers(page, true);
+    await home.click();
+    await expect(page).not.toHaveURL(/\/accounts\/period/);
+    expect(again).toEqual(['confirm']);
+  });
 });
 
 test('no question after a save', async ({ page, baseURL }) => {
