@@ -1,10 +1,10 @@
 // The CRM's own lists (M3-05, RAD-109): lost reasons, follow-up plans and quick replies, which leads:setup keeps up
 // and anyone with leads:read reads (the architect: a list people keep up is a master table, not a setting). A lead
 // names an item by id with a restrict key, so an item in use is switched off, never deleted. Each is audited.
-import { crmTx, followUpPlanSteps, followUpPlans, leadLostReasons, quickReplies } from '@radcore/db/crm';
+import { crmTx, followUpPlanSteps, followUpPlans, leadLostReasons, leadSources, quickReplies } from '@radcore/db/crm';
 import type { In, Out } from '@radcore/lib-common';
 import { AppError, type Ctx, found, insertOne } from '@radcore/lib-platform';
-import { asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import type {
   createLostReason, createPlan, createQuickReply, getLeadLists, updateLostReason, updatePlan, updateQuickReply,
 } from '../contract.ts';
@@ -36,10 +36,14 @@ export async function leadLists(ctx: Ctx): Promise<Out<typeof getLeadLists>> {
     note: followUpPlanSteps.note }).from(followUpPlanSteps).orderBy(asc(followUpPlanSteps.step));
   const quick = await tx.select({ id: quickReplies.id, title: quickReplies.title, body: quickReplies.body, active: quickReplies.active })
     .from(quickReplies).orderBy(asc(quickReplies.titleKey));
+  // A door's own source is what capture takes anyway; only the added ones are there to pick (all manual or walk_in).
+  const sources = await tx.select({ id: leadSources.id, name: leadSources.name, channel: leadSources.channel }).from(leadSources)
+    .where(and(eq(leadSources.active, true), isNull(leadSources.doorChannel))).orderBy(asc(leadSources.nameKey));
   return {
     lostReasons,
     plans: plans.map((p) => ({ ...p, steps: steps.filter((s) => s.planId === p.id).map((s) => ({ step: s.step, afterDays: s.afterDays, note: s.note })) })),
     quickReplies: quick,
+    sources: sources as Out<typeof getLeadLists>['sources'],
   };
 }
 
