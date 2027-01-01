@@ -78,7 +78,9 @@ export function MoveDialog({ lead, lists, open, onOpenChange }: { lead: Lead; li
         onSubmit={async (v) => {
           await move.submit({ id: lead.id, ...v });
           onOpenChange(false);
-          later(t('crm.move.done', { stage: stageName(v.stage) }));
+          // Back from converted or lost with no day kept: the server made it due today.
+          const due = (lead.stage === 'converted' || lead.stage === 'lost') && v.stage !== 'converted' && v.stage !== 'lost' && lead.followUpOn === null;
+          later(t(due ? 'crm.move.doneDue' : 'crm.move.done', { stage: stageName(v.stage) }));
         }}>
         <RadioField name="stage" label={t('crm.stage')} options={LEAD_STAGES.map((s) => ({ value: s, label: stageName(s) }))} />
         <LostReason reasons={lists.lostReasons} />

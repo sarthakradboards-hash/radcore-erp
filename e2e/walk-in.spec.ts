@@ -184,6 +184,21 @@ test.describe('as the admin', () => {
     await expect(page.getByText('That number already has a lead')).toHaveCount(0);
   });
 
+  test('a past follow-up day is refused before anything is saved, and one left hidden is not sent (D-077)', async ({ page }) => {
+    const mine = phone();
+    await page.goto('/crm/walk-in');
+    await number(page).fill(mine);
+    await page.getByLabel('Follow up on').fill('2020-01-01');
+    await page.getByRole('button', { name: 'Save the visit' }).click();
+    await expect(page.getByText('Choose today or a later day for the follow-up.')).toBeVisible();
+    await page.getByLabel('Just looking').check();
+    await page.getByRole('button', { name: 'Save the visit' }).click();
+    await expect(page).toHaveURL(/\/crm\/leads\/[0-9a-f-]{36}$/);
+    // A new lead, so the refused press saved nothing.
+    await expect(page.getByText('That number already has a lead')).toHaveCount(0);
+    expect(await leadOf(page)).toMatchObject({ followUpOn: null });
+  });
+
   test.describe('an id that cannot be read', () => {
     test.use({ expectedStatuses: [403, 404] });
     test('a customer id this person cannot open starts a blank bill and says so', async ({ page }) => {

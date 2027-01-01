@@ -91,9 +91,10 @@ export async function linkLeadParty(ctx: Ctx, id: string, partyId: string): Prom
 }
 
 /** A follow-up is set for today or later; a day already kept may stay as it is (D-077). */
-function notPast(day: string | null | undefined, kept?: string | null): void {
+function notPast(field: 'followUpOn' | 'nextOn', day: string | null | undefined, kept?: string | null): void {
   if (day !== null && day !== undefined && day !== kept && day < today()) {
-    throw new AppError('past_follow_up', 'Choose today or a later day');
+    const message = 'Choose today or a later day';
+    throw new AppError('past_follow_up', message, [{ path: [field], code: 'past_follow_up', message }]);
   }
 }
 
@@ -102,7 +103,7 @@ const wrongStage = () => new AppError('wrong_stage', 'Move the lead back into th
 /** PATCH /leads/:id (leads:write). */
 export async function updateLeadDetails(ctx: Ctx, { id, email, ...rest }: In<typeof updateLead>): Promise<Out<typeof updateLead>> {
   const lead = await leadFor(ctx, id);
-  notPast(rest.followUpOn, lead.followUpOn);
+  notPast('followUpOn', rest.followUpOn, lead.followUpOn);
   const set = Object.fromEntries(Object.entries({ ...rest, email: email === null || email === undefined ? email : normaliseEmail(email) })
     .filter(([, v]) => v !== undefined));
   if (Object.keys(set).length > 0) await crmTx(ctx).update(leads).set(set).where(eq(leads.id, id));
@@ -130,7 +131,7 @@ export async function moveLeadStage(ctx: Ctx, { id, stage, lostReasonId, note }:
 export async function followUpDone(ctx: Ctx, { id, note, nextOn }: In<typeof followUpLead>): Promise<Out<typeof followUpLead>> {
   const lead = await leadFor(ctx, id);
   if (ENDED.includes(lead.stage as Stage)) throw wrongStage();
-  notPast(nextOn);
+  notPast('nextOn', nextOn);
   const tx = crmTx(ctx);
   // This step and the one after it, as the plan reads now: a step it no longer has ends the plan.
   const steps = nextOn !== undefined || lead.planId === null || lead.planStep === null ? undefined
