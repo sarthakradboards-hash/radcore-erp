@@ -87,10 +87,12 @@ describe.skipIf(!url || !superUrl)('a serialised item costed unit by unit', () =
     const f = await fleet();
     await f.revalue('100.01');
     expect(await f.costs()).toEqual(['60020.00', '60020.00', '60020.00', '45020.00', '45020.01']);
-    // 255,000.00 asked off: 51,000.00 each, but the two cheaper units only have their own cost to give.
+    // 255,100.01 asked off: 51,020.00 each (the last 51,020.01), but the two cheaper units only have their own cost to give.
     const [moved] = await f.revalue('-255100.01');
     expect(moved?.value).toBe('-243100.01');
-    expect(await f.costs()).toEqual(['8999.99', '8999.99', '8999.99', '0.00', '0.00']);
+    expect(await f.costs()).toEqual(['9000.00', '9000.00', '9000.00', '0.00', '0.00']);
+    // The units' costs add up to the stock there, to the paisa.
+    expect(await f.value(f.store)).toBe('27000.00');
   });
 
   it('takes a second difference on the same units from what the first left', async () => {
