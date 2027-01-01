@@ -30,10 +30,13 @@ test('the item list lies over the page, on the screen and clear of the Save bar'
     const below = page.getByRole('button', { name: 'Add a note' });
     await box.focus();
     const before = await below.evaluate((e) => (e as HTMLElement).offsetTop);
-    await box.pressSequentially('made');
     const list = page.getByRole('listbox').filter({ visible: true });
     const over = page.locator('.kit-picker-pop').filter({ visible: true }); // it scrolls; the listbox inside is as tall as its rows
-    await expect(list.getByRole('option', { name: /^Made-up/ })).toHaveCount(12);
+    // Text typed before the page is ready is lost, so type until the list answers.
+    await expect(async () => {
+      await box.fill('made');
+      await expect(list.getByRole('option', { name: /^Made-up/ })).toHaveCount(12, { timeout: 2000 });
+    }).toPass();
     expect(await below.evaluate((e) => (e as HTMLElement).offsetTop), `${width}: nothing below moves`).toBe(before);
     const [l, b, s] = [(await over.boundingBox())!, (await box.boundingBox())!, (await save.boundingBox())!];
     expect(l.x, `${width}`).toBeGreaterThanOrEqual(0);

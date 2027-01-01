@@ -4,11 +4,12 @@
 // location, so a difference between batches alone posts none (F21).
 import { stockMovements, stockTx } from '@radcore/db/stock';
 import { postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
-import { dec, formatDate, quantityString, roundMoney, type Money, type Rate, type UnitCondition } from '@radcore/lib-common';
+import { dec, formatDate, quantityString, roundMoney, type Money, type Rate, type UnitCondition, type Decimal } from '@radcore/lib-common';
 import { AppError, principalId, type Ctx } from '@radcore/lib-platform';
 import { and, desc, eq, isNotNull } from 'drizzle-orm';
 import { postStock, purchasePriceOf, reverseStock, type PostedMovement, type StockIn, type StockOut } from '../engine/stock.ts';
-import { averageCost } from './cost.ts';
+import { averageIssue, averageOf } from '../engine/valuation.ts';
+import { averageCost, positionAt } from './cost.ts';
 
 export type MoveOut = { lineId: string; itemId: string; qty: string; batches: { batchId: string | null; qty: string }[]; serials: string[] };
 export type MoveIn = { lineId: string; itemId: string; qty: string; batches: { batchId: string | null; qty: string }[];
@@ -16,8 +17,7 @@ export type MoveIn = { lineId: string; itemId: string; qty: string; batches: { b
 
 /** The rate a gain comes in at: the location's average, else the item's last `in` rate anywhere (ADR-008 §10), else its
  * purchase price (the architect on RAD-144, as ADR-006 §4's estimate falls back). */
-async function gainRate(ctx: Ctx, itemId: string, locationId: string): Promise<Rate> {
-  const average = await averageCost(ctx, itemId, locationId);
+async function gainRate(ctx: Ctx, itemId: string, average: Rate | null): Promise<Rate> {
   if (average !== null) return average;
   const [last] = await stockTx(ctx).select({ rate: stockMovements.rate }).from(stockMovements)
     .where(and(eq(stockMovements.itemId, itemId), eq(stockMovements.direction, 'in'), isNotNull(stockMovements.rate)))
@@ -28,6 +28,49 @@ async function gainRate(ctx: Ctx, itemId: string, locationId: string): Promise<R
     throw new AppError('no_estimate', 'This item has never come in and has no purchase price, so there’s no cost to bring it in at: set one, or receive it');
   }
   return price as Rate;
+}
+
+/** Between batches alone (F21): each gain takes its share of what went out, the last the remainder, so the sum is exact. */
+function shareOf(outValue: Decimal, qtys: readonly string[], at: number): Money {
+  const all = qtys.reduce((t, x) => t.plus(dec(x)), dec('0'));
+  const share = (qty: string) => roundMoney(outValue.times(dec(qty)).div(all));
+  return at === qtys.length - 1 ? roundMoney(qtys.slice(0, -1).reduce((t, x) => t.minus(dec(share(x))), outValue)) : share(qtys[at] ?? '0');
+}
+
+/** A draft's differences as they would post now (ADR-008 §10, the approver sees them), `qty` signed, by the posting's own
+ * steps: each shortage off what's left, in line order, then the gains rated from what remains. Null where there is no
+ * cost to go by. The posted value is the movement's own. */
+export async function expectedValues(ctx: Ctx, locationId: string, lines: readonly { itemId: string; qty: string; units?: boolean }[]): Promise<(Money | null)[]> {
+  const values: (Money | null)[] = lines.map(() => roundMoney('0'));
+  for (const itemId of new Set(lines.map((l) => l.itemId))) {
+    const mine = lines.map((l, n) => ({ ...l, n })).filter((l) => l.itemId === itemId);
+    const outs = mine.filter((l) => dec(l.qty).lt(0));
+    const ins = mine.filter((l) => dec(l.qty).gt(0));
+    let left = await positionAt(ctx, itemId, locationId);
+    let outQty = dec('0');
+    let outValue = dec('0');
+    for (const o of outs) {
+      const qty = quantityString().parse(dec(o.qty).neg().toFixed(3));
+      // More than is there: posting will refuse it, so there is no value to show.
+      const value = dec(qty).gt(left.qty) ? null : averageIssue(left, qty, left.qty, '');
+      values[o.n] = value;
+      if (value === null) continue;
+      left = { qty: left.qty.minus(dec(qty)), value: left.value.minus(dec(value)) };
+      outQty = outQty.plus(dec(qty));
+      outValue = outValue.plus(dec(value));
+    }
+    const moves = outs.length > 0 && !mine.some((l) => l.units) && outQty.eq(ins.reduce((t, x) => t.plus(dec(x.qty)), dec('0')));
+    for (const [k, i] of ins.entries()) {
+      try {
+        values[i.n] = moves ? shareOf(outValue, ins.map((x) => x.qty), k)
+          : roundMoney(dec(i.qty).times(dec(await gainRate(ctx, itemId, averageOf([left])))));
+      } catch (e) {
+        if (!(e instanceof AppError && e.code === 'no_estimate')) throw e;
+        values[i.n] = null;
+      }
+    }
+  }
+  return values;
 }
 
 /** Posts the outs and ins at `locationId`, a serialised shortage `scrapped` and a found unit `received` (with `batchNo`
@@ -48,14 +91,9 @@ export async function postDifferences(ctx: Ctx, p: { sourceTable: string; source
     const outQty = p.outs.filter((o) => o.itemId === i.itemId).reduce((t, o) => t.plus(dec(o.qty)), dec('0'));
     const inQty = sameItem.reduce((t, x) => t.plus(dec(x.qty)), dec('0'));
     const outValue = outOf(i.itemId).reduce((t, m) => t.plus(dec(m.value)), dec('0'));
-    // Between batches alone: each gain takes its share of what went out, the last the remainder, so the sum is exact.
-    const share = (): Money => {
-      const before = sameItem.slice(0, sameItem.indexOf(i)).reduce((t, x) => t.plus(roundMoney(outValue.times(dec(x.qty)).div(inQty))), dec('0'));
-      return sameItem.at(-1) === i ? roundMoney(outValue.minus(before)) : roundMoney(outValue.times(dec(i.qty)).div(inQty));
-    };
     const moves = outQty.eq(inQty) && i.units.length === 0;
-    ins.push({ itemId: i.itemId, locationId: p.locationId, sourceLineId: i.lineId, qty: q(i.qty), rate: await gainRate(ctx, i.itemId, p.locationId),
-      ...(moves ? { value: share() } : {}),
+    ins.push({ itemId: i.itemId, locationId: p.locationId, sourceLineId: i.lineId, qty: q(i.qty), rate: await gainRate(ctx, i.itemId, await averageCost(ctx, i.itemId, p.locationId)),
+      ...(moves ? { value: shareOf(outValue, sameItem.map((x) => x.qty), sameItem.indexOf(i)) } : {}),
       batches: i.units.length > 0 || i.batches.length === 0 ? [{ batchNo: p.batchNo, qty: q(i.qty) }] : i.batches.map((b) => ({ batchId: b.batchId, qty: q(b.qty) })),
       units: i.units.map((u) => ({ serialNo: u.serialNo, batchNo: p.batchNo, ...(u.chassisNo === null ? {} : { chassisNo: u.chassisNo }),
         ...(u.condition === null ? {} : { condition: u.condition }) })), unitEvent: 'received' as const });

@@ -100,8 +100,10 @@ for (const width of [1280, 1366]) test(`at ${width} px the filters take two rows
   // The open tab's own boxes: the other tab stays in the page, hidden, with its own "Changed by".
   const panel = page.getByRole('tabpanel');
   // "Changed by" starts the filters' first row, level with the form's first box, however the form wraps.
-  const top = async (name: string) => (await panel.getByLabel(name, { exact: true }).boundingBox())!.y;
-  expect(Math.abs(await top('Changed by') - await top('Change'))).toBeLessThan(2);
+  // Both in one reading, and again until they agree: the filters still move while the page settles.
+  const pair = panel.getByLabel('Changed by', { exact: true }).or(panel.getByLabel('Change', { exact: true }));
+  await expect(pair).toHaveCount(2);
+  await expect.poll(() => pair.evaluateAll(([a, b]) => Math.abs(a!.getBoundingClientRect().y - b!.getBoundingClientRect().y))).toBeLessThan(2);
   const high = async (name: string) => (await panel.getByLabel(name, { exact: true }).boundingBox())!.height;
   for (const name of ['Changed by', 'Record id', 'From']) expect(Math.abs(await high(name) - await high('Change')), name).toBeLessThan(2);
   // The list is not pushed off the screen: two rows of tools above it, and the first record in the upper two thirds.

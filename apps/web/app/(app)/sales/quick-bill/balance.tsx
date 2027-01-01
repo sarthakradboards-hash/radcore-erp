@@ -1,13 +1,12 @@
-'use client';
-// What a customer owes, shown before a sale is committed: the quick bill's customer and a delivery's Validate dialog.
+// What the named customer owes today, beside their name on a bill or an invoice.
 import { getPartyStatement } from '@radcore/lib-accounts/contract';
 import { dec, formatMoney, indiaDate } from '@radcore/lib-common';
-import { useMe } from '../../../components/shell/session-provider.tsx';
-import { useApiQuery } from '../../../lib/api/query.ts';
-import { t } from '../../../lib/i18n/index.ts';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
+import { useApiQuery } from '../../../../lib/api/query.ts';
+import { t } from '../../../../lib/i18n/index.ts';
 
 /** What the named customer owes today, from To collect's statement (receivables:read); a person without that key sees nothing of it.
- * What a customer may owe is the server's to judge when the document is saved. */
+ * What a customer may owe is the server's to judge when the bill is saved. */
 export function Balance({ partyId }: { partyId: string }) {
   const may = useMe().permissions.includes('receivables:read');
   const today = indiaDate(new Date());

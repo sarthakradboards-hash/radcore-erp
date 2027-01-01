@@ -71,7 +71,7 @@ const supplierReturn = header.extend({
   /** While a draft, why its split can't be worked out yet (its receipt lines refuse it, say); null otherwise. */
   amountsNote: z.string().nullable(),
   /** Where the debit note is applied: to the bills it debits as it posts, and later to others by a person, oldest first. */
-  applications: z.array(z.object({ id: idString(), documentId: idString(), documentNumber: z.string().nullable(), amount: money(),
+  applications: z.array(z.object({ id: idString(), documentTable: z.string(), documentId: idString(), documentNumber: z.string().nullable(), amount: money(),
     businessDate: dateString(), reversed: z.boolean() })),
   cancelReason: z.string().nullable(),
 });
@@ -122,7 +122,7 @@ export const postSupplierReturn = sessionContract('POST', '/purchasing/returns/:
  * Undoes a posted return (RC-129): its debit note's applications reversed first, then its entry and movements mirrored
  * on the cancellation's day, its units back at the rejects place as `received`, and its PO lines' received quantities
  * back up. Refused once the replacement has come in on the PO (`replacement_received`: the line would hold more than it
- * ordered), and while the supplier has refunded the debit note (`still_applied`).
+ * ordered), and while its credit is on a document it didn't debit (`still_applied`, RAD-275).
  */
 export const cancelSupplierReturn = sessionContract('POST', '/purchasing/returns/:id/cancel', 'supplier_returns:write', {
   input: z.object({ id: idString(), businessDate: dateString(), reason: reason() }), output: z.object({}),
