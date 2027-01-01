@@ -58,7 +58,7 @@ export const GST_PAGES = [
 /** The accounts area's pages (RAD-100): the journal first, as accounts staff read it most. */
 export const ACCOUNTS_PAGES = [
   { href: '/accounts/journal', label: 'books.nav.journal', perm: 'journal:read' },
-  { href: '/accounts/journal/approvals', label: 'books.nav.journalApprovals', perm: 'journal:approve', also: 'journal:read' },
+  { href: '/accounts/journal/approvals', label: 'books.nav.journalApprovals', perm: 'journal:approve', also: 'journal:read', menu: 'menu.more' },
   { href: '/accounts/chart', label: 'books.nav.chart', perm: 'journal:read', menu: 'menu.config' },
   { href: '/accounts/reports/trial-balance', label: 'reports.nav.trial', perm: 'reports:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/profit-and-loss', label: 'reports.nav.pl', perm: 'reports:read', menu: 'menu.reporting' },
@@ -75,7 +75,9 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/to-pay', label: 'books.nav.toPay', perm: 'reports:read' },
   { href: '/accounts/payments', label: 'books.nav.pay', perm: 'payments:read' },
   { href: '/accounts/bank', label: 'books.nav.bank', perm: 'bank:read', also: 'money_accounts:read' },
+  { href: '/accounts/bank/reconciliation', label: 'books.nav.reconciliation', perm: 'bank:read', also: 'money_accounts:read', menu: 'menu.more' },
   { href: '/accounts/payments/approvals', label: 'books.nav.payApprovals', perm: 'payments:approve', also: 'payments:read', menu: 'menu.approvals' },
+  { href: '/accounts/transfers', label: 'books.nav.transfers', perm: 'payments:read', menu: 'menu.more' },
   { href: '/accounts/expenses', label: 'books.nav.expenses', perm: 'expenses:read' },
   { href: '/accounts/expenses/approvals', label: 'books.nav.expenseApprovals', perm: 'payments:approve', also: 'expenses:read', menu: 'menu.approvals' },
   { href: '/accounts/tds', label: 'books.nav.tdsDeposits', perm: 'tds:read', menu: 'menu.config' },
@@ -88,9 +90,6 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/vyapar/opening', label: 'books.nav.opening', perm: 'reports:read', menu: 'menu.config' },
   { href: '/accounts/vyapar/documents', label: 'books.nav.openDocuments', perm: 'reports:read', menu: 'menu.config' },
   { href: '/accounts/vyapar/compare', label: 'books.nav.compare', perm: 'reports:read', menu: 'menu.config' },
-  // Last, so the More menu is the bar's last.
-  { href: '/accounts/bank/reconciliation', label: 'books.nav.reconciliation', perm: 'bank:read', also: 'money_accounts:read', menu: 'menu.more' },
-  { href: '/accounts/transfers', label: 'books.nav.transfers', perm: 'payments:read', menu: 'menu.more' },
 ] as const satisfies readonly NavPage[];
 
 /** The sales area's pages (RAD-125): quotes first, as an order usually starts from one. */
