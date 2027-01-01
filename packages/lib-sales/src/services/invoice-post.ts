@@ -18,7 +18,7 @@ import type { deleteInvoice, postInvoice, requestInvoiceOverride } from '../cont
 import { applyAdvances, holdAdvances, sameBookings } from './booking-advance.ts';
 import { earnOnInvoice } from './commission.ts';
 import { checkSale, coveredBy, overridden, overrideApproval, type ApprovedThrough, type SaleCheck } from './checks.ts';
-import { notInvoicedLeft, rupeesOf } from './delivered.ts';
+import { billableSerials, notInvoicedLeft, rupeesOf } from './delivered.ts';
 import { checkDate, listRateBeforeTax, netRate, priceNotWorse, shareOf } from './document-rules.ts';
 import { sellingTo } from './document-lines.ts';
 import { approvalOf, lockOrdersOf, sayOutgrown } from './order-checks.ts';
@@ -89,7 +89,8 @@ const figuresOf = (inv: Invoice, lines: readonly CheckedLine[]) => ({ partyId: i
  * invoiced already counts, each delivery to the rupee (`left`, the party's deliveries' values still to invoice), so it
  * replaces exactly what billing them takes off that figure (the architect on RAD-115); and a price check only on a line
  * whose rate or discount isn't its order line's, its discount measured from the list's rate (the architect on RAD-113). */
-function saleOf(inv: Invoice, lines: readonly Priced[], total: Money, left: ReadonlyMap<string, Decimal>): SaleCheck {
+function saleOf(inv: Invoice, lines: readonly Priced[], total: Money, left: ReadonlyMap<string, Decimal>,
+  units: ReadonlyMap<string, string[]>): SaleCheck {
   const after = new Map(left);
   for (const l of lines) after.set(l.delivery.id, (after.get(l.delivery.id) ?? dec('0')).minus(dec(l.deliveryTaxable)).minus(dec(l.deliveryGst)));
   const notInvoiced = rupeesOf(left.values());
@@ -98,9 +99,14 @@ function saleOf(inv: Invoice, lines: readonly Priced[], total: Money, left: Read
     stage: 'invoice', partyId: inv.partyId, on: inv.businessDate, pricedBy: inv.createdBy, notInvoiced,
     adds: roundMoney(dec(total).minus(replaced)),
     lines: lines.map((l) => ({ itemId: l.itemId, locationId: l.delivery.locationId, rate: l.priceChanged ? netRate(l.rate, l.discountPercent) : null,
+      serials: units.get(l.deliveryLineId) ?? [],
       listRate: !l.priceChanged || l.listRate === null ? null : listRateBeforeTax(l.listRate, l.listTaxInclusive, l.gstRate) })),
   };
 }
+
+/** The delivered units of each line whose price was changed: it's judged against their own costs (D-105). */
+const repriced = (ctx: Ctx, lines: readonly Priced[]) =>
+  billableSerials(ctx, lines.filter((l) => l.priceChanged).map((l) => l.deliveryLineId), null);
 
 /** Everything posting works out, read in the posting's own transaction: the parties, the place of supply, the lines'
  * figures and the totals. Reads only; the override's version and posting both ask it. */
@@ -133,7 +139,8 @@ export const invoiceOverride = overrideApproval({
     // (e2e-2 on #285), so only a request or decision, which locks the invoice, takes the profile FOR SHARE.
     const company = forUpdate ? await companyForInvoice(ctx) : await companyRead(ctx);
     const w = await workedOut(ctx, inv, company, { forUpdate: false, permission: asks ? 'invoices:write' : 'sales:override' });
-    return { figures: figuresOf(inv, w.lines), sale: saleOf(inv, w.figures, w.totals.total, await notInvoicedLeft(ctx, inv.partyId)), total: w.totals.total };
+    return { figures: figuresOf(inv, w.lines), sale: saleOf(inv, w.figures, w.totals.total, await notInvoicedLeft(ctx, inv.partyId), await repriced(ctx, w.figures)),
+      total: w.totals.total };
   },
   // It records what was approved; posting the invoice is its maker's next step.
 });
@@ -215,7 +222,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   // The orders of the deliveries it bills, locked before the party (documents first, ADR-006 §1): their approval is read at the check.
   const orders = await lockOrdersOf(ctx, [...new Set(w.lines.map((l) => l.delivery.id))]);
   await holdParty(ctx, inv.partyId);
-  const result = await checkSale(ctx, saleOf(inv, w.figures, w.totals.total, await notInvoicedLeft(ctx, inv.partyId)));
+  const result = await checkSale(ctx, saleOf(inv, w.figures, w.totals.total, await notInvoicedLeft(ctx, inv.partyId), await repriced(ctx, w.figures)));
   // Completing a held quick bill, its order's approval covers these issues for exactly that bill's delivery (RAD-115).
   const covered = through !== undefined && coveredBy(through, result) && await wholeDelivery(ctx, w.lines, through.deliveryId);
   // A plain invoice of one order's deliveries, whole or part, goes through on that order's approval too (RAD-234).

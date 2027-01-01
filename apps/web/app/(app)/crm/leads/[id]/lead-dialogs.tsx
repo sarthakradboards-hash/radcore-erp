@@ -118,7 +118,7 @@ export function PlanDialog({ lead, lists, open, onOpenChange }: { lead: Lead; li
   const plan = useApiMutation(planLead, { invalidates: refresh });
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={t('crm.planDialog.title')} description={t('crm.planDialog.body')}>
-      <Form schema={planSchema} saved={false} messages={LEAD_MESSAGES} defaultValues={{ planId: lead.planId ?? '' }}
+      <Form schema={planSchema} saved={false} messages={{ ...LEAD_MESSAGES, wrong_stage: t('crm.planDialog.ended') }} defaultValues={{ planId: lead.planId ?? '' }}
         onSubmit={async (v) => {
           const { followUpOn } = await plan.submit({ id: lead.id, ...v });
           onOpenChange(false);
