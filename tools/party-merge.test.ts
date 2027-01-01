@@ -10,6 +10,7 @@ import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PERMISSIONS } from '../packages/lib-platform/src/permissions.ts';
 import { postedDelivery } from './delivered-fixture.ts';
+import { owners } from './owner-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -56,6 +57,7 @@ describe.skipIf(!url || !superUrl)('merging two records of one customer', { time
   };
 
   beforeAll(async () => {
+    await owners(su, AS);
     await run(async (ctx) => {
       await openFinancialYear(ctx, DAY);
       await setCompanyProfile(ctx, { legalName: 'Radboards Test Private Limited', gstin: '27AAPFU0939F1ZV', addressLine1: '1 Test Road',

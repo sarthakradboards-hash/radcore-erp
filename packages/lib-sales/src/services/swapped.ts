@@ -1,11 +1,13 @@
 // A posted delivery line's picks are never rewritten: its applied serial swaps (D-068) are laid over them on read. Every
 // reader of a posted line's picks goes through here.
 import { salesTx, unitSwaps } from '@radcore/db/sales';
-import { dec, formatDate, roundQty } from '@radcore/lib-common';
+import { dec, formatDate, type Quantity, roundQty } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
 import { serialKey } from '@radcore/lib-stock';
 import { and, asc, inArray, isNotNull } from 'drizzle-orm';
-import type { Picks } from './delivered.ts';
+
+/** A delivery line's batches and serials. */
+export type Picks = { batches: { batchId: string | null; qty: Quantity }[]; serials: string[] };
 
 /** One unit out of the picks and one in, its batch with it. */
 function swapPicks(picks: Picks, s: { serialOut: string; serialIn: string; batchOutId: string | null; batchInId: string | null }): Picks {

@@ -7,9 +7,9 @@
 // party, item and place, so the shuffled order doesn't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
-import { dateString, dec, moneyString, percentString, quantityString, unitPriceString, indiaDate } from '@radcore/lib-common';
+import { dateString, dec, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
-import { AppError, decideApproval, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, saveSetting, Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addDelivery, changeDelivery, addDeliveryReturn, addInvoice, postInvoiceNow, listDeliveryReturnsPage,
@@ -325,7 +325,6 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
   // changing places; however the sale is then undone, Cost of Goods Sold and GDNI end at nothing.
   it('puts a sold serial right once invoiced and approved, and the sale still unwinds to nothing', async () => {
     const approver = await newUser(['stock:approve', 'credit_notes:approve']);
-    const today = indiaDate(new Date());
     for (const undo of ['credit note', 'cancel and return'] as const) {
       const [a, b] = [`SN-${tag()}`, `SN-${tag()}`];
       const at = await setup({ stock: '1', rate: '30', ordered: '1', serials: [a] });
@@ -338,7 +337,7 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       expect(await failure(ask(a, b))).toBe('swap_not_invoiced');
       const { id: invoiceId } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
         lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
-      await run((ctx) => postInvoiceNow(ctx, { id: invoiceId }));
+      await run((ctx) => postInvoiceNow(ctx, { id: invoiceId }), SYSTEM);
       const swap = async (serialOut: string, serialIn: string, waiting?: Awaited<ReturnType<typeof ask>>) => {
         const asked = waiting ?? await ask(serialOut, serialIn);
         await run((ctx) => decideApproval(ctx, unitSwapSpec, asked.id, { decision: 'approve', versionHash: asked.versionHash }), approver);
@@ -347,7 +346,7 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       // Held for someone else's order: not free to take.
       const other = await another(at, '1');
       const hold = (kind: 'reserved' | 'released') => run((ctx) => postUnitEvents(ctx, { sourceTable: 'bookings', sourceId: randomUUID(),
-        businessDate: today, changes: [{ itemId: at.itemId, serialNo: b, kind, ...(kind === 'reserved' ? { promisedTo: other.orderLineId } : {}) }] }));
+        businessDate: today(), changes: [{ itemId: at.itemId, serialNo: b, kind, ...(kind === 'reserved' ? { promisedTo: other.orderLineId } : {}) }] }));
       await hold('reserved');
       expect(await failure(ask(a, b))).toBe('swap_unit_unavailable');
       await hold('released');
@@ -367,20 +366,23 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       const third = await swap(a, b);
       const documents: [string, string][] = [['invoices', invoiceId], ['unit_swaps', first], ['unit_swaps', second], ['unit_swaps', third],
         ['deliveries', sent.id]];
+      let refused: string | undefined;
       if (undo === 'credit note') {
         const rejects = (await run((ctx) => addPlace(ctx, { code: `L${tag()}`, name: `Rejects ${tag()}`, kind: 'rejected' }))).id;
         const inv = await run((ctx) => getInvoiceById(ctx, { id: invoiceId }));
-        const { id } = await run((ctx) => addCreditNote(ctx, { invoiceId, kind: 'goods', businessDate: today, locationId: rejects,
+        const { id } = await run((ctx) => addCreditNote(ctx, { invoiceId, kind: 'goods', businessDate: today(), locationId: rejects,
           reason: 'Came back', refund: null, lines: [{ invoiceLineId: inv.lines[0]?.id ?? '', qty: q('1'),
             batches: [{ batchId: at.batchId, qty: q('1') }], serials: [b] }] }));
         const asked = await run((ctx) => askCreditNoteApproval(ctx, { id }));
         await run((ctx) => decideApproval(ctx, creditNoteApprovalSpec, asked.id, { decision: 'approve', versionHash: asked.versionHash }), approver);
         documents.push(['credit_notes', id]);
       } else {
-        await run((ctx) => cancelInvoiceNow(ctx, { id: invoiceId, businessDate: today, reason: 'Sale undone' }));
-        expect(await failure(run((ctx) => cancelDeliveryNow(ctx, { id: sent.id, businessDate: today, reason: 'Sale undone' })))).toBe('serial_swapped');
+        await run((ctx) => cancelInvoiceNow(ctx, { id: invoiceId, businessDate: today(), reason: 'Sale undone' }));
+        refused = await failure(run((ctx) => cancelDeliveryNow(ctx, { id: sent.id, businessDate: today(), reason: 'Sale undone' })));
         documents.push(['delivery_returns', (await takeBack(at, sent.id, '1', [b])).id]);
       }
+      // A swapped delivery is not cancelled: it is taken back.
+      expect(refused).toBe(undo === 'credit note' ? undefined : 'serial_swapped');
       const lines = (await Promise.all(documents.map(([table, id]) => entryOf(table, id)))).flat();
       for (const account of ['cogs ', 'gdni ']) {
         expect([account, lines.filter((l) => l.startsWith(account))

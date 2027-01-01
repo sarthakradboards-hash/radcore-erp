@@ -18,13 +18,13 @@ import type { Ctx } from '@radcore/lib-platform';
 import { serialKey, unitsChangedAfter } from '@radcore/lib-stock';
 import { and, asc, eq, inArray, isNotNull, isNull, ne, sum } from 'drizzle-orm';
 import { toRupee } from './invoice-rules.ts';
-import { swapped } from './swapped.ts';
+import { swapped, type Picks } from './swapped.ts';
 
 const QTY_PLACES = 3; // a line's quantity column, numeric(18, 3)
 const asQty = (d: Decimal): Quantity => roundQty(d, QTY_PLACES);
 
 /** A line's picks as the draft holds them (contract/deliveries.ts's `picks`). */
-export type Picks = { batches: { batchId: string | null; qty: Quantity }[]; serials: string[] };
+export type { Picks };
 export const picksOf = (v: unknown): Picks => v as Picks;
 
 /** Which of the caller's orders have a posted delivery a courier still has, with no delivered date (D-058). */
