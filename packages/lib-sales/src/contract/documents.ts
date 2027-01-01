@@ -164,7 +164,8 @@ export const countSalesDrafts = sessionContract('GET', '/sales/draft-counts', 's
 });
 /** One order with its lines. */
 export const getOrder = sessionContract('GET', '/sales/orders/:id', 'sales:read', {
-  input: z.object({ id: idString() }), output: piiRecord('sales_orders', order.extend({ shipTo: shipToOut }), { seenWith: 'parties:contact' }),
+  input: z.object({ id: idString() }),
+  output: piiRecord('sales_orders', order.extend({ shipTo: shipToOut, version: momentString() }), { seenWith: 'parties:contact' }),
 });
 /** A new draft order. */
 export const createOrder = sessionContract('POST', '/sales/orders', 'sales:write', {
@@ -173,7 +174,8 @@ export const createOrder = sessionContract('POST', '/sales/orders', 'sales:write
 /** A draft order, rewritten whole; a confirmed one's lines too, through the checks again (§1), refused if they'd need an
  * override (`change_over_checks`): only a draft gets one. */
 export const updateOrder = sessionContract('PUT', '/sales/orders/:id', 'sales:write', {
-  input: orderIn.extend({ id: idString() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'change_over_checks', 'no_gst_rate', 'order_delivered', 'company_profile_incomplete', 'version_changed', 'party_fixed', 'line_named',
+  // `version`: the one `getOrder` answered, which the screen sends so a stale save is refused (RAD-278).
+  input: orderIn.extend({ id: idString(), version: momentString().optional() }), output: z.object({}), errors: [...DOCUMENT_ERRORS, 'change_over_checks', 'no_gst_rate', 'order_delivered', 'company_profile_incomplete', 'version_changed', 'party_fixed', 'line_named',
     'period_locked', 'month_filed', 'year_not_open', 'booking_live', 'counter_customer_only', 'quick_bill_held'],
 });
 /** A draft order, thrown away. */
