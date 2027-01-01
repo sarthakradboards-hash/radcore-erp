@@ -10,11 +10,11 @@ import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, principalsOf, rowOf, today, wrongStatus,
   resolvedTexts,
 } from '@radcore/lib-platform';
-import { checkQuantity, itemLabels, soldCondition, soldUnits } from '@radcore/lib-stock';
+import { chassisNumbers, checkQuantity, itemLabels, serialKey, soldCondition, soldUnits } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { datedPage, partyName } from './party-names.ts';
 import type { createInvoice, getInvoice, listInvoices, updateInvoice } from '../contract.ts';
-import { picksOf, returnedOf, type Returned } from './delivered.ts';
+import { billableSerials, picksOf, returnedOf, type Returned } from './delivered.ts';
 import { amountsForRead } from './document-amounts.ts';
 import { checkDate } from './document-rules.ts';
 import { approvedBy } from './order-checks.ts';
@@ -157,6 +157,25 @@ async function goodsOf(ctx: Ctx, deliveryLineIds: readonly string[]) {
   return new Map(picked.map((p) => [p.id, { batches: p.batches, units: out.get(p.id) ?? [] }]));
 }
 
+/** Each invoice line's units as its printout names them, by line number (D-015): serials of the delivery line it bills
+ * (never goods.units, which drops one that came back), with the chassis number where the unit has one.
+ * shortcut: a line billing only part of what was left prints none, as which units it bills isn't stored; store them on
+ * the invoice line (a migration) if part-billing units is used. */
+export async function billedUnits(ctx: Ctx, invoiceId: string, cancelledAt: Date | null): Promise<Map<number, string>> {
+  const lines = await salesTx(ctx).select({ lineNo: invoiceLines.lineNo, deliveryLineId: invoiceLines.deliveryLineId, itemId: invoiceLines.itemId,
+    qty: invoiceLines.qty }).from(invoiceLines).where(eq(invoiceLines.invoiceId, invoiceId));
+  const left = await billableSerials(ctx, lines.map((l) => l.deliveryLineId), cancelledAt);
+  const billed = lines.map((l) => {
+    const serials = left.get(l.deliveryLineId) ?? [];
+    return { ...l, serials: dec(l.qty).eq(serials.length) ? serials : [] };
+  });
+  const chassis = await chassisNumbers(ctx, billed.flatMap((l) => l.serials.map((serialNo) => ({ itemId: l.itemId, serialNo }))));
+  return new Map(billed.flatMap((l) => (l.serials.length === 0 ? [] : [[l.lineNo, l.serials.map((s) => {
+    const no = chassis.get(`${l.itemId}:${serialKey(s)}`);
+    return `Serial ${s}${no === undefined ? '' : `, chassis ${no}`}`;
+  }).join('\n')] as const])));
+}
+
 /** An invoice's ship-to, and its issuer and buyer as frozen onto it when it posted. */
 export const issuedParts = (r: typeof invoices.$inferSelect) => ({
   shipTo: r.shipToName === null ? null : { name: r.shipToName, address: r.shipToAddress ?? '', stateCode: r.shipToStateCode ?? '' },
@@ -193,7 +212,7 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
     hsn: invoiceLines.hsn, gstRate: invoiceLines.gstRate, gstRateSource: invoiceLines.gstRateSource, taxable: invoiceLines.taxable,
     cgst: invoiceLines.cgst, sgst: invoiceLines.sgst, igst: invoiceLines.igst, cessAdValorem: invoiceLines.cessAdValorem,
     cessPerUnitAmount: invoiceLines.cessPerUnitAmount, lineTotal: invoiceLines.lineTotal, cost: invoiceLines.cost,
-    deliveryTaxable: invoiceLines.deliveryTaxable, deliveryGst: invoiceLines.deliveryGst, unitCondition: invoiceLines.unitCondition })
+    deliveryTaxable: invoiceLines.deliveryTaxable, deliveryGst: invoiceLines.deliveryGst, unitCondition: invoiceLines.unitCondition, itemName: invoiceLines.itemName })
     .from(invoiceLines).where(eq(invoiceLines.invoiceId, id)).orderBy(asc(invoiceLines.lineNo));
   const frozen = r.status !== 'draft';
   // A draft's units' condition is read as it stands; a posted line's is the one it carries (the architect on RAD-112).
@@ -204,7 +223,7 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
     .where(and(eq(invoices.id, id), listScope(ctx, 'sales:read', invoices.owner)));
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
   // A draft's line carries no HSN yet, so it's the item's, which posting will store (RAD-277).
-  const shown = lines.map((l) => ({ ...l, sku: labels.get(l.itemId)?.sku ?? '', name: labels.get(l.itemId)?.name ?? '', hsn: l.hsn ?? labels.get(l.itemId)?.hsn ?? null,
+  const shown = lines.map(({ itemName, ...l }) => ({ ...l, sku: labels.get(l.itemId)?.sku ?? '', name: itemName ?? labels.get(l.itemId)?.name ?? '', hsn: l.hsn ?? labels.get(l.itemId)?.hsn ?? null,
     unitCondition: (frozen ? l.unitCondition : live.get(l.deliveryLineId) ?? null) as 'demo' | 'used' | 'damaged' | null,
     goods: goods.get(l.deliveryLineId) ?? { batches: [], units: [] } }));
   const [mail] = await salesTx(ctx).select({ at: invoiceEmails.emailedAt, by: invoiceEmails.emailedBy }).from(invoiceEmails).where(eq(invoiceEmails.invoiceId, id));
