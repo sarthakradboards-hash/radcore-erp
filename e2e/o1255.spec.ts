@@ -49,3 +49,17 @@ test('without a GST rate a waiting order, delivery and held bill stay listed wit
   const delivery = fine.filter({ hasText: 'Delivery' }); await delivery.getByRole('button', { name: /^Review/ }).click(); await expect(yes).toBeVisible(); await expect(panel.getByRole('alert')).toHaveCount(0); say('review, rate back', (await panel.innerText()).slice(0, 500)); await yes.click(); await dialog.getByRole('button', { name: /^Approve/ }).click(); await expect(dialog).toHaveCount(0); await page.goto('/approvals'); await expect(fine).toHaveCount(2);
   await as(page, baseURL!, 'admin'); await page.goto(`/sales/orders/${d.order}`); await expect(main(page).getByRole('heading', { level: 1 })).toBeVisible(); await page.waitForTimeout(1000); say('the rejected order', (await main(page).innerText()).slice(0, 450));
 });
+
+test('an invoice draft whose goods another invoice has billed stays listed, to be rejected only', async ({ page, browser, baseURL }) => {
+  const plain = item('plain').id, batch = await batchId(plain, 'B1');
+  const draft = await behind(browser, baseURL!, async (r) => {
+    await limit(r, '1000000.00'); const delivery = await draftDelivery(r, [{ itemId: plain, qty: '2', batch }]); await call(r, 'post', `/sales/deliveries/${delivery}/post`, { id: delivery });
+    const at = await call<{ lines: { id: string }[] }>(r, 'get', `/sales/deliveries/${delivery}?input=${q({ id: delivery })}`), make = async () => (await call<{ id: string }>(r, 'post', '/sales/invoices', { partyId: ids.buyer, businessDate: today, notes: null, shipTo: null, lines: [{ deliveryLineId: at.lines[0]!.id, qty: '2' }] })).id;
+    const one = await make(), two = await make(); await call(r, 'post', `/sales/invoices/${one}/override`, { id: one }); await call(r, 'post', `/sales/invoices/${two}/post`, { id: two }); return one;
+  });
+  await changePerson(page, (JSON.parse(readFileSync(stateFor('owner'), 'utf8')) as { cookies: Parameters<typeof changePerson>[1] }).cookies);
+  await page.goto('/approvals'); const row = main(page).getByRole('row').filter({ has: page.getByRole('button', { name: /^(Review|Close): Invoice overrides/ }) }); await expect(row).toHaveCount(1, { timeout: 30_000 }); await expect(main(page).getByRole('alert')).toHaveCount(0); say('billed row', await row.innerText());
+  const panel = page.locator('.approvals-panel'), no = panel.getByRole('button', { name: 'Reject', exact: true }); await row.getByRole('button', { name: /^Review/ }).click(); await expect(no).toBeVisible(); await page.waitForTimeout(1000); say('billed review', (await panel.innerText()).slice(0, 700)); await expect(panel.getByRole('alert')).toHaveCount(1); await expect(panel.getByRole('button', { name: /^Approve/ })).toHaveCount(0); await look(page, 'billed');
+  await no.click(); const dialog = page.getByRole('dialog').or(page.getByRole('alertdialog')); await dialog.getByRole('textbox').fill('Already billed'); await dialog.getByRole('button', { name: 'Reject', exact: true }).click(); await expect(dialog).toHaveCount(0); await page.goto('/approvals'); await page.waitForTimeout(2000); await expect(row).toHaveCount(0);
+  await behind(browser, baseURL!, (r) => call(r, 'delete', `/sales/invoices/${draft}`, { id: draft }));
+});
