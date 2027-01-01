@@ -312,6 +312,9 @@ document is worked out; what's placed or posted keeps its figures. A bill from o
     book quantity is the sum of the movements posted up to that moment, and the difference is what was found less
     that. The difference is what posts, so a sale made after the counting, whether before or after the approval, is
     neither missed nor counted twice.
+  - **A batch left out is counted as 0 (Sarthak, 31 Dec, RAD-278):** for each item the count lists, every other batch
+    the books hold at the place is added, found 0. The approver sees the difference, and approving writes it off. An
+    item the count doesn't list at all is left as it is.
   - **A serial found here but booked at another location** is refused (`serial_elsewhere`): it's a transfer, not a
     gain here and a loss there.
   - **A serial the books don't know** is refused (`serial_unknown`). It comes in through its goods receipt, or through
