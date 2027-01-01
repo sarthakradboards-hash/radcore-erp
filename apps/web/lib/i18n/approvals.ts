@@ -46,6 +46,7 @@ export const approvals = {
   'sales.approvals.status.superseded': 'Replaced by a later request.',
   'sales.approvals.issue.over_limit': 'This takes the customer over their credit limit',
   'sales.approvals.issue.overdue': 'The customer has a bill past its credit days',
+  'sales.approvals.issue.needs_approval': 'The prices on it need approval',
   'sales.approvals.issue.below_cost': 'A line is priced below the item’s cost',
   'sales.approvals.issue.cost_unknown': 'An item has no cost to check its price against',
   'sales.approvals.issue.no_list_rate': 'An item has no price on the customer’s price list to check its discount against',
