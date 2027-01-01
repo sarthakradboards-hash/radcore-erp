@@ -4,7 +4,6 @@
 // customer offers their deliveries still waiting for an invoice; adding one brings its lines in, each for the quantity
 // delivered, to cut down. What may be billed (quantity left, the customer's deliveries only, the date) is the server's to
 // say; the form is checked with the contract's own schema.
-import { findParties } from '@radcore/lib-accounts/contract';
 import { formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { createInvoice, listToInvoice } from '@radcore/lib-sales/contract';
 import { useState } from 'react';
@@ -13,10 +12,10 @@ import { z } from 'zod';
 import { AddTextButtons } from '../../../../components/ui/record/inline-lines.tsx';
 import { TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { ActButton, Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { useApiList, useApiSearch } from '../../../../lib/api/query.ts';
+import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
-import { customerMasters } from '../../masters-create.tsx';
+import { customerMasters, useCustomerSearch } from '../../masters-create.tsx';
 import { PickedField } from '../picked-field.tsx';
 import { focusSoon, noteRow, rowIssues, rowsAmong, type SavedText, sectionRow, TextRowFieldset } from '../text-rows.tsx';
 import { INVOICE_MESSAGES } from './shared.ts';
@@ -53,7 +52,6 @@ type InvoiceValues = z.output<typeof invoiceSchema>;
 
 export const NEW_INVOICE: InvoiceInput = { partyId: '', businessDate: indiaDate(new Date()), notes: '', lines: [] };
 
-const useParties = (query: string) => useApiSearch(findParties, query, { params: { filter: { sellsTo: true, active: true } } });
 
 /** Brings a delivery's lines in: a choice among the customer's deliveries still waiting, and the button that adds them. */
 function AddDelivery({ append }: { append: (lines: InvoiceInput['lines']) => void }) {
@@ -153,7 +151,7 @@ export function InvoiceForm({ labelledBy, initial, party, submit, onSubmit }: {
         return onSubmit({ partyId: v.partyId, businessDate: v.businessDate, notes: v.notes, lines, texts });
       }}>
       <PickedField name="partyId" label={t('sales.party')} hint={t('sales.party.hint')} initial={party ?? null}
-        useSearch={useParties} optionLabel={(p) => p.name} masters={customerMasters} />
+        useSearch={useCustomerSearch} optionLabel={(p) => p.name} masters={customerMasters} />
       <TextField name="businessDate" label={t('sales.date')} type="date" />
       <TextAreaField name="notes" label={t('sales.invoice.notes')} />
       <Lines />

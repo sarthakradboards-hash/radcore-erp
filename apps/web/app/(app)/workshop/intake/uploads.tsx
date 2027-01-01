@@ -46,10 +46,11 @@ export function PhotoPicker() {
     }
   };
   return (
-    <fieldset className="kit-field">
+    <fieldset>
       <legend>{t('jobs.intake.photos')}</legend>
       <p className="kit-field-hint">{t('jobs.intake.photos.hint')}</p>
       <p role="status">{t('jobs.intake.photos.count', { n: String(ids.length) })}</p>
+      <div className="kit-search">
       {ids.map((id, i) => (
         <button key={id} type="button" className="kit-button" {...(ids.length >= 3 && i === 0 ? invalid : {})}
           onClick={() => setValue('photoIds', ids.filter((x) => x !== id), { shouldDirty: true, shouldValidate: true })}>
@@ -63,6 +64,7 @@ export function PhotoPicker() {
             onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (f !== undefined) void add(f); }} />
         </>
       )}
+      </div>
       {state.busy ? <p role="status">{t('jobs.intake.uploading')}</p> : null}
       {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}
       {error}
@@ -124,7 +126,7 @@ export function SignaturePad({ name, label }: { name: 'customerSignatureId' | 'r
       <canvas ref={canvas} width={600} height={200} role="img" aria-label={label} className="signature-pad"
         onPointerDown={down} onPointerMove={move} onPointerUp={() => { drawing.current = false; }} onPointerCancel={() => { drawing.current = false; }} />
       <div className="kit-actions">
-        <button type="button" className="kit-button" onClick={clear}>{t('jobs.intake.sign.clear')}</button>
+        <button type="button" className="kit-button kit-button-link" onClick={clear}>{t('jobs.intake.sign.clear')}</button>
         <button type="button" className="kit-button" disabled={state.busy} onClick={accept} {...invalid}>{t('jobs.intake.sign.accept')}</button>
       </div>
       {id === '' ? null : <p role="status">{t('jobs.intake.sign.accepted')}</p>}
