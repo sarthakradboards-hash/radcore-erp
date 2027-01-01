@@ -48,8 +48,8 @@ describe.skipIf(!url || !superUrl)('salary history and bank details', () => {
       await server.stop();
     }
   }
-  // A real admin or owner: pay:write is theirs only, and an approver's account must predate the request.
-  async function person(role: 'admin' | 'owner'): Promise<Principal> {
+  // A real person in a role that holds pay:write; an approver's account must predate the request.
+  async function person(role: 'admin' | 'owner' | 'hr'): Promise<Principal> {
     const { rows } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
       insert into radcore.users (email, display_name, status, password_hash, password_set_at, role)
       select $1, $2, 'active', '$argon2id$v=19$m=19456,t=2,p=1$x$y', now(), $3 from p returning id`,
@@ -97,13 +97,20 @@ describe.skipIf(!url || !superUrl)('salary history and bank details', () => {
       expect(seen['banks']).toEqual([expect.objectContaining({ holder: 'Asha Rao', accountEnds: '9012', ifsc: 'SBIN0001234', status: 'approved' })]);
       expect((await call('GET', `/payroll/bank-accounts/${bank}${q({ id: bank })}`)).body).toEqual({ id: bank, accountNumber: '123456789012' });
     });
-    // HR, even with pii:read, sees every pay figure masked, and can't see an account.
+    // Without pay:read, even with pii:read, every pay figure is masked and no account can be seen.
     await serve(HR, async (call) => {
       const seen = (await pay(call)).body;
       expect((seen['salaries'] as Record<string, unknown>[])[0]).toMatchObject({ basic: { masked: '••••••' }, hra: { masked: '••••••' } });
       expect((seen['banks'] as Record<string, unknown>[])[0]).toMatchObject({ holder: { masked: '••••••' }, accountEnds: { masked: '••••••' } });
       expect((await call('GET', `/payroll/bank-accounts/${bank}${q({ id: bank })}`)).status).toBe(403);
       expect((await call('POST', '/payroll/salaries', salary('2027-01-01', '1.00'))).status).toBe(403);
+    });
+    // D-109: a real HR sees the figures and proposes, and can't open or decide what is waiting.
+    await serve(await person('hr'), async (call) => {
+      expect(((await pay(call)).body['salaries'] as { basic: string }[])[0]?.basic).toBe('25000.00');
+      expect((await call('POST', '/payroll/salaries', salary('2027-01-01', '26000.00'))).status).toBe(200);
+      expect((await call('GET', `/approvals/salary-change${q({ filter: {}, limit: 200 })}`)).status).toBe(403);
+      expect((await call('GET', `/approvals/bank-change${q({ filter: {}, limit: 200 })}`)).status).toBe(403);
     });
     // The audit keeps who and when, never a figure, holder, account or IFSC (RC-036).
     const { rows } = await su.query<{ changed: string }>(`select changed::text from radcore.audit_log

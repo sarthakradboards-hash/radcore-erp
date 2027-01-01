@@ -1,5 +1,5 @@
 // Salary history and bank details (ADR-014 §3, RAD-213): a change is a new row from a date, proposed by one person
-// with pay:write and approved by another (maker-checker, RAD-38). Approving makes it count; nothing is ever rewritten.
+// with pay:write and approved by another with payroll:approve (maker-checker, RAD-38). Approving makes it count; nothing is ever rewritten.
 import { roundMoney, sum } from '@radcore/lib-common';
 import { bankAccounts, payrollMonths, payrollTx, salaryHistory } from '@radcore/db/payroll';
 import { employeeProfile, signInOf } from '@radcore/lib-hr';

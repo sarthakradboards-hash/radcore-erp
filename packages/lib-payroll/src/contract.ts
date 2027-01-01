@@ -52,9 +52,9 @@ export const proposeBank = defineContract({
   output: z.object({ id: idString() }), errors: ['own_pay', 'date_taken'],
 });
 
-export const salaryApproval = approvalContracts('salary-change', 'pay:write', ['month_closed']);
+export const salaryApproval = approvalContracts('salary-change', 'payroll:approve', ['month_closed']);
 export * from './contract-runs.ts';
 export * from './contract-payslips.ts';
 export * from './contract-statutory.ts';
 export * from './contract-statutory-payments.ts';
-export const bankApproval = approvalContracts('bank-change', 'pay:write');
+export const bankApproval = approvalContracts('bank-change', 'payroll:approve');
