@@ -58,6 +58,7 @@ export const GST_PAGES = [
 /** The accounts area's pages (RAD-100): the journal first, as accounts staff read it most. */
 export const ACCOUNTS_PAGES = [
   { href: '/accounts/journal', label: 'books.nav.journal', perm: 'journal:read' },
+  { href: '/accounts/journal/approvals', label: 'books.nav.journalApprovals', perm: 'journal:approve', also: 'journal:read', menu: 'menu.more' },
   { href: '/accounts/chart', label: 'books.nav.chart', perm: 'journal:read', menu: 'menu.config' },
   { href: '/accounts/reports/trial-balance', label: 'reports.nav.trial', perm: 'reports:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/profit-and-loss', label: 'reports.nav.pl', perm: 'reports:read', menu: 'menu.reporting' },
@@ -65,7 +66,9 @@ export const ACCOUNTS_PAGES = [
   { href: '/accounts/reports/cash-book', label: 'reports.nav.cash', perm: 'reports:read', also: 'money_accounts:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/stock-valuation', label: 'reports.nav.valuation', perm: 'reports:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/profit', label: 'reports.nav.profit', perm: 'reports:read', menu: 'menu.reporting' },
+  { href: '/accounts/reports/sales', label: 'reports.nav.sales', perm: 'reports:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/hsn-summary', label: 'reports.nav.hsn', perm: 'reports:read', menu: 'menu.reporting' },
+  { href: '/accounts/reports/purchase-register', label: 'reports.nav.register', perm: 'reports:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/ledger', label: 'reports.nav.ledger', perm: 'reports:read', also: 'journal:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/party-ledger', label: 'reports.nav.party', perm: 'reports:read', also: 'parties:read', menu: 'menu.reporting' },
   { href: '/accounts/reports/day-book', label: 'reports.nav.day', perm: 'reports:read', menu: 'menu.reporting' },

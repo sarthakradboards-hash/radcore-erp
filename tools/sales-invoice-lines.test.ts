@@ -21,12 +21,13 @@ import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import salesRoutes from '../apps/api/src/routes/sales.ts';
 import { rawOf } from '../packages/db/src/tx.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { owners } from './owner-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -43,6 +44,7 @@ class RolledBack extends Error {}
 describe.skipIf(!url || !superUrl)('invoice and delivery lines', () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
   const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  beforeAll(() => owners(su, staff));
   const db = createDatabase(pool);
   const superDb = createDatabase(su);
   afterAll(async () => {

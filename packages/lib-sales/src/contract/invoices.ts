@@ -86,7 +86,7 @@ const DRAFT_ERRORS = ['date_in_future', 'date_before_source', 'invoice_too_late'
   // Its deliveries' orders go to different addresses (RAD-254).
   'ship_to_differs'] as const;
 const POST_ERRORS = [...DRAFT_ERRORS, 'version_changed', 'year_not_open', 'period_locked', 'month_filed', 'account_inactive', 'no_gst_rate',
-  'company_profile_incomplete', 'buyer_details_required', 'needs_override', 'series_full'] as const;
+  'company_profile_incomplete', 'buyer_details_required', 'needs_override', 'series_full', 'backdate_owner_only'] as const;
 
 /** Invoices, newest first, a page at a time. */
 export const listInvoices = sessionContract('GET', '/sales/invoices', 'sales:read', {
@@ -118,7 +118,7 @@ export const postInvoice = sessionContract('POST', '/sales/invoices/:id/post', '
 });
 /** Asks for an override of a draft invoice's checks: someone holding sales:override approves it (RAD-38). */
 export const requestInvoiceOverride = sessionContract('POST', '/sales/invoices/:id/override', 'invoices:write', {
-  input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }), errors: ['wrong_status', 'no_gst_rate'],
+  input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }), errors: ['wrong_status', 'no_gst_rate', 'backdate_owner_only', 'invoice_too_late', 'date_before_source'],
 });
 /** The invoice overrides' approval routes (RAD-38). */
 export const invoiceOverrideApproval = approvalContracts('sales-invoice-override', 'sales:override',

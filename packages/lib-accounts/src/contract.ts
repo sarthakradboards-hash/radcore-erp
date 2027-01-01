@@ -57,6 +57,9 @@ const partyFields = {
   addressLine2: addressLineString().nullable(),
   city: cityString().nullable(),
   pincode: pincodeString().nullable(),
+  // An overseas supplier's only (D-001): where it is, and the currency we pay it in.
+  country: z.string().trim().min(2).max(56).nullable().optional(),
+  currency: z.string().trim().toUpperCase().regex(/^(?!INR$)[A-Z]{3}$/, 'Write a foreign currency’s 3 letters, such as USD: rupees need none').nullable().optional(),
   // The shipping address, when it isn't the one above (RAD-254): line 1, city, PIN and state together, or none.
   shipAddressLine1: addressLineString().nullable().optional(),
   shipAddressLine2: addressLineString().nullable().optional(),
@@ -75,7 +78,8 @@ export const shipAddressText = (p: ShipParts): string =>
  * a composition dealer is registered, and an overseas supplier (ADR-010 §4) is a supplier only, in state 96, with no
  * GSTIN or PAN. Each missing shipping part is marked on its own box. The database holds the same rules as CHECKs. */
 export function partyTaxIssues(p: { gstin: string | null; pan: string | null; stateCode: string; composition: boolean; overseas?: boolean | undefined;
-  kinds?: readonly string[] | undefined; shipStateCode?: string | null | undefined } & ShipParts) {
+  kinds?: readonly string[] | undefined; shipStateCode?: string | null | undefined; country?: string | null | undefined;
+  currency?: string | null | undefined } & ShipParts) {
   const issues: { path: string[]; code: string; message: string }[] = [];
   const parts = ['shipAddressLine1', 'shipCity', 'shipPincode', 'shipStateCode'] as const;
   const missing = parts.filter((k) => p[k] === null || p[k] === undefined);
@@ -92,6 +96,9 @@ export function partyTaxIssues(p: { gstin: string | null; pan: string | null; st
   }
   if (p.overseas === true && (p.gstin !== null || p.pan !== null || p.composition)) {
     issues.push({ path: ['overseas'], code: 'overseas_unregistered', message: 'An overseas supplier has no GSTIN or PAN' });
+  }
+  if (p.overseas !== true && (p.country != null || p.currency != null)) {
+    issues.push({ path: ['overseas'], code: 'abroad_not_overseas', message: 'Only an overseas supplier has a country and a currency' });
   }
   if (p.overseas === true && p.kinds !== undefined && (p.kinds.length !== 1 || p.kinds[0] !== 'supplier')) {
     issues.push({ path: ['kinds'], code: 'overseas_supplier_only', message: 'An overseas party is a supplier only' });
@@ -114,6 +121,7 @@ export const CONTACT_KEYS = { customer: 'parties:contact', dealer: 'parties:cont
 const party = piiRecord('parties', z.object({
   id: idString(), name: z.string(), kinds: z.array(z.enum(PARTY_KINDS)), gstin: z.string().nullable(),
   pan: z.string().nullable(), composition: z.boolean(), overseas: z.boolean(), stateCode: z.string(),
+  country: z.string().nullable(), currency: z.string().nullable(),
   phone: pii(z.string().nullable(), 'last4'), email: pii(z.string().nullable()),
   addressLine1: pii(z.string().nullable()), addressLine2: pii(z.string().nullable()), city: pii(z.string().nullable()),
   pincode: pii(z.string().nullable()),
@@ -245,30 +253,6 @@ export const getJournal = sessionContract('GET', '/journal/:id', 'journal:read',
   })) }),
 });
 
-/** A manual journal's line: one account, and a debit or a credit above zero. */
-const manualLine = z.object({ accountId: idString(), debit: moneyString().optional(), credit: moneyString().optional() })
-  .refine((l) => (l.debit === undefined) !== (l.credit === undefined), 'Enter a debit or a credit, not both')
-  // Judged only once the amount is money: dec() throws on anything else (as recordAdSpend's did, RAD-110).
-  .refine((l) => !moneyString().safeParse(l.debit ?? l.credit ?? '0').success || dec(l.debit ?? l.credit ?? '0').gt(0),
-    'Enter an amount above zero');
-
-/** POST /journal (journal:post): a manual journal on ordinary accounts, with the reason it was made (RC-093). */
-export const postJournal = sessionContract('POST', '/journal', 'journal:post', {
-  input: z.object({ businessDate: dateString(), reason: reason(), lines: z.array(manualLine).min(2, 'Enter two lines or more').max(200) }),
-  output: z.object({ id: idString(), number: z.string() }),
-  errors: ['control_account', 'unbalanced', 'invalid_line', 'unknown_account', 'account_inactive', 'period_locked',
-    'year_not_open'],
-});
-
-/** POST /journal/:id/reverse (journal:reverse): a manual journal's lines swapped, dated `businessDate`, with the reason.
- * A document's entry is reversed by cancelling the document, never here (ADR-006 §3): reverse_through_document. */
-export const reverseJournal = sessionContract('POST', '/journal/:id/reverse', 'journal:reverse', {
-  input: datedReason(),
-  output: z.object({ id: idString(), number: z.string() }),
-  errors: ['reverse_through_document', 'already_reversed', 'reversal_not_reversible', 'period_locked', 'month_filed', 'year_not_open', 'bank_matched'],
-  dbErrors: BANK_MATCHED_DB_ERROR,
-});
-
 // Receipts, payments and refunds (M3-12, RAD-116; ADR-007 §1–§5, §8). Recording and cancelling move money, so
 // payments:write needs the second factor (D-19); cash past a day's limit waits for payments:approve.
 
@@ -385,6 +369,7 @@ export const reverseCreditApplicationContract = sessionContract('POST', '/credit
 });
 
 export * from './contract-collect.ts';
+export * from './contract-journal.ts';
 export * from './contract-payments.ts';
 export * from './contract-period.ts';
 export * from './contract-expenses.ts';

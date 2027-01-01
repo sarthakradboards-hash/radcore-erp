@@ -95,7 +95,7 @@ async function checkedLines(ctx: Ctx, orderId: string, lines: readonly LineIn[])
 /** The courier details of these deliveries, in one query. */
 async function couriersOf(ctx: Ctx, ids: readonly string[]) {
   const rows = await salesTx(ctx).select({ id: deliveryCouriers.deliveryId, name: deliveryCouriers.courier,
-    trackingNumber: deliveryCouriers.trackingNumber }).from(deliveryCouriers).where(inArray(deliveryCouriers.deliveryId, [...ids]));
+    trackingNumber: deliveryCouriers.trackingNumber, deliveredOn: deliveryCouriers.deliveredOn }).from(deliveryCouriers).where(inArray(deliveryCouriers.deliveryId, [...ids]));
   return new Map(rows.map(({ id, ...courier }) => [id, courier]));
 }
 
@@ -194,11 +194,20 @@ export async function dropDelivery(ctx: Ctx, { id }: In<typeof deleteDelivery>):
 export async function saveDeliveryCourier(ctx: Ctx, { id, courier }: In<typeof setDeliveryCourier>): Promise<Out<typeof setDeliveryCourier>> {
   const now = await deliveryOf(ctx, id, 'deliveries:write', true);
   if (now.status === 'cancelled') throw wrongStatus('delivery', now.status);
+  // D-058: only a posted delivery has arrived, on a day from its own to today.
+  const on = courier?.deliveredOn;
+  if (on != null) {
+    if (now.status !== 'posted') throw wrongStatus('delivery', now.status);
+    const refused = (code: 'date_in_future' | 'date_before_source', message: string) =>
+      new AppError(code, message, [{ path: ['deliveredOn'], code, message }]);
+    if (on > today()) throw refused('date_in_future', 'It can’t have been delivered after today');
+    if (on < now.businessDate) throw refused('date_before_source', 'It can’t have been delivered before the delivery’s date');
+  }
   const tx = salesTx(ctx);
   if (courier === null) {
     await tx.delete(deliveryCouriers).where(eq(deliveryCouriers.deliveryId, id));
   } else {
-    const set = { courier: courier.name, trackingNumber: courier.trackingNumber };
+    const set = { courier: courier.name, trackingNumber: courier.trackingNumber, deliveredOn: courier.deliveredOn };
     await tx.insert(deliveryCouriers).values({ deliveryId: id, ...set }).onConflictDoUpdate({ target: deliveryCouriers.deliveryId, set });
   }
   return {};

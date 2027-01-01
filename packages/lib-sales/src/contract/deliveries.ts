@@ -35,8 +35,9 @@ const deliveryLineIn = z.object({ orderLineId: idString(), qty: quantityString()
 /** Where the goods are (RAD-244): not part of the posted document, so it's changed until the delivery is cancelled. */
 const courier = z.object({ name: z.string().trim().min(1, 'Name the courier').max(80),
   trackingNumber: z.string().trim().min(1).max(60).nullable() }).nullable();
+const deliveredOn = dateString().nullable();
 const delivery = z.object({
-  courier,
+  courier: courier.unwrap().extend({ deliveredOn }).nullable(),
   id: idString(), number: z.string().nullable(), orderId: idString(), partyId: idString(), partyName: z.string(),
   locationId: idString(), businessDate: dateString(), status, notes: z.string().nullable(),
   // Each line's quantity still to invoice, posted lines' only, worked out on read (auditor-3 on #285).
@@ -68,7 +69,9 @@ export const getDelivery = sessionContract('GET', '/sales/deliveries/:id', 'sale
 export const courierIn = courier.unwrap();
 /** Sets, corrects or (with null) removes a delivery's courier details, draft or posted (RAD-244). */
 export const setDeliveryCourier = sessionContract('PUT', '/sales/deliveries/:id/courier', 'deliveries:write', {
-  input: z.object({ id: idString(), courier }), output: z.object({}), errors: ['wrong_status'],
+  // `deliveredOn` (D-058) left out keeps what's there.
+  input: z.object({ id: idString(), courier: courier.unwrap().extend({ deliveredOn: deliveredOn.optional() }).nullable() }), output: z.object({}),
+  errors: ['wrong_status', 'date_in_future', 'date_before_source'],
 });
 /** A new draft delivery against a confirmed order's lines. */
 export const createDelivery = sessionContract('POST', '/sales/deliveries', 'deliveries:write', {

@@ -20,11 +20,12 @@ import { addBookingAdvance } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace, postUnitEvents } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import salesRoutes from '../apps/api/src/routes/sales.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { owners } from './owner-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -48,6 +49,7 @@ it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
 describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () => {
   const pool = new pg.Pool({ connectionString: url, max: 4 });
   const su = new pg.Pool({ connectionString: superUrl, max: 2 });
+  beforeAll(() => owners(su, staff));
   const db = createDatabase(pool);
   afterAll(async () => {
     await pool.end();

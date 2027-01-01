@@ -39,7 +39,7 @@ type Dialogs = 'post' | 'cancel' | 'delete' | null;
 export default function DeliveryPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
-  const { permissions } = useMe();
+  const { permissions, user } = useMe();
   const mayWrite = permissions.includes('deliveries:write');
   const mayCancel = permissions.includes('deliveries:cancel');
   const q = useApiQuery(getDelivery, { id });
@@ -81,7 +81,8 @@ export default function DeliveryPage() {
             {order.data === undefined || delivery.status !== 'posted' ? null
               : <CreateInvoice partyId={delivery.partyId} texts={order.data.texts} deliveryIds={[id]}
                   note={!delivery.invoiceSameDay ? undefined : delivery.businessDate === indiaDate(new Date()) ? t('sales.delivery.invoiceToday')
-                    : t('sales.delivery.invoiceDated', { date: formatDate(delivery.businessDate) })} />}
+                    : t(user.owner === true ? 'sales.delivery.invoiceDated' : 'sales.delivery.invoiceDated.ask', { date: formatDate(delivery.businessDate) })} />}
+            {order.error === null || order.data !== undefined || delivery.status !== 'posted' ? null : <p role="alert" className="kit-form-alert">{t('sales.delivery.noOrder')}</p>}
           </>
         )}
         more={[

@@ -36,7 +36,8 @@ export default function EditPurchaseOrderPage() {
       <NeedsCost><PoForm labelledBy="edit-po" placed={placed} submit={t(placed ? 'purchases.order.saveLines' : 'purchases.order.save')}
         supplier={{ id: po.supplierId, name: po.supplierName }}
         initial={{ supplierId: po.supplierId, businessDate: po.businessDate, expectedBy: po.expectedBy ?? '', notes: po.notes ?? '',
-          lines: poRows(po.lines.map((l) => ({ itemId: l.itemId, qty: asWritten(l.qty), rate: priceText(l.rate) })), po.texts) }}
+          currency: po.currency ?? '', fxRate: po.fxRate === null ? '' : asWritten(po.fxRate),
+          lines: poRows(po.lines.map((l) => ({ itemId: l.itemId, qty: asWritten(l.qty), rate: priceText(l.foreignRate ?? l.rate) })), po.texts) }}
         onSubmit={async (v) => {
           await update.submit({ id, ...v });
           later(t('purchases.order.saved'));

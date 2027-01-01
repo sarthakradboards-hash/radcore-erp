@@ -74,10 +74,16 @@ function writes(page: Page, path: RegExp) {
 }
 
 test('a new and an edited purchase order refuse half an Expected by', async ({ page }) => {
+  // An order isn't saved until its supplier is read, so wait for that before pressing.
+  const supplierRead = () => page.waitForResponse((r) => r.url().includes('/api/parties/') && r.request().method() === 'GET' && r.ok());
   await page.goto('/purchases/orders/new');
+  let read = supplierRead();
   await pick(page, 'Supplier', `Date supplier ${u}`);
+  await read;
   await refusesHalf(page, 'Expected by', 'Save the draft');
+  read = supplierRead();
   await page.goto(`/purchases/orders/${order}/edit`);
+  await read;
   const sent = writes(page, /\/api\/purchasing\//);
   await expect(page.getByRole('button', { name: 'Save the draft', exact: true })).toBeEnabled();
   await refusesHalf(page, 'Expected by', 'Enter');

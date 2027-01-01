@@ -7,15 +7,16 @@
 // party, item and place, so the shuffled order doesn't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
-import { dec, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { dateString, dec, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addDelivery, changeDelivery, addDeliveryReturn, addInvoice, postInvoiceNow, listDeliveryReturnsPage, addOrder, challanPrint,
-  saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder,
-  closeOrderNow, confirmOrderNow, deliveryOverride, askOrderOverride, orderOverride,
-  dropDelivery,
+  addDelivery, changeDelivery, addDeliveryReturn, addInvoice, postInvoiceNow, listDeliveryReturnsPage,
+  addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride,
+  cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride, askOrderOverride,
+  orderOverride,
+  cancelInvoiceNow, dropDelivery,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow, salesDraftCounts,
 } from '@radcore/lib-sales';
 import { checkBooks } from '@radcore/lib-service';
@@ -33,6 +34,8 @@ const DATE = '2026-11-15';
 const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'deliveries:cancel', 'parties:write', 'parties:manage', 'items:write', 'locations:write',
   'cost:read', 'gst:write', 'invoices:write'];
 const person = (ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope });
+/** Posts invoices dated before today, which a person who isn't the Owner can't (D-089). */
+const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: [...KEYS, 'invoices:cancel'] };
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 
@@ -179,6 +182,26 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect([await counted(), page.items.map((d) => d.id), page.next]).toEqual([1, [second.id], null]);
   });
 
+  it('keeps a part-invoiced delivery to invoice, and brings it back when its invoice is cancelled', async () => {
+    const mine = person(['sales:read']);
+    const at = await setup({ stock: '2', rate: '30', ordered: '2', maker: mine });
+    const sent = await deliver(at, '2');
+    const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
+    const bill = async () => {
+      const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
+      await run((ctx) => postInvoiceNow(ctx, { id }), SYSTEM);
+      return id;
+    };
+    const waits = async () => [(await run((ctx) => salesDraftCounts(ctx), mine)).toInvoice,
+      (await run((ctx) => listToInvoicePage(ctx, { limit: 5, filter: {} }), mine)).items.map((d) => d.id)];
+    await bill();
+    expect(await waits()).toEqual([1, [sent.id]]);
+    const last = await bill();
+    expect(await waits()).toEqual([0, []]);
+    await run((ctx) => cancelInvoiceNow(ctx, { id: last, businessDate: DATE, reason: 'Billed in error' }), SYSTEM);
+    expect(await waits()).toEqual([1, [sent.id]]);
+  });
+
   // RC-111 (ADR-007 §4): a delivery is dated neither after today nor before its order.
   it('dates a delivery no earlier than its order and no later than today', async () => {
     const at = await setup({ stock: '1', rate: '30', ordered: '1' });
@@ -212,11 +235,11 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
   });
 
   // A person, made now in a transaction of its own, as the approval engine reads their account's age (RAD-38).
-  const newUser = async (permissions: string[]): Promise<Principal> => {
+  const newUser = async (permissions: string[], role = 'stores'): Promise<Principal> => {
     const { rows } = await pool.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
-      insert into radcore.users (email, display_name, role) select $1, 'Test person', 'stores' from p returning id`,
-    [`deliveries-${randomUUID()}@example.test`]);
-    return { kind: 'user', userId: rows[0]?.id ?? '', permissions, role: 'stores' };
+      insert into radcore.users (email, display_name, role) select $1, 'Test person', $2 from p returning id`,
+    [`deliveries-${randomUUID()}@example.test`, role]);
+    return { kind: 'user', userId: rows[0]?.id ?? '', permissions, role };
   };
 
   // M3-07 at 'deliver' (RC-061, ADR-007 §9): credit is checked again as the goods go, counting what was delivered and
@@ -309,7 +332,7 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
       const bill = async () => {
         const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
-        await run((ctx) => postInvoiceNow(ctx, { id }));
+        await run((ctx) => postInvoiceNow(ctx, { id }), SYSTEM);
         return ['invoices', id] as const;
       };
       const back = async () => ['delivery_returns', (await takeBack(at, sent.id, '1', [cheap])).id] as const;
@@ -504,6 +527,27 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(checked.problems.filter((p) => p.itemId === at.itemId || p.locationId === at.placeId)).toEqual([]);
   });
 
+  it('marks a couriered delivery delivered on a day from its own to today, and the order dispatched until then (D-058)', async () => {
+    const at = await setup({ stock: '2', rate: '30', ordered: '1' });
+    const { id } = await draft(at, '1');
+    await expect(run((ctx) => saveDeliveryCourier(ctx, { id, courier: { name: 'DTDC', trackingNumber: null, deliveredOn: dateString().parse(DATE) } })))
+      .rejects.toMatchObject({ code: 'wrong_status' });
+    await run((ctx) => postDeliveryNow(ctx, { id }));
+    const { orderId } = await run((ctx) => getDeliveryById(ctx, { id }));
+    const inTransit = async () => (await run((ctx) => getOrderById(ctx, { id: orderId }))).inTransit;
+    const save = (deliveredOn?: string | null) => run((ctx) => saveDeliveryCourier(ctx, { id, courier: { name: 'DTDC', trackingNumber: null,
+      ...(deliveredOn === undefined ? {} : { deliveredOn: deliveredOn === null ? null : dateString().parse(deliveredOn) }) } }));
+    expect(await inTransit()).toBe(false);
+    await save();
+    expect(await inTransit()).toBe(true);
+    await expect(save('2026-11-14')).rejects.toMatchObject({ code: 'date_before_source' });
+    await expect(save('2099-01-01')).rejects.toMatchObject({ code: 'date_in_future' });
+    await save(DATE);
+    // A later save without the date keeps it.
+    await save();
+    expect([await inTransit(), (await run((ctx) => getDeliveryById(ctx, { id }))).courier?.deliveredOn]).toEqual([false, DATE]);
+  });
+
   // RAD-244 (ADR-005 §7b): the courier sits beside the delivery, so a posted one takes it with its own row unchanged.
   it('adds, changes and removes courier details after posting, each in the audit, the challan as before', async () => {
     const at = await setup({ stock: '2', rate: '30', ordered: '1' });
@@ -514,8 +558,8 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const read = async () => [(await run((ctx) => getDeliveryById(ctx, { id }))).courier,
       (await run((ctx) => listDeliveriesPage(ctx, { limit: 50, filter: { partyId: at.partyId } }))).items[0]?.courier];
     const before = [await row(), await challan()];
-    const first = { name: 'Blue Dart', trackingNumber: null };
-    const second = { name: 'DTDC', trackingNumber: 'X123' };
+    const first = { name: 'Blue Dart', trackingNumber: null, deliveredOn: null };
+    const second = { name: 'DTDC', trackingNumber: 'X123', deliveredOn: null };
     await save(first);
     expect(await read()).toEqual([first, first]);
     await save(second);
@@ -555,7 +599,8 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       }
     });
     const approver = await newUser(['sales:override']);
-    const maker = await newUser(KEYS);
+    // The Owner, who alone posts an invoice dated in the past (D-089).
+    const maker = await newUser(KEYS, 'owner');
     const approve = async (id: string) => {
       const request = await run((ctx) => askDeliveryOverride(ctx, { id }), maker);
       await run((ctx) => decideApproval(ctx, deliveryOverride, request.id, { decision: 'approve', versionHash: request.versionHash }), approver);
@@ -564,9 +609,10 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(await failure(run((ctx) => postDeliveryNow(ctx, { id }), maker))).toBe('needs_override');
     await approve(id);
     // Approved for that unit: the same draft with the dearer one asks again.
-    await run((ctx) => dropDelivery(ctx, { id }), maker);
-    const swapped = await draft(at, '1', [dearer], maker);
-    expect(await failure(run((ctx) => postDeliveryNow(ctx, { id: swapped.id }), maker))).toBe('needs_override');
+    await run((ctx) => changeDelivery(ctx, { id, orderId: at.orderId, locationId: at.placeId, businessDate: DATE, notes: null,
+      lines: [{ orderLineId: at.orderLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [dearer] }] }), maker);
+    const swapped = { id };
+    expect(await failure(run((ctx) => postDeliveryNow(ctx, { id }), maker))).toBe('needs_override');
     await approve(swapped.id);
     await run((ctx) => postDeliveryNow(ctx, { id: swapped.id }), maker);
     // On the invoice a changed price under the delivered unit's cost asks again; the unchanged one isn't judged again.

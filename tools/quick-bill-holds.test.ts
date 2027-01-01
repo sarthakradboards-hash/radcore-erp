@@ -17,12 +17,13 @@ import {
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { sql } from 'drizzle-orm';
 import pg from 'pg';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { rawOf } from '../packages/db/src/tx.ts';
 import { mayUse } from '../packages/lib-platform/src/scope.ts';
 import { takeBooksTurn } from './books-turn.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { owners } from './owner-fixture.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -50,6 +51,7 @@ async function actingAs(ctx: Ctx, p: Principal): Promise<Ctx> {
 describe.skipIf(!url || !superUrl)('held quick bills', { timeout: 60_000 }, () => {
   const pool = new pg.Pool({ connectionString: url, max: 3 });
   const su = new pg.Pool({ connectionString: superUrl, max: 1 });
+  beforeAll(() => owners(su, staff));
   const db = createDatabase(pool);
   afterAll(async () => {
     await pool.end();
@@ -64,8 +66,10 @@ describe.skipIf(!url || !superUrl)('held quick bills', { timeout: 60_000 }, () =
   // The counter role's own grants; and an approver committed before any request they decide (approver_too_new).
   const counter = async (): Promise<Principal> => {
     const { rows } = await su.query<{ permission: string; scope: string }>("select permission, scope from radcore.role_grants where role = 'counter'");
-    return { kind: 'user', userId: randomUUID(), role: 'counter', permissions: rows.map((r) => r.permission),
+    const clerk: Principal = { kind: 'user', userId: randomUUID(), role: 'counter', permissions: rows.map((r) => r.permission),
       ownScope: rows.filter((r) => r.scope === 'own').map((r) => r.permission) };
+    await owners(su, clerk);
+    return clerk;
   };
   const approver = async (): Promise<Principal> => {
     const { rows } = await pool.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
@@ -219,7 +223,7 @@ describe.skipIf(!url || !superUrl)('held quick bills', { timeout: 60_000 }, () =
       return { due: inv.dueDate, tax: [inv.cgst, inv.igst, inv.shipTo?.name],
         courier: (await getDeliveryById(ctx, { id: b.delivery.id })).courier };
     });
-    expect(out).toEqual({ due: '2026-11-25', tax: ['0.00', '27.00', 'Site office'], courier: { name: 'Blue Dart', trackingNumber: null } });
+    expect(out).toEqual({ due: '2026-11-25', tax: ['0.00', '27.00', 'Site office'], courier: { name: 'Blue Dart', trackingNumber: null, deliveredOn: null } });
   });
 
   // RC-190's hold and recall (the architect on RAD-115): the till finds its held bills, at the order's scope; a list
