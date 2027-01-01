@@ -240,6 +240,7 @@ export const sales = {
   'sales.err.no_gst_rate': 'An item has no GST rate for this date. Ask an admin to add one.',
   'sales.err.order_delivered': 'Something has already been delivered on this order, so it can’t be cancelled or have those lines changed.',
   'sales.err.reason_required': 'Give a reason: lines are still undelivered.',
+  'sales.err.stale': 'Someone changed this after you opened it. Reload to see it.',
   'sales.err.version_changed': 'The order changed after the issues were found. Reload it and try again.',
   'sales.print.a4': 'Print (A4)',
   'sales.print.thermal80': 'Print (80 mm roll)',

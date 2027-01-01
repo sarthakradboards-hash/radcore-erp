@@ -177,14 +177,14 @@ function Lines() {
 
 /** The form. `initial` is what it starts from; `party` is the customer already chosen (an edit). `quote` adds the valid-until
  * date; an order says where its goods go instead (`shipTo`, its own on an edit), and sends it only when it was changed. */
-export function DocumentForm({ labelledBy, initial, party, quote, shipTo, submit, onSubmit }: {
-  labelledBy: string; initial: DocumentInput; party?: { id: string; name: string }; quote: boolean; shipTo?: SavedShip;
+export function DocumentForm({ labelledBy, initial, party, quote, shipTo, messages, submit, onSubmit }: {
+  labelledBy: string; initial: DocumentInput; party?: { id: string; name: string }; quote: boolean; shipTo?: SavedShip; messages?: Partial<Record<string, string>>;
   submit: string; onSubmit: (values: Omit<DocumentValues, 'shipTo'> & { shipTo?: ShipBoxes | null }) => Promise<unknown>;
 }) {
   const saved = party === undefined ? undefined : { partyId: party.id, shipTo: shipTo ?? null };
   const filled = useRef(boxesOf(saved?.shipTo ?? null));
   return (
-    <Form aria-labelledby={labelledBy} schema={documentSchema} saved={false} messages={SALES_MESSAGES}
+    <Form aria-labelledby={labelledBy} schema={documentSchema} saved={false} messages={{ ...SALES_MESSAGES, ...messages }}
       defaultValues={quote ? initial : { ...initial, shipTo: boxesOf(saved?.shipTo ?? null) }}
       mapIssues={(issues, v) => rowIssues(issues, v.lines)}
       onSubmit={({ shipTo: boxes, ...v }) => onSubmit({ ...v, ...(boxes === undefined ? {} : shipChange(boxes, filled.current)) })}>

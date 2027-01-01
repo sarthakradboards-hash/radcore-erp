@@ -70,9 +70,11 @@ export async function checkedLines(ctx: Ctx, lines: readonly LineIn[]): Promise<
 }
 
 /** Each line with its item's SKU and name, in one read of lib-stock's items (RAD-125). An item gone since shows empty. */
-export async function labelled<L extends { itemId: string }>(ctx: Ctx, lines: readonly L[]): Promise<(L & { sku: string; name: string })[]> {
+export async function labelled<L extends { itemId: string; itemName?: string | null }>(ctx: Ctx, lines: readonly L[]):
+  Promise<(Omit<L, 'itemName'> & { sku: string; name: string })[]> {
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
-  return lines.map((l) => ({ ...l, sku: labels.get(l.itemId)?.sku ?? '', name: labels.get(l.itemId)?.name ?? '' }));
+  // A posted line keeps the name it posted under (D-066); a draft, and a document that never posts, has today's.
+  return lines.map(({ itemName, ...l }) => ({ ...l, sku: labels.get(l.itemId)?.sku ?? '', name: itemName ?? labels.get(l.itemId)?.name ?? '' }));
 }
 
 /** Each line's picked batches with their numbers (ui-2's return form, #293), read from lib-stock: "batch unknown" (a
