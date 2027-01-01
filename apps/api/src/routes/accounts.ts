@@ -1,6 +1,6 @@
 // lib-accounts' routes (ADR-001 §6).
 import {
-  addParty, allocatePayment, applyCredit, cancelPayment, getPaymentById, listPaymentsPage, receiptTotals, reverseAllocation, reverseCreditApplication, cashLimitSpec, supplierPaymentSpec, changeAccount, changeParty, chartOfAccounts, recordPayment, getCompanyProfile, getPartyById, journalEntryById, journalPage, manualJournalSpec, ownJournalRequests, listPartiesPage, postManual,
+  addParty, allocatePayment, applyCredit, cancelPayment, getPaymentById, listPaymentsPage, receiptTotals, reverseAllocation, reverseCreditApplication, cashLimitSpec, supplierPaymentSpec, changeAccount, changeParty, mergeParty, partyMerges, chartOfAccounts, recordPayment, getCompanyProfile, getPartyById, journalEntryById, journalPage, manualJournalSpec, ownJournalRequests, listPartiesPage, postManual,
   addExpense, cancelExpenseNow, changeExpense, dropExpenseDraft, expenseCashSpec, getExpenseById, listExpensesPage, postExpenseNow,
   askToUndoFiling, depositTds, cancelGstPaymentNow, gstPaymentsPage, payGst, addAdjustment, gstAdjustmentsOf, removeAdjustment, filingsPage, filingUndoSpec, markFiling, putTdsRate, setTdsTerms, tdsDeductionsPage, tdsTermsOf, tdsRatesPage, tdsSectionsList,
   addAccount, addExpenseCategory, changeExpenseCategory, expenseCategoriesList, partyStatement, remindersPage, reverseJournalEntry, setCompanyProfile, setCreditTerms, toCollectPage, listMoneyAccountsNow,
@@ -13,7 +13,7 @@ import {
   reverseCreditApplicationContract, createParty, getCompany, recordPaymentContract, getJournal, listOwnJournalRequests, getParty, listAccounts, listMoneyAccounts, listJournal, listParties, findParties, postJournal, reverseJournal, setAccount,
   cancelExpense, createExpense, dropExpense, expenseCashApproval, getExpense, listExpenses, postExpense, replaceExpense,
   askFilingUndo, filingUndoApproval, listGstFilings, manualJournalApproval, cancelGstPayment, listGstPayments, recordGstPayment, addGstAdjustment, listGstAdjustments, removeGstAdjustment, listTdsDeductions, listTdsRates, markGstFiling, listTdsSections, recordTdsDeposit, getPartyTds, setPartyTds, setTdsRate,
-  createAccount, createExpenseCategory, listExpenseCategories, setExpenseCategory, getPartyStatement, listReminders, listToCollect, recordReminder, setCompany, setPartyCredit, updateParty,
+  createAccount, createExpenseCategory, listExpenseCategories, setExpenseCategory, getPartyStatement, listReminders, listToCollect, recordReminder, setCompany, setPartyCredit, setPartyMerge, getPartyMerges, updateParty,
   askUnlockContract, closeOpeningContract, getOpeningDocument, listOpeningDocuments, closeYearContract, getPeriodContract, lockPeriodContract, periodUnlockApproval,
   accountLedgerContract, ageingContract, getToPay, listToPay, balanceSheetContract, cashBookContract, profitByBillContract, profitByCustomerContract, dayBookContract, partyLedgerContract, profitAndLossContract, trialBalanceContract,
   compareDayContract, getDayContract, listDaysContract, listFiguresContract, giveReasonsContract, reconcileDayMarkContract, signWeekContract, getStatementFormatContract, bookChargeContract, listBookLinesContract, listMatchCandidatesContract, reconciliationContract, matchLinesContract, unmatchContract, getStatementImportContract, importStatementContract, listStatementImportsContract, listStatementLinesContract,
@@ -40,6 +40,8 @@ export default [
   defineRoute(createParty, addParty),
   defineRoute(updateParty, changeParty),
   defineRoute(setPartyCredit, setCreditTerms),
+  defineRoute(setPartyMerge, mergeParty),
+  defineRoute(getPartyMerges, partyMerges),
   defineRoute(listAccounts, chartOfAccounts),
   defineRoute(listMoneyAccounts, listMoneyAccountsNow),
   defineRoute(listPaymentsContract, listPaymentsPage),

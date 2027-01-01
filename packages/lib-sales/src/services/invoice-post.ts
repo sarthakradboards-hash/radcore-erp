@@ -218,7 +218,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   await sameBookings(ctx, id, advances);
   checkDate(inv.businessDate, today());
   await refuseBackdate(ctx, id, inv.businessDate, inv.overrideVersion);
-  await sellingTo(ctx, inv.partyId);
+  await sellingTo(ctx, inv.partyId, true);
   // The deliveries it bills, locked by id, and what's still to invoice on each read again under those locks.
   const w = await workedOut(ctx, inv, company, { forUpdate: true, permission: 'invoices:write' });
   // A draft with no ship-to is taxed on the billing state: refused when its orders go to different addresses (RAD-254), which migration 0197
