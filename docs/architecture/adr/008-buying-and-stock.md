@@ -275,8 +275,7 @@ document is worked out; what's placed or posted keeps its figures. A bill from o
     reason, posted at once as a `stock_transfers` row marked `requalified`, numbered from the transfers' series
     (RAD-137). A route has one key, so the plain transfer route never needs to check a second one;
   - it moves goods from a `rejected` place (`not_a_rejects_place` otherwise) to a sellable place of our own
-    (`place_not_sellable`; a franchisee's store is `requalify_to_own_place`, reached by a plain transfer after, with
-    its own approval, so QC and that approval stay two steps);
+    (`place_not_sellable`; a franchisee's store is refused `sell_to_franchise`, as for any transfer);
   - its serialised units take the one condition the inspection found, `new` or `used`, by `condition_changed`, and
     batch goods keep their batches. The goods move at the value they carry, so they join the selling average only now;
   - the plain cancel undoes it, the units back in their condition before: putting goods back in rejects needs no QC.
@@ -435,7 +434,7 @@ The duplicate-bill check is held by its unique index, not by a lock, so two save
 | M4-02 | backend-3 | `goods_receipts`, lines; the `purchasing.receipt` series; `inward:write`, `inward:qc`; the re-inspection transfer (§9) |
 | M4-03 | backend | `purchase_bills`, lines, the duplicate index; the `purchase_bill` file kind; `purchasing.bill_tolerance_pct`; the `purchasing.bill` series; the `allocatable_documents` row; `bills:write`, `bills:approve` |
 | M4-05 | backend-3 | `supplier_returns`, lines; the `purchasing.return` and `purchasing.debit_note` series; the `allocatable_documents` row; `supplier_returns:write` |
-| M4-06 | backend-3 | `stock_transfers`, `stock_counts`, `stock_adjustments` and their lines; their three series; `stock.franchisee_transfer_approval`; `stock:move`, `stock:count`, `stock:approve`; `stock:read`'s new records |
+| M4-06 | backend-3 | `stock_transfers`, `stock_counts`, `stock_adjustments` and their lines; their three series; `stock:move`, `stock:count`, `stock:approve`; `stock:read`'s new records |
 | M4-07 | backend-2 | `job_work_challans`, `job_work_receipts` and their lines; `locations.party_id`; `stock.job_work_return_days`; the two job work series; `job_work:write` |
 
 - **Two writers never share a tables file.** Purchasing's tables split by family (`tables-orders.ts`,

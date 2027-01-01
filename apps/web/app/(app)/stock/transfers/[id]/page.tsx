@@ -36,6 +36,7 @@ export default function StockTransferPage() {
     <>
       <h1>{tr.number === null ? t('stock.transfer.title.draft') : t('stock.transfer.title', { number: tr.number })}</h1>
       <StatusBar label={t('stock.status.step')} steps={docSteps(tr.status)} current={tr.status} />
+      {draft ? <p className="admin-notice">{t('stock.transfer.draft.note')}</p> : null}
       <dl className="admin-facts" aria-label={t('stock.facts')}>
         <dt>{t('stock.transfer.from')}</dt><dd>{tr.fromName}</dd>
         <dt>{t('stock.transfer.to')}</dt><dd>{tr.toName}</dd>
@@ -56,7 +57,7 @@ export default function StockTransferPage() {
         </div>
       ) : null}
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={STOCK_MESSAGES} title={t('stock.delete.title')}
-        body={t('stock.delete.body')} action={t('stock.delete')} keep done={t('stock.deleted')}
+        body={t('stock.transfer.delete.body')} action={t('stock.delete')} keep done={t('stock.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/stock/transfers'); }} />
       <CancelDocDialog open={dialog === 'cancel'} onOpenChange={shut} onCancel={(v) => cancel.submit({ id, ...v })} />
     </>

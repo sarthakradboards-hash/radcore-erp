@@ -114,6 +114,8 @@ export const stock = {
   'stock.transfer.from.pick': 'Choose where it comes from',
   'stock.transfer.save': 'Transfer it',
   'stock.transfer.posted': 'Transferred as {number}',
+  'stock.transfer.draft.note': 'Stock for a franchise is sold, not transferred, so this can’t be posted. Delete it and make a sale instead.',
+  'stock.transfer.delete.body': 'Nothing was posted, so only the draft is lost.',
   'stock.transfer.back': 'Back to transfers',
   'stock.transfer.missing': 'This transfer could not be loaded.',
   'stock.transfer.qty': 'Quantity',
