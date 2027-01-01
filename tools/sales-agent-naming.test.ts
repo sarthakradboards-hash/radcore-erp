@@ -144,6 +144,10 @@ describe.skipIf(!url || !superUrl)('commission on a scooter', { timeout: 30_000 
     await run((ctx) => postInvoiceNow(ctx, { id: invoiceId }));
     const mine = async () => (await run((ctx) => commissionsOfMonth(ctx, { month: DATE.slice(0, 7) }))).items.find((a) => a.partyId === agentId);
     expect(await mine()).toMatchObject({ total: '5.00', rows: [{ invoiceId, value: '50.00', basis: 'percent', amount: '5.00' }] });
+    const { rows: logged } = await su.query<{ changed: Record<string, unknown> }>("select changed from radcore.audit_log where table_name = 'commissions' and changed->>'invoice_id' like $1",
+      [`%${invoiceId}%`]);
+    expect(JSON.stringify(logged.map((r) => [r.changed['rate'], r.changed['amount']]))).toContain('[redacted]');
+    expect(JSON.stringify(logged.map((r) => [r.changed['rate'], r.changed['amount']]))).not.toMatch(/\d\.\d/);
     await run((ctx) => cancelInvoiceNow(ctx, { id: invoiceId, businessDate: DATE, reason: 'Test' }));
     expect(await mine()).toMatchObject({ total: '0.00', rows: [{ amount: '5.00' }, { amount: '-5.00' }] });
   });

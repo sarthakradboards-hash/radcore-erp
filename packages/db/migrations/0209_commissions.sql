@@ -27,4 +27,6 @@ CREATE INDEX "ix_commissions_invoice" ON "radcore"."commissions" USING btree ("i
 -- A commission row is added to, never rewritten (D-055).
 REVOKE UPDATE, DELETE, TRUNCATE ON radcore.commissions FROM radcore_app;
 --> statement-breakpoint
-SELECT radcore.audit_attach('commissions', keep => array['agent_id', 'invoice_id', 'credit_note_id', 'business_date', 'value', 'basis', 'rate', 'amount']);
+-- What an agent earns is pay: the log keeps that a row was written, never the rate or the amount.
+SELECT radcore.audit_attach('commissions', keep => array['agent_id', 'invoice_id', 'credit_note_id', 'business_date', 'value', 'basis'],
+  redact => array['rate', 'amount']);
