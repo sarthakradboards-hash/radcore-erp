@@ -167,15 +167,17 @@ describe.skipIf(!url || !superUrl)('held quick bills', { timeout: 60_000 }, () =
   it('completes a held bill naming a unit that cost more than its price, once approved', async () => {
     const at = await setup('100000');
     const serial = `DEAR-${tag()}`;
-    const { itemId, batchId } = await run(async (ctx) => {
+    const itemId = await run(async (ctx) => {
       const { rows: [like] } = await su.query<{ category_id: string; hsn: string }>('select category_id, hsn from radcore.items where id = $1', [at.itemId]);
       const { id } = await addItem(ctx, { sku: `S-${tag()}`, name: 'Made-up scooter', categoryId: like?.category_id ?? '', hsn: like?.hsn ?? '',
         unit: 'NOS', barcode: null, serialised: true, hasChassis: false });
       await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: id, locationId: at.placeId,
         qty: q('1'), rate: unitPriceString().parse('400'), batches: [{ batchNo: 'S1', qty: q('1') }], units: [{ serialNo: serial }] }] });
-      const { rows: [batch] } = await su.query<{ id: string }>('select id from radcore.batches where item_id = $1', [id]);
-      return { itemId: id, batchId: batch?.id ?? '' };
+      return id;
     });
+    // Read once committed: the superuser's connection doesn't see the open transaction.
+    const { rows: [batch] } = await su.query<{ id: string }>('select id from radcore.batches where item_id = $1', [itemId]);
+    const batchId = batch?.id ?? '';
     const listId = await priceListFrom(su, DATE, { [itemId]: '345' });
     const out = await atCounter({ ...at, listId }, async (ctx, approve) => {
       const h = await holdBillNow(ctx, { partyId: at.partyId, businessDate: DATE, locationId: at.placeId, notes: null, payments: [cash('407')],
