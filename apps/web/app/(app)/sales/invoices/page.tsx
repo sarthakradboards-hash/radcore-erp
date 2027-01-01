@@ -26,7 +26,7 @@ const columns: Column<InvoiceRow>[] = [
   { id: 'date', minor: true, header: t('sales.date'), cell: (i) => formatDate(i.businessDate) },
   { id: 'total', header: t('sales.invoice.col.total'), numeric: true, total: summed, cell: listTotal },
   { id: 'status', minor: (i) => i.status === 'posted', header: t('sales.status'), cell: (i) => t(`sales.invoice.status.${i.status}`) },
-  { id: 'payment', header: t('books.pay.paid.label'), cell: (i) => (i.paymentStatus === null ? '' : <><PaymentBadge status={i.paymentStatus} /> <CreditedBadge total={i.total} credited={i.credited} /></>) },
+  { id: 'payment', header: t('books.pay.paid.label'), cell: (i) => (i.paymentStatus === null ? '' : <><PaymentBadge status={i.paymentStatus} /> <CreditedBadge credited={i.credited} full={i.fullyCredited} /></>) },
 ];
 
 export default function InvoicesPage() {

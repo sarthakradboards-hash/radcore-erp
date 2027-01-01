@@ -185,7 +185,7 @@ export default function InvoicePage() {
         linked={(
           <>
           {invoice.paymentStatus === null ? null : <PaymentBadge status={invoice.paymentStatus} />}
-          <CreditedBadge total={invoice.total} credited={invoice.credited} />
+          <CreditedBadge credited={invoice.credited} full={invoice.fullyCredited} />
           {worked ? <JournalButton table="invoices" id={id} /> : null}
           <RelatedRecords label={t('sales.related')} links={[
             ...[...new Map(invoice.deliveries.map((d) => [d.orderId, d.orderNumber]))].map(([orderId, number]) =>

@@ -408,6 +408,23 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
     expect(tried).toEqual({ onPv: true, outcome: [[1, 0], 'ok', true, true] });
   }, 120_000);
 
+  // D-038: three notes of 407.00 against an invoice of 1,222.00 credit all of it, rounding and all.
+  it('says an invoice returned in parts is fully credited once nothing is left, whatever the rounded totals add to', async () => {
+    const approver = await approverWith(['credit_notes:approve']);
+    const at = await setup({ stock: '3', stockRate: '100', rate: '388', sold: '3' });
+    const seen = await inBooks(async (ctx) => {
+      const inv = await invoice(ctx, at);
+      const out: unknown[] = [];
+      for (let part = 0; part < 3; part += 1) {
+        await approve(ctx, (await goodsBack(ctx, at, inv, '1')).id, approver);
+        const now = await getInvoiceById(ctx, { id: inv.id });
+        out.push([now.total, now.credited, now.fullyCredited]);
+      }
+      return out;
+    });
+    expect(seen).toEqual([['1222.00', '407.00', false], ['1222.00', '814.00', false], ['1222.00', '1221.00', true]]);
+  });
+
   // RC-128: a serialised unit sold on the invoice comes back `returned`: ours again, its sale cleared. RC-207: the
   // note's cancellation sends it out again at the value it came back at, and is refused while the note is applied.
   it('clears a returned unit’s sale, and cancels the note only once its application is reversed, the goods out again', async () => {
