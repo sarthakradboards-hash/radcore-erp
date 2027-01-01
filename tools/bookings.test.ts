@@ -5,7 +5,7 @@
 // bookings:refund_full, part bookings:refund_part, judged under the booking's lock with waiting refunds counted. Each
 // test makes its own party, item, places and units.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addParty, allocatePayment, openFinancialYear, paidOf, reverseAllocation, setCreditTerms } from '@radcore/lib-accounts';
+import { addParty, allocatePayment, openFinancialYear, paidOf, reverseAllocation, setCreditTerms, setCompanyProfile } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { captureEnquiry } from '@radcore/lib-crm';
 import { putGstRate } from '@radcore/lib-gst';
@@ -20,7 +20,7 @@ import { addBookingAdvance } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace, postUnitEvents } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createApp, listen } from '../apps/api/src/app.ts';
 import salesRoutes from '../apps/api/src/routes/sales.ts';
 import { priceListFrom } from './price-list-fixture.ts';
@@ -33,6 +33,8 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 const DATE = '2026-11-15';
 const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'deliveries:cancel', 'invoices:write', 'bookings:read', 'bookings:write', 'leads:read', 'leads:write',
   'parties:write', 'parties:manage', 'items:write', 'locations:write', 'cost:read', 'gst:write'];
+const COMPANY = { legalName: 'Radboards Pvt Ltd', gstin: '27AAPFU0939F1ZV', addressLine1: 'Plot 4, Bhosari MIDC', addressLine2: null,
+  city: 'Pune', pincode: '411019', reason: 'Bookings in a test' };
 const FULL = 'bookings:refund_full';
 const PART = 'bookings:refund_part';
 const person = (extra: string[] = [], ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: [...KEYS, ...extra], ownScope });
@@ -49,6 +51,10 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
   const pool = new pg.Pool({ connectionString: url, max: 4 });
   const su = new pg.Pool({ connectionString: superUrl, max: 2 });
   const db = createDatabase(pool);
+  // An order is confirmed only once the company's profile is saved; this file's must not depend on another's.
+  beforeAll(async () => {
+    await run((ctx) => setCompanyProfile(ctx, COMPANY));
+  });
   afterAll(async () => {
     await pool.end();
     await su.end();

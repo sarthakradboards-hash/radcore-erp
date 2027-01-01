@@ -187,6 +187,8 @@ const editSchema = z.object({
 export function EditDialog({ lead, open, onOpenChange }: { lead: Lead } & Open) {
   const update = useApiMutation(updateLead, { invalidates: refresh });
   const hidden = isMasked(lead.email);
+  // The version of what the boxes were filled from, not of a later re-read, which wouldn't change them (D-086).
+  const [version] = useState(lead.version);
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={t('crm.edit.title')}>
       <Form schema={editSchema} saved={false} messages={LEAD_MESSAGES}
@@ -195,7 +197,7 @@ export function EditDialog({ lead, open, onOpenChange }: { lead: Lead } & Open) 
           // A masked email holds the server's { masked }, which MaskedField shows and the form never sends (as the party form).
         } as unknown as z.input<typeof editSchema>}
         onSubmit={async (v) => {
-          await update.submit({ id: lead.id, ...v });
+          await update.submit({ id: lead.id, version, ...v });
           onOpenChange(false);
           later(t('crm.edit.done'));
         }}>

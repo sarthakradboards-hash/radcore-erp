@@ -11,7 +11,7 @@ import {
 import { addDays, type In, maskOf, normaliseEmail, type Out } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, found, holdsKey, isoMoment, type JobContract, listScope, MOMENT_PAGE_KEY, notify, pageRows, peopleHolding,
-  principalId, principalsOf, refuseIfOptedOut, roleOf, today,
+  principalId, principalsOf, refuseIfOptedOut, roleOf, today, refuseStale
 } from '@radcore/lib-platform';
 import { and, asc, count, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
@@ -69,16 +69,19 @@ const unownedToo = (ctx: Ctx, scope: SQL | undefined) =>
 async function leadFor(ctx: Ctx, id: string) {
   const tx = crmTx(ctx);
   const seen = await found(tx.select({ owner: leads.owner }).from(leads).where(eq(leads.id, id)), 'There is no such lead');
+  // `readAt` is the row's last write before this request's own: taking an unowned lead writes it.
+  let readAt: Date | undefined;
   if (seen.owner === null && !ctx.can('leads:write', { owner: '' })) {
     if (ctx.principal.kind !== 'user' || !ctx.can('leads:unassigned')) throw new AppError('not_found', 'There is no such lead');
-    const [taken] = await tx.update(leads).set({ owner: principalId(ctx.principal), followUpToldOn: null })
-      .where(and(eq(leads.id, id), isNull(leads.owner))).returning({ id: leads.id });
-    if (taken === undefined) throw new AppError('lead_taken', 'Someone else has just taken this lead');
+    const [free] = await tx.select({ updatedAt: leads.updatedAt }).from(leads).where(and(eq(leads.id, id), isNull(leads.owner))).for('update');
+    if (free === undefined) throw new AppError('lead_taken', 'Someone else has just taken this lead');
+    readAt = free.updatedAt;
+    await tx.update(leads).set({ owner: principalId(ctx.principal), followUpToldOn: null }).where(eq(leads.id, id));
   }
   const lead = await found(tx.select({ name: leads.name, phone: leads.phone, email: leads.email, partyId: leads.partyId, owner: leads.owner, stage: leads.stage, followUpOn: leads.followUpOn,
-    planId: leads.planId, planStep: leads.planStep }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
+    planId: leads.planId, planStep: leads.planStep, updatedAt: leads.updatedAt }).from(leads).where(eq(leads.id, id)).for('update'), 'There is no such lead');
   ctx.see('leads:write', { owner: lead.owner ?? '' });
-  return lead;
+  return { ...lead, updatedAt: readAt ?? lead.updatedAt };
 }
 
 /** A lead about to be quoted (RAD-229; lib-sales calls these two, no route): locked, and one the person may change, so
@@ -101,8 +104,9 @@ function notPast(field: 'followUpOn' | 'nextOn', day: string | null | undefined,
 const wrongStage = () => new AppError('wrong_stage', 'Move the lead back into the pipeline first');
 
 /** PATCH /leads/:id (leads:write). */
-export async function updateLeadDetails(ctx: Ctx, { id, email, ...rest }: In<typeof updateLead>): Promise<Out<typeof updateLead>> {
+export async function updateLeadDetails(ctx: Ctx, { id, version, email, ...rest }: In<typeof updateLead>): Promise<Out<typeof updateLead>> {
   const lead = await leadFor(ctx, id);
+  refuseStale(version, lead.updatedAt);
   notPast('followUpOn', rest.followUpOn, lead.followUpOn);
   const set = Object.fromEntries(Object.entries({ ...rest, email: email === null || email === undefined ? email : normaliseEmail(email) })
     .filter(([, v]) => v !== undefined));

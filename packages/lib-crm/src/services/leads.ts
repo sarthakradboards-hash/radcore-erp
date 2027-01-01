@@ -135,7 +135,7 @@ export async function leadById(ctx: Ctx, { id }: In<typeof getLead>): Promise<Ou
   const tx = crmTx(ctx);
   const lead = await found(tx.select({ id: leads.id, name: leads.name, phone: leads.phone, email: leads.email, owner: leads.owner,
     followUpOn: leads.followUpOn, notes: leads.notes, stage: leads.stage, lostReasonId: leads.lostReasonId, value: leads.value,
-    score: leads.score, planId: leads.planId, planStep: leads.planStep, partyId: leads.partyId }).from(leads).where(eq(leads.id, id)), 'There is no such lead');
+    score: leads.score, planId: leads.planId, planStep: leads.planStep, partyId: leads.partyId, updatedAt: leads.updatedAt }).from(leads).where(eq(leads.id, id)), 'There is no such lead');
   if (!ctx.can('leads:read', { owner: lead.owner ?? '' }) && !(lead.owner === null && ctx.can('leads:unassigned'))) {
     throw new AppError('not_found', 'There is no such lead');
   }
@@ -146,7 +146,8 @@ export async function leadById(ctx: Ctx, { id }: In<typeof getLead>): Promise<Ou
     .orderBy(desc(leadActivities.createdAt), desc(leadActivities.id));
   // The owner as a person, by name, read with the activities' authors (RAD-109).
   const who = await principalsOf(ctx, [...done.map((a) => a.by), ...(lead.owner === null ? [] : [lead.owner])]);
-  return { ...lead, optedOutAt: await optedOutAt(ctx, lead.phone), owner: lead.owner === null ? null : who(lead.owner), stage: lead.stage as Stage, enquiries: enquiries.map((e) => ({ source: e.source as Capture['source'], message: e.message,
+  const { updatedAt, ...shown } = lead;
+  return { ...shown, version: updatedAt.toISOString(), optedOutAt: await optedOutAt(ctx, lead.phone), owner: lead.owner === null ? null : who(lead.owner), stage: lead.stage as Stage, enquiries: enquiries.map((e) => ({ source: e.source as Capture['source'], message: e.message,
     receivedAt: e.receivedAt.toISOString() })),
     activities: done.map((a) => ({ kind: a.kind as 'follow_up' | 'quick_reply' | 'stage', stage: a.stage as Stage | null, note: a.note,
       at: a.at.toISOString(), by: who(a.by) })) };
