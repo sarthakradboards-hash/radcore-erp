@@ -22,4 +22,7 @@ INSERT INTO radcore.role_templates (role, permission, scope)
 SELECT r, p, 'all' FROM unnest(ARRAY['admin', 'owner', 'accounts']) r, unnest(ARRAY['agents:read', 'agents:write']) p
 ON CONFLICT DO NOTHING;
 --> statement-breakpoint
-SELECT radcore.audit_attach('agents', keep => array['party_id', 'basis', 'figure', 'active']);
+SELECT radcore.audit_attach('agents', keep => array['party_id', 'basis', 'active'], redact => array['figure']);
+--> statement-breakpoint
+-- An agent is switched off, never deleted.
+REVOKE DELETE, TRUNCATE ON radcore.agents FROM radcore_app;

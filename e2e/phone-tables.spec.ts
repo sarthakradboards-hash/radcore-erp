@@ -7,7 +7,7 @@ import { stateFor } from './people.ts';
 test.use({ storageState: stateFor('admin') });
 
 const LISTS = [
-  '/accounts/bank', '/accounts/bank/reconciliation', '/accounts/collect', '/accounts/to-pay', '/accounts/expense-categories', '/approvals', '/accounts/expenses', '/accounts/gst/filings',
+  '/accounts/agents', '/accounts/bank', '/accounts/bank/reconciliation', '/accounts/collect', '/accounts/to-pay', '/accounts/expense-categories', '/approvals', '/accounts/expenses', '/accounts/gst/filings',
   '/accounts/gst/payments', '/accounts/journal', '/accounts/payments', '/accounts/payments/approvals', '/accounts/expenses/approvals', '/accounts/period/approvals', '/accounts/transfers',
   '/accounts/vyapar/documents', '/accounts/vyapar/opening', '/admin/locations', '/admin/price-approvals', '/admin/price-lists',
   '/admin/users', '/crm/leads', '/crm/lists', '/crm/sources', '/hr/hiring', '/hr/leave', '/hr/payroll', '/hr/payroll-payments',
@@ -72,7 +72,7 @@ function faults(): string[] {
 
 // Lists the seed may leave with no rows: run alone, this file finds them empty. Any other list coming up empty is a list
 // that stopped being measured, and fails.
-const MAY_BE_EMPTY = new Set(`accounts/bank accounts/bank/reconciliation accounts/collect accounts/to-pay accounts/expense-categories accounts/expenses accounts/expenses/approvals
+const MAY_BE_EMPTY = new Set(`accounts/agents accounts/bank accounts/bank/reconciliation accounts/collect accounts/to-pay accounts/expense-categories accounts/expenses accounts/expenses/approvals
 accounts/gst/filings accounts/gst/filings/approvals accounts/gst/payments accounts/journal accounts/payments accounts/payments/approvals accounts/period/approvals
 accounts/tds accounts/transfers accounts/vyapar/compare accounts/vyapar/documents accounts/vyapar/opening admin/gst-rates admin/locations admin/price-approvals
 admin/price-lists admin/whatsapp admin/workshop admin/workshop/parts approvals crm/campaigns crm/leads crm/set-aside hr/attendance hr/employees hr/hiring
