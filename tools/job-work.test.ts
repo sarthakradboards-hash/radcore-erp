@@ -74,10 +74,10 @@ describe.skipIf(!url || !superUrl)('job work', () => {
       serials: o.serials ?? [] }] }));
   const challanLine = async (challanId: string) => (await run((ctx) => getChallanById(ctx, { id: challanId }))).lines[0]?.id ?? '';
   const part = (at: At, qty: string, serials: string[] = []) => ({ qty: q(qty), batches: qty === '0' ? [] : [{ batchId: at.batch, qty: q(qty) }], serials });
-  const receive = (at: At, challanId: string, line: string, o: { made?: { qty: string; serials?: string[] } | null; used?: string; back?: string;
+  const receive = (at: At, challanId: string, line: string, o: { made?: { qty: string; serials?: string[]; itemId?: string } | null; used?: string; back?: string;
     lost?: string; usedSerials?: string[]; backSerials?: string[] }) => run((ctx) => addReceipt(ctx, { challanId, locationId: at.stores,
     businessDate: DATE, notes: null, lines: [{ challanLineId: line,
-      made: o.made === null || o.made === undefined ? null : { itemId: at.frame, qty: q(o.made.qty), chargeRate: unitPriceString().parse('150'),
+      made: o.made === null || o.made === undefined ? null : { itemId: o.made.itemId ?? at.frame, qty: q(o.made.qty), chargeRate: unitPriceString().parse('150'),
         serials: o.made.serials ?? [] },
       used: part(at, o.used ?? '0', o.usedSerials), back: part(at, o.back ?? '0', o.backSerials), lost: o.lost === undefined ? none() : part(at, o.lost) }] }));
   const onHand = async (itemId: string, locationId: string) => (await pool.query<{ qty: string; value: string }>(`select
@@ -165,10 +165,17 @@ describe.skipIf(!url || !superUrl)('job work', () => {
     const again = await challanLine(more.id);
     const made = (...serials: string[]) => code(receive(at, more.id, again, { made: { qty: '2', serials }, used: '2' }));
     const [twin, plain] = [(frames[0] ?? '').replace('-', ''), `G-${tag()}`];
-    expect([await made(twin, plain), await made(plain, plain.replace('-', '')), await made(plain, `H-${tag()}`)])
-      .toEqual(['serial_written_differently', 'serial_twice', 'ok']);
-    // Typed exactly as one already held, it is refused by name, not left to the database's 500.
-    expect(await made(frames[0] ?? '', `H-${tag()}`)).toBe('serial_in_stock');
+    // Typed exactly as one already held, it is refused by name, not left to the database's 500. The last takes the challan's units.
+    expect([await made(twin, plain), await made(plain, plain.replace('-', '')), await made(frames[0] ?? '', plain), await made(plain, `H-${tag()}`)])
+      .toEqual(['serial_written_differently', 'serial_twice', 'serial_in_stock', 'ok']);
+  });
+
+  // auditor-backend on #1059: a unit sent out and used up comes back as made under its own serial.
+  it('takes a used unit back as a made one under the same serial', async () => {
+    const serial = `P-${tag()}`;
+    const at = await setup({ kits: '1', serials: [serial] });
+    const sent = await send(at, '1', { serials: [serial] });
+    expect(await code(receive(at, sent.id, await challanLine(sent.id), { made: { qty: '1', serials: [serial], itemId: at.kit }, used: '1', usedSerials: [serial] }))).toBe('ok');
   });
 
   it('refuses more than a challan line has left, a line not on it, and inputs used or goods made alone', async () => {
