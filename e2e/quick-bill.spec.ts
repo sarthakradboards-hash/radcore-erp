@@ -367,17 +367,22 @@ for (const width of [320, 390, 1366]) test(`at ${width} the account a UPI paymen
   expect(short).toBeLessThanOrEqual(0);
 });
 
-test('a payment added while a changed bill is being worked out is left empty', async ({ page }) => {
+test('a payment added while a changed bill is being worked out is filled when the total arrives, never before', async ({ page }) => {
   await startBill(page, '100.00', '1');
   await btn(page, 'Go to payment').click();
   await expect(page.locator('.bill-total')).toContainText('105.00');
   await btn(page, 'Back to the items').click();
-  await page.route('**/api/sales/quick-bills/preview**', () => {}); // never answered
+  let answer = () => {};
+  const held = new Promise<void>((done) => { answer = done; });
+  await page.route('**/api/sales/quick-bills/preview**', async (route) => { await held; await route.continue(); });
   await page.getByLabel('Rate before GST').fill('500.00');
   await btn(page, 'Go to payment').click();
   await expect(page.locator('.bill-total')).toContainText('—');
   await btn(page, 'Add cash').click();
-  await expect(page.getByRole('group', { name: /^Payment 1:/ }).getByLabel('Amount')).toHaveValue('');
+  const amount = page.getByRole('group', { name: /^Payment 1:/ }).getByLabel('Amount');
+  await expect(amount).toHaveValue('');
+  answer();
+  await expect(amount).toHaveValue('525.00');
 });
 
 // quick-bill is not one of the WebKit project's files, so this one opens WebKit itself and keeps this file's seed.

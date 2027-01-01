@@ -76,7 +76,7 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
   await page.getByRole('button', { name: 'Show', exact: true }).click();
   await page.getByRole('link', { name: `Re-inspect ${ITEM}, ${REJECTS}` }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Re-inspect');
-  await expect(page.getByLabel('From')).toHaveValue(rejectsId);
+  await expect(page.getByLabel('From', { exact: true })).toHaveValue(rejectsId);
   await expect(page.getByLabel('Condition found')).toHaveValue('used');
   await page.getByRole('combobox', { name: 'To' }).fill(STORE);
   await page.getByRole('option', { name: STORE }).first().click();

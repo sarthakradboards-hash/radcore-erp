@@ -25,7 +25,7 @@ import {
   blankLine, blankPayment, PAYMENT_METHODS, quickBillSchema, rateFor, type QuickBillInput, type QuickBillValues, type Refusal,
 } from './quick-bill-values.ts';
 import { keepClearOfBar, removeThen } from './quick-bill-focus.ts';
-import { billKey, BuyerBox, type Figures, HoldChoice, PhoneMatch, Preview, usePartyName } from './quick-bill-extras.tsx';
+import { billKey, useFillLater, BuyerBox, type Figures, HoldChoice, PhoneMatch, Preview, usePartyName } from './quick-bill-extras.tsx';
 import { Tiles, type Tile } from './quick-bill-tiles.tsx';
 import { QUICK_BILL_MESSAGES } from './shared.ts';
 import './quick-bill.css';
@@ -245,11 +245,13 @@ export function Payments({ figures, hint = 'sales.quick.payments.hint' }: { figu
   const bill = billKey(useWatch({ control }));
   const [known, setKnown] = useState(figures);
   if (figures !== null && figures !== known) setKnown(figures);
-  const left = known?.of !== bill ? null : dec(known.total).minus(sum(entered(payments)));
-  const start = (m: (typeof PAYMENT_METHODS)[number]) => append({
-    ...blankPayment(m), amount: left !== null && left.gt(0) ? roundMoney(left) : '',
-    accountId: (m === 'upi' || m === 'bank') && accounts !== 'hidden' && accounts.length === 1 ? accounts[0]!.value : '',
-  });
+  const rest = known?.of !== bill ? null : dec(known.total).minus(sum(entered(payments)));
+  const left = rest === null ? null : rest.gt(0) ? roundMoney(rest) : '';
+  const fillLater = useFillLater(left);
+  const start = (m: (typeof PAYMENT_METHODS)[number]) => {
+    fillLater(left === null ? fields.length : null);
+    append({ ...blankPayment(m), amount: left ?? '', accountId: (m === 'upi' || m === 'bank') && accounts !== 'hidden' && accounts.length === 1 ? accounts[0]!.value : '' });
+  };
   return (
     <fieldset>
       <legend>{t('sales.quick.payments')}</legend>
@@ -269,7 +271,7 @@ export function Payments({ figures, hint = 'sales.quick.payments.hint' }: { figu
             {method === 'card' && !hold ? (
               <TextField name={`payments.${i}.approvalCode`} label={t('sales.quick.payment.approval')} hint={t('sales.quick.payment.approval.hint')} autoComplete="off" />
             ) : null}
-            <button type="button" className="bill-x" aria-label={t('sales.quick.payment.remove', { n: String(i + 1) })} onClick={(e) => removeThen(e.currentTarget, () => remove(i), [`.bill-pay:nth-of-type(${i + 1}) input`, '.bill-chips button'])}>×</button>
+            <button type="button" className="bill-x" aria-label={t('sales.quick.payment.remove', { n: String(i + 1) })} onClick={(e) => removeThen(e.currentTarget, () => { fillLater(null); remove(i); }, [`.bill-pay:nth-of-type(${i + 1}) input`, '.bill-chips button'])}>×</button>
           </fieldset>
         );
       })}

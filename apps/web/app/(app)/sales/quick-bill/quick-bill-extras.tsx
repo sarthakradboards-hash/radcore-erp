@@ -7,7 +7,7 @@
 import { dec, formatMoney, isMasked, moneyString, stateName } from '@radcore/lib-common';
 import { findParties, getParty } from '@radcore/lib-accounts/contract';
 import { previewQuickBill } from '@radcore/lib-sales/contract';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import { RadioField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -28,11 +28,26 @@ export function useDebounced<T>(value: T, ms: number): T {
   return shown;
 }
 
-/** What the screen shows of the server's preview. */
-/** Everything but the payments: what a total is a total of. */
-export const billKey = (values: object): string => JSON.stringify({ ...values, payments: undefined });
+/** What a total is a total of: the bill without what never changes it (the payments, who is typed for a balance, save or hold). */
+export const billKey = (values: object): string => JSON.stringify({ ...values, payments: undefined, buyer: undefined, mode: undefined, contactPhone: undefined, notes: undefined });
 
-/** `of` is the bill's key the figures were read for. */
+/** A payment added while the total was still being worked out takes what is left when it arrives, unless something was typed there.
+ * `left` is null until then, and '' when nothing is left. Returns how to say which payment is waiting. */
+export function useFillLater(left: string | null): (index: number | null) => void {
+  const { getValues, setValue } = useFormContext<QuickBillInput>();
+  const waiting = useRef<number | null>(null);
+  useEffect(() => {
+    const i = waiting.current;
+    if (i === null) return;
+    const empty = getValues(`payments.${i}.amount`) === '';
+    if (empty && left === null) return;
+    waiting.current = null;
+    if (empty && left) setValue(`payments.${i}.amount`, left);
+  });
+  return (index) => { waiting.current = index; };
+}
+
+/** What the screen shows of the server's preview. `of` is the bill's key the figures were read for. */
 export type Figures = { of: string; total: string; paid: string; left: string; issues: readonly string[];
   lines: readonly { itemId: string; gstRate: string; lineTotal: string }[] };
 
