@@ -56,7 +56,6 @@ export const testRides = {
   'sales.ride.form.note': 'Note (optional)',
   'sales.ride.form.save': 'Schedule the ride',
   'sales.ride.saved': 'Test ride scheduled',
-  'sales.ride.err.forbidden': 'You don’t have permission to write test rides.',
   'sales.ride.err.when': 'Enter the date and time of the ride',
   'sales.err.not_demo': 'Only a demo unit of ours can go on a test ride.',
   'sales.ride.err.wrong_status': 'A ride’s outcome is recorded once, and before its time a ride can only be called off.',
