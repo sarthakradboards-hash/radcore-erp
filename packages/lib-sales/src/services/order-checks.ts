@@ -6,7 +6,7 @@
 import { deliveries, priceListVersions, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { asPrice, asWritten, dec, roundRate } from '@radcore/lib-common';
 import { AppError, versionHash, type Ctx } from '@radcore/lib-platform';
-import { itemLabels } from '@radcore/lib-stock';
+import { itemLabels, promisedSerials } from '@radcore/lib-stock';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { checkSale, overridden, overrideApproval, type ApprovedThrough, type SaleCheck, type SaleCheckResult } from './checks.ts';
 import { deliveredNotInvoiced } from './delivered.ts';
@@ -16,7 +16,7 @@ import { heldPaid, holdOf } from './quick-bill-holds.ts';
 
 type Order = { partyId: string; businessDate: string; createdBy: string };
 type Line = { itemId: string; qty: string; rate: string; discountPercent: string; listRate: string | null; listTaxInclusive: boolean | null; warranty?: boolean;
-  serials?: readonly string[] };
+  serials?: string[] };
 
 // Each line with its list rate as priced and whether its version includes GST.
 const storedLines = (ctx: Ctx, orderId: string) => salesTx(ctx).select({ id: salesOrderLines.id, itemId: salesOrderLines.itemId, qty: salesOrderLines.qty,
