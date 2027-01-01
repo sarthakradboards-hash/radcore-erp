@@ -16,6 +16,7 @@ import {
   confirmOrderNow, getBookingById, getDeliveryById, getOrderById, listBookingsPage, listTestRidesPage, postDeliveryNow, postInvoiceNow,
   recordRide, refundBookingNow, saveChecklist, scheduleRide,
 } from '@radcore/lib-sales';
+import { addBookingAdvance } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace, postUnitEvents } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
@@ -472,5 +473,19 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     const theirs = await leadOf(person([], ['leads:read', 'leads:write']));
     const mine = person([], ['leads:read', 'leads:write']);
     expect(await failure(book(at.lines[0]?.orderLineId ?? '', booked, '1000', { leadId: theirs, as: mine }))).toBe('not_found');
+  });
+
+  it('keeps an advance’s reference on its receipt, and refuses a card’s number (D-019)', async () => {
+    const booked = `S-${tag()}`;
+    const at = await setup({ serials: [booked] });
+    const accountId = await systemId('bank');
+    const advance = { amount: m('1000'), accountId, businessDate: DATE };
+    const { id } = await run((ctx) => addBooking(ctx, { orderLineId: at.lines[0]?.orderLineId ?? '', serialNo: booked, advance: { ...advance, reference: 'UTR-1' } }));
+    await run((ctx) => addAdvance(ctx, { id, ...advance, reference: 'CHQ-2' }));
+    const kept = await su.query<{ reference: string }>('select reference from radcore.payments where held_for_id = $1 order by reference', [id]);
+    expect(kept.rows.map((r) => r.reference)).toEqual(['CHQ-2', 'UTR-1']);
+    // The route takes it: a contract that dropped it would lose it before the service.
+    expect(addBookingAdvance.input.parse({ id, ...advance, reference: 'UTR-3' })).toHaveProperty('reference', 'UTR-3');
+    expect(await failure(run((ctx) => addAdvance(ctx, { id, ...advance, reference: '4111 1111 1111 1111' })))).toContain('looks_like_card_number');
   });
 });
