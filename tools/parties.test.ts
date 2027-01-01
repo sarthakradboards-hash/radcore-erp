@@ -117,6 +117,19 @@ describe.skipIf(!url)('parties', { timeout: 30_000 }, () => {
     expect(await pool.query('delete from radcore.parties where id = $1', [a.id]).then(() => 'ok', (e: { code?: string }) => e.code)).toBe('42501');
   });
 
+  it('puts the name typed exactly first, then names that start with it, then the rest, across pages (RAD-278 D-049)', async () => {
+    const word = `Zr${letters(6)}`;
+    const [inside, starts, exact] = [await add({ name: `A ${word} stores` }), await add({ name: `${word} Motors` }), await add({ name: word })];
+    const walked: string[] = [];
+    for (let next: string | undefined; ;) {
+      const page = await run((ctx) => listPartiesPage(ctx, { filter: { search: word.toLowerCase() }, limit: 1, ...(next === undefined ? {} : { after: next }) }));
+      walked.push(...page.items.map((p) => p.id));
+      if (page.next === null) break;
+      next = page.next;
+    }
+    expect(walked).toEqual([exact.id, starts.id, inside.id]);
+  });
+
   // RAD-131: the sales screens' pickers offer every party a sale may name, a dealer's or franchisee's too, from the same
   // kinds lib-sales' sellingTo accepts (SELLS_TO_KINDS); a party that only supplies us isn't one.
   it('lists the parties a sale may name (sellsTo): customers, dealers and franchisees, never a supplier only', async () => {
