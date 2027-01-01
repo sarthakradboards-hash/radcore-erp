@@ -27,3 +27,17 @@ test('a customer is found by their full number, and New party warns that it is t
   await dialog.getByLabel('Phone', { exact: true }).fill(phone);
   await expect(dialog.getByRole('status').getByRole('link', { name: `${name}, Pune` })).toBeVisible();
 });
+
+test('Enter on a number nobody has saves nothing, and starts New party with it in the Phone box', async ({ page, baseURL }) => {
+  const phone = `94${randomInt(10_000_000, 99_999_999)}`;
+  await page.goto('/sales/quotes/new');
+  await page.getByRole('combobox', { name: 'Customer' }).fill(phone);
+  await expect(page.getByRole('option', { name: 'Create and edit…' })).toBeVisible();
+  await expect(page.getByRole('option', { name: `Create “${phone}”` })).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'Customer' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'New party' });
+  await expect(dialog.getByLabel('Phone', { exact: true })).toHaveValue(phone);
+  await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('');
+  const found = await page.request.post('/api/parties/find', { headers: { origin: new URL(baseURL!).origin }, data: { filter: { phone }, limit: 5 } });
+  expect(((await found.json()) as { items: unknown[] }).items).toEqual([]);
+});

@@ -89,7 +89,7 @@ function TakenPhone({ filter = {}, onUse }: PhoneTaken) {
                     <>
                       <span id={`${id}-${p.id}`}>{about}</span>{' '}
                       <button type="button" className="kit-button" aria-describedby={`${id}-${p.id}`}
-                        onClick={() => onUse({ id: p.id, name: p.name })}>{t('sales.quick.buyer.use')}</button>
+                        onClick={() => onUse({ id: p.id, name: p.name })}>{t('admin.parties.phoneUse')}</button>
                     </>
                   )}
                 </li>
