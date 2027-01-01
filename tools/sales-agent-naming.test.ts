@@ -45,11 +45,13 @@ describe.skipIf(!url || !superUrl)('naming an agent on a sale', { timeout: 30_00
   it('keeps a sale’s agent from its order to its invoice, picked from names alone', async () => {
     const { id: customerId } = await party(['customer']);
     const { id: agentId } = await party(['supplier']);
-    const rate = { partyId: agentId, basis: 'percent', figure: moneyString().parse('2.5'), active: true } as const;
+    const rate = { partyId: agentId, basis: 'percent', figure: moneyString().parse('2.5'), active: true, version: null } as const;
+    const version = async () => (await run(listAgentsByName)).items.find((a) => a.partyId === agentId)!.version;
     expect(await code(run((ctx) => saveAgentRate(ctx, { ...rate, partyId: customerId })))).toBe('not_a_supplier');
     await run((ctx) => setCreditTerms(ctx, { id: customerId, creditDays: 30, creditLimit: moneyString().parse('10000'), reason: 'Test' }));
     await run((ctx) => saveAgentRate(ctx, rate));
-    await run((ctx) => saveAgentRate(ctx, { ...rate, figure: moneyString().parse('3') }));
+    const seen = await version();
+    await run((ctx) => saveAgentRate(ctx, { ...rate, figure: moneyString().parse('3'), version: seen }));
     expect((await run(listAgentsByName)).items.find((a) => a.partyId === agentId)).toMatchObject({ basis: 'percent', figure: '3.00', active: true });
 
     const { itemId, placeId } = await run(async (ctx) => {
@@ -87,7 +89,8 @@ describe.skipIf(!url || !superUrl)('naming an agent on a sale', { timeout: 30_00
     expect(invoice.agent?.id).toBe(agentId);
 
     // Switched off, it stays where it's named but can't be newly named.
-    await run((ctx) => saveAgentRate(ctx, { ...rate, active: false }));
+    const now = await version();
+    await run((ctx) => saveAgentRate(ctx, { ...rate, active: false, version: now }));
     expect((await run(agentNames, counter)).items.some((a) => a.id === agentId)).toBe(false);
     await run((ctx) => changeInvoice(ctx, { id: billed.id, partyId: customerId, businessDate: DATE, notes: null,
       lines: [{ deliveryLineId: invoice.lines[0]!.deliveryLineId, qty: q('1') }] }));
@@ -119,7 +122,7 @@ describe.skipIf(!url || !superUrl)('commission on a scooter', { timeout: 30_000 
       const { id: customerId } = await addParty(ctx, { ...blank, name: `Party ${tag()}`, kinds: ['customer'] });
       const { id: agentId } = await addParty(ctx, { ...blank, name: `Agent ${tag()}`, kinds: ['supplier'] });
       await setCreditTerms(ctx, { id: customerId, creditDays: 30, creditLimit: moneyString().parse('10000'), reason: 'Test' });
-      await saveAgentRate(ctx, { partyId: agentId, basis: 'percent', figure: moneyString().parse('10'), active: true });
+      await saveAgentRate(ctx, { partyId: agentId, basis: 'percent', figure: moneyString().parse('10'), active: true, version: null });
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
       const hsn = `8711${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
       await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse('5'), source: 'Test', note: null, reason: 'Test' });
