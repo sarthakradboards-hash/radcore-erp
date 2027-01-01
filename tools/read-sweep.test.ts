@@ -44,6 +44,7 @@ import { createApp, listen } from '../apps/api/src/app.ts';
 import { apiRoutes } from '../apps/api/src/routes.ts';
 import { postedDelivery } from './delivered-fixture.ts';
 import { priceListFrom } from './price-list-fixture.ts';
+import { owners } from './owner-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 import { checker } from './second-person.ts';
 
@@ -192,7 +193,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     const batchOf = async (itemId: string) => (await su.query<{ id: string }>('select id from radcore.batches where item_id = $1 order by batch_no',
       [itemId])).rows[0]?.id ?? '';
     const b1 = await batchOf(base.plain);
-    add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId', 'GET /to-pay/:id'],
+    add(['GET /parties/:id', 'GET /parties/:id/merged', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId', 'GET /to-pay/:id'],
       base.customer, base.supplier);
     add(['GET /items/:id'], base.plain, base.serial);
     // A ready picture on the plain item, so its reads make a view link through the app's file store (#508).
@@ -437,12 +438,26 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
           lines: [{ orderLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] });
         const { id: invoiceId } = await addInvoice(ctx, { partyId: d.partyId, businessDate: DATE, notes: null,
           lines: [{ deliveryLineId: d.deliveryLineId, qty: q('1') }] });
-        return { order: await askOrderOverride(ctx, { id: draftOrder.id }), delivery: await askDeliveryOverride(ctx, { id: deliveryId }),
-          invoice: await askInvoiceOverride(ctx, { id: invoiceId }) };
+        return { order: await askOrderOverride(ctx, { id: draftOrder.id }), delivery: await askDeliveryOverride(ctx, { id: deliveryId }), invoiceId };
       });
+      // Dated in the past, so only an Owner asks for its override (D-089).
+      if (who.kind !== 'user') throw new Error('not a user');
+      const boss: Principal = { ...who, userId: randomUUID() };
+      await owners(su, boss);
+      const invoice = await runAs(boss)((ctx) => askInvoiceOverride(ctx, { id: asked.invoiceId }));
       add(['GET /approvals/sales-order-override/:id'], asked.order.id);
       add(['GET /approvals/sales-delivery-override/:id'], asked.delivery.id);
-      add(['GET /approvals/sales-invoice-override/:id'], asked.invoice.id);
+      add(['GET /approvals/sales-invoice-override/:id'], invoice.id);
+
+      // A serial correction, waiting (D-068): written as rows, as only the version and the queue read it here.
+      const { rows: [swap] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.unit_swaps (delivery_line_id, invoice_id, serial_out, serial_in, reason)
+        select l.delivery_line_id, l.invoice_id, 'SWEEP-A', 'SWEEP-B', 'Sweep' from p, radcore.invoice_lines l
+        where l.delivery_line_id = $1 limit 1 returning id`, [d.deliveryLineId]);
+      const { rows: [swapAsked] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.approvals (kind, record_id, version_digest, requested_by) select 'unit-swap', $1, repeat('0', 64), 'system:test'
+        from p returning id`, [swap?.id]);
+      add(['GET /approvals/unit-swap/:id'], swapAsked?.id);
     });
 
     // A cash payment past the day's limit (10,000.00 by default) waits for approval.
@@ -753,10 +768,11 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         'cash-limit': ['name', 'date', 'amount'], 'supplier-payment': ['name', 'date', 'amount'], 'stock-count': ['name', 'date'],
         'stock-adjustment': ['name', 'date'], 'price-list': ['name'], 'period-unlock': ['date'], 'gst-filing-undo': ['date'],
         'opening-balances': ['date'], 'salary-change': ['name', 'date', 'amount'], 'bank-change': ['name', 'date'], 'manual-journal': ['date', 'amount', 'note'],
+        'unit-swap': ['ref', 'note'],
       };
       // Their own-scope key can be held over one's own records only; the rest are all-or-nothing.
       const SCOPED = ['sales-order-override', 'sales-delivery-override', 'sales-invoice-override', 'credit-note', 'purchase-order',
-        'purchase-bill', 'expense-cash', 'stock-count', 'stock-adjustment'];
+        'purchase-bill', 'expense-cash', 'stock-count', 'stock-adjustment', 'unit-swap'];
       const wrong: string[] = [];
       for (const path of lists) {
         const kind = path.slice('/approvals/'.length);

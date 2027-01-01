@@ -147,7 +147,7 @@ const earned = { sales: signed(), cost: cost(signed()), profit: cost(signed()) }
 export const profitByBillContract = sessionContract('GET', '/reports/profit-by-bill', 'reports:read', {
   tx: snapshot,
   input: listInput(dates),
-  output: listOf(z.object({ source: z.object({ table: z.enum(['invoices', 'credit_notes']), id: idString() }), number: z.string().nullable(),
+  output: listOf(z.object({ entryId: idString(), source: z.object({ table: z.enum(['invoices', 'credit_notes']), id: idString() }), number: z.string().nullable(),
     businessDate: dateString(), partyId: idString().nullable(), partyName: z.string().nullable(), ...earned }))
     .extend({ totals: z.object(earned) }),
 });

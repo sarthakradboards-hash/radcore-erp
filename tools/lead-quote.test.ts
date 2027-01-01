@@ -4,7 +4,7 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCompanyProfile } from '@radcore/lib-accounts';
 import { gstinCheckChar, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
-import { captureEnquiry, followUpDone, leadById, leadConverted } from '@radcore/lib-crm';
+import { captureEnquiry, followUpDone, leadById, leadConverted, moveLeadStage } from '@radcore/lib-crm';
 import { putGstRate } from '@radcore/lib-gst';
 import { loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
@@ -129,6 +129,12 @@ describe.skipIf(!url || !superUrl)('quoting a lead', { timeout: 60_000 }, () => 
     await run((ctx) => followUpDone(ctx, { id: l.id, nextOn: '2099-01-01' }));
     await quote(l.id);
     await run((ctx) => leadConverted(ctx, l.id, 'Booked'));
+    // A lost lead quoted again is due the day it was quoted.
+    const gone = await lead();
+    const reason = (await su.query<{ id: string }>("select id from radcore.lead_lost_reasons where label = 'Price'")).rows[0]?.id ?? '';
+    await run((ctx) => moveLeadStage(ctx, { id: gone.id, stage: 'lost', lostReasonId: reason }));
+    await quote(gone.id);
+    expect((await su.query<{ due: boolean }>("select follow_up_on = (updated_at at time zone 'Asia/Kolkata')::date as due from radcore.leads where id = $1", [gone.id])).rows[0]?.due).toBe(true);
     // Enquiring again once booked brings no reminder.
     await run((ctx) => captureEnquiry(ctx, { phone: l.phone, source: 'manual' }));
     expect((await http('GET', `/leads/${l.id}`)).body).toMatchObject({ stage: 'converted', followUpOn: null });

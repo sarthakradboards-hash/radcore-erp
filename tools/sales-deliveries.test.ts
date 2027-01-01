@@ -9,18 +9,18 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
 import { dateString, dec, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
-import { AppError, decideApproval, saveSetting, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, saveSetting, Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addDelivery, changeDelivery, addDeliveryReturn, addInvoice, postInvoiceNow, listDeliveryReturnsPage,
   addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride,
   cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride, askOrderOverride,
-  orderOverride,
-  cancelInvoiceNow, dropDelivery,
+  orderOverride, cancelInvoiceNow, dropDelivery, addCreditNote, askCreditNoteApproval, askUnitSwap,
+  creditNoteApprovalSpec, getInvoiceById, unitSwapSpec,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow, salesDraftCounts,
 } from '@radcore/lib-sales';
 import { checkBooks } from '@radcore/lib-service';
-import { NEGATIVE_STOCK, addCategory, addItem, addPlace } from '@radcore/lib-stock';
+import { NEGATIVE_STOCK, postUnitEvents, addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
 import { priceListFrom } from './price-list-fixture.ts';
@@ -32,7 +32,7 @@ const WRITE = { readOnly: false, isolation: 'read committed' } as const;
 // A fixed past day, so no test reads the run date (RC-156); the services bound dates by the real one.
 const DATE = '2026-11-15';
 const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'deliveries:cancel', 'parties:write', 'parties:manage', 'items:write', 'locations:write',
-  'cost:read', 'gst:write', 'invoices:write'];
+  'cost:read', 'gst:write', 'invoices:write', 'invoices:cancel', 'credit_notes:write'];
 const person = (ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope });
 /** Posts invoices dated before today, which a person who isn't the Owner can't (D-089). */
 const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: [...KEYS, 'invoices:cancel'] };
@@ -319,6 +319,78 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       .toBe('not_a_rejects_place');
     await takeBack(at, sent.id, '1', [serial]);
     expect((await unit())?.ownership).toBe('ours');
+  });
+
+  // D-068: the customer has unit B, the sale says A. The swap brings A back and sends B out on the same line, the costs
+  // changing places; however the sale is then undone, Cost of Goods Sold and GDNI end at nothing.
+  it('puts a sold serial right once invoiced and approved, and the sale still unwinds to nothing', async () => {
+    const approver = await newUser(['stock:approve', 'credit_notes:approve']);
+    for (const undo of ['credit note', 'cancel and return'] as const) {
+      const [a, b] = [`SN-${tag()}`, `SN-${tag()}`];
+      const at = await setup({ stock: '1', rate: '30', ordered: '1', serials: [a] });
+      await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: at.itemId,
+        locationId: at.placeId, qty: q('1'), rate: unitPriceString().parse('32'), batches: [{ batchNo: 'B1', qty: q('1') }], units: [{ serialNo: b }] }] }));
+      const sent = await deliver(at, '1', [a]);
+      const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
+      const ask = (serialOut: string, serialIn: string) => run((ctx) => askUnitSwap(ctx, { id: sent.id, deliveryLineId: lineId,
+        serialOut, serialIn, reason: 'Wrong one typed' }));
+      expect(await failure(ask(a, b))).toBe('swap_not_invoiced');
+      const { id: invoiceId } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+        lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
+      await run((ctx) => postInvoiceNow(ctx, { id: invoiceId }), SYSTEM);
+      const swap = async (serialOut: string, serialIn: string, waiting?: Awaited<ReturnType<typeof ask>>) => {
+        const asked = waiting ?? await ask(serialOut, serialIn);
+        await run((ctx) => decideApproval(ctx, unitSwapSpec, asked.id, { decision: 'approve', versionHash: asked.versionHash }), approver);
+        return (await su.query<{ id: string }>('select record_id as id from radcore.approvals where id = $1', [asked.id])).rows[0]?.id ?? '';
+      };
+      // Held for someone else's order: not free to take.
+      const other = await another(at, '1');
+      const hold = (kind: 'reserved' | 'released') => run((ctx) => postUnitEvents(ctx, { sourceTable: 'bookings', sourceId: randomUUID(),
+        businessDate: today(), changes: [{ itemId: at.itemId, serialNo: b, kind, ...(kind === 'reserved' ? { promisedTo: other.orderLineId } : {}) }] }));
+      await hold('reserved');
+      expect(await failure(ask(a, b))).toBe('swap_unit_unavailable');
+      await hold('released');
+      const chassis = (on: boolean) => su.query(`with p as (select set_config('app.principal', 'system:test', true))
+        update radcore.items set has_chassis = $2 from p where id = $1`, [at.itemId, on]);
+      await chassis(true);
+      expect(await failure(ask(a, b))).toBe('chassis_required');
+      await chassis(false);
+      const waiting = await ask(a, b);
+      expect(await failure(ask(a, b))).toBe('swap_pending');
+      const first = await swap(a, b, waiting);
+      expect(await entryOf('unit_swaps', first)).toEqual(['stock 30.00 0.00', 'stock 0.00 32.00', 'cogs 2.00 0.00']);
+      expect((await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.serials).toEqual([b]);
+      expect(await failure(ask(a, b))).toBe('not_on_source');
+      // A second swap on the same line, and back again.
+      const second = await swap(b, a);
+      expect(await entryOf('unit_swaps', second)).toEqual(['stock 32.00 0.00', 'stock 0.00 30.00', 'cogs 0.00 2.00']);
+      const third = await swap(a, b);
+      const documents: [string, string][] = [['invoices', invoiceId], ['unit_swaps', first], ['unit_swaps', second], ['unit_swaps', third],
+        ['deliveries', sent.id]];
+      let refused: string | undefined;
+      if (undo === 'credit note') {
+        const rejects = (await run((ctx) => addPlace(ctx, { code: `L${tag()}`, name: `Rejects ${tag()}`, kind: 'rejected' }))).id;
+        const inv = await run((ctx) => getInvoiceById(ctx, { id: invoiceId }));
+        const { id } = await run((ctx) => addCreditNote(ctx, { invoiceId, kind: 'goods', businessDate: today(), locationId: rejects,
+          reason: 'Came back', refund: null, lines: [{ invoiceLineId: inv.lines[0]?.id ?? '', qty: q('1'),
+            batches: [{ batchId: at.batchId, qty: q('1') }], serials: [b] }] }));
+        const asked = await run((ctx) => askCreditNoteApproval(ctx, { id }));
+        await run((ctx) => decideApproval(ctx, creditNoteApprovalSpec, asked.id, { decision: 'approve', versionHash: asked.versionHash }), approver);
+        documents.push(['credit_notes', id]);
+      } else {
+        await run((ctx) => cancelInvoiceNow(ctx, { id: invoiceId, businessDate: today(), reason: 'Sale undone' }));
+        refused = await failure(run((ctx) => cancelDeliveryNow(ctx, { id: sent.id, businessDate: today(), reason: 'Sale undone' })));
+        documents.push(['delivery_returns', (await takeBack(at, sent.id, '1', [b])).id]);
+      }
+      // A swapped delivery is not cancelled: it is taken back.
+      expect(refused).toBe(undo === 'credit note' ? undefined : 'serial_swapped');
+      const lines = (await Promise.all(documents.map(([table, id]) => entryOf(table, id)))).flat();
+      for (const account of ['cogs ', 'gdni ']) {
+        expect([account, lines.filter((l) => l.startsWith(account))
+          .reduce((t, l) => t.plus(dec(l.split(' ')[1] ?? '0')).minus(dec(l.split(' ')[2] ?? '0')), dec('0')).toFixed(2)]).toEqual([account, '0.00']);
+      }
+      expect((await su.query('select 1 from radcore.units where item_id = $1 and ownership <> $2', [at.itemId, 'ours'])).rowCount).toBe(0);
+    }
   });
 
   // D-105: GDNI gives back the line's share, whatever the returned unit itself cost, so it ends at 0 once the rest is billed.

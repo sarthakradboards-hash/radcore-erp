@@ -110,6 +110,11 @@ export async function dropQuote(ctx: Ctx, { id }: In<typeof deleteQuote>): Promi
   const now = await quoteOf(ctx, id, 'sales:write', true);
   mayEdit('quote', now.status);
   await salesTx(ctx).delete(salesQuotes).where(eq(salesQuotes.id, id));
+  // With a booking standing, nothing is left to chase; without one the lead keeps its follow-up (ADR-007 §12).
+  if (now.leadId !== null) {
+    await holdLead(ctx, now.leadId);
+    if (await otherLiveBooking(ctx, now.leadId)) await endFollowUps(ctx, now.leadId);
+  }
   return {};
 }
 
@@ -167,9 +172,8 @@ export async function closeQuoteNow(ctx: Ctx, { id, outcome }: In<typeof closeQu
   // A lead has one live quotation at most, and this was it, so only a live booking still keeps it converted (D-013).
   if (now.leadId !== null) {
     await holdLead(ctx, now.leadId);
-    if (!(await otherLiveBooking(ctx, now.leadId))) {
-      await backToInterested(ctx, now.leadId, `Quotation ${now.number ?? ''} ${outcome}`, today(), true);
-    }
+    if (await otherLiveBooking(ctx, now.leadId)) await endFollowUps(ctx, now.leadId);
+    else await backToInterested(ctx, now.leadId, `Quotation ${now.number ?? ''} ${outcome}`, today(), true);
   }
   return {};
 }

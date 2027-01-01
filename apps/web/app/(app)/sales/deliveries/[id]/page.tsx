@@ -28,13 +28,14 @@ import { AmountsNote, SALES_MESSAGES } from '../../shared.tsx';
 import { deliverySteps } from '../../status.ts';
 import { CreateInvoice } from '../../orders/create-invoice.tsx';
 import { CourierSection } from '../courier.tsx';
+import { SwapSerial } from './swap-serial.tsx';
 import { DELIVERY_CANCEL_MESSAGES, DELIVERY_MESSAGES, DocumentLines, PlaceName } from '../shared.tsx';
 import { PrintButtons } from '../../print-buttons.tsx';
 import { ShipFact } from '../../ship-to.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelDelivery.input.shape.reason });
-type Dialogs = 'post' | 'cancel' | 'delete' | null;
+type Dialogs = 'post' | 'cancel' | 'delete' | 'swap' | null;
 
 export default function DeliveryPage() {
   const { id } = useParams<{ id: string }>();
@@ -65,6 +66,9 @@ export default function DeliveryPage() {
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const taken = returns.items;
+  // A serial is corrected only once the sale is invoiced; before that the delivery is cancelled and made again.
+  const maySwap = mayWrite && delivery.status === 'posted' && billed.items.some((i) => i.status === 'posted')
+    && delivery.lines.some((l) => l.serials.length > 0);
 
   return (
     <>
@@ -88,6 +92,7 @@ export default function DeliveryPage() {
         more={[
           mayWrite && delivery.status === 'draft' ? { label: t('sales.delete'), onSelect: open('delete') } : null,
           mayWrite && delivery.status === 'posted' ? { label: t('sales.delivery.return'), href: `/sales/delivery-returns/new?deliveryId=${id}` } : null,
+          maySwap ? { label: t('sales.swap.title'), onSelect: open('swap') } : null,
           mayCancel && delivery.status === 'posted' ? { label: t('sales.delivery.cancel'), onSelect: open('cancel') } : null,
         ].filter((x) => x !== null)}
         badge={t(`sales.delivery.status.${delivery.status}` as MessageKey)}
@@ -127,6 +132,8 @@ export default function DeliveryPage() {
             <CourierSection id={id} number={delivery.number} courier={delivery.courier} status={delivery.status} mayWrite={mayWrite} />
           </>
         ) }]} />
+
+      <SwapSerial id={id} lines={delivery.lines} open={dialog === 'swap'} onOpenChange={shut} />
 
       <OverrideConfirm waiting={delivery.waitingApproval} open={dialog === 'post'} onOpenChange={shut} title={t('sales.delivery.post.title')} body={t('sales.delivery.post.body')}
         action={t('sales.delivery.post')} messages={DELIVERY_MESSAGES} note={<Balance partyId={delivery.partyId} />} overrideBody={t('sales.delivery.override.body')} overrideAction={t('sales.delivery.override')}

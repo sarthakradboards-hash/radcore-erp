@@ -282,6 +282,8 @@ test('the customer opens the tracking link, sees the estimate and declines it', 
   const address = await page.getByLabel('Tracking link').inputValue();
   // Wide enough to read the address.
   expect((await page.getByLabel('Tracking link').boundingBox())!.width).toBeGreaterThan(400);
+  // The Copy button keeps its own width, not the row's.
+  expect((await page.getByRole('button', { name: 'Copy', exact: true }).boundingBox())!.width).toBeLessThan(200);
   expect(address).toContain('/l/job#token=');
   // The link is shown once, so it is copied with one press.
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined);

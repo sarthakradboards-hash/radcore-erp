@@ -21,6 +21,8 @@ const over = (page: Page) => box(page).evaluate((n) => n.getBoundingClientRect()
 
 test('a box on screen stays clear of the bar as the page grows, and someone who scrolled away stays there', async ({ page }) => {
   await page.goto('/purchases/bills/new');
+  // The boxes are off until the page's script is ready, and a box that is off takes no cursor.
+  await expect(box(page)).toBeEnabled();
   await box(page).focus();
   await grow(page, 700, 'prepend');
   await expect(box(page)).toBeInViewport();
@@ -36,7 +38,7 @@ test('a box on screen stays clear of the bar as the page grows, and someone who 
 
 test('the skip link leaves the page at its top', async ({ page }) => {
   await page.goto('/purchases/bills/new');
-  await expect(box(page)).toBeVisible();
+  await expect(box(page)).toBeEnabled();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to the main content' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -51,7 +53,7 @@ test('in Firefox a box that gets the cursor behind the bar is brought above it',
   const page = await (await firefox.newContext({ storageState: stateFor('admin'), baseURL: baseURL!, viewport: { width: 390, height: 844 } })).newPage();
   try {
     await page.goto('/purchases/bills/new');
-    await expect(box(page)).toBeVisible();
+    await expect(box(page)).toBeEnabled();
     await grow(page, 700, 'prepend');
     await box(page).evaluate((n) => { window.scrollBy(0, n.getBoundingClientRect().bottom - window.innerHeight + 4); });
     await box(page).evaluate((n: HTMLElement) => { n.focus({ preventScroll: true }); });

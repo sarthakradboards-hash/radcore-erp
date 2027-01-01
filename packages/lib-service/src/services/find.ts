@@ -8,7 +8,7 @@ import { myOpenTasks } from '@radcore/lib-ops';
 import { listScope, type Ctx } from '@radcore/lib-platform';
 import { findPurchaseDocuments, purchasingCounts } from '@radcore/lib-purchasing';
 import { findSalesDocuments, salesDraftCounts } from '@radcore/lib-sales';
-import { findItems, findUnits } from '@radcore/lib-stock';
+import { findItems, findUnits, shortItemCount } from '@radcore/lib-stock';
 import { and, count, desc, inArray } from 'drizzle-orm';
 import { SEARCH_PER_KIND, type getHomeNumbers, type search } from '../contract-search.ts';
 import { OPEN_JOB_STATUSES } from '../contract-jobs.ts';
@@ -39,6 +39,7 @@ export async function homeNumbers(ctx: Ctx): Promise<Out<typeof getHomeNumbers>>
     const { items } = await myOpenTasks(ctx);
     numbers.push({ key: 'tasksOpen', count: items.length }, { key: 'tasksOverdue', count: items.filter((t) => t.overdue).length });
   }
+  if (ctx.can('stock:read')) numbers.push({ key: 'belowMinimum', count: await shortItemCount(ctx) });
   if (ctx.can('sales:read')) {
     const d = await salesDraftCounts(ctx);
     numbers.push({ key: 'salesDrafts', count: d.invoices + d.deliveries });

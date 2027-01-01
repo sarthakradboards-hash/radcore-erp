@@ -15,6 +15,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { datedPage, partyName } from './party-names.ts';
 import type { createInvoice, getInvoice, listInvoices, updateInvoice } from '../contract.ts';
 import { billableSerials, picksOf, returnedOf, type Returned } from './delivered.ts';
+import { correctionNotes, swapped } from './swapped.ts';
 import { amountsForRead } from './document-amounts.ts';
 import { checkDate } from './document-rules.ts';
 import { approvedBy } from './order-checks.ts';
@@ -74,12 +75,12 @@ export async function checkedLines(ctx: Ctx, partyId: string, lines: readonly Li
   const permission = o.permission ?? 'invoices:write';
   const tx = salesTx(ctx);
   const ids = [...new Set(lines.map((l) => l.deliveryLineId))];
-  const sent = new Map((await tx.select({ id: deliveryLines.id, deliveryId: deliveryLines.deliveryId, itemId: deliveryLines.itemId,
+  const sent = new Map((await swapped(ctx, await tx.select({ id: deliveryLines.id, deliveryId: deliveryLines.deliveryId, itemId: deliveryLines.itemId,
     qty: deliveryLines.qty, picks: deliveryLines.picks, value: deliveryLines.value, taxable: deliveryLines.taxable, gst: deliveryLines.gst,
     rate: salesOrderLines.rate, discountPercent: salesOrderLines.discountPercent, listRate: salesOrderLines.listRate,
     listVersionId: salesOrderLines.listVersionId }).from(deliveryLines)
     .innerJoin(salesOrderLines, eq(salesOrderLines.id, deliveryLines.orderLineId))
-    .where(inArray(deliveryLines.id, ids))).map((l) => [l.id, l])); // a contract's lines are one or more
+    .where(inArray(deliveryLines.id, ids)))).map((l) => [l.id, l])); // a contract's lines are one or more
   const deliveryIds = [...new Set([...sent.values()].map((l) => l.deliveryId))].toSorted();
   const sel = tx.select({ id: deliveries.id, partyId: deliveries.partyId, status: deliveries.status, owner: deliveries.owner,
     businessDate: deliveries.businessDate, locationId: deliveries.locationId }).from(deliveries)
@@ -164,8 +165,8 @@ export async function listInvoicesPage(ctx: Ctx, input: In<typeof listInvoices>)
 
 /** Each delivery line's batches as its goods left, with their numbers, and its units still out (ui-2 on #298). */
 async function goodsOf(ctx: Ctx, deliveryLineIds: readonly string[]) {
-  const rows = deliveryLineIds.length === 0 ? [] : await salesTx(ctx).select({ id: deliveryLines.id, picks: deliveryLines.picks })
-    .from(deliveryLines).where(inArray(deliveryLines.id, [...deliveryLineIds]));
+  const rows = deliveryLineIds.length === 0 ? [] : await swapped(ctx, await salesTx(ctx).select({ id: deliveryLines.id,
+    picks: deliveryLines.picks }).from(deliveryLines).where(inArray(deliveryLines.id, [...deliveryLineIds])));
   const picked = await numberedBatches(ctx, rows.map((r) => ({ id: r.id, batches: picksOf(r.picks).batches })));
   const out = await soldUnits(ctx, deliveryLineIds);
   return new Map(picked.map((p) => [p.id, { batches: p.batches, units: out.get(p.id) ?? [] }]));
@@ -184,9 +185,11 @@ export async function billedUnits(ctx: Ctx, invoiceId: string, cancelledAt: Date
     return { ...l, serials: dec(l.qty).eq(serials.length) ? serials : [] };
   });
   const chassis = await chassisNumbers(ctx, billed.flatMap((l) => l.serials.map((serialNo) => ({ itemId: l.itemId, serialNo }))));
+  const corrected = await correctionNotes(ctx, lines.map((l) => l.deliveryLineId));
   return new Map(billed.flatMap((l) => (l.serials.length === 0 ? [] : [[l.lineNo, l.serials.map((s) => {
     const no = chassis.get(`${l.itemId}:${serialKey(s)}`);
-    return `Serial ${s}${no === undefined ? '' : `, chassis ${no}`}`;
+    const note = corrected.get(`${l.deliveryLineId}:${serialKey(s)}`);
+    return `Serial ${s}${no === undefined ? '' : `, chassis ${no}`}${note === undefined ? '' : `. ${note}`}`;
   }).join('\n')] as const])));
 }
 
@@ -296,7 +299,8 @@ export async function ordersShipTo(ctx: Ctx, partyId: string, deliveryLineIds: r
  * old one stale. Answers its id. */
 async function drafted(ctx: Ctx, id: string | null, input: InvoiceIn, viaJob = false): Promise<string> {
   checkDate(input.businessDate, today());
-  await sellingTo(ctx, input.partyId);
+  // An invoice bills deliveries already made (D-073).
+  await sellingTo(ctx, input.partyId, true);
   const priceListId = await priceListOf(ctx, input.partyId);
   if (!viaJob) await refuseJobDeliveries(ctx, input.lines.map((l) => l.deliveryLineId));
   const lines = await checkedLines(ctx, input.partyId, input.lines, { priceListId, on: input.businessDate });
