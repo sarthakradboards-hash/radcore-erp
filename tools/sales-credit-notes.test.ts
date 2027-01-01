@@ -101,10 +101,12 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       const { id: itemId } = await addItem(ctx, { sku: `I-${tag()}`, name: 'Scooter', categoryId, hsn, unit: 'NOS', barcode: null,
         serialised: o.serials !== undefined, hasChassis: false, purchasePrice: unitPriceString().parse('1') });
       const { id: placeId } = await addPlace(ctx, { code: `L${tag()}`, name: `Store ${tag()}`, kind: 'store' });
+      // Where a serialised unit comes back to (D-036).
+      const { id: rejectsId } = await addPlace(ctx, { code: `L${tag()}`, name: `Rejects ${tag()}`, kind: 'rejected' });
       await postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: on, ins: [{ itemId, locationId: placeId,
         qty: q(o.stock), rate: unitPriceString().parse(o.stockRate), batches: [{ batchNo: 'B1', qty: q(o.stock) }],
         ...(o.serials === undefined ? {} : { units: o.serials.map((serialNo) => ({ serialNo })) }) }] });
-      return { partyId, itemId, placeId };
+      return { partyId, itemId, placeId, rejectsId };
     });
     await priceListFrom(su, on, { [made.itemId]: o.rate }, { partyId: made.partyId });
     const { rows: [batch] } = await su.query<{ id: string }>('select id from radcore.batches where item_id = $1', [made.itemId]);
@@ -131,7 +133,7 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
   };
   type Inv = Awaited<ReturnType<typeof invoice>>;
   const goodsBack = (ctx: Ctx, at: At, inv: Inv, qty: string, more: { serials?: string[]; on?: string; refund?: { amount: string; accountId: string } } = {}) =>
-    addCreditNote(ctx, { invoiceId: inv.id, kind: 'goods', businessDate: more.on ?? at.on, locationId: at.placeId, reason: 'Came back unused',
+    addCreditNote(ctx, { invoiceId: inv.id, kind: 'goods', businessDate: more.on ?? at.on, locationId: more.serials === undefined ? at.placeId : at.rejectsId, reason: 'Came back unused',
     refund: more.refund === undefined ? null : { amount: m(more.refund.amount), accountId: more.refund.accountId },
     lines: [{ invoiceLineId: inv.lineId, qty: q(qty), batches: [{ batchId: at.batchId, qty: q(qty) }], serials: more.serials ?? [] }] });
   const valueOff = (ctx: Ctx, at: At, inv: Inv, taxable: string, on = at.on) => addCreditNote(ctx, { invoiceId: inv.id, kind: 'value',

@@ -5,6 +5,7 @@ import { dateString, formatDate, formatMoney, indiaDate } from '@radcore/lib-com
 import { dayBookExport, dayBookContract } from '@radcore/lib-accounts/contract';
 import { z } from 'zod';
 import { DataTable, type Column } from '../../../../../components/ui/table/data-table.tsx';
+import { cardsOnly } from '../../../../../components/ui/table/table.tsx';
 import { useApiList } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { kindText } from '../../shared.tsx';
@@ -23,7 +24,10 @@ function DayBook() {
   const totals = (list.pages[0] as z.output<typeof dayBookContract.output> | undefined)?.totals;
   const columns: Column<DayRow>[] = [
     { id: 'date', header: t('reports.date'), cell: (r) => (r.first ? formatDate(r.entry.businessDate) : '') },
-    { id: 'entry', header: t('reports.entry'), cell: (r) => (r.first ? <EntryLink id={r.entry.entryId} number={r.entry.entryNumber} /> : '') },
+    { id: 'entry', header: t('reports.entry'), cell: (r) => {
+      const link = <EntryLink id={r.entry.entryId} number={r.entry.entryNumber} />;
+      return r.first ? link : cardsOnly(link);
+    } },
     { id: 'kind', header: t('reports.kind'), cell: (r) => (r.first ? kindText(r.entry.kind) : '') },
     { id: 'account', header: t('reports.account'), cell: (r) => r.line.accountName },
     { id: 'debit', header: t('reports.debit'), numeric: true, cell: (r) => side(r.line.debit) },
@@ -39,7 +43,7 @@ function DayBook() {
           <dt>{t('reports.ledger.credits')}</dt><dd>{formatMoney(totals.credit)}</dd>
         </dl>
       )}
-      <DataTable cards={false} caption={t('reports.day.caption')} columns={columns} rowKey={(r) => r.key}
+      <DataTable caption={t('reports.day.caption')} columns={columns} rowKey={(r) => r.key}
         list={{ ...list, items: dayRows(list.items) }} count={list.items.length} empty={t('reports.none')} />
     </>
   );

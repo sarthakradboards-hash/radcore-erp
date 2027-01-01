@@ -186,6 +186,21 @@ test('no dashboard scrolls sideways at 320 px, with the longest period chosen', 
   }
 });
 
+// RAD-278: a card as wide as the screen draws its chart longer, not taller.
+test('no chart grows tall on a wide screen', async ({ page, baseURL }) => {
+  await signedIn(page, baseURL!, owner);
+  for (const width of [1366, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of ['/dashboard', '/dashboard/sales', '/dashboard/accounts', '/dashboard/stores']) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      const tall = await page.locator('.dash-chart svg').evaluateAll((all) => all.map((s) => s.getBoundingClientRect().height).filter((h) => h > 400));
+      expect(tall, `${path} at ${width}`).toEqual([]);
+    }
+  }
+});
+
 // RAD-262: each linked figure against the list it opens.
 /** Every page of the list on screen. */
 async function everyPage(page: Page): Promise<void> {
