@@ -150,6 +150,16 @@ async function recordsWhere(ctx: Ctx, kind: string, which: SQL, recordIds: reado
 export const awaitingApproval = <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordIds: readonly string[]) =>
   recordsWhere(ctx, spec.kind, isNull(approvals.decidedAt), recordIds);
 
+/** Whether the record's waiting request can still be approved: once the record is edited it can't (version_changed), and
+ * its maker asks again. True too for a reader who can't see the record's version, who can't ask either. */
+export async function awaitingAsIs<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string): Promise<boolean> {
+  const [pending] = await platformTx(ctx).select({ hash: approvals.versionDigest }).from(approvals)
+    .where(and(eq(approvals.kind, spec.kind), eq(approvals.recordId, recordId), isNull(approvals.decidedAt)));
+  if (pending === undefined) return false;
+  const version = await spec.version(ctx, recordId, { forUpdate: false });
+  return version === null || versionHash(version) === pending.hash;
+}
+
 /** Why a record's latest request of this kind was turned down, and when: null where there is none, or the latest is waiting,
  * approved or superseded (a new request replaces the refusal). */
 export async function rejectionOf<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string) {

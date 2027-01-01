@@ -100,6 +100,8 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 .bill-top .kit-radio { display: inline-flex; align-items: center; gap: var(--space-2); min-block-size: var(--btn-h); padding: 0 var(--space-3); margin: 0;
   border: 1px solid var(--border-field); border-radius: var(--radius-pill); cursor: pointer; }
 .bill-top .kit-radio:has(input:checked) { border: 2px solid var(--accent); background: var(--surface-selected); font-weight: 700; }
+/* A name with no spaces in a card's sentence ("A customer with this number exists") wraps. */
+.bill-card p { overflow-wrap: anywhere; }
 .bill-card h2 { font-size: inherit; font-weight: 700; }
 .bill-chips { justify-content: flex-start; }
 .bill-chips .kit-button { border-radius: var(--radius-pill); }
