@@ -30,6 +30,8 @@
 .kit-dialog .kit-form-controls > fieldset:not(.kit-radios) { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-5); align-items: start; }
 @media (max-width: 48rem) { .kit-dialog .kit-form-controls > fieldset:not(.kit-radios) { grid-template-columns: minmax(0, 1fr); } }
 .kit-dialog .kit-form-controls > fieldset:not(.kit-radios) > :is(legend, p, button) { grid-column: 1 / -1; }
+/* A group whose boxes have long labels takes the dialog's whole width, one box a row. */
+.kit-dialog .kit-form-controls > fieldset.kit-field-full:not(.kit-radios) { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr); }
 .kit-dialog { display: flex; flex-direction: column; }
 .kit-dialog > * { flex-shrink: 0; }
 /* WebKit scrolls a focused box into view past the container's scroll-padding, so the room over the foot is on the box. */

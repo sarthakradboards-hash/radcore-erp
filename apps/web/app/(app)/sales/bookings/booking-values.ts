@@ -14,11 +14,13 @@ export const bookingSchema = z.object({
   // The enquiry it follows, if any: an empty box means none.
   leadId: z.string().transform((s) => (s === '' ? undefined : s)).pipe(shape.leadId),
   amount: advance.amount,
+  // An empty box means none.
+  reference: z.string().trim().transform((s) => (s === '' ? undefined : s)).pipe(advance.reference),
   accountId: z.string().min(1, t('sales.booking.advance.account.none')).pipe(advance.accountId),
   businessDate: advance.businessDate,
 }).transform((v) => ({ orderLineId: v.orderLineId, serialNo: v.serialNo, ...(v.leadId === undefined ? {} : { leadId: v.leadId }),
-  advance: { amount: v.amount, accountId: v.accountId, businessDate: v.businessDate } }));
+  advance: { amount: v.amount, accountId: v.accountId, businessDate: v.businessDate, ...(v.reference === undefined ? {} : { reference: v.reference }) } }));
 export type BookingInput = z.input<typeof bookingSchema>;
 export type BookingValues = z.output<typeof bookingSchema>;
 
-export const NEW_BOOKING: BookingInput = { orderLineId: '', serialNo: '', leadId: '', amount: '', accountId: '', businessDate: indiaDate(new Date()) };
+export const NEW_BOOKING: BookingInput = { orderLineId: '', serialNo: '', leadId: '', amount: '', reference: '', accountId: '', businessDate: indiaDate(new Date()) };

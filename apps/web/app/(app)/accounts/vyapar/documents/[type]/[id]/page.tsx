@@ -2,7 +2,7 @@
 // One open document from Vyapar (RAD-170 on RAD-166's #765), under reports:read: an invoice's or bill's lines by GST rate.
 import { HomeLink, PageState } from '../../../../../../../components/ui/page-state.tsx';
 import { getOpeningDocument } from '@radcore/lib-accounts/contract';
-import { formatDate, formatMoney, stateName } from '@radcore/lib-common';
+import { asWritten, formatDate, formatMoney, stateName } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useMe } from '../../../../../../../components/shell/session-provider.tsx';
@@ -44,7 +44,7 @@ export default function OpeningDocumentPage() {
       </dl>
       {d.lines.length === 0 ? null : (
         <Table stack caption={t('books.documents.lines')} rows={d.lines} rowKey={(l) => l.id} columns={[
-          { header: t('books.documents.col.rate'), numeric: true, cell: (l) => `${l.gstRate}%` },
+          { header: t('books.documents.col.rate'), numeric: true, cell: (l) => `${asWritten(l.gstRate)}%` },
           { header: t('books.documents.col.taxable'), numeric: true, cell: (l) => amountText(l.taxable) },
           { header: t('books.documents.col.tax'), numeric: true, cell: (l) => amountText(l.tax) },
           d.type === 'invoice' && { header: t('books.documents.col.left'), numeric: true,
