@@ -68,17 +68,22 @@ describe.skipIf(!url || !superUrl)('a credit override holds for its figure', () 
         return { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId, qty: q('2'), rate: unitPriceString().parse('50') }] };
       }, at.maker);
       const { id } = await run((ctx) => addInvoice(ctx, draft), at.maker);
-      await approved(at, askInvoiceOverride, invoiceOverride, id);
-      // As though it was asked on the invoice's own date.
+      const request = await run((ctx) => askInvoiceOverride(ctx, { id }), at.maker);
+      // As though it was asked on the invoice's own date, of an approver who was already there.
       const c = await su.connect();
       try {
         // Past stamp_who_when, which keeps created_at as it was written.
         await c.query("begin; select set_config('app.principal', 'system:test', true); set local session_replication_role = replica");
         await c.query('update radcore.approvals set created_at = $2 where record_id = $1', [id, `${DATE}T06:00:00Z`]);
+        await c.query('update radcore.users set created_at = $2 where id = $1', [at.approver.kind === 'user' ? at.approver.userId : '', '2026-11-01T06:00:00Z']);
         await c.query('commit');
       } finally {
         c.release();
       }
+      // On a later day it's still listed, and approved.
+      const waiting = await run((ctx) => listPendingApprovals(ctx, invoiceOverride, { limit: 200 }), at.approver);
+      expect(waiting.items.map((i) => i.recordId)).toContain(id);
+      await run((ctx) => decideApproval(ctx, invoiceOverride, request.id, { decision: 'approve', versionHash: request.versionHash }), at.approver);
       const clerk = await newUser(['sales:read', 'sales:write', 'invoices:write']);
       return { id, draft, clerk };
     };

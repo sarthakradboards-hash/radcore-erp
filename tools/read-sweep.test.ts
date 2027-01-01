@@ -44,6 +44,7 @@ import { createApp, listen } from '../apps/api/src/app.ts';
 import { apiRoutes } from '../apps/api/src/routes.ts';
 import { postedDelivery } from './delivered-fixture.ts';
 import { priceListFrom } from './price-list-fixture.ts';
+import { owners } from './owner-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 import { checker } from './second-person.ts';
 
@@ -437,12 +438,16 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
           lines: [{ orderLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] });
         const { id: invoiceId } = await addInvoice(ctx, { partyId: d.partyId, businessDate: DATE, notes: null,
           lines: [{ deliveryLineId: d.deliveryLineId, qty: q('1') }] });
-        return { order: await askOrderOverride(ctx, { id: draftOrder.id }), delivery: await askDeliveryOverride(ctx, { id: deliveryId }),
-          invoice: await askInvoiceOverride(ctx, { id: invoiceId }) };
+        return { order: await askOrderOverride(ctx, { id: draftOrder.id }), delivery: await askDeliveryOverride(ctx, { id: deliveryId }), invoiceId };
       });
+      // Dated in the past, so only an Owner asks for its override (D-089).
+      if (who.kind !== 'user') throw new Error('not a user');
+      const boss: Principal = { ...who, userId: randomUUID() };
+      await owners(su, boss);
+      const invoice = await runAs(boss)((ctx) => askInvoiceOverride(ctx, { id: asked.invoiceId }));
       add(['GET /approvals/sales-order-override/:id'], asked.order.id);
       add(['GET /approvals/sales-delivery-override/:id'], asked.delivery.id);
-      add(['GET /approvals/sales-invoice-override/:id'], asked.invoice.id);
+      add(['GET /approvals/sales-invoice-override/:id'], invoice.id);
 
       // A serial correction, waiting (D-068): written as rows, as only the version and the queue read it here.
       const { rows: [swap] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
