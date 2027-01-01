@@ -1564,7 +1564,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'service.counter-form-files': ['lib-platform', 'lib-service'],
   // The export job runs every export, the masters workbook's sheets from lib-stock and lib-hr among them (RAD-92).
   // lib-stock's entry holds its stock engine too, which posts revaluations through lib-accounts (RAD-93).
-  'platform.export': ['lib-accounts', 'lib-gst', 'lib-hr', 'lib-platform', 'lib-service', 'lib-stock'],
+  'platform.export': ['lib-accounts', 'lib-gst', 'lib-hr', 'lib-platform', 'lib-purchasing', 'lib-service', 'lib-stock'],
   'crm.follow-ups-due': CRM,
   'ops.routine-tasks': OPS,
   'ops.release-leaver-tasks': OPS,

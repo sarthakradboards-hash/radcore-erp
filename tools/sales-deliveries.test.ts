@@ -534,7 +534,7 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(await failure(run((ctx) => postDeliveryNow(ctx, { id }), maker))).toBe('needs_override');
     await approve(id);
     // Approved for that unit: the same draft with the dearer one asks again.
-    await run((ctx) => changeDelivery(ctx, { id, locationId: at.placeId, businessDate: DATE, notes: null,
+    await run((ctx) => changeDelivery(ctx, { id, orderId: at.orderId, locationId: at.placeId, businessDate: DATE, notes: null,
       lines: [{ orderLineId: at.orderLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [dearer] }] }), maker);
     const swapped = { id };
     expect(await failure(run((ctx) => postDeliveryNow(ctx, { id }), maker))).toBe('needs_override');
