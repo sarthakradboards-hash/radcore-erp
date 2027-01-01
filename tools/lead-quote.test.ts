@@ -3,7 +3,7 @@
 // it's asked. Each test makes its own lead, party and item.
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { addParty, openFinancialYear, setCompanyProfile } from '@radcore/lib-accounts';
-import { gstinCheckChar, indiaDate, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { gstinCheckChar, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { captureEnquiry, followUpDone, leadConverted } from '@radcore/lib-crm';
 import { putGstRate } from '@radcore/lib-gst';
 import { loadConfig, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -116,12 +116,13 @@ describe.skipIf(!url || !superUrl)('quoting a lead', { timeout: 60_000 }, () => 
       const l = await lead();
       await run((ctx) => followUpDone(ctx, { id: l.id, nextOn: '2099-01-01' }));
       const { quoteId } = (await quote(l.id)).body as unknown as { quoteId: string };
-      const now = () => su.query<{ stage: string; on: string | null }>('select stage, follow_up_on::text as on from radcore.leads where id = $1', [l.id]).then((r) => r.rows[0]);
-      expect(await now()).toEqual({ stage: 'converted', on: '2099-01-01' });
+      const now = () => su.query<{ stage: string; on: string | null; due: boolean }>("select stage, follow_up_on::text as on, follow_up_on = (updated_at at time zone 'Asia/Kolkata')::date as due from radcore.leads where id = $1", [l.id]).then((r) => r.rows[0]);
+      expect(await now()).toEqual({ stage: 'converted', on: '2099-01-01', due: false });
       // Marked sent without the company's profile, as decline() does.
       await decline(quoteId, 'sent');
       expect((await http('POST', `/sales/quotes/${quoteId}/close`, { outcome })).status).toBe(200);
-      expect(await now()).toEqual({ stage: 'interested', on: indiaDate(new Date()) });
+      // Due the day it was closed.
+      expect(await now()).toMatchObject({ stage: 'interested', due: true });
     }
     // A booking, unlike a quote, ends the follow-up even after one.
     const l = await lead();
