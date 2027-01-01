@@ -2,7 +2,7 @@
 // The accounts dashboard (RAD-176, moved from /dashboard by RAD-211): key figures and charts from the reports the app already serves, each card shown only to a
 // role that holds the key its read needs, so a card never asks for what the server would refuse. Every figure is the
 // server's: the cards sum or compare them exactly (decimals), and never estimate. Stock value is on the stores dashboard.
-import { profitAndLossContract, ageingContract, balanceSheetContract, listMoneyAccounts } from '@radcore/lib-accounts/contract';
+import { profitAndLossContract, ageingContract, balanceSheetContract, listMoneyAccounts, listToPay } from '@radcore/lib-accounts/contract';
 import { getGstr3b } from '@radcore/lib-gst/contract';
 import { dec, financialYear, formatDate, formatMoney, indiaDate, sum, type Span } from '@radcore/lib-common';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
@@ -34,7 +34,8 @@ const overdue = (a: Ageing) => sum([a.days1to30, a.days31to60, a.days61to90, a.o
 function BooksFigures({ months }: { months: Span[] }) {
   const pl = useApiQueries(profitAndLossContract, plInputs(months).slice(-2));
   const receivable = useApiQuery(ageingContract, AGEING('receivable'));
-  const payable = useApiQuery(ageingContract, AGEING('payable'));
+  // What we owe is To pay's: an advance with one supplier doesn't lower another's balance (D-048).
+  const payable = useApiQuery(listToPay, { filter: {}, limit: 1 });
   const [before, now] = pl.map((q) => q.data);
   const [last, current] = months.slice(-2).map(monthName) as [string, string];
   const failed = pl.some((q) => q.error !== null);
@@ -50,16 +51,23 @@ function BooksFigures({ months }: { months: Span[] }) {
         {failed ? <Failed /> : now === undefined ? null : <p className="dash-kpi-value"><Opens href={report}>{formatMoney(now.totals.profit)}</Opens></p>}
         {now !== undefined && before !== undefined ? <Change now={now.totals.profit} before={before.totals.profit} beforeMonth={last} /> : null}
       </Card>
-      {([['dash.toCollect', receivable, 2, 'receivable'], ['dash.toPay', payable, 3, 'payable']] as const).map(([label, q, tint, side]) => (
-        <Card key={label} tint={tint} label={t(label)}>
-          {q.error !== null ? <Failed /> : q.data === undefined ? null : (
-            <>
-              <p className="dash-kpi-value"><Opens href={side === 'payable' ? '/accounts/to-pay' : `/accounts/reports/ageing?side=${side}`}>{formatMoney(q.data.totals.balance)}</Opens></p>
-              <p className="dash-kpi-note">{t('dash.overdue', { amount: formatMoney(overdue(q.data.totals)) })}</p>
-            </>
-          )}
-        </Card>
-      ))}
+      <Card tint={2} label={t('dash.toCollect')}>
+        {receivable.error !== null ? <Failed /> : receivable.data === undefined ? null : (
+          <>
+            <p className="dash-kpi-value"><Opens href="/accounts/reports/ageing?side=receivable">{formatMoney(receivable.data.totals.balance)}</Opens></p>
+            <p className="dash-kpi-note">{t('dash.overdue', { amount: formatMoney(overdue(receivable.data.totals)) })}</p>
+          </>
+        )}
+      </Card>
+      <Card tint={3} label={t('dash.toPay')}>
+        {payable.error !== null ? <Failed /> : payable.data === undefined ? null : (
+          <>
+            <p className="dash-kpi-value"><Opens href="/accounts/to-pay">{formatMoney(payable.data.totals.outstanding)}</Opens></p>
+            <p className="dash-kpi-note">{t('dash.overdue', { amount: formatMoney(payable.data.totals.overdue) })}</p>
+            {dec(payable.data.totals.advances).isZero() ? null : <p className="dash-kpi-note">{t('books.toPay.advances')} {formatMoney(payable.data.totals.advances)}</p>}
+          </>
+        )}
+      </Card>
     </>
   );
 }

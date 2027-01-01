@@ -85,15 +85,14 @@ test('an expired quote warns and confirms, and its stopped order says it is wait
   await expect(dialog(page)).toHaveCount(0);
   await page.goto(order);
   await expect(page.getByText('Draft · Waiting for approval')).toBeVisible();
-  // Asked once: Confirm says it is waiting and does not offer to ask again, on the order and on the quote.
-  for (const path of [order, `/sales/quotes/${quoteId}`]) {
-    await page.goto(path);
-    await btn(page, 'Confirm').click();
-    await dialog(page).getByRole('button', { name: 'Confirm' }).click();
-    await expect(dialog(page)).toContainText('An override has been asked for.');
-    await expect(dialog(page).getByRole('button', { name: 'Ask for an override' })).toHaveCount(0);
-    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
-  }
+  // Asked once: the order has no Confirm, and the quote's says it is waiting and does not offer to ask again.
+  await expect(btn(page, 'Confirm')).toHaveCount(0);
+  await page.goto(`/sales/quotes/${quoteId}`);
+  await btn(page, 'Confirm').click();
+  await dialog(page).getByRole('button', { name: 'Confirm' }).click();
+  await expect(dialog(page)).toContainText('An override has been asked for.');
+  await expect(dialog(page).getByRole('button', { name: 'Ask for an override' })).toHaveCount(0);
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
   await page.goto('/sales/orders');
   await expect(row(page)).toContainText('Waiting for approval');
   // On a phone's card the second badge stands beside the status, not inside it.
@@ -102,5 +101,5 @@ test('an expired quote warns and confirms, and its stopped order says it is wait
   await expect(page.locator('.kit-badge .kit-badge')).toHaveCount(0);
   await page.goto('/sales/quotes');
   await expect(row(page)).toContainText('Accepted, order waiting');
-  expect(pageProblems.splice(0)).toEqual(Array(4).fill(expect.stringMatching(/^HTTP 422: POST .*\/confirm$/)));
+  expect(pageProblems.splice(0)).toEqual(Array(3).fill(expect.stringMatching(/^HTTP 422: POST .*\/confirm$/)));
 });
