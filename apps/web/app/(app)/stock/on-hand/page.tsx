@@ -41,7 +41,7 @@ export default function StockOnHandPage() {
       <h1>{t('stock.onHand.title')}</h1>
       <p>{t('stock.onHand.intro')}</p>
       <DataTable main caption={t('stock.onHand.title')} columns={mayReinspect ? [...columns, reinspect] : columns} rowKey={(r) => `${r.itemId}:${r.locationId}`}
-        list={list} empty={t('stock.onHand.empty')} rowFilter={false} filtersOn={place !== ''} tools={<>
+        list={list} empty={t('stock.onHand.empty')} filtersOn={place !== ''} tools={<>
           <SearchBox compact label={t('stock.onHand.search')} action={t('stock.show')} onSearch={setSearch} />
           <ChoiceSelect label={t('stock.place')} value={place} onChange={setPlace} options={[{ value: '', label: t('stock.onHand.everyPlace') }, ...places]} />
         </>} />

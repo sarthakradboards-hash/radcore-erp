@@ -22,6 +22,12 @@ test('on a phone the jobs switch is above the list, and the search bar folds its
   await expect(place).toBeVisible();
 });
 
+test('at 1280 the jobs board keeps columns wide enough for the time left', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/workshop/jobs/board');
+  expect((await page.locator('.board-column').first().boundingBox())!.width).toBeGreaterThanOrEqual(224);
+});
+
 for (const width of [1280, 1366]) {
   test(`at ${width} the leads board shows all six stages`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
