@@ -111,6 +111,17 @@ export async function withdrawPending(ctx: Ctx, spec: Pick<ApprovalSpec, 'kind'>
 
 type Status = 'pending' | 'approved' | 'rejected' | 'superseded';
 
+/** A record's version as a read asks for it: undefined where it can't be worked out now (no GST rate, say). Such a request
+ * can't be approved, so a read leaves it out or says so, and never fails. */
+async function versionForRead<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string): Promise<V | null | undefined> {
+  try {
+    return await spec.version(ctx, recordId, { forUpdate: false });
+  } catch (e) {
+    if (e instanceof AppError) return undefined;
+    throw e;
+  }
+}
+
 /** The oldest pending requests of a kind whose records are within the principal's scope (version() isn't null). */
 async function pendingInScope<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, limit?: number) {
   const q = platformTx(ctx).select({ id: approvals.id, recordId: approvals.recordId,
@@ -120,8 +131,8 @@ async function pendingInScope<V extends ApprovalVersion>(ctx: Ctx, spec: Approva
   const rows = await (limit === undefined ? q : q.limit(limit));
   const inScope: ((typeof rows)[number] & { version: V })[] = [];
   for (const r of rows) {
-    const version = await spec.version(ctx, r.recordId, { forUpdate: false });
-    if (version !== null) inScope.push({ ...r, version });
+    const version = await versionForRead(ctx, spec, r.recordId);
+    if (version) inScope.push({ ...r, version });
   }
   return inScope;
 }
@@ -153,6 +164,17 @@ async function recordsWhere(ctx: Ctx, kind: string, which: SQL, recordIds: reado
 export const awaitingApproval = <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordIds: readonly string[]) =>
   recordsWhere(ctx, spec.kind, isNull(approvals.decidedAt), recordIds);
 
+/** Whether the record's waiting request can still be approved: once the record is edited it can't (version_changed), and
+ * its maker asks again. True too for a reader who can't see the record's version, who can't ask either. False where the
+ * version can't be worked out now (no GST rate, say): it can't be approved, and the record's read still opens. */
+export async function awaitingAsIs<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string): Promise<boolean> {
+  const [pending] = await platformTx(ctx).select({ hash: approvals.versionDigest }).from(approvals)
+    .where(and(eq(approvals.kind, spec.kind), eq(approvals.recordId, recordId), isNull(approvals.decidedAt)));
+  if (pending === undefined) return false;
+  const version = await versionForRead(ctx, spec, recordId);
+  return version !== undefined && (version === null || versionHash(version) === pending.hash);
+}
+
 /** Why a record's latest request of this kind was turned down, and when: null where there is none, or the latest is waiting,
  * approved or superseded (a new request replaces the refusal). */
 export async function rejectionOf<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string) {
@@ -169,8 +191,8 @@ export async function showApproval<V extends ApprovalVersion>(ctx: Ctx, spec: Ap
     decidedBy: approvals.decidedBy, decidedAt: approvals.decidedAt, reason: approvals.reason })
     .from(approvals).where(and(eq(approvals.id, id), eq(approvals.kind, spec.kind)));
   if (request === undefined) throw notFound();
-  const version = await spec.version(ctx, request.recordId, { forUpdate: false });
-  if (version === null) throw notFound();
+  const version = await versionForRead(ctx, spec, request.recordId);
+  if (!version) throw notFound();
   const current = versionHash(version);
   const principal = await principalsOf(ctx, [request.requestedBy, request.decidedBy ?? '']);
   // The table's CHECK holds status to these four.

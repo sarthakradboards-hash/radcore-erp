@@ -104,7 +104,7 @@ export function ChecklistTab({ id, status }: Tab) {
           })}
         </ul>
       )}
-      {editable ? (
+      {editable && data.checklist.length > 0 ? (
         <button type="button" className="kit-button kit-button-primary" aria-disabled={save.isPending}
           onClick={() => {
             if (save.isPending) return;
