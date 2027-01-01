@@ -70,6 +70,8 @@ export async function takeShopifyRefund(ctx: Ctx, delivery: WebhookDelivery): Pr
         const { invoiceId, lineIds } = await invoiceFor(ctx, order.orderId ?? '', items);
         const account = ctx.settings.get(SHOPIFY_ACCOUNT) ?? await systemAccountId(ctx, 'shopify_settlements');
         const noteLines = r.lines.map((l, n) => ({ invoiceLineId: lineIds[n] ?? '', taxable: moneyString().parse(dec(l.subtotal).toFixed(2)) }));
+        // A line refunded at nothing would draft a note line for 0, which would take a number for nothing (D-083).
+        if (noteLines.some((l) => dec(l.taxable).isZero())) throw new Hold([{ code: 'refund_unclear', message: 'A refunded line is for nothing: credit it by hand' }]);
         // The note's own figures against what the store refunded: a rupee either way is rounding, more is a refund it didn't work the same way.
         // A refund a little over the note is capped at the note's total, so both sides of the rupee are treated alike.
         const inv = await invoiceToCredit(ctx, invoiceId, 'credit_notes:write');

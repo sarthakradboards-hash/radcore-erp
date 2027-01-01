@@ -5,7 +5,7 @@ import { after, salesOrderLines, salesOrders, salesOrderTexts, salesQuoteLines, 
 import { listFilterOf, holdPeriod } from '@radcore/lib-accounts';
 import type { In, Out, SalesQuoteStatus } from '@radcore/lib-common';
 import { type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, principalsOf, resolvedTexts, rowOf, today } from '@radcore/lib-platform';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { partyShipTo, priced } from './orders.ts';
 import { datedPage, partyName } from './party-names.ts';
 import type {
@@ -43,7 +43,11 @@ export async function listQuotesPage(ctx: Ctx, input: In<typeof listQuotes>): Pr
     after([salesQuotes.businessDate, salesQuotes.createdAt, salesQuotes.id], key && [key.date, key.at, key.id], 'desc'),
   )).orderBy(desc(salesQuotes.businessDate), desc(salesQuotes.createdAt), desc(salesQuotes.id)).limit(input.limit + 1);
   const { items, next } = await datedPage(ctx, rows, input.limit);
-  return { items: items.map((r) => ({ ...r, status: r.status as SalesQuoteStatus })), next };
+  // Which of these made an order that is still a draft, in the list's scope.
+  const accepted = items.filter((r) => r.status === 'accepted').map((r) => r.id);
+  const waiting = new Set(accepted.length === 0 ? [] : (await salesTx(ctx).select({ quoteId: salesOrders.quoteId }).from(salesOrders).where(and(
+    inArray(salesOrders.quoteId, accepted), eq(salesOrders.status, 'draft'), listScope(ctx, 'sales:read', salesOrders.createdBy)))).map((o) => o.quoteId));
+  return { items: items.map((r) => ({ ...r, status: r.status as SalesQuoteStatus, orderWaiting: waiting.has(r.id) })), next };
 }
 
 /** A quote's sections and notes, in their places (RAD-228). */
