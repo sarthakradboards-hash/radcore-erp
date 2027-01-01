@@ -45,8 +45,9 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
   on or before it.
 - **Bank details:** `bank_accounts` (employee, holder, account number, IFSC, `from_date`), `pii('pay')`. The list shows the last 4 digits only, even with `pay:read`. "Show" (`GET /payroll/bank-accounts/:id`, `pay:read`) returns one whole account and logs it as a look (ADR-001 §7a, RC-043).
 - **Both change only by approval** (`defineApproval`): one person proposes and another approves the exact version
-  seen (its hash). Each needs `pay:write` (`own_request` if the same person). The audit row keeps who proposed, who
-  approved and when, with every amount and the holder, account number and IFSC redacted (RC-036). Nobody proposes a change to their own salary or bank details (`own_pay`); the other pay holder proposes it, and they may approve it.
+  seen (its hash). Proposing needs `pay:write`, and approving `payroll:approve` (`own_request` if the same
+  person). The audit row keeps who proposed, who
+  approved and when, with every amount and the holder, account number and IFSC redacted (RC-036). Nobody proposes a change to their own salary or bank details (`own_pay`), and nobody approves one either, whoever proposed it; rejecting your own is allowed (D-109).
 - **A change dated into an approved or paid month is refused** (`month_closed`, RC-098).
 
 ### 4. Attendance (H3)
@@ -69,6 +70,10 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
   `attendance:write` and a reason. The register keeps unsaved marks across paging (RC-105).
 - **Holidays:** `holidays` (date, name), under `hr:setup`. A weekly off (`hr.weekly_off`, Sunday) is paid only in
   a week with a day present when `hr.weekly_off_needs_presence` (true) (RC-101).
+- **An employee's own weekly off** (D-090, Sarthak, 1 Jan, RAD-278): `employee_weekly_offs` (employee, from day,
+  weekday or none). The latest row on or before a day decides it, else `hr.weekly_off`. The register, leave and
+  payroll ask one function. A change dated in a closed month is refused (`month_closed`).
+  From a day on, `company` goes back to the company's setting, following later changes to it; null stays no weekly off.
 - **Late marks:** after `hr.late_after_minutes` (15); each `hr.lates_per_half_day` (3) costs a half day.
 - **No change to a day in an approved or paid month** (`month_closed`).
 
@@ -77,6 +82,8 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
 - **`leave_types`** under `hr:setup`: paid or not, days a year, accrual (monthly or yearly), carry-forward cap,
   encashed at exit or not. The defaults (D-14) are Earned (15 a year, accrued monthly, carries up to 45, encashed),
   Casual (7, no carry) and Sick (7, no carry).
+- **An employee's own days** (D-090, RAD-278): `employee_leave_days` (employee, type, days a year) overrides the type's
+  quota for accruals from then on. 0 means the type isn't given. Both are set under `employees:write`.
 - **Balances are a ledger,** `leave_ledger` (employee, type, date, days, why: accrual, taken, carry, lapse or
   encashment), never a stored total. The `hr.leave-accrual` job runs on the 1st as a system principal with
   `leave:approve`. It adds each active employee's accrual for the month just ended, at most once per month (unique
@@ -186,7 +193,7 @@ Dr the scheme's payable, Cr Bank, under `payroll:pay` (admin and accounts), numb
   - **The message text carries no figures** (RC-049).
   - It goes to the employee's sign-in address if they have one (linked only under `users:write`), else to their email only while it
     equals the copy last confirmed by someone with `pay:read` (`payslip_email`); an address changed since, by HR, a hire or an import,
-    sends nothing until it's confirmed again (D-20, RAD-238). Confirming (`POST /payroll/employees/:id/payslip-email/confirm`) carries
+    sends nothing until it's confirmed again (D-20, RAD-238). Confirming (`POST /payroll/employees/:id/payslip-email/confirm`, `payroll:approve`, so never HR, who sets the address) carries
     the address that was on screen and is refused if it changed since (`address_changed`); the person confirming sees it whole, logged
     as a look. The job and a resend compare at the moment of sending. Such a person shows as "Address not confirmed" and counts with
     those who have no address.
@@ -242,9 +249,9 @@ Dr the scheme's payable, Cr Bank, under `payroll:pay` (admin and accounts), numb
 | `attendance:write` | HR's marks and corrections | admin, hr |
 | `leave:approve` | approve or refuse anyone's leave | admin, hr |
 | `hr:setup` | leave types and holidays | admin |
-| `pay:read` | see salaries, bank details, payslips, the bank list (exists, D-20) | admin, owner only |
-| `pay:write` | propose or approve salary and bank changes; prepare a month | admin, owner only |
-| `payroll:approve` | approve or reopen a month | admin, owner only |
+| `pay:read` | see salaries, bank details, payslips, the bank list (D-20) | admin, owner, hr only |
+| `pay:write` | propose salary and bank changes; prepare a month | admin, owner, hr only |
+| `payroll:approve` | approve salary and bank changes; approve or reopen a month | admin, owner only |
 | `payroll:pay` | record payment batches, give advances, pay over statutory dues | admin, accounts |
 | `payroll:setup` | the statutory tables | admin |
 
@@ -255,8 +262,8 @@ Dr the scheme's payable, Cr Bank, under `payroll:pay` (admin and accounts), numb
   person's own linked employee only. A person with no employee record is refused (`not_an_employee`).
 - **A manager's approval** is checked against `employees.manager_id`, not a key, so the managers' roles don't need
   the second factor.
-- **Under D-20, HR prepares the inputs** (attendance and leave), not the month. Only admin and owner hold the pay
-  keys, so one prepares and the other approves, and accounts pays.
+- **HR sees salaries and prepares the month** (D-109, Sarthak, 1 Jan, RAD-278; this changes D-20). HR never approves:
+  admin or owner does, and accounts pays. Nobody changes their own pay (`own_pay`).
 - All are `all` scope. The pay keys are `onlyRoles` (`permission_not_for_role`, as `pay:read`). Every key here
   except `employees:read`, `attendance:read` and `hr:setup` needs the second factor (D-19).
 

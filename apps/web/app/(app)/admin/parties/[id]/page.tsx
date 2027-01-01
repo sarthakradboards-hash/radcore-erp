@@ -70,7 +70,7 @@ export default function PartyPage() {
         <dt>{t('admin.locations.col.status')}</dt><dd>{t(p.active ? 'admin.locations.active' : 'admin.locations.inactive')}</dd>
       </dl>
 
-      <PartyBalance partyId={p.id} />
+      <PartyBalance partyId={p.id} bought={bought} />
       <PartyHistory partyId={p.id} bought={bought} />
 
       <PartyPriceList partyId={p.id} partyName={p.name} />

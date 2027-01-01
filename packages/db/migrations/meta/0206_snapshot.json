@@ -1,5 +1,5 @@
 {
-  "id": "cca53e1d-c3a8-49df-a17c-4f54c3a689de",
+  "id": "54f206ba-6a3d-4355-82c6-84c970e5ec0b",
   "prevId": "088387e1-7ddd-4911-97f2-837b62f68e9d",
   "version": "7",
   "dialect": "postgresql",
@@ -808,6 +808,12 @@
               "nulls": "last"
             },
             {
+              "expression": "posted_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "id",
               "isExpression": false,
               "asc": true,
@@ -1241,6 +1247,12 @@
               "nulls": "last"
             },
             {
+              "expression": "posted_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
               "expression": "id",
               "isExpression": false,
               "asc": true,
@@ -1263,6 +1275,12 @@
             },
             {
               "expression": "business_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "posted_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -5444,7 +5462,7 @@
         },
         "ck_approvals_decided": {
           "name": "ck_approvals_decided",
-          "value": "(\"radcore\".\"approvals\".\"status\" = 'pending') = (\"radcore\".\"approvals\".\"decided_at\" is null)\n    and (\"radcore\".\"approvals\".\"status\" in ('approved', 'rejected')) = (\"radcore\".\"approvals\".\"decided_by\" is not null)"
+          "value": "(\"radcore\".\"approvals\".\"status\" = 'pending') = (\"radcore\".\"approvals\".\"decided_at\" is null)\n    and (\"radcore\".\"approvals\".\"status\" in ('approved', 'rejected')) = (\"radcore\".\"approvals\".\"decided_by\" is not null)\n    and (\"radcore\".\"approvals\".\"decided_by\" is null or \"radcore\".\"approvals\".\"decided_by\" <> \"radcore\".\"approvals\".\"requested_by\")"
         }
       },
       "isRLSEnabled": false

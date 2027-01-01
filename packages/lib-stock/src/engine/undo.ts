@@ -1,9 +1,10 @@
 // Undoing unit events (ADR-006 §5, RC-124, RC-207): what reverseStock writes for each unit a cancelled document moved,
 // and the checks that the unit is still where that document left it. Beside stock.ts, which posts and mirrors.
 import { stockTx, unitEvents, units } from '@radcore/db/stock';
-import type { UnitCondition } from '@radcore/lib-common';
+import { dec, roundMoney, type Money, type UnitCondition } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { and, desc, eq, isNotNull, lt, or } from 'drizzle-orm';
+import { shared, unitCosts, unitKey } from './unit-cost.ts';
 import { serialKey } from './units.ts';
 
 // What undoes each unit event a cancelled document's movements carried, and where the unit must be for it: a delivery's
@@ -45,6 +46,29 @@ export async function unitsStillThere(ctx: Ctx, events: readonly { itemId: strin
   }
 }
 
+// What each event's mirror moves its unit at (§4, D-105): what it moved at. A unit the mirror takes out again must still
+// be worth that, else its place would keep value with no unit (a bill changed the cost since). An event from before units
+// had costs takes an equal share of its movement coming back, and can't be taken out.
+export async function mirrorValues(ctx: Ctx, events: readonly { id: string; itemId: string; serialNo: string; value: string | null;
+  outMovementId: string | null; inMovementId: string | null }[], originals: readonly { id: string; value: string }[]): Promise<Map<string, Money>> {
+  const costs = await unitCosts(ctx, events);
+  const values = new Map<string, Money>();
+  for (const e of events) {
+    if (e.inMovementId !== null) {
+      const cost = costs.get(unitKey(e));
+      if (e.value === null || cost === undefined || !dec(cost).eq(dec(e.value))) {
+        throw new AppError('units_mismatch', `Unit ${e.serialNo}’s cost has changed since, so this can’t be cancelled`);
+      }
+      values.set(e.id, roundMoney(e.value));
+    } else {
+      const beside = events.filter((x) => x.outMovementId === e.outMovementId && x.inMovementId === null);
+      const share = shared(originals.find((m) => m.id === e.outMovementId)?.value ?? '0', beside.length)[beside.indexOf(e)];
+      values.set(e.id, roundMoney(e.value ?? share ?? '0'));
+    }
+  }
+  return values;
+}
+
 // The condition a unit had before `e` changed it: the latest earlier event of the unit's that recorded one, else `new`,
 // as a unit is received by default.
 export async function conditionBefore(ctx: Ctx, e: { id: string; itemId: string; serialNo: string; postedAt: Date }): Promise<UnitCondition> {
@@ -55,12 +79,13 @@ export async function conditionBefore(ctx: Ctx, e: { id: string; itemId: string;
   return (row?.condition ?? 'new') as UnitCondition;
 }
 
-// A gone unit's batch and condition, which it comes back in.
-export async function goneUnit(ctx: Ctx, itemId: string, serialNo: string): Promise<{ batchId: string | null; condition: UnitCondition }> {
-  const [u] = await stockTx(ctx).select({ batchId: units.batchId, condition: units.condition }).from(units)
+// What a gone unit comes back with, as `received` asks for it: its batch, condition and chassis number (an item with one
+// isn't received without it).
+export async function goneUnit(ctx: Ctx, itemId: string, serialNo: string): Promise<{ batchId: string | null; condition: UnitCondition; chassisNo?: string }> {
+  const [u] = await stockTx(ctx).select({ batchId: units.batchId, condition: units.condition, chassisNo: units.chassisNo }).from(units)
     .where(and(eq(units.itemId, itemId), eq(units.serialKey, serialKey(serialNo)))).limit(1);
   if (u === undefined) throw new AppError('not_reversible', `Unit ${serialNo} isn’t known`);
-  return { batchId: u.batchId, condition: u.condition as UnitCondition };
+  return { batchId: u.batchId, condition: u.condition as UnitCondition, ...(u.chassisNo === null ? {} : { chassisNo: u.chassisNo }) };
 }
 
 // The sale a unit was last delivered on: where goods that came back go out again.

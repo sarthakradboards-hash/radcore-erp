@@ -231,7 +231,40 @@ Quantity and value on hand are sums of movements, never stored, so they can't dr
 strength, and it stays. An index on `(item_id, location_id)` that includes direction, quantity and value serves the
 sums.
 
-**One average per item and location.** The moving average is kept per item **and per location**.
+**A serialised item is costed unit by unit (D-105, Sarthak, 1 Jan, RAD-278).** Each unit keeps its own cost, and the
+average below is for items without serials (spares, tyres, accessories). `items.serialised` decides, and it can't change
+once the item has stock.
+- **Where it's kept.** `units.cost` is what the unit is worth now, and `unit_events.value` what it moved at. Only the
+  events' trigger writes `units.cost` (§5). A serialised movement's value is the sum of its units' values.
+- **Coming in** (goods receipt, job work made, opening stock): the line's value is shared equally over its units, each
+  rounded to 2 places, the last taking what's left.
+- **Going out or moving** (delivery, transfer, job work, supplier return, write-off): the named units' own costs.
+- **Coming back** (a credit note, a delivery taken back, a cancellation): what that unit went out at.
+- **A bill's price difference, or freight on the bill,** goes to the units of its own receipt line: the cost of those
+  still ours, and Cost of Goods Sold for those sold or gone. A sold unit's cost isn't rewritten, so if it comes back
+  it comes back at what it went out at. The split by quantity on hand below is for items without serials.
+- **Found in a count:** its last cost if we had it before, else the rate ADR-008 §10 gives.
+- **Checked at commit (RA007):** an item's value at a location is the sum of the costs of the units there.
+- **Negative stock doesn't apply:** a unit that isn't here can't be delivered.
+- **A quote or order names no serial,** so its below-cost check uses the average cost of the units on hand. A booking
+  and a quick bill name one, so theirs uses that unit's cost.
+- **A part-billed delivery line** still moves a share by quantity to Cost of Goods Sold (below), since an invoice line
+  names no serial. Across all the invoices of the line the total is exact.
+- **A return on a part-billed line** leaves Goods Delivered Not Invoiced by its share by quantity, as above, while the
+  stock takes back the unit's own cost. The difference goes to Cost of Goods Sold in the same entry.
+- **A cancellation that takes a unit out is refused** (`goods_moved_on`, or `units_mismatch`) when the unit's cost is no
+  longer what that document moved it at. A new transfer or delivery moves it on instead.
+- **A cancelled bill** takes each unit's amount back off that unit while it's ours, and from Cost of Goods Sold for one
+  that's sold or gone. A cost never goes below 0: the rest of a difference goes to Cost of Goods Sold.
+- **Units already here when this lands** each take an equal share of their location's value, the last the remainder. No
+  value moves and nothing is posted, so closed months stay as they are.
+
+For example, three units came in at 60,000.00 and two at 45,000.00. Selling one of the two costs 45,000.00 and leaves
+4 at 225,000.00. The average would have charged 54,000.00. §8's figures that cost a serialised unit at an average are
+reworked in the PR that builds this, with the tests that pin them.
+
+**One average per item and location,** for an item without serials. The moving average is kept per item **and per
+location**.
 - Rejected, job-work and demo stock sit in their own locations (M2-14's location kinds). So they never enter the
   average of the stock that is sold (RC-205).
 - **Location kinds** are a fixed list in lib-common, each marked sellable or not:
@@ -840,8 +873,8 @@ The same day, one pad comes back unused, and is refunded in cash.
 **Questions for the CA** (docs/source/10-Questions-for-CA-and-Counsel.md). The design works either way, but these
 fix figures:
 - CA-09: whether goods may leave before the invoice, which decides how long Goods Delivered Not Invoiced stays open.
-- CA-25 and CA-27: that a moving average per location is acceptable for the audit, and against Vyapar's basis at
-  cut-over.
+- CA-25 and CA-27: that own cost for serialised units, and a moving average per location for the rest, are acceptable
+  for the audit, and what each unit opens at, given Vyapar's basis, at cut-over.
 - CA-29: whether demo units are stock (as here: a Demo location) or a fixed asset.
 - CA-30 and CA-31: job work and franchisee stock. A franchisee's store is a location of ours here.
 - CA-19: TDS at the bill, and CA-05: input GST that can't be claimed goes into the cost.

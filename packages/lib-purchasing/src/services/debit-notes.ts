@@ -169,11 +169,16 @@ export async function unapply(ctx: Ctx, returnId: string, businessDate: string, 
   }
 }
 
-/** Locks the bills a posted return debited, in id order, before its cancel reverses what it applied to them (§12). */
+/** Locks the bills a posted return debited, in id order, before its cancel reverses what it applied to them (§12). A
+ * return whose credit is on another document can't be cancelled until that's undone (RAD-275): the cancel would reopen
+ * a bill it never named or locked. */
 export async function lockDebitedBills(ctx: Ctx, returnId: string): Promise<void> {
   const tx = purchasingTx(ctx);
   const ids = [...new Set((await tx.select({ id: supplierReturnDebits.billId }).from(supplierReturnDebits)
     .where(eq(supplierReturnDebits.returnId, returnId))).map((r) => r.id))].sort();
+  if ((await creditApplicationsOf(ctx, SOURCE, returnId)).some((a) => !a.reversed && !(a.documentTable === 'purchase_bills' && ids.includes(a.documentId)))) {
+    throw new AppError('still_applied', 'Part of this return’s credit was applied to another bill. Undo that first, on the supplier’s To pay page.');
+  }
   if (ids.length === 0) return;
   const bills = await tx.select({ id: purchaseBills.id, owner: purchaseBills.createdBy }).from(purchaseBills)
     .where(inArray(purchaseBills.id, ids)).orderBy(asc(purchaseBills.id)).for('update');

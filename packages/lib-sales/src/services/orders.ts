@@ -8,7 +8,7 @@ import { getPartyById, holdParty, holdPeriod, listFilterOf, shipAddressText } fr
 import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
 import {
   AppError, awaitingApproval, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
-  today, withdrawPending,
+  today, withdrawPending, refuseStale,
   checkedTexts, resolvedTexts,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
@@ -22,7 +22,8 @@ import { amountsForRead, frozenHeader, frozenLine, type Amounts } from './docume
 import { hasDeliveries, invoicedOf, netDelivered, orderDelivered } from './delivered.ts';
 import { withProgress } from './order-progress.ts';
 import { checkOrder, orderOverride } from './order-checks.ts';
-import { refuseWhileBooked } from './booking-holds.ts';
+import { namedLines, refuseWhileBooked } from './booking-holds.ts';
+import { keptLines } from './kept-lines.ts';
 import { holdOf } from './quick-bill-holds.ts';
 import { listRatesOf, priceListOf } from './party-price-lists.ts';
 import { labelled } from './document-lines.ts';
@@ -48,7 +49,7 @@ export async function partyShipTo(ctx: Ctx, partyId: string) {
  * its quote's date: an order isn't dated before its quote (§4). The quote is read apart, so only the order is locked. */
 async function orderOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
   const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesOrders.createdBy, overrideVersion: salesOrders.overrideVersion, source: salesOrders.source,
-    overrideAfter: salesOrders.overrideAfter,
+    overrideAfter: salesOrders.overrideAfter, updatedAt: salesOrders.updatedAt,
     stored: { placeOfSupply: salesOrders.placeOfSupply, taxable: salesOrders.taxable, cgst: salesOrders.cgst, sgst: salesOrders.sgst,
       igst: salesOrders.igst, roundOff: salesOrders.roundOff, total: salesOrders.total },
     ship: { name: salesOrders.shipToName, address: salesOrders.shipToAddress, stateCode: salesOrders.shipToStateCode } })
@@ -132,9 +133,9 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
   // fits), or neither. A change clears an approved one.
   const pending = (await awaitingApproval(ctx, orderOverride, [id])).has(id);
   const override = pending ? 'pending' as const : row.overrideVersion !== null ? 'approved' as const : 'none' as const;
-  const { source, ship, ...rest } = row;
+  const { source, ship, updatedAt, ...rest } = row;
   const [read] = await withProgress(ctx, [rest]);
-  return { ...read!, shipTo: ship.stateCode === null ? null : { ...ship, stateCode: ship.stateCode }, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
+  return { ...read!, version: updatedAt.toISOString(), shipTo: ship.stateCode === null ? null : { ...ship, stateCode: ship.stateCode }, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
     lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku, name: l.name, qty: l.qty,
       rate: l.rate, discountPercent: l.discountPercent, amounts: l.amounts, delivered: delivered.get(l.id) ?? '0',
       invoiced: invoiced.get(l.id) ?? '0' })) };
@@ -178,6 +179,33 @@ async function addOrderFor(ctx: Ctx, input: In<typeof createOrder>, counter?: { 
   return row;
 }
 
+/** The order's lines as changed: a line that stays keeps its id, which a booking or a delivery may name (RAD-278). */
+async function writeLines(ctx: Ctx, orderId: string, lines: Awaited<ReturnType<typeof priced>>['lines']) {
+  const tx = salesTx(ctx);
+  const old = await tx.select({ id: salesOrderLines.id, lineNo: salesOrderLines.lineNo, itemId: salesOrderLines.itemId, qty: salesOrderLines.qty,
+    rate: salesOrderLines.rate, discountPercent: salesOrderLines.discountPercent }).from(salesOrderLines).where(eq(salesOrderLines.orderId, orderId));
+  const kept = keptLines(old, lines, await namedLines(ctx, orderId));
+  if ('refused' in kept) {
+    const { lineNo, why } = kept.refused;
+    if (why === 'live') {
+      throw new AppError('booking_live', `Line ${String(lineNo)} has a vehicle booked on it, so it stays as it is: cancel its booking first`);
+    }
+    throw new AppError('line_named', `Line ${String(lineNo)} was on a booking or a delivery that was cancelled, so it stays on the order `
+      + 'with its item: its quantity and price can change');
+  }
+  const gone = old.filter((o) => !kept.ids.includes(o.id)).map((o) => o.id);
+  if (gone.length > 0) await tx.delete(salesOrderLines).where(inArray(salesOrderLines.id, gone));
+  // Out of the way first: line numbers are unique within the order, and a kept line may take another's.
+  for (const o of old) {
+    if (!gone.includes(o.id)) await tx.update(salesOrderLines).set({ lineNo: o.lineNo + 1000 }).where(eq(salesOrderLines.id, o.id));
+  }
+  for (const [i, l] of lines.entries()) {
+    const id = kept.ids[i];
+    if (id !== undefined) await tx.update(salesOrderLines).set({ ...l, warranty: false }).where(eq(salesOrderLines.id, id));
+    else await tx.insert(salesOrderLines).values({ ...l, orderId });
+  }
+}
+
 /** PUT /sales/orders/:id (sales:write): a draft, or a confirmed order's lines through the checks again (§1). A
  * confirmed order whose new lines the checks would stop is refused (`change_over_checks`, naming each issue): an
  * override is approved for a draft's confirmation, so such a change is a new order (auditor-3 on #278; the architect on
@@ -189,19 +217,18 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOr
   const seen = await orderOf(ctx, id, 'sales:write');
   if (seen.status === 'confirmed') await holdPeriod(ctx, seen.businessDate);
   const now = await orderOf(ctx, id, 'sales:write', true);
+  refuseStale(input.version, now.updatedAt); // before any other check
   if (now.status === 'confirmed' && (seen.status !== 'confirmed' || now.businessDate !== seen.businessDate)) {
     throw new AppError('version_changed', 'This order changed while it was being changed: change it again');
   }
   mayEdit('order', now.status, true);
   await refuseWhileHeld(ctx, id, 'change');
   if (now.status === 'confirmed' && (input.partyId !== now.partyId || input.businessDate !== now.businessDate)) {
-    throw new AppError('wrong_status', 'A confirmed order keeps its party and date; only its lines change');
+    throw new AppError('party_fixed', 'A confirmed order keeps its customer and date; only its lines change');
   }
   checkDate(input.businessDate, today(), fromQuote(now));
-  // A delivery, even a draft, names the order's lines, so they're fixed once one exists: close the order short instead.
+  // A draft or posted delivery fixes the order's lines: close the order short instead. A cancelled one doesn't.
   if (await hasDeliveries(ctx, id)) throw new AppError('order_delivered', 'This order has deliveries, so its lines are fixed');
-  // Rewriting the lines gives them new ids, so a booked line would lose its booking (RAD-117).
-  await refuseWhileBooked(ctx, id, 'rewrite');
   if (input.partyId !== now.partyId) await refuseCounterCustomer(ctx, input.partyId);
   await sellingTo(ctx, input.partyId);
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
@@ -211,8 +238,7 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOr
   const ship = input.shipTo !== undefined ? shipColumns(input.shipTo) : input.partyId !== now.partyId ? await partyShipTo(ctx, input.partyId) : {};
   await tx.update(salesOrders).set({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, priceListId, ...ship })
     .where(eq(salesOrders.id, id));
-  await tx.delete(salesOrderLines).where(eq(salesOrderLines.orderId, id));
-  await tx.insert(salesOrderLines).values(lines.map((l) => ({ ...l, orderId: id })));
+  await writeLines(ctx, id, lines);
   await tx.delete(salesOrderTexts).where(eq(salesOrderTexts.orderId, id));
   if (texts.length > 0) await tx.insert(salesOrderTexts).values(texts.map((t) => ({ ...t, orderId: id })));
   // A draft's lines changing makes any override approved for the old ones stale; it's asked for again.

@@ -30,8 +30,8 @@ async function api<T>(request: APIRequestContext, method: 'get' | 'post' | 'put'
   return (await res.json()) as T;
 }
 
-/** A posted invoice to the dealer for `qty` of the part, at 1,000.00 + 5% each. */
-async function invoiceFor(r: APIRequestContext, qty: string): Promise<{ id: string; number: string }> {
+/** An invoice to the dealer for `qty` of the part, at 1,000.00 + 5% each: posted, or left a draft (no number). */
+async function invoiceFor(r: APIRequestContext, qty: string, post = true): Promise<{ id: string; number: string }> {
   const order = await api<{ id: string }>(r, 'post', '/sales/orders', { partyId: dealerId, businessDate: today, notes: null,
     lines: [{ itemId, qty, rate: '1000.00', discountPercent: '0' }] });
   await api(r, 'post', `/sales/orders/${order.id}/confirm`, { id: order.id });
@@ -42,6 +42,7 @@ async function invoiceFor(r: APIRequestContext, qty: string): Promise<{ id: stri
   const delivered = await api<{ lines: { id: string }[] }>(r, 'get', `/sales/deliveries/${delivery.id}?input=${enc({ id: delivery.id })}`);
   const draft = await api<{ id: string }>(r, 'post', '/sales/invoices', { partyId: dealerId, businessDate: today, notes: null, shipTo: null,
     lines: [{ deliveryLineId: delivered.lines[0]!.id, qty }] });
+  if (!post) return { id: draft.id, number: '' };
   const { number } = await api<{ number: string }>(r, 'post', `/sales/invoices/${draft.id}/post`, { id: draft.id });
   return { id: draft.id, number };
 }
@@ -85,6 +86,21 @@ const account = async (page: Page, name: RegExp) => {
   await select.selectOption({ label: (await select.locator('option', { hasText: name }).first().textContent())! });
 };
 
+test('a draft shows its figures marked as a draft’s, and the list keeps them off', async ({ page }) => {
+  const draft = await invoiceFor(setup, '1', false);
+  await page.goto(`/sales/invoices/${draft.id}`);
+  await expect(fact(page, 'Draft total').first()).toHaveText('₹1,050.00');
+  await expect(main(page).getByText('These are a draft’s figures')).toBeVisible();
+  await page.goto('/sales/invoices');
+  const row = main(page).getByRole('row').filter({ has: page.locator(`a[href="/sales/invoices/${draft.id}"]`) });
+  await expect(row).toContainText('No total until it’s posted');
+  await expect(row).not.toContainText('1,050.00');
+  await api(setup, 'post', `/sales/invoices/${draft.id}/post`, { id: draft.id });
+  await page.goto(`/sales/invoices/${draft.id}`);
+  await expect(main(page).getByText('Not paid', { exact: true })).toBeVisible();
+  await expect(main(page).getByText('Draft total')).toHaveCount(0);
+});
+
 // Each test makes its own invoices: a retry seeds everything again, so nothing may lean on an earlier test's money.
 test('one receipt against two invoices, with warnings for money that has not reached a bill', async ({ page }) => {
   test.setTimeout(120_000);
@@ -112,6 +128,8 @@ test('one receipt against two invoices, with warnings for money that has not rea
   await expect(main(page).getByRole('heading', { level: 1 })).toBeFocused();
   await expect(fact(page, 'Amount due')).toHaveText('₹49.50');
   await expect(main(page).getByText('Partially paid', { exact: true })).toBeVisible();
+  // The receipt that paid it is named, and linked (RAD-277).
+  await expect(page.getByRole('link', { name: /^Receipt / })).toBeVisible();
   // The entry it posted, behind the button (a receipt's is the receipt's, not the invoice's).
   await page.getByRole('link', { name: 'Journal entries' }).click();
   await expect(main(page).getByRole('table', { name: 'Journal' }).getByRole('row').filter({ hasText: 'Invoice' })).toHaveCount(1);
@@ -238,6 +256,25 @@ const recorded = async (doc: Doc) => (await api<{ items: unknown[] }>(setup, 'ge
   `/payments?input=${enc({ filter: { partyId: doc.partyId, kind: doc.kind }, limit: 100 })}`)).items.length;
 const submit = (page: Page) => pay(page).getByRole('button', { name: 'Register payment' }).click();
 const amountBox = (page: Page) => pay(page).getByLabel('Amount', { exact: true });
+
+// RAD-274 (auditor-web on #871): a customer's open bills are read from their statement, which the save doesn't read anew.
+test('applying a receipt again offers what is open now, not the list read the first time', async ({ page }) => {
+  test.setTimeout(120_000);
+  const invoice = await invoiceFor(setup, '1');
+  const accounts = await api<{ items: { id: string; cash: boolean }[] }>(setup, 'get', `/money-accounts?input=${enc({})}`);
+  const receipt = await api<{ id: string }>(setup, 'post', '/payments', { kind: 'receipt', partyId: dealerId, businessDate: today, amount: '300.00',
+    accountId: accounts.items.find((a) => !a.cash)!.id });
+  await page.goto(`/accounts/payments/${receipt.id}`);
+  const apply = page.getByRole('button', { name: 'Apply to bills' });
+  const form = page.getByRole('dialog');
+  const box = (left: string) => form.getByLabel(new RegExp(`^Apply to ${invoice.number} .*${left}`));
+  await apply.click();
+  await box('1,050\\.00').fill('100.00');
+  await form.getByRole('button', { name: 'Apply it' }).click();
+  await expect(form).toHaveCount(0);
+  await apply.click();
+  await expect(box('950\\.00')).toBeVisible();
+});
 
 test('on an invoice paid in full while the form is open, the form stays and says nothing is owed', async ({ page, browser, baseURL }) => {
   test.setTimeout(120_000);

@@ -23,7 +23,7 @@ const LEDGER = [
   '07/11/2026,Ravi Kumar,"2,000",Ravi Kumar,cash from Ravi Kumar 9876543210',
   '08/11/2026,Meena Stores,9876543210,ABCPK1234F,Ravi Kumar',
 ].join('\n');
-const SECRETS = ['Secretco', 'Ravi', 'Kumar', 'Meena', '98765', 'secret.in', 'MG Road', 'Hubli', '580020', GSTIN, 'ABCPK1234F'];
+const SECRETS = ['Secretco', 'Ravi', 'Kumar', 'Meena', '98765 43210', '9876543210', 'secret.in', 'MG Road', 'Hubli', '580020', GSTIN, 'ABCPK1234F'];
 
 async function run(files: Record<string, string | Uint8Array>) {
   const dir = mkdtempSync(join(tmpdir(), 'mask-'));

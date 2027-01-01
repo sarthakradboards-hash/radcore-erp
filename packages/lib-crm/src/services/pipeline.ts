@@ -13,7 +13,7 @@ import {
   AppError, type Ctx, cursorOf, found, holdsKey, isoMoment, type JobContract, listScope, MOMENT_PAGE_KEY, notify, pageRows, peopleHolding,
   principalId, principalsOf, refuseIfOptedOut, roleOf, today,
 } from '@radcore/lib-platform';
-import { and, asc, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, isNotNull, isNull, lte, ne, or, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
   assignLead, followUpLead, LEAD_STAGES, listLeadHolders, listLeads, moveLead, planLead, quickReply, updateLead,
@@ -90,11 +90,20 @@ export async function linkLeadParty(ctx: Ctx, id: string, partyId: string): Prom
   await crmTx(ctx).update(leads).set({ partyId }).where(eq(leads.id, id));
 }
 
+/** A follow-up is set for today or later; a day already kept may stay as it is (D-077). */
+function notPast(field: 'followUpOn' | 'nextOn', day: string | null | undefined, kept?: string | null): void {
+  if (day !== null && day !== undefined && day !== kept && day < today()) {
+    const message = 'Choose today or a later day';
+    throw new AppError('past_follow_up', message, [{ path: [field], code: 'past_follow_up', message }]);
+  }
+}
+
 const wrongStage = () => new AppError('wrong_stage', 'Move the lead back into the pipeline first');
 
 /** PATCH /leads/:id (leads:write). */
 export async function updateLeadDetails(ctx: Ctx, { id, email, ...rest }: In<typeof updateLead>): Promise<Out<typeof updateLead>> {
-  await leadFor(ctx, id);
+  const lead = await leadFor(ctx, id);
+  notPast('followUpOn', rest.followUpOn, lead.followUpOn);
   const set = Object.fromEntries(Object.entries({ ...rest, email: email === null || email === undefined ? email : normaliseEmail(email) })
     .filter(([, v]) => v !== undefined));
   if (Object.keys(set).length > 0) await crmTx(ctx).update(leads).set(set).where(eq(leads.id, id));
@@ -103,14 +112,16 @@ export async function updateLeadDetails(ctx: Ctx, { id, email, ...rest }: In<typ
 
 /** POST /leads/:id/stage (leads:write). */
 export async function moveLeadStage(ctx: Ctx, { id, stage, lostReasonId, note }: In<typeof moveLead>): Promise<Out<typeof moveLead>> {
-  await leadFor(ctx, id);
+  const lead = await leadFor(ctx, id);
   const tx = crmTx(ctx);
   const [reason] = stage !== 'lost' || lostReasonId === undefined ? [] : await tx.select({ id: leadLostReasons.id })
     .from(leadLostReasons).where(and(eq(leadLostReasons.id, lostReasonId), eq(leadLostReasons.active, true)));
   if (stage === 'lost' && reason === undefined) {
     throw new AppError('unknown_reason', 'Choose why the lead was lost', [{ path: ['lostReasonId'], code: 'unknown', message: 'Choose a reason' }]);
   }
-  const ends = ENDED.includes(stage) ? { followUpOn: null, planId: null, planStep: null } : {};
+  // A lead back in the pipeline is due today unless it has a day already, so it doesn't sit there unseen (D-078).
+  const ends = ENDED.includes(stage) ? { followUpOn: null, planId: null, planStep: null }
+    : ENDED.includes(lead.stage as Stage) && lead.followUpOn === null ? { followUpOn: today(), followUpToldOn: null } : {};
   await tx.update(leads).set({ stage, lostReasonId: reason?.id ?? null, ...ends }).where(eq(leads.id, id));
   await tx.insert(leadActivities).values({ leadId: id, kind: 'stage', stage, note: note ?? null });
   return {};
@@ -120,6 +131,7 @@ export async function moveLeadStage(ctx: Ctx, { id, stage, lostReasonId, note }:
 export async function followUpDone(ctx: Ctx, { id, note, nextOn }: In<typeof followUpLead>): Promise<Out<typeof followUpLead>> {
   const lead = await leadFor(ctx, id);
   if (ENDED.includes(lead.stage as Stage)) throw wrongStage();
+  notPast('nextOn', nextOn);
   const tx = crmTx(ctx);
   // This step and the one after it, as the plan reads now: a step it no longer has ends the plan.
   const steps = nextOn !== undefined || lead.planId === null || lead.planStep === null ? undefined
@@ -171,7 +183,9 @@ export async function quickReplyText(ctx: Ctx, { id, replyId }: In<typeof quickR
 /** GET /leads/holders (leads:write at `all`): the people a lead may be handed to, as assignLeadOwner accepts them. */
 export async function leadHolders(ctx: Ctx): Promise<Out<typeof listLeadHolders>> {
   if (!ctx.can('leads:write', { owner: '' })) throw new AppError('forbidden', 'Only someone who works every lead may hand one on');
-  return { items: await peopleHolding(ctx, 'leads:read') };
+  const held = await crmTx(ctx).select({ owner: leads.owner, n: count() }).from(leads)
+    .where(and(ne(leads.stage, 'converted'), ne(leads.stage, 'lost'))).groupBy(leads.owner);
+  return { items: (await peopleHolding(ctx, 'leads:read')).map((p) => ({ ...p, openLeads: held.find((h) => h.owner === `user:${p.id}`)?.n ?? 0 })) };
 }
 
 /** POST /leads/:id/owner (leads:write at `all`): hands a lead to an active person whose role sees leads, or back to no

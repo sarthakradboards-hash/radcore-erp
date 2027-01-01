@@ -98,7 +98,7 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
   }
   type At = Awaited<ReturnType<typeof setup>>;
   const arrive = (at: At, received: string, po = at.po) => run((ctx) => addReceipt(ctx, { orderId: po.id, businessDate: DATE,
-    locationId: at.stores, rejectsLocationId: at.rejects, supplierRef: 'DC-1', notes: null, lines: [{ orderLineId: po.lineId, received: q(received) }] }), at.staff);
+    locationId: at.stores, rejectsLocationId: at.rejects, supplierRef: null, notes: null, lines: [{ orderLineId: po.lineId, received: q(received) }] }), at.staff);
   type QcIn = Parameters<typeof postReceipt>[1]['lines'][number];
   const inspect = async (at: At, id: string, qc: Omit<QcIn, 'lineId'>) => {
     const lineId = (await run((ctx) => getReceiptById(ctx, { id }), at.staff)).lines[0]?.id ?? '';
@@ -115,6 +115,20 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
   }, at.staff);
   const unitsOf = async (itemId: string) => (await pool.query<{ serial_no: string; ownership: string; condition: string; location_id: string | null }>(
     'select serial_no, ownership, condition, location_id from radcore.units where item_id = $1 order by serial_no', [itemId])).rows;
+
+  it('asks before taking a supplier’s challan number that another of their receipts has (RAD-278 D-098)', async () => {
+    const at = await setup({ rate: '100', ordered: '5' });
+    const arrival = { businessDate: DATE, locationId: at.stores, rejectsLocationId: at.rejects, notes: null,
+      lines: [{ orderLineId: at.po.lineId, received: q('1') }] };
+    const add = (supplierRef: string, sameRefOk?: boolean) => code(run((ctx) => addReceipt(ctx, { orderId: at.po.id, ...arrival, supplierRef,
+      ...(sameRefOk === undefined ? {} : { sameRefOk }) }), at.staff));
+    const first = await run((ctx) => addReceipt(ctx, { orderId: at.po.id, ...arrival, supplierRef: 'DC 77' }), at.staff);
+    expect(await add('dc77')).toBe('same_supplier_ref');
+    expect(await add('dc77', true)).toBe('ok');
+    // Saving a draft again with its own number asks nothing; changing it to a taken one does.
+    const change = (supplierRef: string) => code(run((ctx) => changeReceipt(ctx, { id: first.id, ...arrival, supplierRef }), at.staff));
+    expect([await change('DC 77'), await add('DC-78'), await change('dc-78')]).toEqual(['ok', 'ok', 'same_supplier_ref']);
+  });
 
   // F2 (RC-205): 3 scooters at the order rate of 62,000.00; QC accepts 2 and rejects 1, in one save. The reject is at
   // Rejected, damaged, so Stores averages 61,000.00, not v1's 61,200.00.
@@ -199,6 +213,8 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
     const one = (serialNo: string) => code(inspect(at, id, { batches: [{ batchNo: null, accepted: q('1'), rejected: q('0') }], rejectReason: null,
       serials: [{ serialNo, chassisNo: null, batchNo: null, rejected: false }] }));
     expect([await one(sold), await one(held)]).toEqual(['serial_sold', 'serial_in_stock']);
+    // Written without its hyphen, sold or in stock, it is taken for the same number and refused (D-065).
+    expect([await one(sold.replace('-', '')), await one(held.replace('-', ''))]).toEqual(['serial_written_differently', 'serial_written_differently']);
   });
 
   // F21 and RC-028: one line in the supplier's two lots, and another supplier's own L1, kept apart as two batches; goods
