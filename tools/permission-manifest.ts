@@ -380,7 +380,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'PUT /sales/delivery-returns/:id': 'deliveries:write',
   'DELETE /sales/delivery-returns/:id': 'deliveries:write',
   'POST /sales/delivery-returns/:id/post': 'deliveries:write',
-  'GET /sales/dashboard': 'sales:read',
+  'GET /sales/dashboard': 'sales:dashboard',
   'GET /sales/invoices': 'sales:read',
   'GET /sales/invoices/:id': 'sales:read',
   'POST /sales/invoices': 'invoices:write',
