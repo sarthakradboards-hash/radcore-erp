@@ -9,7 +9,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { addLocation, listLocations, updateLocation } from '../contract.ts';
 import { placeOf } from './moves-lines.ts';
-import { heldStock } from './on-hand.ts';
+import { heldStock } from './items.ts';
 
 const CODE_SORT = { column: 'code', desc: false } as const;
 
