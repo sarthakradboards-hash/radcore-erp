@@ -45,6 +45,8 @@ export const UNIT_EVENTS = {
   taken_in: { movements: 'neither', from: ['none', 'customer'] },
   handed_back: { movements: 'neither', from: ['customer'] },
   scrapped: { movements: 'out', from: ['ours'] },
+  // A bill's price difference or freight on a unit (D-105): it rides on a `revalue` movement, no in or out.
+  revalued: { movements: 'neither', from: ['ours'] },
 } as const satisfies Record<string, { movements: 'both' | 'in' | 'out' | 'neither'; from: readonly (UnitOwnership | 'none')[] }>;
 
 export type UnitEventKind = keyof typeof UNIT_EVENTS;
