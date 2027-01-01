@@ -6,11 +6,7 @@ import { accounts, accountsTx, parties, payments, paymentTds } from '@radcore/db
 import { dec, formatDate, looksLikeCardNumber, moneyString, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   AppError, awaitingApproval, defineSeries, defineSetting, found, nextNumber, principalId, requestApproval, today, type ApprovalSpec, type Ctx, aboutEach, readableIds } from '@radcore/lib-platform';
-<<<<<<< HEAD
-import { and, asc, eq, inArray, ne } from 'drizzle-orm';
-=======
-import { and, eq, ilike, inArray, ne } from 'drizzle-orm';
->>>>>>> a573cc8b6c42af1bff9960938212b528a593a206
+import { and, asc, eq, ilike, inArray, ne } from 'drizzle-orm';
 import { z } from 'zod';
 import type { cancelPaymentContract, recordPaymentContract } from '../contract.ts';
 import { dated, madeAdvance, paymentUsed } from './allocations.ts';
