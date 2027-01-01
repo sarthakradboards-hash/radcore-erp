@@ -141,7 +141,9 @@ A receipt has no source: an advance comes before the invoice.
 removal, so a delivery for a sale is invoiced the same day by default:
 - an invoice's date may be at most `sales.invoice_lag_days` after the **earliest** delivery it bills, so every
   delivery on it is within the lag. An old challan can't slip through by being billed with today's. The setting is
-  0 until CA-09 says otherwise (`invoice_too_late`);
+  0 until CA-09 says otherwise (`invoice_too_late`). It's checked at posting, so the draft is kept. The refusal says
+  who can post it: the Owner, dated the day the goods left. Deliveries from different days are invoiced
+  separately;
 - the To-invoice list shows every posted delivery not yet fully invoiced, oldest first;
 - Goods Delivered Not Invoiced (ADR-006 §6) still carries a delivery's cost from its posting to its invoice, so the
   books stay right whatever CA-09 allows;
