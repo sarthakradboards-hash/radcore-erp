@@ -95,6 +95,16 @@ h1 { font-size: var(--text-xl); line-height: 1.25; }
 .shell-user { flex-shrink: 0; display: flex; align-items: center; gap: var(--space-3); color: var(--side-text);
   font-size: var(--text-sm); }
 .shell-user p { margin: 0; }
+/* A narrower desktop gives the menus the space between the bar's blocks, beside their words and from the wordmark, so the
+   long ones keep to two rows, down to a 1280 px screen less its scrollbar (RAD-277). Every target keeps the tap height. */
+@media (min-width: 48.0625rem) and (max-width: 85rem) {
+  .shell-header { gap: var(--space-2); padding-inline: var(--space-3); }
+  .shell-nav { gap: var(--space-1); }
+  .shell-app { margin-inline-end: 0; }
+  .shell-user { gap: var(--space-2); }
+  .shell-app-menus a, .shell-app-menu { padding-inline: var(--space-2); }
+  .shell-wordmark { inline-size: 6.5rem; }
+}
 .shell-avatar { flex: none; display: grid; place-items: center; inline-size: 2.25rem; block-size: 2.25rem; border: 0; padding: 0; cursor: pointer;
   border-radius: var(--radius-pill); background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 700; font-size: var(--text-sm); }
 /* The profile menu (RAD-207): who, the theme choice, the person's pages, Sign out. */

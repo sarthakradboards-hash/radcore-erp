@@ -69,6 +69,8 @@ const invoice = piiRecord('invoices', header.extend({
   taxable: money(), cgst: money(), sgst: money(), igst: money(), cess: money(), roundOff: z.string(),
   // Its e-invoice, once entered (ADR-010 §12): null before; `cancelledAt` once its IRN is cancelled on the portal.
   eInvoice: z.object({ irn: z.string(), ackNumber: z.string(), ackDate: dateString(), qr: z.string(), cancelledAt: z.string().nullable() }).nullable(),
+  /** The receipts applied to it, for who may read payments; empty for anyone else (RAD-277). */
+  receipts: z.array(z.object({ id: idString(), number: z.string() })),
   lines: z.array(line),
 }), { seenWith: 'parties:contact' });
 
