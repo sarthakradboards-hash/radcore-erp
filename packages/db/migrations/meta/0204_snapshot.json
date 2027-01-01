@@ -1,5 +1,5 @@
 {
-  "id": "a03e387a-fb98-4f99-a516-8dc731ac9bf7",
+  "id": "1b85c2f4-01a2-46d7-9fe1-7df941246375",
   "prevId": "b89e9d6e-cb72-4448-b40d-ca7d4b4a160d",
   "version": "7",
   "dialect": "postgresql",
@@ -808,12 +808,6 @@
               "nulls": "last"
             },
             {
-              "expression": "posted_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
               "expression": "id",
               "isExpression": false,
               "asc": true,
@@ -1247,12 +1241,6 @@
               "nulls": "last"
             },
             {
-              "expression": "posted_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
               "expression": "id",
               "isExpression": false,
               "asc": true,
@@ -1275,12 +1263,6 @@
             },
             {
               "expression": "business_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "posted_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -8741,6 +8723,12 @@
           "type": "numeric(18, 2)",
           "primaryKey": false,
           "notNull": false
+        },
+        "item_name": {
+          "name": "item_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -8859,6 +8847,10 @@
         "ck_delivery_lines_gst": {
           "name": "ck_delivery_lines_gst",
           "value": "\"radcore\".\"delivery_lines\".\"gst\" >= 0 and \"radcore\".\"delivery_lines\".\"gst\" <> 'NaN'"
+        },
+        "ck_delivery_lines_item_name": {
+          "name": "ck_delivery_lines_item_name",
+          "value": "(\"radcore\".\"delivery_lines\".\"item_name\" is null) = (\"radcore\".\"delivery_lines\".\"value\" is null)"
         },
         "ck_delivery_lines_posted": {
           "name": "ck_delivery_lines_posted",
@@ -9621,6 +9613,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "item_name": {
+          "name": "item_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -9816,6 +9814,10 @@
         "ck_invoice_lines_delivery_gst": {
           "name": "ck_invoice_lines_delivery_gst",
           "value": "\"radcore\".\"invoice_lines\".\"delivery_gst\" >= 0 and \"radcore\".\"invoice_lines\".\"delivery_gst\" <> 'NaN'"
+        },
+        "ck_invoice_lines_item_name": {
+          "name": "ck_invoice_lines_item_name",
+          "value": "(\"radcore\".\"invoice_lines\".\"item_name\" is null) = (\"radcore\".\"invoice_lines\".\"gst_rate\" is null)"
         },
         "ck_invoice_lines_supply_kind": {
           "name": "ck_invoice_lines_supply_kind",
@@ -16130,6 +16132,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "item_name": {
+          "name": "item_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -16297,6 +16305,10 @@
         "ck_credit_note_lines_cost": {
           "name": "ck_credit_note_lines_cost",
           "value": "\"radcore\".\"credit_note_lines\".\"cost\" >= 0 and \"radcore\".\"credit_note_lines\".\"cost\" <> 'NaN'"
+        },
+        "ck_credit_note_lines_item_name": {
+          "name": "ck_credit_note_lines_item_name",
+          "value": "(\"radcore\".\"credit_note_lines\".\"item_name\" is null) = (\"radcore\".\"credit_note_lines\".\"gst_rate\" is null)"
         },
         "ck_credit_note_lines_source": {
           "name": "ck_credit_note_lines_source",
@@ -21967,6 +21979,12 @@
           "type": "numeric(18, 2)",
           "primaryKey": false,
           "notNull": false
+        },
+        "item_name": {
+          "name": "item_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -22048,6 +22066,10 @@
         "ck_job_work_challan_lines_value": {
           "name": "ck_job_work_challan_lines_value",
           "value": "\"radcore\".\"job_work_challan_lines\".\"value\" >= 0 and \"radcore\".\"job_work_challan_lines\".\"value\" <> 'NaN'"
+        },
+        "ck_job_work_challan_lines_item_name": {
+          "name": "ck_job_work_challan_lines_item_name",
+          "value": "(\"radcore\".\"job_work_challan_lines\".\"item_name\" is null) = (\"radcore\".\"job_work_challan_lines\".\"value\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -26090,6 +26112,12 @@
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "item_name": {
+          "name": "item_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -26237,6 +26265,10 @@
         "ck_supplier_return_lines_unbilled_value": {
           "name": "ck_supplier_return_lines_unbilled_value",
           "value": "\"radcore\".\"supplier_return_lines\".\"unbilled_value\" >= 0 and \"radcore\".\"supplier_return_lines\".\"unbilled_value\" <> 'NaN'"
+        },
+        "ck_supplier_return_lines_item_name": {
+          "name": "ck_supplier_return_lines_item_name",
+          "value": "(\"radcore\".\"supplier_return_lines\".\"item_name\" is null) = (\"radcore\".\"supplier_return_lines\".\"rate\" is null)"
         },
         "ck_supplier_return_lines_posted": {
           "name": "ck_supplier_return_lines_posted",
