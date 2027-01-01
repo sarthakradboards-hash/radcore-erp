@@ -125,6 +125,7 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     const maker = await placer('16699.99');
     expect(await code(order(abroad, {}))).toBe('currency_needed');
     expect(await code(order(at.supplierId, { currency: 'USD', fxRate: '83.5' }))).toBe('currency_not_taken');
+    expect(await code(order(abroad, { currency: 'EUR', fxRate: '90' }))).toBe('currency_not_taken');
     const { id } = await order(abroad, { currency: 'USD', fxRate: '83.5' });
     const o = await run((ctx) => getOrderById(ctx, { id }), maker);
     expect([o.currency, o.fxRate, o.lines[0]?.foreignRate, o.lines[0]?.rate, o.amounts.total]).toEqual(
@@ -162,6 +163,8 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect(await where()).toEqual(['Japan', 'JPY']);
     await run((ctx) => changeParty(ctx, { id: abroad, overseas: false, stateCode: '27' }));
     expect(await where()).toEqual([null, null]);
+    // A placed order is still changed after its supplier is no longer overseas.
+    expect(await code(again('83.5'))).toBe('ok');
   });
 
   // D-001: what is approved is the dollars as much as the rupees.
