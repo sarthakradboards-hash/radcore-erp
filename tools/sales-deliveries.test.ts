@@ -14,7 +14,7 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import {
   addDelivery, addDeliveryReturn, addInvoice, postInvoiceNow, listDeliveryReturnsPage, addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride, cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride,
   dropDelivery,
-  getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow,
+  getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow, salesDraftCounts,
 } from '@radcore/lib-sales';
 import { checkBooks } from '@radcore/lib-service';
 import { NEGATIVE_STOCK, addCategory, addItem, addPlace } from '@radcore/lib-stock';
@@ -162,6 +162,19 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const two = await run((ctx) => listToInvoicePage(ctx, { limit: 2, after: one.next ?? '', filter: { partyId: at.partyId } }));
     expect([one.items.length, two.items.length, two.next]).toEqual([2, 1, null]);
     expect([...one.items, ...two.items].map((d) => d.id).sort()).toEqual(ids.sort());
+  });
+
+  // The count stands beside the list (D-089): one taken back whole leaves both, and takes no place on a page.
+  it('counts what the to-invoice list holds, and fills a page past one with nothing left', async () => {
+    const mine = person(['sales:read']);
+    const at = await setup({ stock: '2', rate: '30', ordered: '2', maker: mine });
+    const first = await deliver(at, '1');
+    const second = await deliver(at, '1');
+    const counted = async () => (await run((ctx) => salesDraftCounts(ctx), mine)).toInvoice;
+    expect(await counted()).toBe(2);
+    await takeBack(at, first.id, '1');
+    const page = await run((ctx) => listToInvoicePage(ctx, { limit: 1, filter: {} }), mine);
+    expect([await counted(), page.items.map((d) => d.id), page.next]).toEqual([1, [second.id], null]);
   });
 
   // RC-111 (ADR-007 §4): a delivery is dated neither after today nor before its order.

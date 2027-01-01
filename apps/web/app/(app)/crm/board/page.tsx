@@ -148,7 +148,7 @@ export default function LeadBoardPage() {
         ]} />
       </div>
       {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
-      <div className="board">
+      <div className="board board-leads">
         {LEAD_STAGES.map((s) => <Column key={s} stage={s} whose={whose} meId={me.user.id} mayWrite={mayWrite} onMove={onMove}
           onDrag={(l) => { dragged.current = l; }} takeDragged={() => { const l = dragged.current; dragged.current = null; return l; }} />)}
       </div>

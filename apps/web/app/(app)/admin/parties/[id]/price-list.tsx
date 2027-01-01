@@ -11,6 +11,7 @@ import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx'
 import { ReasonDialog } from '../../../../../components/ui/dialog/reason-dialog.tsx';
 import { TextAreaField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
+import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { Picker } from '../../../../../components/ui/picker/picker.tsx';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery, useApiSearch } from '../../../../../lib/api/query.ts';
@@ -39,7 +40,9 @@ export function PartyPriceList({ partyId, partyName }: { partyId: string; partyN
   const found = useApiSearch(listPriceLists, query, { params: { filter: { status: 'active' } } });
   const close = () => { setChoosing(false); setPicked(null); setQuery(''); };
 
-  if (!mayRead || current.data === undefined) return null;
+  if (!mayRead) return null;
+  if (current.error !== null) return <FailedNote error={current.error} retry={current.refetch} />;
+  if (current.data === undefined) return <p>{t('loading')}</p>;
   const own = current.data.own;
   const text = listId === null ? t('admin.parties.priceList.none')
     : nameQuery.isError ? ''

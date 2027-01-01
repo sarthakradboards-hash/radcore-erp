@@ -26,11 +26,11 @@ import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { SALES_MESSAGES } from '../../shared.tsx';
 import { deliverySteps } from '../../status.ts';
+import { CreateInvoice } from '../../orders/create-invoice.tsx';
 import { CourierSection } from '../courier.tsx';
 import { DELIVERY_CANCEL_MESSAGES, DELIVERY_MESSAGES, DocumentLines, PlaceName } from '../shared.tsx';
 import { PrintButtons } from '../../print-buttons.tsx';
 import { ShipFact } from '../../ship-to.tsx';
-import { CreateInvoice } from '../../orders/create-invoice.tsx';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelDelivery.input.shape.reason });
@@ -79,7 +79,9 @@ export default function DeliveryPage() {
               </>
             ) : null}
             {order.data === undefined || delivery.status !== 'posted' ? null
-              : <CreateInvoice partyId={delivery.partyId} texts={order.data.texts} deliveryIds={[id]} />}
+              : <CreateInvoice partyId={delivery.partyId} texts={order.data.texts} deliveryIds={[id]}
+                  note={!delivery.invoiceSameDay ? undefined : delivery.businessDate === indiaDate(new Date()) ? t('sales.delivery.invoiceToday')
+                    : t('sales.delivery.invoiceDated', { date: formatDate(delivery.businessDate) })} />}
           </>
         )}
         more={[

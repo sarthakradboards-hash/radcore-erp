@@ -19,6 +19,8 @@ import type {
   updateDelivery,
 } from '../contract.ts';
 import { netDelivered, orderDelivered, picksOf, returnedOf } from './delivered.ts';
+import { stillToInvoice } from './document-counts.ts';
+import { INVOICE_LAG_DAYS } from './invoice-post.ts';
 import { bookingsDelivered, linesDone, lockLiveBookings } from './booking-holds.ts';
 import type { ApprovedThrough } from './checks.ts';
 import { approvedBy } from './order-checks.ts';
@@ -127,7 +129,7 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
   // An order's maker owns its delivery, which this person has just read.
   if (ship !== undefined) ctx.see('sales:read', { owner: ship.owner });
   const shipTo = ship?.stateCode == null ? null : { name: ship.name, address: ship.address, stateCode: ship.stateCode };
-  return { ...d, shipTo, status: d.status as Status, courier: (await couriersOf(ctx, [id])).get(id) ?? null, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
+  return { ...d, shipTo, invoiceSameDay: ctx.settings.get(INVOICE_LAG_DAYS) === 0, status: d.status as Status, courier: (await couriersOf(ctx, [id])).get(id) ?? null, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
     waitingApproval: d.status === 'draft' && (await awaitingApproval(ctx, deliveryOverride, [id])).has(id),
     lines: await numberedBatches(ctx, (await labelled(ctx, lines)).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks),
       qtyToInvoice: left.get(l.id) ?? '0' }))) };
@@ -273,14 +275,13 @@ async function postDeliveryFor(ctx: Ctx, id: string, through?: ApprovedThrough):
 }
 
 /** GET /sales/deliveries/to-invoice (sales:read): posted deliveries with something still to invoice, oldest first
- * (ADR-007 §4), each with what's left at selling value with GST: its lines less what came back and what's invoiced.
- * shortcut: a page skips a delivery with nothing left, so it may hold fewer than its limit; a filter on what's left
- * joins the query if pages grow sparse. */
+ * (ADR-007 §4), each with what's left at selling value with GST: its lines less what came back and what's invoiced. */
 export async function listToInvoicePage(ctx: Ctx, input: In<typeof listToInvoice>): Promise<Out<typeof listToInvoice>> {
   const key = cursorOf(TO_INVOICE_KEY, input.after);
   const rows = await salesTx(ctx).select({ id: deliveries.id, number: deliveries.number, partyId: deliveries.partyId,
     businessDate: deliveries.businessDate }).from(deliveries).where(and(
     eq(deliveries.status, 'posted'),
+    stillToInvoice(ctx),
     input.filter.partyId === undefined ? undefined : eq(deliveries.partyId, input.filter.partyId),
     await listFilterOf(ctx, { number: deliveries.number, partyId: deliveries.partyId, date: deliveries.businessDate }, input.filter),
     listScope(ctx, 'sales:read', deliveries.owner),
@@ -304,8 +305,7 @@ export async function listToInvoicePage(ctx: Ctx, input: In<typeof listToInvoice
   const qtyLeft = await leftToInvoice(ctx, lines, true, back);
   const open = (await labelled(ctx, lines)).filter((l) => dec(qtyLeft.get(l.id) ?? '0').gt(0));
   return {
-    items: page.filter((r) => (left.get(r.id) ?? dec('0')).gt(0))
-      .map((r) => ({ ...r, number: r.number ?? '', partyName: names.get(r.partyId) ?? '', toInvoice: roundMoney(left.get(r.id) ?? dec('0')),
+    items: page.map((r) => ({ ...r, number: r.number ?? '', partyName: names.get(r.partyId) ?? '', toInvoice: roundMoney(left.get(r.id) ?? dec('0')),
         lines: open.filter((l) => l.deliveryId === r.id).map((l) => ({ id: l.id, lineNo: l.lineNo, orderLineNo: l.orderLineNo, itemId: l.itemId, sku: l.sku, name: l.name,
           qtyToInvoice: qtyLeft.get(l.id) ?? '0' })) })),
     next,

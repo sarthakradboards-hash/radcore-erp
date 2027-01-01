@@ -17,6 +17,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { compareHarness, WRITE, type DayFiles as Files } from './compare-harness.ts';
 import { postedDelivery } from './delivered-fixture.ts';
 import { freshDatabase } from './test-database.ts';
+import { checker } from './second-person.ts';
 
 const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 const DATE = '2026-11-15';
@@ -122,7 +123,7 @@ describe.skipIf(!adminUrl)('the parallel month’s daily compare', { timeout: 12
       const { id: receiptId } = await addReceipt(ctx, { orderId, businessDate: DATE, locationId: stores.stores, rejectsLocationId: stores.rejects,
         supplierRef: null, notes: null, lines: [{ orderLineId: poLineId, received: q('3') }] });
       const receiptLineId = (await getReceiptById(ctx, { id: receiptId })).lines[0]?.id ?? '';
-      await postReceipt(ctx, { id: receiptId, lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: q('2'), rejected: q('1') }],
+      await postReceipt(checker(ctx), { id: receiptId, lines: [{ lineId: receiptLineId, batches: [{ batchNo: null, accepted: q('2'), rejected: q('1') }],
         serials: [], rejectReason: 'Dented panel' }] });
       return { poLineId, receiptLineId };
     });
