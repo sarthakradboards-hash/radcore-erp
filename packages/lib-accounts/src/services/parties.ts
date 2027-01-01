@@ -78,13 +78,16 @@ export async function listPartiesPage(ctx: Ctx, input: In<typeof findParties>): 
   const byPhone = phone === undefined ? undefined : normalisePhone(phone) ?? null;
   // A phone that isn't one matches no party.
   if (byPhone === null) return { items: [], next: null };
+  // A merged record's number finds the customer kept too (D-073): the counter offers them instead of a new one.
+  const keptByPhone = byPhone === undefined ? undefined : or(eq(parties.phone, byPhone), inArray(parties.id, accountsTx(ctx)
+    .select({ id: parties.mergedInto }).from(parties).where(and(eq(parties.phone, byPhone), isNotNull(parties.mergedInto)))));
   const words = searchWords([parties.name], search);
   const matches = and(
     words === undefined ? undefined : or(words, eq(parties.gstin, (search ?? '').trim().toUpperCase())),
     kind === undefined ? undefined : eq(parties[kind], true),
     // A system party (the Counter customer) isn't one to pick: quotes and orders refuse it, the quick bill names it
     // itself (auditor-2 on #311 and #304).
-    byPhone === undefined ? undefined : eq(parties.phone, byPhone), seen,
+    keptByPhone, seen,
     sellsTo === undefined ? undefined : and(or(...SELLS_TO_KINDS.map((k) => eq(parties[k], true))), isNull(parties.systemKey)),
     buysFrom === undefined ? undefined : and(or(...BUYS_FROM_KINDS.map((k) => eq(parties[k], true))), isNull(parties.systemKey)),
     active === undefined ? undefined : eq(parties.active, active),
