@@ -54,7 +54,7 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
     try {
       await c.query('begin');
       await c.query("select set_config('app.principal', 'system:test', true)");
-      await c.query("insert into radcore.roles (key, name, description, checkingfactor_required) values ($1, $1, 'Test', false)", [key]);
+      await c.query("insert into radcore.roles (key, name, description, second_factor_required) values ($1, $1, 'Test', false)", [key]);
       await c.query("insert into radcore.purchase_order_limits (role, max_total) values ($1, '100000000')", [key]);
       await c.query('commit');
     } finally {
