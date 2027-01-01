@@ -35,5 +35,6 @@ export const agents = {
   'books.agents.earned.col.date': 'Date',
   'books.agents.earned.col.note': 'Credit note',
   'books.agents.earned.col.value': 'Scooters’ value before GST',
-  'books.agents.earned.col.amount': 'Commission',
+  'books.agents.earned.col.amount': 'Earned',
+  'books.agents.earned.due': 'Earned when the invoice posts. It’s due to the agent only once the customer has paid, so this is not a list to pay from.',
 } as const;

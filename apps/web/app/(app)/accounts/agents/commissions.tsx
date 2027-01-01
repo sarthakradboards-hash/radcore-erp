@@ -17,6 +17,7 @@ export function Commissions() {
   return (
     <section aria-labelledby={`${id}h`}>
       <h2 id={`${id}h`}>{t('books.agents.earned.title')}</h2>
+      <p>{t('books.agents.earned.due')}</p>
       <div className="kit-field">
         <label htmlFor={id}>{t('books.agents.earned.month')}</label>
         <input id={id} type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
