@@ -32,7 +32,7 @@ export const AUDIT_TABLES: Readonly<Record<string, string>> = {
   // Jobs
   jobs: 'Job', job_parts: 'Job part', job_checks: 'Job check', job_diagnoses: 'Job diagnosis', job_events: 'Job history entry',
   job_photos: 'Job photo', job_signatures: 'Job signature', estimates: 'Estimate', estimate_lines: 'Estimate line',
-  warranty_claims: 'Warranty claim', warranty_claim_lines: 'Warranty claim line', job_work_challans: 'Job work challan',
+  warranty_claims: 'Warranty claim', unit_riders: 'Vehicle rider', warranty_claim_lines: 'Warranty claim line', job_work_challans: 'Job work challan',
   job_work_receipts: 'Job work receipt',
   // People
   users: 'User', employees: 'Employee', applicants: 'Applicant', attendance_days: 'Attendance day', leave_requests: 'Leave request',
