@@ -170,7 +170,7 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
   it('takes F9’s scooter back at the value it went out at, approved by someone else, and settles the invoice', async () => {
     const approver = await approverWith(['credit_notes:approve']);
     // Not the Owner, who may decide their own (D-041).
-    const maker = await approverWith([...KEYS, 'credit_notes:approve']);
+    const maker = await approverWith(KEYS);
     const at = await setup({ stock: '2', stockRate: '61250', rate: '80000', sold: '1' });
     await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [{ itemId: at.itemId,
       locationId: at.placeId, qty: q('2'), rate: unitPriceString().parse('62375'), batches: [{ batchNo: 'B2', qty: q('2') }] }] }));
