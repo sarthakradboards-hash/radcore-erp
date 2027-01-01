@@ -213,6 +213,8 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
     const one = (serialNo: string) => code(inspect(at, id, { batches: [{ batchNo: null, accepted: q('1'), rejected: q('0') }], rejectReason: null,
       serials: [{ serialNo, chassisNo: null, batchNo: null, rejected: false }] }));
     expect([await one(sold), await one(held)]).toEqual(['serial_sold', 'serial_in_stock']);
+    // Written without its hyphen, sold or in stock, it is taken for the same number and refused (D-065).
+    expect([await one(sold.replace('-', '')), await one(held.replace('-', ''))]).toEqual(['serial_written_differently', 'serial_written_differently']);
   });
 
   // F21 and RC-028: one line in the supplier's two lots, and another supplier's own L1, kept apart as two batches; goods

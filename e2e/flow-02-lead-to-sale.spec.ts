@@ -287,10 +287,10 @@ test.describe('stores', () => {
 test.describe('sales, the checklist', () => {
   test.use({ storageState: stateFor('sales') });
 
-  test('sees the courier on the delivery, with no way to add or change it', async ({ page }) => {
+  test('sees the courier on the delivery, and may change it, as sales delivers too (RAD-278)', async ({ page }) => {
     await page.goto(run.deliveryPath);
     await expect(courier(page)).toContainText(TRACKING);
-    await expect(page.getByRole('button', { name: /courier details/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Change courier details' })).toBeVisible();
   });
 
   test('the booking is delivered and its checklist is filled in with a photo and a signed note', async ({ page, pageProblems }) => {

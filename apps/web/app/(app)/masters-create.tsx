@@ -36,6 +36,9 @@ const isPhone = (text: string) => /^\+?[\d\s()-]+$/.test(text) && text.replaceAl
 /** A number searches by phone only for someone who sees phones (parties:contact), matched exactly (RAD-103). */
 const searchFilter = (text: string, mayPhone: boolean) => (mayPhone && isPhone(text) ? { phone: text } : { search: text });
 
+/** A number too long to be a name, a whole phone or one mistyped: no letter and six digits or more. */
+const isNumber = (text: string) => !/\p{L}/u.test(text) && text.replaceAll(/\D/g, '').length >= 6;
+
 function actionsFor(query: string, mayCreate: boolean, open: (o: Open) => void, quick?: (name: string) => void) {
   return [
     ...(mayCreate ? [
@@ -121,13 +124,13 @@ function partyMasters(kind: PartyKind): Masters {
     return {
       // No second create while one is still saving: it would add the party twice.
       // A number is never made a name in one press: "Create and edit…" puts it in the Phone box.
-      actions: actionsFor(query, may, setOpen, isPhone(query.trim()) ? undefined : quick).filter((a) => a.key !== 'create' || !add.isPending),
+      actions: actionsFor(query, may, setOpen, isNumber(query) ? undefined : quick).filter((a) => a.key !== 'create' || !add.isPending),
       dialog: open === null ? null : open.kind === 'more' ? (
         <MoreParties kind={kind} initial={open.name} title={t('kit.picker.more.title', { what: label })} choose={choose} close={close} />
       ) : (
         <FormDialog onOpenChange={close} title={t('admin.parties.add')} schema={newPartySchema}
           {...(open.why === undefined ? {} : { description: open.why })}
-          defaultValues={{ ...blankParty, ...(isPhone(open.name.trim()) ? { name: '', phone: open.name.trim() } : { name: open.name }), kinds: [kind] }} messages={PARTY_MESSAGES} cancel={t('admin.cancel')}
+          defaultValues={{ ...blankParty, ...(isNumber(open.name) ? { name: '', phone: open.name.trim() } : { name: open.name }), kinds: [kind] }} messages={PARTY_MESSAGES} cancel={t('admin.cancel')}
           action={t('admin.parties.save')} onSubmit={async (v) => { const { id } = await add.submit(v); close(); added(id, v.name); }}>
           <PartyFields phoneTaken={{ filter: partyFilter(kind), onUse: (p) => { close(); choose(p); } }} />
         </FormDialog>

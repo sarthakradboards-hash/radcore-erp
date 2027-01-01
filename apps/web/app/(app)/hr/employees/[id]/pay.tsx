@@ -1,7 +1,7 @@
 'use client';
 // An employee's pay (RAD-213, ADR-014 §3, D-20): salaries and bank accounts by date, newest first. Every figure and
-// account comes masked without pay:read; with it, an account shows its last 4 digits until "Show". Admin or owner
-// (pay:write) proposes a change from a date; a second person approves it in Pay approvals.
+// account comes masked without pay:read; with it, an account shows its last 4 digits until "Show". HR, admin or owner
+// (pay:write) proposes a change from a date; admin or owner, never the sender, approves it in Pay approvals.
 import { formatDate, formatMoney, isMasked, type Masked } from '@radcore/lib-common';
 import { getPay, proposeBank, proposeSalary, showAccount } from '@radcore/lib-payroll/contract';
 import { useState } from 'react';
