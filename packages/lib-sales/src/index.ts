@@ -31,6 +31,7 @@ export {
 export { deliveryOverride } from './services/delivery-checks.ts';
 export { addInvoice, changeInvoice, getInvoiceById, listInvoicesPage } from './services/invoices.ts';
 export { salesDashboard } from './services/sales-dashboard.ts';
+export { salesBy, salesExports } from './services/sales-report.ts';
 export { amendInvoiceNow } from './services/invoice-amendments.ts';
 export { cancelInvoiceNow } from './services/invoice-cancel.ts';
 export { cancelEInvoiceNow, recordEInvoiceNow } from './services/e-invoice.ts';

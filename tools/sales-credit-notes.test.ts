@@ -8,13 +8,13 @@ import {
   addParty, allocatePayment, applyCredit, cashLimitSpec, JOURNAL_SERIES, journalEntryById, journalPage, openFinancialYear, paidOf, PAYMENT_SERIES,
   recordPayment, reverseCreditApplication, setCreditTerms,
 } from '@radcore/lib-accounts';
-import { moneyString, percentString, quantityString, sightOf, unitPriceString } from '@radcore/lib-common';
+import { dec, moneyString, percentString, quantityString, sightOf, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, principalId, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, cancelCreditNoteNow, listCreditNotesPage, listInvoicesPage, cancelInvoiceNow, confirmOrderNow, CREDIT_NOTE_SERIES,
-  creditNoteApprovalSpec, dropCreditNote, getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, postDeliveryNow, postInvoiceNow, salesDashboard,
+  creditNoteApprovalSpec, dropCreditNote, getCreditNoteById, getDeliveryById, getInvoiceById, getOrderById, postDeliveryNow, postInvoiceNow, salesBy, salesDashboard,
 } from '@radcore/lib-sales';
 import { getSalesDashboard } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
@@ -265,6 +265,26 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
     expect(out).toEqual({
       inTime: ['Sales 1000.00 0.00', 'Output CGST 25.00 0.00', 'Output SGST 25.00 0.00', 'Debtors 0.00 1050.00'],
       late: [true, ['Sales 1000.00 0.00', 'GST Borne on Late Credit Notes 50.00 0.00', 'Debtors 0.00 1050.00']] });
+  });
+
+  // D-094: the sales report is net of credit notes, its cost the lines' own; by payment it's what came in, less refunds.
+  it('reports sales by product and store net of a credit note, and money received by account', async () => {
+    const at = await setup({ stock: '10', stockRate: '800', rate: '1000', sold: '3' });
+    const out = await inBooks(async (ctx) => {
+      const cash = (await rows<{ id: string }>(ctx, sql`select id from radcore.accounts where system_key = 'cash'`))[0]?.id ?? '';
+      const cut = async (by: 'product' | 'store' | 'channel' | 'payment', key: string) =>
+        (await salesBy(ctx, { by, from: DATE, to: DATE })).rows.find((r) => r.key === key);
+      const before = (await cut('payment', cash))?.amount ?? '0';
+      const inv = await invoice(ctx, at);
+      await goodsBack(ctx, at, inv, '1');
+      await recordPayment(ctx, { kind: 'receipt', partyId: at.partyId, businessDate: DATE, amount: m('500'), accountId: cash });
+      return { product: await cut('product', at.itemId), store: await cut('store', at.placeId), channel: await cut('channel', 'in_store'),
+        received: dec((await cut('payment', cash))?.amount ?? '0').minus(dec(before)).toString() };
+    });
+    expect(out.product).toMatchObject({ name: 'Scooter', qty: '2', amount: '2000.00', cost: '1600.00', profit: '400.00' });
+    expect(out.store).toMatchObject({ qty: null, amount: '2000.00', cost: '1600.00', profit: '400.00' });
+    expect(out.channel?.name).toBe('In store');
+    expect(out.received).toBe('500');
   });
 
   // F26, RC-126: one pad of three back at the counter, its share of what they went out at; the note's lines come to

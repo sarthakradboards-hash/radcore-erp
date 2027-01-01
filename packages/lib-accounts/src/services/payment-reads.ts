@@ -4,7 +4,7 @@
 import { accounts, accountsTx, after, onDates, parties, paymentAllocations, payments } from '@radcore/db/accounts';
 import { dec, roundMoney, sum, type In, type Out } from '@radcore/lib-common';
 import { awaitingApproval, cursorOf, DATED_PAGE_KEY, found, isoMoment, pageRows, type Ctx } from '@radcore/lib-platform';
-import { and, asc, count, desc, eq, inArray, sum as sumOf } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, lte, or, sql, sum as sumOf } from 'drizzle-orm';
 import type { getPaymentContract, getReceiptTotals, listPaymentsContract } from '../contract.ts';
 import { paymentUsed } from './allocations.ts';
 import { listFilterOf } from './list-filter.ts';
@@ -94,4 +94,15 @@ export async function receiptTotals(ctx: Ctx, { dates }: In<typeof getReceiptTot
     return { month, count: own.reduce((n, r) => n + r.n, 0), total: roundMoney(sum(own.map((r) => r.total ?? '0'))) };
   });
   return { months, count: months.reduce((n, m) => n + m.count, 0), total: roundMoney(sum(months.map((m) => m.total))) };
+}
+
+/** What customers paid from `from` to `to`, by the money account it went into, less TDS: posted receipts less the refunds
+ * of receipts and of credit notes (the sales report by payment, D-094). */
+export async function moneyReceivedByAccount(ctx: Ctx, from: string, to: string): Promise<{ accountId: string; amount: string }[]> {
+  const rows = await accountsTx(ctx).select({ accountId: payments.accountId, amount: sql<string>`sum(case when ${payments.kind} = 'receipt'
+      then ${payments.amount} - ${payments.tds} else -${payments.amount} end)` }).from(payments)
+    .where(and(eq(payments.status, 'posted'), gte(payments.businessDate, from), lte(payments.businessDate, to), or(eq(payments.kind, 'receipt'),
+      and(eq(payments.kind, 'refund'), or(isNotNull(payments.refundOfId), eq(payments.creditTable, 'credit_notes'))))))
+    .groupBy(payments.accountId);
+  return rows;
 }

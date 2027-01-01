@@ -638,6 +638,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       'GET /reports/day-book': { filter: { from: DATE, to: DATE }, limit: 50 },
       'GET /reports/profit-by-bill': { filter: { from: DATE, to: DATE }, limit: 50 },
       'GET /reports/profit-by-customer': { filter: { from: DATE, to: DATE }, limit: 50 },
+      'GET /reports/sales-by': { by: 'product', from: DATE, to: DATE },
       'GET /reports/cash-book': { filter: { accountId: ids['GET /bank/accounts/:id/reconciliation']?.[0] ?? '', from: DATE, to: DATE }, limit: 50 },
       // Today's ageing: a past day is refused (ageing_in_past).
       'GET /reports/ageing': { filter: { side: 'receivable' }, limit: 50 },
