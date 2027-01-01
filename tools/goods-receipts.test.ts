@@ -21,6 +21,7 @@ import purchasingRoutes from '../apps/api/src/routes/purchasing.ts';
 import { linesReceived, receivedOf } from '../packages/lib-purchasing/src/services/received.ts';
 import { turnsHeldBy } from './books-turn.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
+import { checker } from './second-person.ts';
 
 const url = process.env['TEST_DATABASE_URL'];
 const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
@@ -102,7 +103,7 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
   type QcIn = Parameters<typeof postReceipt>[1]['lines'][number];
   const inspect = async (at: At, id: string, qc: Omit<QcIn, 'lineId'>) => {
     const lineId = (await run((ctx) => getReceiptById(ctx, { id }), at.staff)).lines[0]?.id ?? '';
-    return run((ctx) => postReceipt(ctx, { id, lines: [{ lineId, ...qc }] }), at.staff);
+    return run((ctx) => postReceipt(checker(ctx), { id, lines: [{ lineId, ...qc }] }), at.staff);
   };
   const onHand = async (itemId: string, locationId: string) => (await pool.query<{ qty: string; value: string }>(`select
     coalesce(sum(case direction when 'in' then qty when 'out' then -qty else 0 end), 0)::numeric(18, 0)::text as qty,
@@ -149,7 +150,7 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
       serials: [], rejectReason: rejected === '0' ? null : 'Dented' });
     const post = (id: string, qc: ReturnType<typeof split>, rejectsLocationId?: string) => run(async (ctx) => {
       const lineId = (await getReceiptById(ctx, { id })).lines[0]?.id ?? '';
-      return postReceipt(ctx, { id, lines: [{ lineId, ...qc }], ...(rejectsLocationId === undefined ? {} : { rejectsLocationId }) });
+      return postReceipt(checker(ctx), { id, lines: [{ lineId, ...qc }], ...(rejectsLocationId === undefined ? {} : { rejectsLocationId }) });
     }, at.staff);
     const read = (id: string) => run((ctx) => getReceiptById(ctx, { id }), at.staff);
 
@@ -177,6 +178,20 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
     await post(bad, split('2', '1'), at.rejects);
     expect(await read(bad)).toMatchObject({ status: 'posted', rejectsLocationId: at.rejects });
     expect(await onHand(at.itemId, at.rejects)).toEqual({ qty: '1', value: '100.00' });
+  });
+
+  it('refuses the check by whoever recorded or last changed the arrival (same_person)', async () => {
+    const at = await setup({ rate: '200', ordered: '2' });
+    const { id } = await arrive(at, '2');
+    const lineId = (await run((ctx) => getReceiptById(ctx, { id }), at.staff)).lines[0]?.id ?? '';
+    const post = (as: Principal) => code(run((ctx) => postReceipt(ctx, { id, lines: [{ lineId,
+      batches: [{ batchNo: null, accepted: q('2'), rejected: q('0') }], rejectReason: null, serials: [] }] }), as));
+    const other = (): Principal => ({ ...(at.staff as Extract<Principal, { kind: 'user' }>), userId: randomUUID() });
+    const changer = other();
+    expect(await post(at.staff)).toBe('same_person');
+    await run((ctx) => changeReceipt(ctx, { id, businessDate: DATE, locationId: at.stores, supplierRef: null, notes: null,
+      lines: [{ orderLineId: at.po.lineId, received: q('2') }] }), changer);
+    expect([await post(changer), await post(at.staff), await post(other())]).toEqual(['same_person', 'same_person', 'ok']);
   });
 
   it('keeps a draft’s rejects place when a change leaves it out', async () => {
@@ -365,7 +380,7 @@ describe.skipIf(!url || !superUrl)('goods receipts and QC', { timeout: 30_000 },
       await holder.query('begin');
       await holder.query('select 1 from radcore.stock_positions where item_id = $1 and location_id = $2 for update', [at.itemId, at.stores]);
       const pid = (await holder.query<{ pid: number }>('select pg_backend_pid() pid')).rows[0]?.pid;
-      const posting = code(run((ctx) => postReceipt(ctx, { id, lines: [{ lineId, batches: [{ batchNo: null, accepted: q('2'), rejected: q('0') }],
+      const posting = code(run((ctx) => postReceipt(checker(ctx), { id, lines: [{ lineId, batches: [{ batchNo: null, accepted: q('2'), rejected: q('0') }],
         rejectReason: null, serials: [] }] }), at.staff));
       await vi.waitFor(async () => expect((await su.query<{ n: number }>(
         'select count(*)::int n from pg_stat_activity where $1 = any(pg_blocking_pids(pid))', [pid])).rows[0]?.n).toBe(1), { timeout: 10_000 });

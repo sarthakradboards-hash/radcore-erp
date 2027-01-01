@@ -178,6 +178,11 @@ test.describe('stores, receiving', () => {
     await expectAccessible(page);
   });
 
+});
+
+test.describe('admin, checking what stores received (a second person, D-029)', () => {
+  test.use({ storageState: stateFor('admin') });
+
   test('QC splits the first line, 8 accepted and 2 rejected with a reason, takes the second whole, and posts the receipt: nothing is in stock before that', async ({ page, request }) => {
     const onHand = async (itemId: string, locationId: string) =>
       (await api<{ position: string }>(request, `/stock/on-hand?input=${enc({ itemId, locationId, limit: 5 })}`)).position;
