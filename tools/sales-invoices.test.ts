@@ -3,7 +3,7 @@
 // rolled back, under the committed company profile (tools/test-database.ts) and never rewrites it. The
 // database's own guards on a posted invoice (RA004) and its header-against-lines check at commit (RA006) are proved
 // as the superuser at the end.
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import {
   addParty, allocatePayment, changeParty, journalEntryById, journalPage, openFinancialYear, paidOf, recordPayment, reverseAllocation, setCompanyProfile, setCreditTerms,
@@ -93,7 +93,8 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
       })();
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
       // An HSN of its own, rated from the test's day, so no other file's rate is the one in force for it (RC-115).
-      const hsn = `8716${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
+      // Eight digits under 78, which no other file uses: wide enough that two set-ups don't draw the same and share a rate.
+      const hsn = `78${String(randomInt(1_000_000)).padStart(6, '0')}`;
       await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse(o.gst ?? '5'), source: 'Notification 1/2017-CT(R)', note: null,
         reason: 'Test' });
       const { id: itemId } = await addItem(ctx, { sku: `I-${tag()}`, name: 'Scooter', categoryId, hsn, unit: 'NOS', barcode: null,
