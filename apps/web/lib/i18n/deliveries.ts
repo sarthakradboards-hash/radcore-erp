@@ -132,6 +132,9 @@ export const deliveries = {
 
   'sales.delivery.err.date_before_source': 'A delivery can’t be dated before its order.',
   'sales.return.form.reason': 'Why the goods came back',
+  'sales.return.form.out': '{qty} still out',
+  'sales.return.form.out.none': 'Nothing is still out: it was invoiced or already returned. Invoiced goods come back by a credit note.',
+  'sales.return.err.nothing': 'Give a quantity for at least one line',
   'sales.return.condition': 'Condition of {serial}',
   'sales.return.condition.choose': 'Choose the condition',
   'sales.return.condition.required': 'Say what condition each returned unit is in.',

@@ -130,6 +130,7 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
   // An order's maker owns its delivery, which this person has just read.
   if (ship !== undefined) ctx.see('sales:read', { owner: ship.owner });
   const shipTo = ship?.stateCode == null ? null : { name: ship.name, address: ship.address, stateCode: ship.stateCode };
+  const service = await unstockedItems(ctx, lines.map((l) => l.itemId));
   return { ...d, shipTo, invoiceSameDay: ctx.settings.get(INVOICE_LAG_DAYS) === 0, status: d.status as Status, courier: (await couriersOf(ctx, [id])).get(id) ?? null, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
     waitingApproval: d.status === 'draft' && await awaitingAsIs(ctx, deliveryOverride, id),
     swaps: await swapsShown(ctx, lines.map((l) => l.id)),
@@ -138,7 +139,7 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
       throw e;
     }),
     lines: await numberedBatches(ctx, (await labelled(ctx, await swapped(ctx, lines))).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks),
-      qtyToInvoice: left.get(l.id) ?? '0' }))) };
+      qtyToInvoice: left.get(l.id) ?? '0', stocked: !service.has(l.itemId) }))) };
 }
 
 /** How much of each posted delivery line is still to invoice (auditor-3 on #285), worked out on read: what went, less

@@ -4,8 +4,9 @@
 // ones it left with) and, for a serialised item, the serials. What may come back (the quantity not yet invoiced or returned,
 // the batches, the serials) is the server's to say: the screen offers what the delivery's own line says it left with, and the
 // form is checked with the contract's own schema.
+import { dec } from '@radcore/lib-common';
 import { listDeliveries, getDelivery } from '@radcore/lib-sales/contract';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { ActButton, Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
@@ -16,7 +17,8 @@ import { asWritten } from '../../admin/decimal.ts';
 import { RETURN_MESSAGES, ReturnPlaceField, usePlaces } from '../deliveries/shared.tsx';
 import { Conditions } from './conditions.tsx';
 import { saidOf } from './condition-values.ts';
-import { batchKey, returnLines, returnSchema, type ReturnInput, type ReturnLineInput, type ReturnValues } from './return-values.ts';
+import './return-form.css';
+import { batchKey, returnIssues, returnLines, returnSchema, type ReturnInput, type ReturnLineInput, type ReturnValues } from './return-values.ts';
 
 const usePostedDeliveries = (query: string) => useApiSearch(listDeliveries, query, { params: { filter: { status: 'posted' } } });
 type DeliveryRow = ReturnType<typeof usePostedDeliveries>['items'][number];
@@ -81,9 +83,18 @@ function Serials({ index, serials }: { index: number; serials: readonly string[]
 function Picks({ index, deliveryId, deliveryLineId }: { index: number; deliveryId: string; deliveryLineId: string }) {
   const delivery = useApiQuery(getDelivery, { id: deliveryId }, { enabled: deliveryId !== '' }).data;
   const source = delivery?.lines.find((l) => l.id === deliveryLineId);
+  const { control, setValue } = useFormContext<ReturnInput>();
+  const qty = useWatch({ control, name: `lines.${index}.qty` });
+  // One batch takes whatever the line says.
+  const only = source?.batches.length === 1 ? batchKey(source.batches[0]!.batchId) : null;
+  useEffect(() => {
+    if (only !== null) setValue(`lines.${index}.pick.${only}`, qty);
+  }, [only, qty, index, setValue]);
   if (source === undefined) return <p>{t('loading')}</p>;
+  const out = source.qtyToInvoice;
   return (
     <>
+      <p>{dec(out).gt(0) ? t('sales.return.form.out', { qty: asWritten(out) }) : t('sales.return.form.out.none')}</p>
       <fieldset>
         <legend>{t('sales.return.form.batches')}</legend>
         <p className="kit-field-hint">{t('sales.return.form.batches.hint')}</p>
@@ -109,19 +120,29 @@ function AgainstDelivery({ id }: { id: string }) {
 
 // One useFieldArray for the lines, shared with the delivery chooser: a second one on the same name wouldn't see the first's.
 function Lines() {
-  const { control } = useFormContext<ReturnInput>();
+  const { control, setFocus } = useFormContext<ReturnInput>();
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
   const deliveryId = useWatch({ control, name: 'deliveryId' });
+  // Where the keyboard goes once the lines have changed: a line's quantity, or "Add its lines" when none is left.
+  const next = useRef<number | null>(null);
+  const adder = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const at = next.current;
+    if (at === null) return;
+    next.current = null;
+    if (fields.length > 0) setFocus(`lines.${Math.min(at, fields.length - 1)}.qty`);
+    else adder.current?.querySelector<HTMLElement>('input, button')?.focus();
+  }, [fields, setFocus]);
   return (
     <>
-      <AddDelivery append={append} hasLines={fields.length > 0} />
+      <div ref={adder}><AddDelivery append={(lines) => { next.current = 0; append(lines); }} hasLines={fields.length > 0} /></div>
       {deliveryId === '' || fields.length === 0 ? null : <AgainstDelivery id={deliveryId} />}
       {fields.map((f, i) => (
-        <fieldset key={f.id}>
+        <fieldset key={f.id} className="return-line">
           <legend>{t('sales.line', { n: String(i + 1) })}: {f.label}</legend>
           <TextField name={`lines.${i}.qty`} label={t('sales.return.form.line.qty')} inputMode="decimal" autoComplete="off" />
           <Picks index={i} deliveryId={deliveryId} deliveryLineId={f.deliveryLineId} />
-          <button type="button" className="kit-button" onClick={() => remove(i)}>{t('sales.return.form.remove', { n: String(i + 1) })}</button>
+          <button type="button" className="kit-button" onClick={() => { next.current = i; remove(i); }}>{t('sales.return.form.remove', { n: String(i + 1) })}</button>
         </fieldset>
       ))}
       {fields.length === 0 ? <p>{t('sales.return.form.lines.none')}</p> : null}
@@ -136,7 +157,7 @@ export function ReturnForm({ labelledBy, initial, submit, onSubmit }: {
   const places = usePlaces(initial.locationId);
   if (!places.settled) return <p>{t('loading')}</p>;
   return (
-    <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={RETURN_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
+    <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={RETURN_MESSAGES} mapIssues={returnIssues} defaultValues={initial} onSubmit={onSubmit}>
       <ReturnPlaceField current={initial.locationId} label={t('sales.return.form.place')} placeholder={t('sales.return.form.place.none')} />
       <TextField name="businessDate" label={t('sales.date')} type="date" />
       <TextAreaField name="reason" label={t('sales.return.form.reason')} />
