@@ -154,7 +154,7 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
   // The document money was saved for but not (yet) applied to: its due is unchanged, so offering again would record it twice.
   // shortcut: forgotten on reload; the warnings below still name what is waiting or unapplied.
   const [held, setHeld] = useState('');
-  const receipt = target?.side === 'receipt';
+  const receipt = (target ?? party)?.side === 'receipt';
   // A retry that fails is over: a later refresh that works in the background must not move the page to the heading.
   const retry = async () => {
     retried.current = true;
@@ -345,7 +345,7 @@ export function useSupplierPayment(page: z.output<typeof getToPay.output> | unde
     page === undefined ? null : { side: 'payment', partyId: page.party.id });
 }
 
-/** The same from a customer's statement: a box for each open bill, the one due first filled in. */
+/** The same from a customer's statement: a box for each open bill, the oldest filled in. */
 export function useCustomerPayment(partyId: string, page: Read) {
   const { permissions } = useMe();
   const client = useQueryClient();
