@@ -32,13 +32,17 @@ export async function ensureLogins(adminUrl: string, passwords: Partial<Record<L
   const client = new pg.Client({ connectionString: adminUrl });
   await client.connect();
   try {
-    // Two test runs on one server would otherwise race to create the same login.
+    // Two `db:logins` on one database would otherwise race to create a login. An advisory lock holds only within its database.
     await client.query("select pg_advisory_lock(hashtextextended('radcore.logins', 0))");
     for (const login of LOGINS) {
       // The names are the constants above, so they can be written into the statement; identifiers can't be bound.
       await client.query(`do $$ begin
         if not exists (select from pg_roles where rolname = '${login}') then create role ${login} login; end if; end $$`);
       const password = passwords[login];
+      // A login's row is the whole server's, and many fresh test databases run this at once: two writes of one row fail
+      // with "tuple concurrently updated", so write it only when there is something to change.
+      const { rows: [role] } = await client.query<{ ready: boolean }>('select rolcanlogin as ready from pg_roles where rolname = $1', [login]);
+      if (password === undefined && role?.ready === true) continue;
       await client.query(`alter role ${login} with login`
         + (password === undefined ? '' : ` password ${client.escapeLiteral(scramVerifier(password))}`));
     }
