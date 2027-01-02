@@ -14,7 +14,7 @@ import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime'
 import {
   addDelivery, addDeliveryReturn, addInvoice, addOrder, addQuote, askInvoiceOverride, askOrderOverride, changeOrder, confirmOrderNow, dropInvoice, getDeliveryById,
   invoiceOverride,
-  getOrderById, getQuoteById, orderOverride, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, sendQuoteNow,
+  getOrderById, getQuoteById, orderOverride, postDeliveryNow, postDeliveryReturnNow, postInvoiceNow, sendQuoteNow, saveAgentRate,
 } from '@radcore/lib-sales';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import { sql } from 'drizzle-orm';
@@ -207,6 +207,27 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
     const o = await run((ctx) => getOrderById(ctx, { id }));
     expect([refused?.code, refused?.issues.map((i) => i.code), o.lines[0]?.qty, o.amounts.total])
       .toEqual(['change_over_checks', ['over_limit'], '1.000', '84000.00']);
+  });
+
+  // RAD-278: the agent changes no price or credit, so an order confirmed on an override takes one; more goods still don't.
+  it('saves the agent on an order confirmed on an override, and still refuses more goods', async () => {
+    const at = await setup({ limit: '1000' });
+    const approver = await approverWith(['sales:override']);
+    const { id } = await run((ctx) => addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: lines(at) }));
+    const asked = await run((ctx) => askOrderOverride(ctx, { id }));
+    await run((ctx) => decideApproval(ctx, orderOverride, asked.id, { decision: 'approve', versionHash: asked.versionHash }), approver);
+    await run((ctx) => confirmOrderNow(ctx, { id }));
+    const agentId = await run(async (ctx) => {
+      const { id: partyId } = await addParty(ctx, { name: `Agent ${tag()}`, kinds: ['supplier'], gstin: null, pan: null, composition: false,
+        stateCode: '27', phone: null, email: null, addressLine1: '12 MG Road', addressLine2: null, city: 'Pune', pincode: '411001' });
+      await saveAgentRate(ctx, { partyId, basis: 'percent', figure: moneyString().parse('5'), active: true, version: null });
+      return partyId;
+    });
+    const change = (qty: string) => run((ctx) => changeOrder(ctx, { id, partyId: at.partyId, businessDate: DATE, notes: null, agentId, lines: lines(at, qty) }));
+    await change('1');
+    const more = await failure(change('2'));
+    const o = await run((ctx) => getOrderById(ctx, { id }));
+    expect([o.agent?.id, more, o.lines[0]?.qty, o.amounts?.total]).toEqual([agentId, 'change_over_checks', '1.000', '84000.00']);
   });
 
   // auditor-3 on #278: an order says where its override stands, so a screen needn't guess.
