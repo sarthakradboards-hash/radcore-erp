@@ -17,7 +17,7 @@ type Key = Parameters<typeof t>[0];
 /** Kinds with one reason for waiting, whatever the record says. */
 const FIXED = ['purchaseOrder', 'purchaseBill', 'expenseCash', 'cashLimit', 'supplierPayment'];
 /** What a number that isn't the record's own belongs to. */
-const REFS = ['overrideDelivery', 'creditNote', 'purchaseBill', 'expenseCash'];
+const REFS = ['overrideOrder', 'overrideDelivery', 'creditNote', 'purchaseBill', 'expenseCash'];
 
 function reason(key: string, w: Why, date: string | null): string {
   switch (key) {
@@ -41,7 +41,9 @@ export function about(kind: string, row: Row) {
   const a = row.about;
   // A cash entry is named by what it is (receipt, payment or refund), which is then not said again as its reason.
   const cash = kind === 'cashLimit' || kind === 'supplierPayment' ? a?.why[0] : undefined;
-  const doc = cash === undefined ? t(`approvals.doc.${kind}` as Key) : reason(kind, cash, null);
+  // An order's row has a ref only when it is a workshop bill: its job.
+  const doc = kind === 'overrideOrder' && a !== null && a.ref !== null ? t('approvals.doc.workshopBill')
+    : cash === undefined ? t(`approvals.doc.${kind}` as Key) : reason(kind, cash, null);
   if (a === null) return { doc, cash, line: '', title: doc };
   const ref = a.ref === null ? null : REFS.includes(kind) ? t(`approvals.ref.${kind}` as Key, { ref: a.ref }) : a.ref;
   const date = a.date === null ? null : kind === 'filingUndo' || kind === 'payrollMonth' ? monthText(a.date) : formatDate(a.date);

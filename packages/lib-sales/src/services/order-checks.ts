@@ -85,6 +85,10 @@ export const orderOverride = overrideApproval({
   shown: (ctx, v) => ctx.can('prices:read') ? v : { ...v, figures: figuresOf(v.figures as Order, (v.figures as { lines: Line[] }).lines
     .map((l) => ({ ...l, listRate: null, listTaxInclusive: null }))) },
   read: readOrder,
+  // A workshop bill's row names its job (W12), from the note the job's bill writes on its order ("Job S011").
+  refs: async (ctx, ids) => new Map((await salesTx(ctx).select({ id: salesOrders.id, notes: salesOrders.notes, owner: salesOrders.createdBy }).from(salesOrders)
+    .where(and(inArray(salesOrders.id, [...ids]), eq(salesOrders.source, 'job'))))
+    .filter((o) => ctx.can('sales:read', { owner: o.owner })).map((o) => [o.id, o.notes?.replace(/^Job /, '') ?? null])),
   // It records what was approved; confirming the order is its maker's next step. A held quick bill's figure is with its
   // planned payments taken, as readOrder judges it (the architect on RAD-135).
 });

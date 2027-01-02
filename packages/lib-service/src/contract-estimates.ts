@@ -26,14 +26,18 @@ export const getEstimate = sessionContract('GET', '/jobs/:id/estimate', 'estimat
     warranty: z.boolean(),
     version: z.number().int().nullable(),
     status: z.enum(['draft', 'sent', 'approved', 'declined']).nullable(),
-    /** `noListRate`: a part proposed from diagnosis that no price list holds, so its rate is to be typed. */
+    /** `noListRate`: no price list holds the item, so billing the job will need an approval (false under warranty). */
     lines: z.array(line.extend({ sku: z.string(), name: z.string(), amount: moneyString(), noListRate: z.boolean() })),
     /** Before GST. */
     total: moneyString(),
     /** GST and the total with it, as the invoice would have them today; null with no lines or where an HSN has no rate. */
     gst: z.object({ tax: moneyString(), roundOff: moneyString({ signed: true }), total: moneyString() }).nullable(),
+    /** Why there is no GST: an HSN on the lines has no rate today, which billing would be refused for. */
+    gstNote: z.string().nullable(),
     /** What the hand-back bill will ask, GST and all, once the job is repaired and ready with its estimate approved; null before that, and where an HSN has no GST rate today. */
     amountDue: moneyString().nullable(),
+    /** After a declined change: what the approved estimate still bills, GST and all; null otherwise. */
+    approvedStill: moneyString().nullable(),
     /** The service items a service line may name. */
     charges: z.array(z.object({ itemId: idString(), name: z.string() })),
     answer: z.object({ at: momentString(), how: z.enum(['phone', 'in_person', 'link']), reason: z.string().nullable() }).nullable(),
@@ -50,7 +54,7 @@ export const putEstimate = sessionContract('PUT', '/jobs/:id/estimate', 'estimat
 /** POST /jobs/:id/estimate/send (estimates:write): the draft frozen with a hash of what the customer is shown, the job `quote` → `approval`. */
 export const sendEstimate = sessionContract('POST', '/jobs/:id/estimate/send', 'estimates:write', {
   input: z.object({ id: idString() }), output: z.object({}),
-  errors: ['wrong_status', 'empty_estimate'],
+  errors: ['wrong_status', 'empty_estimate', 'fitted_part_changed'],
 });
 
 /** POST /jobs/:id/estimate/revise (estimates:write): before an answer, the sent version is set aside and a draft of the next version made from it; `approval` → `quote`. */

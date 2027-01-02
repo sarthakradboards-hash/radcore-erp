@@ -112,7 +112,8 @@ function Facts({ i }: { i: Invoice }) {
           <dd><Address parts={[buyer.addressLine1, buyer.addressLine2, buyer.city, buyer.pincode]} /></dd>
         </>
       )}
-      {shipTo === null ? null : (
+      {/* Handed over at the shop, nothing is shipped: our own name as the ship-to says nothing (W13). */}
+      {shipTo === null || shipTo.name === i.issuer?.legalName ? null : (
         <><dt>{t('sales.invoice.shipTo')}</dt><dd>{shipTo.name}, {shipTo.address === '' ? null : <><Pii value={shipTo.address} />, </>}{stateName(shipTo.stateCode) ?? shipTo.stateCode}</dd></>
       )}
     </dl>

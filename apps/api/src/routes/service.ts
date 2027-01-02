@@ -6,7 +6,7 @@ import {
   blockedOnParts, cancelPartOrder, fitPart, jobSupply, orderPart, receivePart, resumeRepair,
   homeNumbers, searchAll, registerUnitRider, serviceUnit, commissionBill, commissionBills,
   answerEstimateNow, counterForms, approveByLink, declineByLink, startPhotoByLink, startSignatureByLink, confirmPhotosByLink, receiptsByLink, discardForm, jobByLink, receiveForm, shareJobLink, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate,
-  addProductType, jobDashboard, jobRevenue, jobRegister, backToRepair, billAgainNow, cancel, completeBillOn, dropBillOn, handBack, holdBillOn, repairDone, reopen, returnUnrepaired, cantFix, changeProductType, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
+  addProductType, jobDashboard, jobRevenue, jobRegister, backToEstimate, backToRepair, billAgainNow, cancel, completeBillOn, dropBillOn, handBack, holdBillOn, repairDone, reopen, returnUnrepaired, cantFix, changeProductType, diagnose, jobPartsPicker, jobWork, setJobChecks, setJobParts, setJobType, dropTechnician, jobAlarm, jobById, jobSeen, reassign, setTechnician, technicianSetup, jobCustomer, jobDevice, jobModels, jobPhotoLink, jobQueue, jobSignatureLink, serviceSetup, servicePartsOf, setChecklist,
   setServiceModel, setServicePart, takeIn,
   serviceExports,
 } from '@radcore/lib-service';
@@ -16,7 +16,7 @@ import {
   cancelJobPartOrder, fitJobPart, getJobSupply, listBlockedOnParts, orderJobPart, receiveJobPart, resumeJobRepair,
   getHomeNumbers, search, getServiceUnit, registerRider, draftCommissionBill, listCommissionBills,
   answerEstimate, approveJobLink, declineJobLink, startJobPhoto, startJobSignature, confirmJobPhotos, viewJobReceipts, discardCounterForm, listCounterForms, receiveCounterForm, shareJob, viewJobLink, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate,
-  ackJobAlarm, getJobDashboard, getJobRevenue, listJobRegister, cancelJob, createProductType, billJobAgain, completeJobBill, dropBill, handBackRepaired, holdBill, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
+  ackJobAlarm, getJobDashboard, getJobRevenue, listJobRegister, cancelJob, createProductType, billJobAgain, completeJobBill, dropBill, handBackRepaired, holdBill, handBackUnrepaired, markRepairDone, reopenJob, changeEstimate, sendBackToRepair, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis, getJobAlarm, getTechnicians, putTechnician, reassignJob, removeTechnician, findJobCustomer, findJobDevice, getJob, getJobQueue, getServiceSetup, listJobModels, listServiceParts, putChecklist,
   putServiceModel, putServicePart, takeInJob, updateProductType,
 } from '@radcore/lib-service/contract';
 
@@ -79,6 +79,7 @@ export default [
   defineRoute(markCantFix, cantFix),
   defineRoute(markRepairDone, repairDone),
   defineRoute(sendBackToRepair, backToRepair),
+  defineRoute(changeEstimate, backToEstimate),
   defineRoute(handBackUnrepaired, returnUnrepaired),
   defineRoute(handBackRepaired, handBack),
   defineRoute(billJobAgain, billAgainNow),
