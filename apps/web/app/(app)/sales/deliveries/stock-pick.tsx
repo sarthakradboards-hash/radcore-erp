@@ -11,7 +11,7 @@ import { useController, useFormContext, useWatch } from 'react-hook-form';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asWritten } from '../../admin/decimal.ts';
+import { asQuantity } from '../../admin/decimal.ts';
 import { useBoxError } from '../../../../components/ui/form/form.tsx';
 import { startTicked, countByBatch, fillPick, pickAfter, takeFrom, unlistedKeys } from './delivery-values.ts';
 import { StockElsewhere } from './stock-elsewhere.tsx';
@@ -180,11 +180,11 @@ export function StockPick({ index, itemId, forDocument, fill = false, onSplit }:
   return (
     <>
       {none ? <StockElsewhere itemId={itemId} locationId={locationId} place={stock.data.locationName} />
-        : <p>{t('sales.delivery.form.onHand', { n: asWritten(position) })}</p>}
-      {short === null ? null : <p role="status" className="auth-notice">{t('sales.delivery.form.short', { n: asWritten(short.toString()) })}</p>}
+        : <p>{t('sales.delivery.form.onHand', { n: asQuantity(position) })}</p>}
+      {short === null ? null : <p role="status" className="auth-notice">{t('sales.delivery.form.short', { n: asQuantity(short.toString()) })}</p>}
       {/* Held for another order, or not fit to sell: on hand, but not in the list below (D-064). */}
       {units === null || units.next !== null || q.trim() !== '' || dec(position).lte(units.items.length) ? null
-        : <p className="kit-field-hint">{t('sales.delivery.form.serials.unpickable', { n: asWritten(dec(position).minus(units.items.length).toString()) })}</p>}
+        : <p className="kit-field-hint">{t('sales.delivery.form.serials.unpickable', { n: asQuantity(dec(position).minus(units.items.length).toString()) })}</p>}
       {/* A serialised item's batch numbers follow the units ticked, so they aren't asked for (D-063). */}
       {(units !== null && unlisted.length === 0) || (batches.length === 0 && !needsUnknown && unlisted.length === 0) ? null : <fieldset>
         <legend>{t('sales.delivery.form.batches')}</legend>
@@ -195,7 +195,7 @@ export function StockPick({ index, itemId, forDocument, fill = false, onSplit }:
               : t('sales.delivery.form.batch.supplier', { no: b.batchNo, supplier: b.supplierName });
           return (
             <TextField key={batchKey(b.batchId)} name={`lines.${index}.pick.${batchKey(b.batchId)}`} inputMode="decimal" autoComplete="off"
-              label={t('sales.delivery.form.batch', { batch: name, n: asWritten(b.qty) })} />
+              label={t('sales.delivery.form.batch', { batch: name, n: asQuantity(b.qty) })} />
           );
         })}
         {needsUnknown ? (<TextField name={`lines.${index}.pick.unknown`} inputMode="decimal" autoComplete="off"

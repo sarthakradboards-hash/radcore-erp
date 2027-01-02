@@ -18,7 +18,7 @@ import { keepInView } from '../../../../components/ui/form/keep-in-view.ts';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asPrice, asWritten } from '../../admin/decimal.ts';
+import { asPrice, asQuantity, asWritten } from '../../admin/decimal.ts';
 import { usePlaces } from '../deliveries/shared.tsx';
 import { batchKey, StockPick } from '../deliveries/stock-pick.tsx';
 import { customerMasters, useCustomerSearch } from '../../masters-create.tsx';
@@ -120,8 +120,8 @@ function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figu
         <p className="bill-amount"><span>{t('sales.quick.line.gst', { rate: asWritten(priced.gstRate) })}</span><strong>{formatMoney(priced.lineTotal)}</strong></p>
       )}
       {price?.taxInclusive === true ? <p className="kit-field-hint">{t('sales.quick.line.rate.inclusive')}</p> : null}
-      {here === null ? null : <p className="kit-field-hint">{t('sales.delivery.form.onHand', { n: asWritten(here) })}</p>}
-      {short?.gt(0) === true ? <p role="status" className="auth-notice">{t('sales.delivery.form.short', { n: asWritten(short.toString()) })}</p> : null}
+      {here === null ? null : <p className="kit-field-hint">{t('sales.delivery.form.onHand', { n: asQuantity(here) })}</p>}
+      {short?.gt(0) === true ? <p role="status" className="auth-notice">{t('sales.delivery.form.short', { n: asQuantity(short.toString()) })}</p> : null}
       {only ? null : <div className="bill-pick"><StockPick index={index} itemId={itemId} onSplit={onSplit} /></div>}
     </fieldset>
   );

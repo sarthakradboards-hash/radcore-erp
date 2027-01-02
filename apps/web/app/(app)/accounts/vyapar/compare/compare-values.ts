@@ -1,7 +1,7 @@
 // The daily compare's words (RAD-170 on RAD-167's #766; ADR-009 §14): the six files, each figure and each refusal.
 import { compareDayContract, DOCUMENT_ISSUES, FIGURES, giveReasonsContract, RECONCILIATION_FILES, signWeekContract,
   type DAY_STATUSES } from '@radcore/lib-accounts/contract';
-import { addDays, asWritten, formatMoment, formatMoney, formatNumber, indiaDate, type Masked } from '@radcore/lib-common';
+import { addDays, asQuantity, formatMoment, formatMoney, formatNumber, indiaDate, type Masked } from '@radcore/lib-common';
 import { z } from 'zod';
 import { t } from '../../../../../lib/i18n/index.ts';
 
@@ -68,4 +68,4 @@ const money = (v: string) => (/\.\d\d[1-9]/.test(v) ? `${v.startsWith('-') ? '-'
 
 /** Quantities and counts as written; everything else is money. */
 export const amountText = (f: Figure, v: string | Masked) =>
-  typeof v !== 'string' ? v : f === 'sales.count' || f === 'sales.cancelled' || f === 'stock.qty' ? asWritten(v) : money(v);
+  typeof v !== 'string' ? v : f === 'sales.count' || f === 'sales.cancelled' || f === 'stock.qty' ? asQuantity(v) : money(v);
