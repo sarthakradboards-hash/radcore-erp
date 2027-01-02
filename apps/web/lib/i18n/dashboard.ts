@@ -19,6 +19,8 @@ export const dashboard = {
   'dash.cashBank': 'Cash and bank',
   'dash.gstDue': 'GST to pay in cash, {month}',
   'dash.gstCarried': '{amount} credit carried forward',
+  'dash.gstNoneFiled': 'No earlier GSTR-3B is marked filed, so no credit is brought into this month.',
+  'dash.gstOpen': 'Open filed returns',
   'dash.month': 'Month',
   'dash.incomeExpenses': 'Income and expenses by month',
   'dash.income': 'Income',
