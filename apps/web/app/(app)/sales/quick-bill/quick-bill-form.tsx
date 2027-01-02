@@ -122,7 +122,7 @@ function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figu
       {price?.taxInclusive === true ? <p className="kit-field-hint">{t('sales.quick.line.rate.inclusive')}</p> : null}
       {here === null ? null : <p className="kit-field-hint">{t('sales.delivery.form.onHand', { n: asWritten(here) })}</p>}
       {short?.gt(0) === true ? <p role="status" className="auth-notice">{t('sales.delivery.form.short', { n: asWritten(short.toString()) })}</p> : null}
-      {only ? null : <div className="bill-pick"><StockPick index={index} itemId={itemId} onSplit={onSplit} /></div>}
+      {only ? null : <div className="bill-pick"><StockPick index={index} itemId={itemId} fill onSplit={onSplit} /></div>}
     </fieldset>
   );
 }

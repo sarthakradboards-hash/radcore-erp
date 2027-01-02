@@ -18,7 +18,7 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
-import { CancelDocDialog, docSteps, STOCK_MESSAGES, Value } from '../../shared.tsx';
+import { CancelDocDialog, docSteps, STOCK_MESSAGES, Value, WrittenOff } from '../../shared.tsx';
 
 type Dialogs = 'send' | 'delete' | 'cancel' | null;
 
@@ -70,7 +70,9 @@ export default function StockCountPage() {
           ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('stock.cancelDoc')}</button> : null}
       </div>
       <ConfirmDialog open={dialog === 'send'} onOpenChange={shut} messages={STOCK_MESSAGES} title={t('stock.send.title')}
-        body={t('stock.send.body')} action={t('stock.send')} done={t('stock.sent')} onConfirm={async () => { await send.submit({ id }); }} />
+        body={t('stock.send.body')} action={t('stock.send')} done={t('stock.sent')} onConfirm={async () => { await send.submit({ id }); }}>
+        <WrittenOff lines={c.lines} />
+      </ConfirmDialog>
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={STOCK_MESSAGES} title={t('stock.delete.title')}
         body={t('stock.delete.body')} action={t('stock.delete')} keep done={t('stock.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/stock/counts'); }} />

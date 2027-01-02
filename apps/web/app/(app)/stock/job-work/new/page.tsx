@@ -61,7 +61,7 @@ function LineFields({ index, onSplit }: { index: number; onSplit: () => void }) 
       <PickedField name={`lines.${index}.itemId`} label={t('stock.line.item')} hint={t('stock.line.item.hint')} initial={item}
         useSearch={useItems} optionLabel={(i) => i.name} optionDetail={(i) => i.sku} />
       <TextField name={`lines.${index}.qty`} label={t('stock.transfer.qty')} inputMode="decimal" autoComplete="off" />
-      {itemId === '' ? null : from === '' ? <p>{t('stock.jobWork.pickFrom')}</p> : <StockPick index={index} itemId={itemId} onSplit={onSplit} />}
+      {itemId === '' ? null : from === '' ? <p>{t('stock.jobWork.pickFrom')}</p> : <StockPick index={index} itemId={itemId} fill onSplit={onSplit} />}
     </>
   );
 }
