@@ -1,6 +1,7 @@
 // The quoted price is honoured (RAD-278, D-075): a line from the order's quote is judged against the lower of the list
 // rate on the order's date and on the quote's day, if the order was made while the quote was valid. The quote's day is its
-// date, or the day it was entered if later, so a back-dated quote reaches no old price.
+// date, or the day its lines were entered if later (a rewrite replaces them), so neither a back-dated quote nor an old
+// draft rewritten reaches an old price.
 import { salesQuoteLines, salesQuotes, salesTx } from '@radcore/db/sales';
 import { dec, indiaDate } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
@@ -37,15 +38,16 @@ function covered(quoted: readonly Line[], lines: readonly Line[]): boolean[] {
 export async function quotedRates(ctx: Ctx, from: FromQuote, o: { partyId: string; on: string; listId: string | null }, lines: readonly Line[],
   listed: ListRate[]): Promise<ListRate[]> {
   const tx = salesTx(ctx);
-  const [quote] = await tx.select({ partyId: salesQuotes.partyId, date: salesQuotes.businessDate, entered: salesQuotes.createdAt,
+  const [quote] = await tx.select({ partyId: salesQuotes.partyId, date: salesQuotes.businessDate,
     validUntil: salesQuotes.validUntil, owner: salesQuotes.createdBy }).from(salesQuotes).where(eq(salesQuotes.id, from.id));
   // Whoever accepted it could read it, so a change of its order by them still honours it.
   if (quote === undefined || !ctx.can('sales:read', { owner: quote.owner }) || quote.partyId !== o.partyId || (quote.validUntil !== null && from.madeOn > quote.validUntil)) return listed;
-  const is = covered(await tx.select({ itemId: salesQuoteLines.itemId, qty: salesQuoteLines.qty, rate: salesQuoteLines.rate,
-    discountPercent: salesQuoteLines.discountPercent }).from(salesQuoteLines).where(eq(salesQuoteLines.quoteId, from.id))
-    .orderBy(asc(salesQuoteLines.lineNo)), lines);
-  const entered = indiaDate(quote.entered);
-  const then = await listRatesOf(ctx, o.listId, entered > quote.date ? entered : quote.date, lines.map((l) => l.itemId));
+  const its = await tx.select({ itemId: salesQuoteLines.itemId, qty: salesQuoteLines.qty, rate: salesQuoteLines.rate,
+    discountPercent: salesQuoteLines.discountPercent, entered: salesQuoteLines.createdAt }).from(salesQuoteLines)
+    .where(eq(salesQuoteLines.quoteId, from.id)).orderBy(asc(salesQuoteLines.lineNo));
+  const is = covered(its, lines);
+  const entered = its.map((l) => indiaDate(l.entered)).reduce((a, b) => (b > a ? b : a), quote.date);
+  const then = await listRatesOf(ctx, o.listId, entered, lines.map((l) => l.itemId));
   // GST is taken out only to compare a rate that includes it with one that doesn't.
   const mixed = then.some((t, i) => t.listRate !== null && listed[i]?.listRate != null && t.listTaxInclusive !== listed[i]?.listTaxInclusive);
   const gst = mixed ? (await amountsOf(ctx, o.partyId, o.on, lines)).lines.map((l) => l.gstRate) : [];

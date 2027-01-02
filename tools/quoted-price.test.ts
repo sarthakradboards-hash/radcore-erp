@@ -2,7 +2,7 @@
 // quote's day, so a later price rise asks for no approval. A quote's day is its date, or the day it was entered if later.
 import { percentString, unitPriceString } from '@radcore/lib-common';
 import { AppError } from '@radcore/lib-platform';
-import { acceptQuoteNow, addQuote, changeOrder, confirmOrderNow, sendQuoteNow } from '@radcore/lib-sales';
+import { acceptQuoteNow, addQuote, changeOrder, changeQuote, confirmOrderNow, sendQuoteNow } from '@radcore/lib-sales';
 import { describe, expect, it } from 'vitest';
 import { url, superUrl, DATE, HIGH, q, approvalWorld } from './approval-world.ts';
 
@@ -29,12 +29,14 @@ describe.skipIf(!url || !superUrl)('a quoted price is honoured', () => {
     [partyId])).rows[0]?.id;
   /** A new version of the party's list, in force from RAISED, as price-list-fixture.ts writes one. */
   const listNow = async (at: At, rate: string) => {
+    // Read first: the superuser pool has one connection.
+    const list = await listOf(at.partyId);
     const c = await su.connect();
     try {
       await c.query('begin');
       await c.query("select set_config('app.principal', 'system:test', true)");
       const { rows: [v] } = await c.query<{ id: string }>('insert into radcore.price_list_versions (price_list_id, tax_inclusive) values ($1, false) returning id',
-        [await listOf(at.partyId)]);
+        [list]);
       await c.query('insert into radcore.price_list_rates (version_id, item_id, rate) values ($1, $2, $3)', [v?.id, at.itemId, rate]);
       await c.query("update radcore.price_list_versions set status = 'approved', in_force_from = $2 where id = $1", [v?.id, RAISED]);
       await c.query('commit');
@@ -44,12 +46,15 @@ describe.skipIf(!url || !superUrl)('a quoted price is honoured', () => {
   };
   const line = (at: At, qty = '2', rate = '50') => ({ itemId: at.itemId, qty: q(qty), rate: unitPriceString().parse(rate),
     discountPercent: percentString({ max: '100' }).parse('0') });
+  /** The quote and its lines entered on DATE. */
+  const backdate = (id: string) => rewrite([['update radcore.sales_quotes set created_at = $2 where id = $1', [id, `${DATE}T12:00:00+05:30`]],
+    ['update radcore.sales_quote_lines set created_at = $2 where quote_id = $1', [id, `${DATE}T12:00:00+05:30`]]]);
   /** A quote dated and entered on DATE (`entered: false`: entered today), accepted into an order dated ORDERED. */
   const quoted = async (at: At, o: { validUntil?: string | null; rate?: string; entered?: boolean } = {}) => {
     const { id } = await run((ctx) => addQuote(ctx, { partyId: at.partyId, businessDate: DATE, validUntil: o.validUntil ?? null, notes: null,
       lines: [line(at, '2', o.rate)] }), at.maker);
+    if (o.entered !== false) await backdate(id);
     await run((ctx) => sendQuoteNow(ctx, { id }), at.maker);
-    if (o.entered !== false) await rewrite([['update radcore.sales_quotes set created_at = $2 where id = $1', [id, `${DATE}T12:00:00+05:30`]]]);
     return id;
   };
   const accept = async (at: At, quoteId: string) => (await run((ctx) => acceptQuoteNow(ctx, { id: quoteId, businessDate: ORDERED }), at.maker)).orderId;
@@ -76,6 +81,17 @@ describe.skipIf(!url || !superUrl)('a quoted price is honoured', () => {
     const b = await setup(HIGH);
     // Dated DATE but entered today, so its day's list price is the raised one.
     expect(await confirm(b, await ordered(b, { entered: false }))).toBe('over_discount');
+  });
+
+  it('gains nothing from an old draft rewritten after the price rise', async () => {
+    const a = await setup(HIGH);
+    const head = { partyId: a.partyId, businessDate: DATE, validUntil: null, notes: null };
+    const { id } = await run((ctx) => addQuote(ctx, { ...head, lines: [line(a)] }), a.maker);
+    await backdate(id);
+    await listNow(a, '60');
+    await run((ctx) => changeQuote(ctx, { id, ...head, lines: [line(a)] }), a.maker);
+    await run((ctx) => sendQuoteNow(ctx, { id }), a.maker);
+    expect(await confirm(a, await accept(a, id))).toBe('over_discount');
   });
 
   it('asks for a lower price, a larger quantity or a second line, and not for a smaller quantity', async () => {
