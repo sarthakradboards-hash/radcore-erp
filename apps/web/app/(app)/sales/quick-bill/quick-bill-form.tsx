@@ -173,11 +173,12 @@ function SoldLine({ index, figures }: { index: number; figures: Figures | null }
   const line = useWatch({ control, name: `lines.${index}` });
   const name = useApiQuery(getItem, { id: line.itemId }).data?.name ?? t('loading');
   const priced = figures?.lines[index];
+  const qty = line.qty.trim();
   const discount = line.discountPercent.trim();
   const off = moneyString().safeParse(discount).success && dec(discount).gt(0) ? asWritten(discount) : null;
   return (
     <li className="bill-amount">
-      <span>{name} · {line.qty.trim()} × {formatMoney(line.rate.trim())}{off === null ? '' : ` · ${t('sales.quick.sold.discount', { discount: off })}`}</span>
+      <span>{name} · {quantityString().safeParse(qty).success ? asQuantity(qty) : qty} × {formatMoney(line.rate.trim())}{off === null ? '' : ` · ${t('sales.quick.sold.discount', { discount: off })}`}</span>
       <strong>{priced?.itemId === line.itemId ? formatMoney(priced.lineTotal) : ''}</strong>
     </li>
   );

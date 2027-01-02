@@ -101,6 +101,9 @@ type Props<T, K extends string> = {
   withTicked?: (inView: readonly T[], clear: () => void) => ReactNode;
 };
 
+/** What the filter box compares: lower case, and no commas inside a figure, so 1000 finds 1,000 and 1,000 finds 1000. */
+export const searchText = (s: string) => s.toLowerCase().replace(/(\d),(?=\d)/g, '$1');
+
 export function DataTable<T extends RowData, K extends string = string>(
   { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, inAll, main = false, filtersOn = false, instead, view, withTicked }: Props<T, K>,
 ) {
@@ -124,9 +127,9 @@ export function DataTable<T extends RowData, K extends string = string>(
   // search and dates stay on the screens whose lists have them. shortcut: rows loaded so far only, as "Show more" loads the rest.
   useEffect(() => {
     // Only while the box is shown: a status tab with few rows drops the box, and a stale filter must not hide them.
-    const words = filtering ? filter.toLowerCase().split(/\s+/).filter(Boolean) : [];
+    const words = filtering ? searchText(filter).split(/\s+/).filter(Boolean) : [];
     const rows = [...body.current?.querySelectorAll<HTMLTableRowElement>('tr[data-row]') ?? []];
-    const misses = rows.filter((row) => !words.every((w) => (row.textContent ?? '').toLowerCase().includes(w)));
+    const misses = rows.filter((row) => !words.every((w) => searchText(row.textContent ?? '').includes(w)));
     for (const row of rows) row.hidden = misses.includes(row) || folded.has(row.dataset['group'] ?? '');
     setHidden(new Set(misses.map((row) => row.dataset['key']!)));
   }, [filtering, filter, list.items, groupId, folded]);
