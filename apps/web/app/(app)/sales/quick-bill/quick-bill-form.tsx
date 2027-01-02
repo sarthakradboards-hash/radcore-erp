@@ -20,7 +20,7 @@ import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asQuantity, asWritten } from '../../admin/decimal.ts';
 import { usePlaces } from '../deliveries/shared.tsx';
-import { batchKey, StockPick } from '../deliveries/stock-pick.tsx';
+import { batchKey, StockPick, usePlaceReset } from '../deliveries/stock-pick.tsx';
 import { customerMasters, useCustomerSearch } from '../../masters-create.tsx';
 import { PickedField } from '../picked-field.tsx';
 import {
@@ -98,9 +98,10 @@ function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figu
   const stock = useApiQuery(getOnHand, { itemId, locationId, limit: 200 }, { enabled: locationId !== '' });
   const only = stock.data !== undefined && stock.data.units === null && stock.data.batches.length <= 1;
   const batch = batchKey(stock.data?.batches[0]?.batchId ?? null);
+  usePlaceReset(index, locationId);
   useEffect(() => {
     if (only) setValue(`lines.${index}.pick`, quantityString().safeParse(qty.trim()).success ? { [batch]: qty.trim() } : {});
-  }, [only, batch, qty, index, setValue]);
+  }, [only, batch, qty, locationId, index, setValue]);
   // With no picker to say it, this line says what is here and by how much it is over (D-061); posting is what refuses.
   const here = only && stock.data.stocked ? stock.data.position : null;
   const short = here !== null && stock.data?.mayGoNegative === false && quantityString().safeParse(qty.trim()).success ? dec(qty.trim()).minus(here) : null;
@@ -122,7 +123,7 @@ function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figu
       {price?.taxInclusive === true ? <p className="kit-field-hint">{t('sales.quick.line.rate.inclusive')}</p> : null}
       {here === null ? null : <p className="kit-field-hint">{t('sales.delivery.form.onHand', { n: asQuantity(here) })}</p>}
       {short?.gt(0) === true ? <p role="status" className="auth-notice">{t('sales.delivery.form.short', { n: asQuantity(short.toString()) })}</p> : null}
-      {only ? null : <div className="bill-pick"><StockPick index={index} itemId={itemId} onSplit={onSplit} /></div>}
+      {only ? null : <div className="bill-pick"><StockPick index={index} itemId={itemId} fill onSplit={onSplit} /></div>}
     </fieldset>
   );
 }

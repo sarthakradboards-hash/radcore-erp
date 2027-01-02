@@ -12,6 +12,8 @@ import { Pii } from '../../../components/ui/masked.tsx';
 import { useApiList, useApiSearch } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
 import { PickedField } from '../sales/picked-field.tsx';
+import { asQuantity } from '../admin/decimal.ts';
+import { writtenOff } from './written-off.ts';
 
 const CODES = ['month_filed', 'unknown_location', 'location_inactive', 'unknown_item', 'quantity_too_precise', 'qty_not_positive', 'date_in_future',
   'counted_in_future', 'unknown_batch', 'serial_twice', 'not_serialised', 'serial_elsewhere', 'serial_unknown', 'chassis_required',
@@ -83,3 +85,19 @@ export function unitsFromText(text: string): { serialNo: string; chassisNo: stri
 }
 /** One serial per line, blank lines left out. */
 export const serialsFromText = (text: string): string[] => text.split('\n').map((l) => l.trim()).filter((l) => l !== '');
+
+/** What a count writes off for want of a number (D-030): every batch the books hold and the count has at 0, whether it was
+ * typed so or not listed (the server adds those). Said before it is sent and on its review. */
+export function WrittenOff({ lines }: { lines: readonly { name: string; batchNo: string | null; found: string; book: string }[] }) {
+  const gone = writtenOff(lines);
+  if (gone.length === 0) return null;
+  return (
+    <div className="admin-notice">
+      <p>{t('stock.count.writtenOff')}</p>
+      <ul>
+        {gone.map((l, n) => <li key={n}>{l.batchNo === null ? t('stock.count.writtenOff.noBatch', { item: l.name, n: asQuantity(l.book) })
+          : t('stock.count.writtenOff.line', { item: l.name, batch: l.batchNo, n: asQuantity(l.book) })}</li>)}
+      </ul>
+    </div>
+  );
+}

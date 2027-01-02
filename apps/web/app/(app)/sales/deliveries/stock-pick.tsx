@@ -6,7 +6,7 @@
 // for them. The server's own refusal (`mixed_condition`) is worded too, for a line written some other way.
 import { dec, quantityString, UNIT_CONDITIONS, type Issue } from '@radcore/lib-common';
 import { getOnHand } from '@radcore/lib-stock/contract';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useController, useFormContext, useWatch } from 'react-hook-form';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
@@ -103,6 +103,19 @@ function Units({ index, units, complete, tickedRef }: {
       {error}
     </>
   );
+}
+
+/** Another place leaves none of the old one's batch numbers, which `fill` would take as typed, nor its ticked serials. A layout
+ * effect: before StockPick's own. */
+export function usePlaceReset(index: number, locationId: string) {
+  const { setValue, getValues } = useFormContext<PickForm>();
+  const place = useRef(locationId);
+  useLayoutEffect(() => {
+    if (place.current === locationId) return;
+    place.current = locationId;
+    setValue(`lines.${index}.pick`, pickAfter(getValues(`lines.${index}.pick`), {}));
+    setValue(`lines.${index}.serials`, []);
+  }, [locationId, index, setValue, getValues]);
 }
 
 /** One line's stock: the position, a quantity box for each batch with stock here, and the units of a serialised item. */
