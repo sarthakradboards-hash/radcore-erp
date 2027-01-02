@@ -26,8 +26,9 @@ import { DocumentLines, PlaceName, RETURN_CANCEL_MESSAGES, RETURN_MESSAGES } fro
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelDeliveryReturn.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
-// This window has no date box, so a refused date keeps the server's own sentence, which names the day that works.
-const POST_MESSAGES = Object.fromEntries(Object.entries(RETURN_MESSAGES).filter(([code]) => code !== 'date_before_source'));
+// This window has no date box, so a refused date keeps the server's own sentence, which names the day that works; and a
+// missing reason is the return's own, not an order's closing short.
+const POST_MESSAGES = Object.fromEntries(Object.entries(RETURN_MESSAGES).filter(([code]) => code !== 'date_before_source' && code !== 'reason_required'));
 
 export default function DeliveryReturnPage() {
   const { id } = useParams<{ id: string }>();

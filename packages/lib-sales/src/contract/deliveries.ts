@@ -153,7 +153,7 @@ export const deleteDeliveryReturn = sessionContract('DELETE', '/sales/delivery-r
 /** Posts a draft return (F5's variant): the goods come back at their share of what they went out at, and Goods
  * Delivered Not Invoiced releases the same; its number is drawn last. */
 export const postDeliveryReturn = sessionContract('POST', '/sales/delivery-returns/:id/post', 'deliveries:write', {
-  input: z.object({ id: idString() }), output: z.object({ number: z.string() }), errors: [...POST_ERRORS, 'not_a_rejects_place'],
+  input: z.object({ id: idString() }), output: z.object({ number: z.string() }), errors: [...POST_ERRORS, 'not_a_rejects_place', 'reason_required', 'condition_required'],
 });
 
 // Cancelling a posted delivery or return (RAD-114, ADR-007 §6), under its own key: the stock and entries mirrored on

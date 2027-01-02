@@ -19,6 +19,7 @@ import {
   creditNoteApprovalSpec, getInvoiceById, unitSwapSpec,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow, salesDraftCounts,
 } from '@radcore/lib-sales';
+import { postDeliveryReturn } from '@radcore/lib-sales/contract';
 import { checkBooks } from '@radcore/lib-service';
 import { NEGATIVE_STOCK, postUnitEvents, addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -223,6 +224,8 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     await su.query(`with p as (select set_config('app.principal', 'system:test', true))
       update radcore.delivery_returns set reason = null from p where id = $1`, [id]);
     expect(await failure(run((ctx) => postDeliveryReturnNow(ctx, { id })))).toBe('reason_required');
+    // Declared on the route, or production answers 500 for it.
+    expect(postDeliveryReturn.errors).toEqual(expect.arrayContaining(['reason_required', 'condition_required']));
     await su.query(`with p as (select set_config('app.principal', 'system:test', true))
       update radcore.delivery_returns set reason = 'Came back' from p where id = $1`, [id]);
     await run((ctx) => postDeliveryReturnNow(ctx, { id }));
