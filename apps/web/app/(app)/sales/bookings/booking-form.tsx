@@ -83,7 +83,7 @@ function OrderLine({ orderId }: { orderId: string | null }) {
   const orderLineId = useWatch({ control, name: 'orderLineId' });
   const noLine = useFormState({ control, name: 'orderLineId' }).errors.orderLineId !== undefined;
   const [chosen, setChosen] = useState<OrderRow | null>(null);
-  const opened = useApiQuery(listBookableOrders, { filter: { orderId: orderId ?? '' } }, { enabled: orderId !== null }).data?.items[0];
+  const opened = useApiQuery(listBookableOrders, { filter: { orderId: orderId ?? '' }, limit: 1 }, { enabled: orderId !== null }).data?.items[0];
   const picked = chosen ?? opened ?? null;
   const lines = picked?.lines ?? [];
   // A single line is chosen already. Picking in the box chooses it there; this is for the order the page opened with.

@@ -61,7 +61,7 @@ export default function OrderPage() {
   const invoices = useApiList(listInvoices, { filter: { orderId: id } }, { enabled: mayReadInvoices });
 
   const mayBook = permissions.includes('bookings:write') && q.data?.status === 'confirmed';
-  const bookable = useApiQuery(listBookableOrders, { filter: { orderId: id } }, { enabled: mayBook });
+  const bookable = useApiQuery(listBookableOrders, { filter: { orderId: id }, limit: 1 }, { enabled: mayBook });
 
   const noRate = useNoteStop(order?.amounts.note ?? null);
   if (q.error !== null) return <Missing back={<p><Link href="/sales/orders">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
