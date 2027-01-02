@@ -41,3 +41,12 @@ it('leaves names out on a phone only where they would not fit, and none of a nar
   expect(shown(weeks)).toEqual(['03-11-2026', '07-11-2026', '11-11-2026']);
   expect(shown(['CGST', 'SGST', 'IGST', 'CESS'], true)).toHaveLength(4);
 });
+
+it('writes dates short on the axis, three or more on a phone, and in full in the table', () => {
+  const weeks = ['2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28', '2027-01-04', '2027-01-11', '2027-01-18', '2027-01-25'];
+  const html = renderToStaticMarkup(<Bars dates caption="c" categoryHead="Week" categories={weeks} series={[{ name: 'Received', tone: 1, values: [] }]} />);
+  expect([...html.matchAll(/<text (?![^>]*data-crowded)[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual(['14 Dec', '28 Dec', '11 Jan 27']);
+  expect(html).toContain('>7 Dec</text>');
+  expect(html).toContain('<title>07-12-2026</title>');
+  expect(html).toContain('>07-12-2026</th>');
+});
