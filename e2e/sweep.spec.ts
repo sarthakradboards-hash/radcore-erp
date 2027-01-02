@@ -53,8 +53,15 @@ async function fillGaps(browser: Browser, baseURL: string) {
       const id = await draftDelivery(r, [{ itemId: plain, qty: '1', batch: b1 }]);
       await call(r, 'post', `/sales/deliveries/${id}/post`, { id });
       const d = await read<{ lines: { id: string }[] }>('/sales/deliveries', id);
-      const back = await call<{ id: string }>(r, 'post', '/sales/delivery-returns', { deliveryId: id, locationId: ids.store, businessDate: today, notes: null, lines: [{ deliveryLineId: d.lines[0]!.id, qty: '1', ...one }] });
+      const back = await call<{ id: string }>(r, 'post', '/sales/delivery-returns', { deliveryId: id, locationId: ids.store, businessDate: today, reason: 'E2E: the buyer changed their mind', notes: null, lines: [{ deliveryLineId: d.lines[0]!.id, qty: '1', ...one, conditions: ((one as { serials?: string[] }).serials ?? []).map((serialNo) => ({ serialNo, condition: 'used' })) }] });
       if (live) await call(r, 'post', `/sales/delivery-returns/${back.id}/post`, { id: back.id });
+    });
+    await make('scooter coming back', async () => {
+      const serials = [`S${CHASSIS[2]!}`], batch = await batchId(item('scooter').id, 'B1');
+      const id = await draftDelivery(r, [{ itemId: item('scooter').id, qty: '1', batch, serials }]); await call(r, 'post', `/sales/deliveries/${id}/post`, { id });
+      const d = await read<{ lines: { id: string }[] }>('/sales/deliveries', id);
+      await call(r, 'post', '/sales/delivery-returns', { deliveryId: id, locationId: ids.store, businessDate: today, reason: 'E2E: a scooter back', notes: null,
+        lines: [{ deliveryLineId: d.lines[0]!.id, qty: '1', batches: [{ batchId: batch, qty: '1' }], serials, conditions: [{ serialNo: serials[0], condition: 'damaged' }] }] });
     });
     for (const live of [false, true]) await make(`credit note ${live ? 'posted' : 'draft'}`, async () => {
       const invoiceId = (await sell(r, plain, ids.store, b1, '1')).invoice.id, inv = await read<{ lines: { id: string }[] }>('/sales/invoices', invoiceId);
@@ -153,6 +160,8 @@ async function visits(): Promise<{ all: Visit[]; missing: string[] }> {
   for (const [t, table] of [['/sales/orders/[id]', 'sales_orders'], ['/sales/invoices/[id]', 'invoices']] as const) add(t, await one(`select id from radcore.${table} where agent_id is not null order by id desc limit 1`), 'with an agent');
   add('/admin/parties/[id]', await one('select merged_into from radcore.parties where merged_into is not null limit 1'), 'kept after a merge');
   add('/admin/parties/[id]', await one('select id from radcore.parties where merged_into is not null limit 1'), 'merged');
+  const scooterBack = await one("select id from radcore.delivery_returns where reason = 'E2E: a scooter back' limit 1");
+  add('/sales/delivery-returns/[id]', scooterBack, 'a scooter back'); add('/sales/delivery-returns/[id]/edit', scooterBack, 'a scooter back');
   add('/admin/roles/[key]', 'sales'); add('/admin/roles/[key]', 'admin', 'admin');
   const open = await one(`select 'invoice/' || id from radcore.opening_invoices limit 1`) ?? await one(`select 'bill/' || id from radcore.opening_bills limit 1`);
   add('/accounts/vyapar/documents/[type]/[id]', open, '', `/accounts/vyapar/documents/${open}`);

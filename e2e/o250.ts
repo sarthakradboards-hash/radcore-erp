@@ -97,13 +97,13 @@ export const sell = (r: APIRequestContext, itemId: string, locationId: string, b
     lines: [{ itemId, qty, rate: '100.00', discountPercent: '0', batches: [{ batchId: batch, qty }], serials }], payments: [] });
 
 /** A confirmed order for `lines`, and its delivery as a draft taking all of each from the batch named. */
-export async function draftDelivery(r: APIRequestContext, lines: { itemId: string; qty: string; batch: string }[]) {
+export async function draftDelivery(r: APIRequestContext, lines: { itemId: string; qty: string; batch: string; serials?: string[] }[]) {
   const order = await call<{ id: string }>(r, 'post', '/sales/orders', { partyId: ids.buyer, businessDate: today, notes: null,
     lines: lines.map((l) => ({ itemId: l.itemId, qty: l.qty, rate: '100.00', discountPercent: '0' })) });
   await call(r, 'post', `/sales/orders/${order.id}/confirm`, { id: order.id });
   const so = await call<{ lines: { id: string }[] }>(r, 'get', `/sales/orders/${order.id}?input=${enc({ id: order.id })}`);
   return (await call<{ id: string }>(r, 'post', '/sales/deliveries', { orderId: order.id, locationId: ids.store, businessDate: today, notes: null,
-    lines: lines.map((l, i) => ({ orderLineId: so.lines[i]!.id, qty: l.qty, batches: [{ batchId: l.batch, qty: l.qty }], serials: [] })) })).id;
+    lines: lines.map((l, i) => ({ orderLineId: so.lines[i]!.id, qty: l.qty, batches: [{ batchId: l.batch, qty: l.qty }], serials: l.serials ?? [] })) })).id;
 }
 
 /** How many documents and movements there are: unchanged by a refused save. */
