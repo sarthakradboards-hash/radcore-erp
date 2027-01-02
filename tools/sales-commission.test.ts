@@ -110,7 +110,7 @@ describe.skipIf(!url || !superUrl)('commission and credit notes', { timeout: 30_
     locationId: null, reason: 'Discount agreed', refund: null, lines: [{ invoiceLineId: s.invoice.lineId, taxable: m('10') }] })).id, approver)); };
   const oneBack = async (s: Sold) => { const approver = await newApprover(); return run(async (ctx) => post(ctx, (await addCreditNote(ctx, { invoiceId: s.invoice.id, kind: 'goods', businessDate: DATE,
     locationId: s.rejectsId, reason: 'Came back unused', refund: null,
-    lines: [{ invoiceLineId: s.invoice.lineId, qty: q('1'), batches: [{ batchId: s.batchId, qty: q('1') }], serials: [s.serials[0]!] }] })).id, approver)); };
+    lines: [{ invoiceLineId: s.invoice.lineId, qty: q('1'), batches: [{ batchId: s.batchId, qty: q('1') }], serials: [s.serials[0]!], conditions: [{ serialNo: s.serials[0]!, condition: 'used' }] }] })).id, approver)); };
   const mine = async (s: Sold) => {
     const found = (await run((ctx) => commissionsOfMonth(ctx, { month: DATE.slice(0, 7) }))).items.find((a) => a.partyId === s.agentId)!;
     return { total: found.total, amounts: found.rows.map((r) => r.amount) };

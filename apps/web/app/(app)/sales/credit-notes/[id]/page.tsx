@@ -38,7 +38,8 @@ function Lines({ c }: { c: CreditNote }) {
   const goods = c.kind === 'goods';
   return (
     <Table caption={c.number === null ? t('sales.lines') : t('sales.lines.of', { number: c.number })} rows={c.lines} rowKey={(l) => l.id} stack columns={[
-      { header: t('sales.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
+      { header: t('sales.line.item'), cell: (l) => <span>{l.name} ({l.sku}){l.conditions.length === 0 ? null
+        : <small> {l.conditions.map((c) => `${c.serialNo}: ${t(`stock.adjustment.condition.${c.condition}`)}`).join(', ')}</small>}</span> },
       goods && { header: t('sales.credit.col.qty'), numeric: true, cell: (l) => l.qty === null ? '' : asWritten(l.qty) },
       { header: t('sales.credit.col.taxable'), numeric: true, cell: (l) => money(l.taxable) },
       { header: t('sales.amounts.cgst'), numeric: true, cell: (l) => money(l.cgst) },
@@ -119,7 +120,8 @@ export default function CreditNotePage() {
         ) : null}
       </div>
 
-      <ConfirmDialog open={dialog === 'send'} onOpenChange={shut} messages={CREDIT_MESSAGES} title={t('sales.credit.send.title')}
+      {/* A note has no edit page: an old draft with no conditions is made again (D-059). */}
+      <ConfirmDialog open={dialog === 'send'} onOpenChange={shut} messages={{ ...CREDIT_MESSAGES, condition_required: t('sales.credit.send.condition') }} title={t('sales.credit.send.title')}
         body={t('sales.credit.send.body')} action={t('sales.credit.send')} done={t('sales.credit.sent')}
         onConfirm={async () => { await send.submit({ id }); }} />
 

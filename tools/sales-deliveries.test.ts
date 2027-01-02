@@ -19,6 +19,7 @@ import {
   creditNoteApprovalSpec, getInvoiceById, unitSwapSpec,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow, salesDraftCounts,
 } from '@radcore/lib-sales';
+import { postDeliveryReturn } from '@radcore/lib-sales/contract';
 import { checkBooks } from '@radcore/lib-service';
 import { NEGATIVE_STOCK, postUnitEvents, addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
@@ -105,8 +106,9 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     // A serialised unit comes back only into a rejects place (D-036).
     const locationId = serials.length === 0 ? at.placeId
       : (await run((ctx) => addPlace(ctx, { code: `L${tag()}`, name: `Rejects ${tag()}`, kind: 'rejected' }))).id;
-    const { id } = await run((ctx) => addDeliveryReturn(ctx, { deliveryId, locationId, businessDate: on, notes: null,
-      lines: [{ deliveryLineId: d.lines[0]?.id ?? '', qty: q(qty), batches: [{ batchId: at.batchId, qty: q(qty) }], serials }] }));
+    const { id } = await run((ctx) => addDeliveryReturn(ctx, { deliveryId, locationId, businessDate: on, reason: 'Came back', notes: null,
+      lines: [{ deliveryLineId: d.lines[0]?.id ?? '', qty: q(qty), batches: [{ batchId: at.batchId, qty: q(qty) }], serials,
+        conditions: serials.map((serialNo) => ({ serialNo, condition: 'used' as const })) }] }));
     return { id, locationId, ...(await run((ctx) => postDeliveryReturnNow(ctx, { id }))) };
   };
   // A document's entry, as lines "account debit credit", read as the superuser from the books themselves.
@@ -150,7 +152,7 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const d = await run((ctx) => getDeliveryById(ctx, { id: sent.id }));
     const line = (qty: string, batchId = at.batchId) => [{ deliveryLineId: d.lines[0]?.id ?? '', qty: q(qty), batches: [{ batchId, qty: q(qty) }], serials: [] }];
     const retry = (lines: ReturnType<typeof line>) => failure(run((ctx) => addDeliveryReturn(ctx, { deliveryId: sent.id, locationId: at.placeId,
-      businessDate: DATE, notes: null, lines })));
+      businessDate: DATE, reason: 'Came back', notes: null, lines })));
     expect([await retry(line('3')), await retry(line('1', randomUUID()))]).toEqual(['over_quantity', 'over_quantity']);
     const rest = await takeBack(at, sent.id, '2');
     expect(await entryOf('delivery_returns', rest.id)).toEqual(['stock 66.67 0.00', 'gdni 0.00 66.67']);
@@ -205,12 +207,39 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(await waits()).toEqual([1, [sent.id]]);
   });
 
+  it('says what state each returned unit is in, and cancelling the return gives it back the one it had (D-059)', async () => {
+    const [a, b] = [`SN-${tag()}`, `SN-${tag()}`];
+    const at = await setup({ stock: '2', rate: '30', ordered: '2', serials: [a, b] });
+    const sent = await deliver(at, '2', [a, b]);
+    const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
+    const rejects = (await run((ctx) => addPlace(ctx, { code: `L${tag()}`, name: `Rejects ${tag()}`, kind: 'rejected' }))).id;
+    const draftBack = (conditions: { serialNo: string; condition: 'used' | 'damaged' }[]) => run((ctx) => addDeliveryReturn(ctx, { deliveryId: sent.id,
+      locationId: rejects, businessDate: DATE, reason: 'Came back', notes: null,
+      lines: [{ deliveryLineId: lineId, qty: q('2'), batches: [{ batchId: at.batchId, qty: q('2') }], serials: [a, b], conditions }] }));
+    const states = async () => (await su.query<{ condition: string }>('select condition from radcore.units where item_id = $1 order by serial_no = $2 desc',
+      [at.itemId, a])).rows.map((r) => r.condition);
+    expect(await failure(draftBack([{ serialNo: a, condition: 'used' }]))).toBe('condition_required');
+    const { id } = await draftBack([{ serialNo: a, condition: 'used' }, { serialNo: b, condition: 'damaged' }]);
+    // A draft from before a reason was asked for says so at posting.
+    await su.query(`with p as (select set_config('app.principal', 'system:test', true))
+      update radcore.delivery_returns set reason = null from p where id = $1`, [id]);
+    expect(await failure(run((ctx) => postDeliveryReturnNow(ctx, { id })))).toBe('reason_required');
+    // Declared on the route, or production answers 500 for it.
+    expect(postDeliveryReturn.errors).toEqual(expect.arrayContaining(['reason_required', 'condition_required']));
+    await su.query(`with p as (select set_config('app.principal', 'system:test', true))
+      update radcore.delivery_returns set reason = 'Came back' from p where id = $1`, [id]);
+    await run((ctx) => postDeliveryReturnNow(ctx, { id }));
+    expect(await states()).toEqual(['used', 'damaged']);
+    await run((ctx) => cancelDeliveryReturnNow(ctx, { id, businessDate: today(), reason: 'Entered by mistake' }));
+    expect(await states()).toEqual(['new', 'new']);
+  });
+
   // RAD-278: until its cancellation the invoice still bills the goods, so a return dated earlier would take them off twice.
   it('dates a return, and the delivery\'s cancellation, no earlier than the cancellation that freed the goods', async () => {
     const at = await setup({ stock: '1', rate: '30', ordered: '1' });
     const sent = await deliver(at, '1');
     // Drafted while nothing is billed, so only its posting can refuse it.
-    const early = await run(async (ctx) => addDeliveryReturn(ctx, { deliveryId: sent.id, locationId: at.placeId, businessDate: DATE, notes: null,
+    const early = await run(async (ctx) => addDeliveryReturn(ctx, { deliveryId: sent.id, locationId: at.placeId, businessDate: DATE, reason: 'Came back', notes: null,
       lines: [{ deliveryLineId: (await getDeliveryById(ctx, { id: sent.id })).lines[0]?.id ?? '', qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] }));
     const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
     const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
@@ -338,8 +367,8 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const d = await run((ctx) => getDeliveryById(ctx, { id: sent.id }));
     expect(await unit()).toEqual({ ownership: 'customer', sale: d.lines[0]?.id });
     // Not straight back into the store it is sold from.
-    expect(await failure(run((ctx) => addDeliveryReturn(ctx, { deliveryId: sent.id, locationId: at.placeId, businessDate: DATE, notes: null,
-      lines: [{ deliveryLineId: d.lines[0]?.id ?? '', qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [serial] }] }))))
+    expect(await failure(run((ctx) => addDeliveryReturn(ctx, { deliveryId: sent.id, locationId: at.placeId, businessDate: DATE, reason: 'Came back', notes: null,
+      lines: [{ deliveryLineId: d.lines[0]?.id ?? '', qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [serial], conditions: [{ serialNo: serial, condition: 'used' }] }] }))))
       .toBe('not_a_rejects_place');
     await takeBack(at, sent.id, '1', [serial]);
     expect((await unit())?.ownership).toBe('ours');
@@ -420,7 +449,7 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
         const inv = await run((ctx) => getInvoiceById(ctx, { id: invoiceId }));
         const { id } = await run((ctx) => addCreditNote(ctx, { invoiceId, kind: 'goods', businessDate: today(), locationId: rejects,
           reason: 'Came back', refund: null, lines: [{ invoiceLineId: inv.lines[0]?.id ?? '', qty: q('1'),
-            batches: [{ batchId: at.batchId, qty: q('1') }], serials: [b] }] }));
+            batches: [{ batchId: at.batchId, qty: q('1') }], serials: [b], conditions: [{ serialNo: b, condition: 'used' }] }] }));
         const asked = await run((ctx) => askCreditNoteApproval(ctx, { id }));
         await run((ctx) => decideApproval(ctx, creditNoteApprovalSpec, asked.id, { decision: 'approve', versionHash: asked.versionHash }), approver);
         documents.push(['credit_notes', id]);

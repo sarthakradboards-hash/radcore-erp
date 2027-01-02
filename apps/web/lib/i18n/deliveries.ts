@@ -131,6 +131,11 @@ export const deliveries = {
   'sales.return.cancelled': 'Return cancelled',
 
   'sales.delivery.err.date_before_source': 'A delivery can’t be dated before its order.',
+  'sales.return.form.reason': 'Why the goods came back',
+  'sales.return.condition': 'Condition of {serial}',
+  'sales.return.condition.choose': 'Choose the condition',
+  'sales.return.condition.required': 'Say what condition each returned unit is in.',
+  'sales.credit.send.condition': 'This draft doesn’t say what condition each unit is in. Delete it and make it again.',
   'sales.return.err.date_before_source': 'A return can’t be dated before its delivery, or before an invoice or return of these goods was cancelled.',
   'sales.courier.err.date_before_source': 'It can’t have been delivered before the delivery’s date.',
   'sales.delivery.err.over_quantity': 'A line delivers more than is left to deliver on its order line.',

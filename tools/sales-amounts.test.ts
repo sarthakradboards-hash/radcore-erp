@@ -184,7 +184,7 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
         lines: [{ orderLineId, qty: q('2'), batches: [{ batchId: at.batchId, qty: q('2') }], serials: [] }] });
       await postDeliveryNow(ctx, { id: deliveryId });
       const deliveryLineId = (await getDeliveryById(ctx, { id: deliveryId })).lines[0]?.id ?? '';
-      const { id: back } = await addDeliveryReturn(ctx, { deliveryId, locationId: at.placeId, businessDate: DATE, notes: null,
+      const { id: back } = await addDeliveryReturn(ctx, { deliveryId, locationId: at.placeId, businessDate: DATE, reason: 'Came back', notes: null,
         lines: [{ deliveryLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] });
       await postDeliveryReturnNow(ctx, { id: back });
       const { id: invoiceId } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
