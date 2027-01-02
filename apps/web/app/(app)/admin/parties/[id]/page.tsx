@@ -64,7 +64,7 @@ export default function PartyPage() {
       <PartyHistory partyId={p.id} bought={bought} />
       {(merges?.from ?? []).map((m) => (
         <div key={m.id}>
-          <PartyHistory partyId={m.id} bought={false} heading={t('admin.parties.also', { name: m.name })} />
+          <PartyHistory partyId={m.id} bought={false} also={m.name} />
           <PartyBalance partyId={m.id} bought={false} />
         </div>
       ))}
