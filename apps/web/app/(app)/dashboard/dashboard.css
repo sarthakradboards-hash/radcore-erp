@@ -47,10 +47,10 @@
 .dash-bars { display: block; }
 .dash-axis { stroke: var(--border-field); stroke-width: 1; }
 .dash-tick { fill: var(--text-muted); font-size: 13px; }
-/* A phone draws the chart small: fewer, bigger labels. */
-@media (max-width: 48rem) { .dash-tick[data-thin] { display: none; } .dash-thin .dash-tick { font-size: 28px; } }
-/* 26 of the drawing's 600 across is about 11px at 320, and six such names don't touch. */
-@media (max-width: 30rem) { .dash-few .dash-tick { font-size: 26px; } }
+/* A phone draws the chart small: bigger names, and fewer where they don't fit (charts.tsx). The largest, and a name at an
+ * end, may stand a little past the drawing, into the card's padding. */
+@media (max-width: 48rem) { .dash-phone { overflow: visible; } .dash-phone .dash-tick { font-size: 22px; } .dash-tick[data-crowded] { display: none; } }
+@media (max-width: 30rem) { .dash-phone .dash-tick { font-size: 28px; } }
 .dash-tone-1 { fill: var(--chart-1); background: var(--chart-1); }
 .dash-tone-2 { fill: var(--chart-2); background: var(--chart-2); }
 .dash-tone-3 { fill: var(--chart-3); background: var(--chart-3); }

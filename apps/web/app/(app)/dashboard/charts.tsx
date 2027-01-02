@@ -15,6 +15,14 @@ const BOTTOM = 190;
 const LEFT = 8;
 const RIGHT = W - 8;
 
+/** Which names a phone leaves out. It draws the picture small, so its names are drawn bigger (28 of the 600 across, about
+ * 12px), and where `slot` can't hold one, only every second (or third, ...) is shown, never a smaller one (RAD-278). */
+function crowded(names: readonly string[], slot: number): (i: number) => true | undefined {
+  const every = Math.max(1, Math.ceil((Math.max(0, ...names.map((n) => n.length)) * 15 + 6) / slot));
+  const from = Math.floor(((names.length - 1) % every) / 2); // as far in from one end as from the other
+  return (i) => (i % every === from ? undefined : true);
+}
+
 /** The value scale over [low, high], always taking in 0, so a bar starts at the axis. */
 function scale(values: readonly string[]) {
   let low: Decimal = dec('0');
@@ -64,22 +72,21 @@ export function ChartCard({ title, children, wide = false }: { title: string; ch
 }
 
 /** Grouped bars: one group per category, one bar per series. */
-export function Bars({ caption, categoryHead, categories, series, narrow = false, thin = false, format = formatMoney }: {
+export function Bars({ caption, categoryHead, categories, series, narrow = false, format = formatMoney }: {
   caption: string; categoryHead: string; categories: readonly string[]; series: readonly Series[];
   /** How a figure is written in the table: money by default, or a count's own. */ format?: (value: string) => string;
   /** Drawn half as wide, so its labels stay readable in a one-column card. */ narrow?: boolean;
-  /** Many long labels (dates): a phone shows every fourth, larger. */ thin?: boolean;
 }) {
   const { y, zero } = scale(series.flatMap((s) => s.values));
   const right = narrow ? W / 2 - LEFT : RIGHT;
   const slot = (right - LEFT) / categories.length;
   const bar = Math.min(28, (slot * 0.7) / series.length);
-  // Up to six names have room to be drawn larger on a phone, where the whole picture is drawn small (RAD-278).
-  const look = thin ? ' dash-thin' : !narrow && categories.length <= 6 ? ' dash-few' : '';
+  // A narrow chart is already drawn near its own size on a phone, with names that fit.
+  const out = narrow ? () => undefined : crowded(categories, slot);
   return (
     <>
       <Legend items={series} />
-      <svg className={`dash-svg${look}`} viewBox={`0 0 ${right + LEFT} ${H}`} aria-hidden="true" focusable="false">
+      <svg className={narrow ? 'dash-svg' : 'dash-svg dash-phone'} viewBox={`0 0 ${right + LEFT} ${H}`} aria-hidden="true" focusable="false">
         <line className="dash-axis" x1={LEFT} x2={right} y1={zero} y2={zero} />
         {categories.map((c, i) => {
           const x0 = LEFT + slot * i + (slot - bar * series.length) / 2;
@@ -90,7 +97,7 @@ export function Bars({ caption, categoryHead, categories, series, narrow = false
                 return <rect key={s.name} className={`dash-tone-${s.tone}`} x={x0 + j * bar} width={bar - 3}
                   y={Math.min(v, zero)} height={Math.abs(zero - v)} rx="4" />;
               })}
-              <text className="dash-tick" x={LEFT + slot * i + slot / 2} y={H - 6} textAnchor="middle" data-thin={thin && i % 4 !== 1 ? true : undefined}>{c}</text>
+              <text className="dash-tick" x={LEFT + slot * i + slot / 2} y={H - 6} textAnchor="middle" data-crowded={out(i)}>{c}</text>
             </g>
           );
         })}
@@ -114,11 +121,12 @@ export function Area({ caption, categoryHead, categories, series }: {
     const mid = (px + x) / 2;
     return `C${mid},${ppy} ${mid},${py} ${x},${py}`;
   }).join(' ');
+  const out = crowded(categories, step || RIGHT - LEFT);
   const first = pts[0];
   const last = pts.at(-1);
   return (
     <>
-      <svg className="dash-svg" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" focusable="false">
+      <svg className="dash-svg dash-phone" viewBox={`0 0 ${W} ${H}`} aria-hidden="true" focusable="false">
         <line className="dash-axis" x1={LEFT} x2={RIGHT} y1={zero} y2={zero} />
         {first !== undefined && last !== undefined ? (
           <>
@@ -127,7 +135,7 @@ export function Area({ caption, categoryHead, categories, series }: {
           </>
         ) : null}
         {pts.map(([x, py], i) => <circle key={categories[i]} className={`dash-dot dash-stroke-${series.tone}`} cx={x} cy={py} r="4" />)}
-        {categories.map((c, i) => <text key={c} className="dash-tick" x={pts[i]![0]} y={H - 6} textAnchor="middle">{c}</text>)}
+        {categories.map((c, i) => <text key={c} className="dash-tick" x={pts[i]![0]} y={H - 6} textAnchor="middle" data-crowded={out(i)}>{c}</text>)}
       </svg>
       <DataTable caption={caption} head={[categoryHead, series.name]}
         rows={categories.map((c, i) => [c, formatMoney(series.values[i] ?? '0')])} />
