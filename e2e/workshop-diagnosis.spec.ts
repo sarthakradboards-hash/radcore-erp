@@ -305,6 +305,9 @@ test('the customer opens the tracking link, sees the estimate and declines it', 
   await expect(page.getByText('Your estimate is ready')).toBeVisible();
   await expect(page.getByText('Total ₹300.00 before GST')).toBeVisible();
   await expect(page.getByLabel('Your name')).toBeVisible();
+  await expect(page).toHaveTitle(/· Radboards$/);
+  // "Estimate" is printed once: the heading; the table's caption is for screen readers.
+  await expect(page.locator('caption.visually-hidden').filter({ hasText: 'Estimate' })).toHaveCount(1);
   await expectAccessible(page);
   // A narrow phone: nothing pushes the page wider than the screen.
   await page.setViewportSize({ width: 320, height: 800 });

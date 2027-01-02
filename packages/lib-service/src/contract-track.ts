@@ -38,7 +38,7 @@ export const viewJobLink = defineContract({
     quotation: estimate.extend({ status: z.enum(['sent', 'approved', 'declined']) }).nullable(),
     /** What to pay when a repaired job is ready: its approved estimate's total. */
     amountDue: moneyString().nullable(),
-    /** After a declined change: what the approved estimate still bills, GST and all; null otherwise. */
+    /** After a declined or unsent change: what the approved estimate bills, or the bill once made, GST and all; null otherwise. */
     approvedStill: moneyString().nullable(),
     /** Photos may be added while the job is still received, awaiting diagnosis; how many it holds (of 3). */
     canAddPhotos: z.boolean(),

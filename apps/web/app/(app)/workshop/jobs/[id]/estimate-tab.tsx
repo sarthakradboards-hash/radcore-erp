@@ -17,6 +17,7 @@ import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
+import { stillKey } from '../../../../../lib/still-key.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 
 const refresh = [getJob, getEstimate, getJobSupply] as const; // the Parts tab reads what is approved
@@ -80,8 +81,8 @@ const answerSchema = z.object({ how: z.enum(['phone', 'in_person']), result: z.e
 const reasonSchema = z.object({ reason: markNotWorthRepairing.input.shape.reason });
 
 /** The lines being priced: held here until saved, since each save sends them whole. */
-function Editor({ id, version, start, warranty, charges, error, setError }: {
-  id: string; version: number | null; start: Row[]; warranty: boolean; charges: { itemId: string; name: string }[];
+function Editor({ id, version, saved, start, warranty, charges, error, setError }: {
+  id: string; version: number | null; saved: boolean; start: Row[]; warranty: boolean; charges: { itemId: string; name: string }[];
   /** Held by the tab: a first save redraws this editor, and a refused send must still say why. */
   error: string | null; setError: (e: string | null) => void;
 }) {
@@ -126,7 +127,7 @@ function Editor({ id, version, start, warranty, charges, error, setError }: {
   return (
     <>
       {error === null ? null : <div role="alert" className="kit-form-alert">{error}</div>}
-      <p className="kit-field-hint">{version === null ? t('estimate.draft.new') : t('estimate.draft.version', { n: String(version) })}</p>
+      <p className="kit-field-hint">{version === null ? t('estimate.draft.new') : t('estimate.draft.version', { n: String(saved ? version + 1 : version) })}</p>
       {warranty ? <p className="kit-field-hint">{t('estimate.warranty.note')}</p> : null}
       <InlineLines lines={rows.map((r) => ({ qty: String(r.count), rate: rateOf(r) }))} heads={[t('sales.line.item'), t('sales.line.qty'), t('sales.line.rate')]}>
       <ul className="record-list">
@@ -267,13 +268,13 @@ export function EstimateTab({ id, status }: { id: string; status: string }) {
   return (
     <div ref={panel} tabIndex={-1}>
       {/* With nothing saved yet, a part picked since starts the editor afresh with it (W4). */}
-      {editing ? <Editor key={`${String(data.version ?? JSON.stringify(rows.map((r) => [r.itemId, r.count])))}-${data.status ?? ''}`} id={id} version={data.version} start={rows} warranty={data.warranty} charges={data.charges} error={error} setError={setError} /> : (
+      {editing ? <Editor key={`${String(data.version ?? JSON.stringify(rows.map((r) => [r.itemId, r.count])))}-${data.status ?? ''}`} id={id} version={data.version} saved={data.status !== 'draft'} start={rows} warranty={data.warranty} charges={data.charges} error={error} setError={setError} /> : (
         <>
           {data.lines.length === 0 ? <p>{t('estimate.none')}</p> : (
             <ul>{data.lines.map((l, n) => <li key={n}>{t('estimate.line', { name: l.name, n: String(l.count), amount: formatMoney(l.amount) })}{l.warranty ? ` ${t('estimate.warranty.tag')}` : ''}</li>)}</ul>
           )}
           {data.lines.length === 0 ? null : <><p>{t('estimate.total', { total: formatMoney(data.total) })}</p><WithGst gst={data.gst} /><NoGstNote note={data.gstNote} /><NoListNote lines={data.lines} /></>}
-          {data.approvedStill === null ? null : <p><strong>{/[1-9]/.test(data.approvedStill) ? t('estimate.approvedStill', { total: formatMoney(data.approvedStill) }) : t('estimate.declinedFree')}</strong></p>}
+          {data.approvedStill === null ? null : <p><strong>{t(`estimate.${stillKey(data.approvedStill, status)}`, { total: formatMoney(data.approvedStill) })}</strong></p>}
           {data.status === null ? null : <p>{t(`estimate.status.${data.status}` as MessageKey, { n: String(data.version ?? '') })}</p>}
           {data.answer === null ? null : <p>{t(`estimate.answered.${data.answer.how}` as MessageKey)}{data.answer.reason === null ? '' : `: ${data.answer.reason}`}</p>}
           {may && status === 'approval' && data.version !== null ? <Answer id={id} version={data.version} /> : null}

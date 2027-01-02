@@ -230,6 +230,8 @@ test('AC-05: a part is added, the job is closed and billed in cash', async ({ pa
   await expect(page.getByRole('link', { name: job.number })).toHaveCount(0);
   await page.goto(job.url);
   await expect(page.getByRole('list', { name: 'Job stage' }).locator('[aria-current="step"]')).toContainText('Handed back');
+  // Finished: no empty Deadline stands beside the turnaround.
+  await expect(page.getByRole('term').filter({ hasText: 'Deadline' })).toHaveCount(0);
 });
 
 test('a job in repair goes back to its estimate and is approved again', async ({ page, browser, baseURL }) => {
@@ -252,6 +254,19 @@ test('a job in repair goes back to its estimate and is approved again', async ({
 // RAD-264: the page already holds the estimate the Estimate tab read, from before the job was ready, so the dialog asks
 // again and opens on that answer: not on what it held, whether that was no total (slow answer) or an old one.
 const ESTIMATE = /\/api\/jobs\/[^/]+\/estimate(\?|$)/;
+
+test('a bill with a line on no price list offers Send for approval at once', async ({ page, browser, baseURL }) => {
+  await readyToBill(page, browser, baseURL!, `Unlisted ${R}`, 'No list rate');
+  // The server's own answer, with its first line said to be on no price list.
+  await page.route(ESTIMATE, async (route) => {
+    const response = await route.fetch();
+    const body = (await response.json()) as { lines: { noListRate: boolean }[] };
+    body.lines[0]!.noListRate = true;
+    await route.fulfill({ response, json: body });
+  });
+  await page.getByRole('button', { name: 'Create invoice' }).click();
+  await expect(page.getByRole('dialog', { name: 'Create invoice' }).getByRole('button', { name: 'Send for approval' })).toBeVisible();
+});
 
 test('the dialog waits for a slow estimate and opens with the amount', async ({ page, browser, baseURL }) => {
   await page.route(ESTIMATE, async (route) => {
@@ -484,6 +499,7 @@ test('a bill sent for approval waits on the job, is approved by someone else, co
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('dialog', { name: 'Complete the bill' });
   await expect(dialog.getByLabel(/Card approval code/)).toHaveCount(0);
+  await expect(dialog).toContainText('590.00');
   await dialog.getByRole('button', { name: 'Complete the bill' }).click();
   await expect(page.getByRole('link', { name: /^Invoice / })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();

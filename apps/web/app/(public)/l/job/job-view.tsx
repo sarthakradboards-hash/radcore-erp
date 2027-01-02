@@ -9,12 +9,13 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { useLinkToken } from '../../../../components/auth/link-token.ts';
 import { CheckboxField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
-import { Table } from '../../../../components/ui/table/table.tsx';
+import { Table, TabTitle } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { SignatureCanvas } from '../../counter/counter-form.tsx';
 import { photoMessage, photoType } from './photo-errors.ts';
 import { postToBucket } from '../../../../lib/files/post-to-bucket.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
+import { stillKey } from '../../../../lib/still-key.ts';
 import { dated } from '../../../../components/ui/dated.tsx';
 import '../invoice/invoice.css';
 
@@ -182,7 +183,8 @@ function Job({ v, token, reload }: { v: View; token: string; reload: () => void 
       {e === null ? null : (
         <section>
           <h2>{t('service.public.estimate')}</h2>
-          <Lines q={e} caption={t('service.public.estimate')} />
+          {/* The heading above already says it, so the table's caption is for screen readers only. */}
+          <TabTitle.Provider value={t('service.public.estimate')}><Lines q={e} caption={t('service.public.estimate')} /></TabTitle.Provider>
           <Approve token={token} version={e.version} done={setAnswered} reload={reload} />
           <h3>{t('service.public.decline.or')}</h3>
           <Decline token={token} version={e.version} done={setAnswered} reload={reload} />
@@ -205,7 +207,7 @@ function Job({ v, token, reload }: { v: View; token: string; reload: () => void 
             <div>
               <h3>{t('service.public.doc.quotation', { version: String(v.quotation.version), status: t(`service.public.doc.status.${v.quotation.status}` as MessageKey) })}</h3>
               <Lines q={v.quotation} caption={t('service.public.estimate')} />
-              {v.approvedStill === null ? null : <p><strong>{/[1-9]/.test(v.approvedStill) ? t('service.public.approvedStill', { total: formatMoney(v.approvedStill) }) : t('service.public.declinedFree')}</strong></p>}
+              {v.approvedStill === null ? null : <p><strong>{t(`service.public.${stillKey(v.approvedStill, v.status)}`, { total: formatMoney(v.approvedStill) })}</strong></p>}
             </div>
           )}
         </section>
