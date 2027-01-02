@@ -12,20 +12,23 @@ import { INVOICE_MESSAGES } from '../invoices/shared.ts';
 import { sectionsLeftOut, type SavedText } from '../text-rows.tsx';
 import { carryTexts } from './invoice-texts.ts';
 
-export function CreateInvoice({ partyId, deliveryIds, texts, note }: { partyId: string; deliveryIds: readonly string[]; texts: readonly SavedText[];
-  /** A line shown with the button, only while there is something to invoice. */
-  note?: string | undefined }) {
+/** Which of these deliveries still wait to be invoiced; none until the whole of the customer's list is read. */
+export function useToInvoice(partyId: string, deliveryIds: readonly string[]) {
+  const waiting = useApiList(listToInvoice, { filter: { partyId } }, { enabled: deliveryIds.length > 0 });
+  // The list is the customer's, oldest first, so this order's deliveries can be on a later page.
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = waiting;
+  useEffect(() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); });
+  return hasNextPage ? [] : waiting.items.filter((d) => deliveryIds.includes(d.id));
+}
+
+export function CreateInvoice({ partyId, deliveryIds, texts }: { partyId: string; deliveryIds: readonly string[]; texts: readonly SavedText[] }) {
   const router = useRouter();
   const create = useApiMutation(createInvoice, { invalidates: [listInvoices] });
   const [problem, setProblem] = useState('');
   // Stays pressed after a save until the page changes, so a second click can't make a second draft.
   const [busy, setBusy] = useState(false);
-  const waiting = useApiList(listToInvoice, { filter: { partyId } }, { enabled: deliveryIds.length > 0 });
-  // The list is the customer's, oldest first, so this order's deliveries can be on a later page.
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = waiting;
-  useEffect(() => { if (hasNextPage && !isFetchingNextPage) fetchNextPage(); });
-  const due = waiting.items.filter((d) => deliveryIds.includes(d.id));
-  if (due.length === 0 || hasNextPage) return null;
+  const due = useToInvoice(partyId, deliveryIds);
+  if (due.length === 0) return null;
   const picked = due.flatMap((d) => d.lines.map((l) => ({ deliveryLineId: l.id, qty: l.qtyToInvoice, orderLineNo: l.orderLineNo })));
   const left = sectionsLeftOut(texts, carryTexts(picked, texts).texts);
   const start = async () => {
@@ -43,7 +46,6 @@ export function CreateInvoice({ partyId, deliveryIds, texts, note }: { partyId: 
   };
   return (
     <>
-      {note === undefined ? null : <p className="admin-notice">{note}</p>}
       <button type="button" className="kit-button kit-button-primary" aria-disabled={busy} onClick={() => void start()}>{t('sales.order.createInvoice')}</button>
       {left === 0 ? null : <p className="admin-notice">{t(left === 1 ? 'sales.texts.leftOut.one' : 'sales.texts.leftOut.many', { n: String(left) })}</p>}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}

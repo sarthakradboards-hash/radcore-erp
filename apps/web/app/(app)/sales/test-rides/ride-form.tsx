@@ -22,6 +22,8 @@ const useItems = (query: string) => useApiSearch(listItems, query, { params: { f
 /** The leads to choose from (leads:read): by name, with the phone as masked as the list gives it. */
 function LeadField() {
   const leads = useApiList(listLeads, { filter: {} });
+  // Not buying (lost) leads take no ride.
+  const open = leads.items.filter((l) => l.stage !== 'lost');
   // A refused read is not "no leads": a person without leads:read is told so (e2e-2 on #309).
   if (leads.error !== null) {
     return <p role="alert" className="kit-form-alert">{t(leads.error instanceof ApiError && leads.error.status === 403 ? 'sales.ride.form.lead.forbidden' : 'sales.ride.form.lead.error')}</p>;
@@ -29,9 +31,9 @@ function LeadField() {
   return (
     <>
       <SelectField name="leadId" label={t('sales.ride.form.lead')} hint={t('sales.ride.form.lead.hint')} placeholder={t('sales.ride.form.lead.none')}
-        options={leads.items.map((l) => ({ value: l.id, label: t('sales.ride.form.lead.option', { name: l.name ?? t('sales.ride.form.lead.unnamed.dated', { date: formatDate(indiaDate(new Date(l.lastEnquiryAt))) }), phone: l.phone.masked }) }))} />
+        options={open.map((l) => ({ value: l.id, label: t('sales.ride.form.lead.option', { name: l.name ?? t('sales.ride.form.lead.unnamed.dated', { date: formatDate(indiaDate(new Date(l.lastEnquiryAt))) }), phone: l.phone.masked }) }))} />
       {leads.hasNextPage ? <button type="button" className="kit-button" onClick={leads.fetchNextPage}>{t('kit.table.more')}</button> : null}
-      {!leads.isPending && leads.items.length === 0 ? <p>{t('sales.ride.form.lead.empty')}</p> : null}
+      {!leads.isPending && !leads.hasNextPage && open.length === 0 ? <p>{t('sales.ride.form.lead.empty')}</p> : null}
     </>
   );
 }

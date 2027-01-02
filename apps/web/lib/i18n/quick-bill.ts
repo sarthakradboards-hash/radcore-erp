@@ -36,6 +36,7 @@ export const quickBill = {
   'sales.quick.scan.none': 'No product has exactly the code {code}. Products that match it are shown: click the right one.',
   'sales.quick.scan.off': '{name} is not on sale any more, so it is not added.',
   'sales.quick.scan.added': '{name} added to the ticket',
+  'sales.quick.tiles.skip': 'Skip to the ticket',
   'sales.quick.scan.err': 'The code couldn’t be looked up. Try again.',
   'sales.quick.line.serialised': '{name} is already on the ticket: tick its units there.',
   'sales.quick.party': 'Named customer',

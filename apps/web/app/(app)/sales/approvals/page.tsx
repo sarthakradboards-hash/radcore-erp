@@ -5,13 +5,14 @@
 // signed in with the second factor. A request opens its document, shows what the checks found, and approves exactly the
 // version shown or rejects it with a reason. The server refuses its own sender, an approver too new, and a document changed
 // since it was sent; the screen only words those refusals.
-import { formatMoment } from '@radcore/lib-common';
+import { formatMoment, formatMoney } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
+import { about, costWords } from '../../approvals/about.tsx';
 import './approvals.css';
 import { GoodsBackTo } from '../credit-notes/goods-back-to.tsx';
 import { KINDS, type Kind, type Pending, who, Review } from './review.tsx';
@@ -24,12 +25,14 @@ function Queue({ kind }: { kind: Kind }) {
     { id: 'doc', header: t('sales.approvals.col.document'), cell: (r) => (kind.key === 'swap' ? r.about?.ref ?? doc
       : <><Link className="sales-approvals-link" href={kind.href(r.recordId)}>{kind.key === 'order' && r.about?.ref != null
         ? t('sales.approvals.open.job', { ref: r.about.ref }) : t('sales.approvals.open.doc', { doc })}</Link>
-        {kind.key === 'credit' ? <> <GoodsBackTo id={r.recordId} /></> : null}</>) },
+        {kind.key === 'credit' ? <> <GoodsBackTo id={r.recordId} /></> : null}
+        {r.about === null ? null : <div>{[about(kind.waiting, r).title, r.about.amount == null ? null : formatMoney(r.about.amount)].filter((x) => x !== null).join(', ')}</div>}
+        {costWords(r.about?.why ?? []).map((w) => <div key={w}>{w}</div>)}</>) },
     { id: 'when', header: t('sales.approvals.col.when'), cell: (r) => formatMoment(r.requestedAt) },
     { id: 'who', header: t('sales.approvals.col.who'), cell: (r) => who(r.requestedBy) },
     { id: 'review', header: t('admin.users.col.actions'), cell: (r) => (
       <button type="button" className="kit-button" aria-pressed={open?.id === r.id} onClick={() => setOpen(r)}
-        aria-label={t('sales.approvals.review.for', { doc, who: who(r.requestedBy) })}>{t('sales.approvals.review')}</button>
+        aria-label={t('sales.approvals.review.for', { doc: kind.key === 'order' && r.about?.ref != null ? t('sales.approvals.doc.workshopBill') : doc, who: who(r.requestedBy) })}>{t('sales.approvals.review')}</button>
     ) },
   ];
   return (

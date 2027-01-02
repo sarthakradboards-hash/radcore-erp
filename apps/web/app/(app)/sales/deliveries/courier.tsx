@@ -30,15 +30,15 @@ const schema = z.object({
   trackingNumber: z.string().trim().max(60, t('sales.courier.tracking.long')).transform((s) => (s === '' ? null : s)),
 });
 
-export function CourierSection({ id, number, courier, status, mayWrite }: {
-  id: string; number: string | null; courier: Courier | null; status: DeliveryRow['status']; mayWrite: boolean;
+export function CourierSection({ id, number, courier, status, mayWrite, handedOver }: {
+  handedOver: boolean; id: string; number: string | null; courier: Courier | null; status: DeliveryRow['status']; mayWrite: boolean;
 }) {
   const save = useApiMutation(setDeliveryCourier, { invalidates: [getDelivery, listDeliveries, getOrder, listOrders] });
   const [dialog, setDialog] = useState<'edit' | 'remove' | null>(null);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const change = mayWrite && status !== 'cancelled';
   const heading = useRef<HTMLHeadingElement>(null);
-  if (courier === null && !change) return null;
+  if (courier === null && (!change || handedOver)) return null;
   return (
     <section aria-labelledby="courier-title">
       <h2 id="courier-title" ref={heading} tabIndex={-1}>{t('sales.courier')}</h2>

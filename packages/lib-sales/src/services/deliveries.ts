@@ -125,13 +125,13 @@ export async function getDeliveryById(ctx: Ctx, { id }: In<typeof getDelivery>):
     gst: deliveryLines.gst, itemName: deliveryLines.itemName }).from(deliveryLines).where(eq(deliveryLines.deliveryId, id)).orderBy(asc(deliveryLines.lineNo));
   const left = await leftToInvoice(ctx, lines, d.status === 'posted');
   // Its order's ship-to: an order with a delivery is no longer edited.
-  const [ship] = await salesTx(ctx).select({ owner: salesOrders.createdBy, name: salesOrders.shipToName, address: salesOrders.shipToAddress, stateCode: salesOrders.shipToStateCode })
+  const [ship] = await salesTx(ctx).select({ owner: salesOrders.createdBy, name: salesOrders.shipToName, address: salesOrders.shipToAddress, stateCode: salesOrders.shipToStateCode, handedOver: salesOrders.handedOver })
     .from(salesOrders).where(eq(salesOrders.id, d.orderId));
   // An order's maker owns its delivery, which this person has just read.
   if (ship !== undefined) ctx.see('sales:read', { owner: ship.owner });
   const shipTo = ship?.stateCode == null ? null : { name: ship.name, address: ship.address, stateCode: ship.stateCode };
   const service = await unstockedItems(ctx, lines.map((l) => l.itemId));
-  return { ...d, shipTo, invoiceSameDay: ctx.settings.get(INVOICE_LAG_DAYS) === 0, status: d.status as Status, courier: (await couriersOf(ctx, [id])).get(id) ?? null, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
+  return { ...d, shipTo, handedOver: ship?.handedOver === true, invoiceSameDay: ctx.settings.get(INVOICE_LAG_DAYS) === 0, status: d.status as Status, courier: (await couriersOf(ctx, [id])).get(id) ?? null, partyName: await partyName(ctx, d.partyId), approvedBy: await approvedBy(ctx, d.overrideVersion, [d.orderId]),
     waitingApproval: d.status === 'draft' && await awaitingAsIs(ctx, deliveryOverride, id),
     swaps: await swapsShown(ctx, lines.map((l) => l.id)),
     gstNote: d.status !== 'draft' ? null : await pricedLines(ctx, d.businessDate, lines).then(() => null, (e: unknown) => {

@@ -5,19 +5,21 @@
 // return never needs an override: it only takes goods back.
 import { dateString, formatDate, indiaDate } from '@radcore/lib-common';
 import {
-  cancelDeliveryReturn, deleteDeliveryReturn, getDeliveryReturn, listDeliveryReturns, postDeliveryReturn,
+  cancelDeliveryReturn, deleteDeliveryReturn, getDelivery, getDeliveryReturn, listBookings, listDeliveryReturns, postDeliveryReturn,
 } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { z } from 'zod';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
+import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
-import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
+import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { SALES_MESSAGES } from '../../shared.tsx';
@@ -44,38 +46,58 @@ export default function DeliveryReturnPage() {
   const remove = useApiMutation(deleteDeliveryReturn, { invalidates: [listDeliveryReturns] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const ret = q.data;
+  useCrumb(ret === undefined ? null : ret.number ?? t('sales.draft'));
+  // The booking a posted return put back (RAD-278): its order's, for one of the units that came back.
+  const mayBook = permissions.includes('bookings:read') && ret?.status === 'posted';
+  const orderId = useApiQuery(getDelivery, { id: ret?.deliveryId ?? '' }, { enabled: mayBook }).data?.orderId;
+  const bookings = useApiList(listBookings, { filter: { orderId: orderId ?? '' } }, { enabled: orderId !== undefined });
 
   if (q.error !== null) return <Missing back={<p><Link href="/sales/delivery-returns">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (ret === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
 
+  const back = new Set(ret.lines.flatMap((l) => l.serials));
+  const reopened = bookings.items.filter((k) => k.status !== 'cancelled' && back.has(k.serialNo));
+
   return (
     <>
-      <h1>{ret.number === null ? t('sales.return.title.draft') : t('sales.return.title', { number: ret.number })}</h1>
-      <StatusBar label={t('sales.status.step')} steps={returnSteps(ret.status)} current={ret.status} />
-      <RelatedRecords label={t('sales.related')} links={[{ label: t('sales.return.delivery'), href: `/sales/deliveries/${ret.deliveryId}` }]} />
-      <CountCards label={t('sales.counts')} cards={[{ label: t('sales.count.lines'), value: String(ret.lines.length) }]} />
-      <dl className="admin-facts" aria-label={t('sales.facts')}>
-        <dt>{t('sales.party')}</dt><dd>{ret.partyName}</dd>
-        <dt>{t('sales.date')}</dt><dd>{formatDate(ret.businessDate)}</dd>
-        <dt>{t('sales.return.place')}</dt><dd><PlaceName id={ret.locationId} /></dd>
-        <dt>{t('sales.reason')}</dt><dd>{ret.reason ?? '—'}</dd>
-        <dt>{t('sales.notes')}</dt><dd>{ret.notes ?? t('sales.noNotes')}</dd>
-      </dl>
-      <DocumentLines caption={ret.number === null ? t('sales.lines') : t('sales.lines.of', { number: ret.number })} lines={ret.lines} />
-      <div className="kit-actions">
-        {mayWrite && ret.status === 'draft' ? (
+      <FormView
+        actions={mayWrite && ret.status === 'draft' ? (
           <>
             <Link className="kit-button" href={`/sales/delivery-returns/${id}/edit`}>{t('sales.return.edit')}</Link>
             <button type="button" className="kit-button kit-button-primary" onClick={open('post')}>{t('sales.return.post')}</button>
-            <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>
           </>
         ) : null}
-        {mayCancel && ret.status === 'posted' ? (
-          <button type="button" className="kit-button" onClick={open('cancel')}>{t('sales.return.cancel')}</button>
-        ) : null}
-      </div>
+        more={[
+          mayWrite && ret.status === 'draft' ? { label: t('sales.delete'), onSelect: open('delete') } : null,
+          mayCancel && ret.status === 'posted' ? { label: t('sales.return.cancel'), onSelect: open('cancel') } : null,
+        ].filter((x) => x !== null)}
+        badge={t(`sales.return.status.${ret.status}`)}
+        status={<StatusBar label={t('sales.status.step')} steps={returnSteps(ret.status)} current={ret.status} />}
+        linked={(
+          <>
+            <RelatedRecords label={t('sales.related')} links={[
+              { label: t('sales.return.delivery'), href: `/sales/deliveries/${ret.deliveryId}` },
+              ...reopened.map((k) => ({ label: t('sales.order.booking', { number: k.number ?? '' }), href: `/sales/bookings/${k.id}` })),
+            ]} />
+            <CountCards label={t('sales.counts')} cards={[{ label: t('sales.count.lines'), value: String(ret.lines.length) }]} />
+          </>
+        )}
+        title={ret.number === null ? t('sales.return.title.draft') : t('sales.return.title', { number: ret.number })}
+        fields={(
+          <dl className="admin-facts" aria-label={t('sales.facts')}>
+            <dt>{t('sales.party')}</dt><dd>{ret.partyName}</dd>
+            <dt>{t('sales.date')}</dt><dd>{formatDate(ret.businessDate)}</dd>
+            <dt>{t('sales.return.place')}</dt><dd><PlaceName id={ret.locationId} /></dd>
+            <dt>{t('sales.reason')}</dt><dd>{ret.reason ?? '—'}</dd>
+            <dt>{t('sales.notes')}</dt><dd>{ret.notes ?? t('sales.noNotes')}</dd>
+          </dl>
+        )}
+        tabsLabel={t('sales.lines')}
+        tabs={[{ key: 'lines', label: t('sales.lines'), content: (
+          <DocumentLines caption={ret.number === null ? t('sales.lines') : t('sales.lines.of', { number: ret.number })} lines={ret.lines} />
+        ) }]} />
 
       <ConfirmDialog open={dialog === 'post'} onOpenChange={shut} messages={POST_MESSAGES} title={t('sales.return.post.title')}
         body={t('sales.return.post.body')} action={t('sales.return.post')} done=""

@@ -16,6 +16,9 @@ describe('placeIssues', () => {
 });
 
 describe('formAlert', () => {
+  it('gives each reason for an approval its own line', () => {
+    expect(formAlert('needs_override', undefined, 'Needs approval', ['Over the limit', 'Priced low'])).toBe('Needs approval:\nOver the limit\nPriced low');
+  });
   it('says what the server said, with the issues no field shows', () => {
     expect(formAlert('conflict', undefined, 'Changed by someone else', [])).toBe('Changed by someone else');
     expect(formAlert('invalid', undefined, 'Check the form', ['Not a GSTIN', 'Period is locked']))

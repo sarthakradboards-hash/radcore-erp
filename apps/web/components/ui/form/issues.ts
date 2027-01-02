@@ -27,7 +27,9 @@ export function formAlert(code: string, own: string | undefined, said: string, r
   if (own !== undefined) return own;
   // An issue that only repeats what the server said adds nothing (a refusal whose one issue sits on a field no form shows).
   const more = rest.filter((r) => r !== said);
-  return more.length === 0 ? said : `${said}: ${more.join('; ')}`;
+  if (more.length === 0) return said;
+  // The reasons a sale needs approval are each a sentence: one a line (.kit-form-alert keeps the breaks).
+  return code === 'needs_override' ? `${said}:\n${more.join('\n')}` : `${said}: ${more.join('; ')}`;
 }
 
 /** The check's errors that no mounted field shows (a schema that requires a masked or missing field), as

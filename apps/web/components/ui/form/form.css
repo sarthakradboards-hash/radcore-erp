@@ -31,6 +31,7 @@ div.kit-field[data-required] > label::after, .kit-field[data-required] > legend:
 /* A refusal under the button that asked, outside a form’s own grid, stands clear of it and of what follows. */
 .kit-button + .kit-form-alert { margin-block: var(--space-3); }
 .kit-form-alert {
+  white-space: pre-line;
   margin: 0;
   padding: var(--space-3);
   border: 1px solid var(--danger);

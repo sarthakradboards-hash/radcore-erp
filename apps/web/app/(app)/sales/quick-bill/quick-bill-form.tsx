@@ -34,7 +34,6 @@ import { QUICK_BILL_MESSAGES } from './shared.ts';
 import './quick-bill.css';
 import { InvoiceDate } from '../invoice-date.tsx';
 
-
 /** The customer, asked first so each line's rate is theirs from the start, and optional: the Counter (walk-in) customer unless one is named. Found by name or GSTIN, or by mobile number
  * (parties:contact), or created into Masters from the box. `customer` follows whether a party is chosen. */
 function CustomerBox() {
@@ -129,7 +128,7 @@ function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figu
 }
 
 /** The tiles and the running ticket beside them (below them on a phone). A tile adds its item; one already on the ticket gets one more. */
-export function Counter({ figures, before, children, foot, below }: { figures: Figures | null; before: ReactNode; children: ReactNode; foot: ReactNode; below?: ReactNode }) {
+export function Counter({ figures, before, children, foot, below, focusSearch = false }: { figures: Figures | null; before: ReactNode; children: ReactNode; foot: ReactNode; below?: ReactNode; focusSearch?: boolean }) {
   const { control, getValues, setValue } = useFormContext<QuickBillInput>();
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
   const lines = useWatch({ control, name: 'lines' });
@@ -149,10 +148,10 @@ export function Counter({ figures, before, children, foot, below }: { figures: F
     <div className="bill" ref={keepInView}>
       <div className="bill-main">
         <div className="bill-card bill-top">{before}</div>
-        <div className="bill-card"><Tiles onPick={add} picked={picked} /></div>
+        <div className="bill-card"><Tiles onPick={add} picked={picked} focus={focusSearch} /></div>
       </div>
       <section className="bill-card bill-side" aria-labelledby="quick-ticket">
-        <h2 id="quick-ticket">{t('sales.quick.ticket')}</h2>
+        <h2 id="quick-ticket" tabIndex={-1}>{t('sales.quick.ticket')}</h2>
         <div className="bill-body">
           {fields.length === 0 ? <p>{t('sales.quick.line.none')}</p> : null}
           {fields.map((f, i) => (
@@ -372,7 +371,7 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
       }}>
       <h2 ref={heading} tabIndex={-1} className="visually-hidden">{t(`sales.quick.step.${step}`)}</h2>
       {step === 'items' ? (
-        <Counter figures={figures} foot={<ToPayment figures={figures} refusalRef={refusalRef} onClick={() => setStep('payment')} />}
+        <Counter focusSearch figures={figures} foot={<ToPayment figures={figures} refusalRef={refusalRef} onClick={() => setStep('payment')} />}
           below={<Below>{below}</Below>}
           before={<><CustomerBox /><InvoiceDate label={t('sales.quick.date')} /><PlaceBox options={places.options} /></>}>
           <Preview onFigures={onFigures} refusalRef={refusalRef} />
@@ -381,7 +380,7 @@ export function QuickBillForm({ labelledBy, initial, refused, figures, below, st
         <div className="bill" ref={keepInView}>
           <div className="bill-main bill-card">
             <Payments figures={figures} />
-            <AgentField />
+            <AgentField bill />
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
             <HoldChoice figures={figures} refused={refused} />
             {/* Their rates are set on the ticket, so a customer picked here goes back to it. */}

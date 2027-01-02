@@ -133,6 +133,7 @@ test('AC-01: a walk-in not yet in the system is billed and pays by UPI in under 
   const customer = page.getByRole('combobox', { name: 'Named customer' });
   await customer.fill(name);
   await page.getByRole('option', { name: `Create “${name}”` }).click();
+  await btn(page, 'Add customer').click();
   await expect(customer).toHaveValue(name);
   await btn(page, 'Go to payment').click();
   await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
@@ -250,6 +251,7 @@ test('choosing the customer after the lines are on the ticket never overwrites a
   const customer = page.getByRole('combobox', { name: 'Named customer' });
   await customer.fill(`Rate ${u}`);
   await page.getByRole('option', { name: `Create “Rate ${u}”` }).click();
+  await btn(page, 'Add customer').click();
   await expect(customer).toHaveValue(`Rate ${u}`);
   await expect(rate).toHaveValue('90.00');
   await btn(page, 'Go to payment').click();
