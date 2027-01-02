@@ -1,7 +1,7 @@
 // What the sales printouts share (RAD-120): the issuer's block, an address on one line, the signature, and figures
 // as a person reads them.
 import { getPartyById } from '@radcore/lib-accounts';
-import { dec, formatMoney, stateName } from '@radcore/lib-common';
+import { asQuantity, dec, formatMoney, stateName } from '@radcore/lib-common';
 import type { Ctx, PrintBlock } from '@radcore/lib-platform';
 import { plain } from '../services/invoice-post.ts';
 
@@ -11,8 +11,8 @@ type Address = { addressLine1: string | null; addressLine2: string | null; city:
 const oneLine = (a: Address): string =>
   [a.addressLine1, a.addressLine2, [a.city, a.pincode].filter((x) => x !== null && x !== '').join(' ')].filter((x) => x !== null && x !== '').join(', ');
 
-/** A quantity without trailing zeros (1.000 is 1), with its unit. */
-export const quantity = (q: string, unit = ''): string => `${dec(q).toString()}${unit === '' ? '' : ` ${unit}`}`;
+/** A quantity as read (1000.000 is 1,000), with its unit. */
+export const quantity = (q: string, unit = ''): string => `${asQuantity(q)}${unit === '' ? '' : ` ${unit}`}`;
 /** A money figure in rupees, or a dash when it isn't worked out. */
 export const rupees = (x: string | null): string => (x === null ? '—' : formatMoney(x));
 /** A rate as a percentage: 5.00 is 5%. */

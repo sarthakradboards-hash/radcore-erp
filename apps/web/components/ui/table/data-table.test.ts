@@ -3,7 +3,7 @@
 import { defineContract, listInput, listOf, sortInput } from '@radcore/lib-common';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
-import type { Column, Sort, SortOf } from './data-table.tsx';
+import { searchText, type Column, type Sort, type SortOf } from './data-table.tsx';
 
 const listParties = defineContract({
   method: 'GET', path: '/parties', auth: 'session', perm: 'parties:read', tx: { readOnly: true, isolation: 'read committed' },
@@ -27,5 +27,11 @@ describe('DataTable sort', () => {
     const asked = (column: string) => listParties.input.safeParse({ filter: {}, limit: 50, sort: { column, desc: false } }).success;
     expect(asked('name')).toBe(true);
     expect(asked('phone')).toBe(false);
+  });
+});
+
+describe('DataTable filter box', () => {
+  it('finds a figure with or without its commas (D-028)', () => {
+    expect([searchText('1,00,000 NOS'), searchText('1,000'), searchText('Pune, 2')]).toEqual(['100000 nos', '1000', 'pune, 2']);
   });
 });

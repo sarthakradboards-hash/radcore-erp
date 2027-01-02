@@ -9,7 +9,7 @@ import { useLinkToken } from '../../../../components/auth/link-token.ts';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asWritten } from '../../../(app)/admin/decimal.ts';
+import { asQuantity, asWritten } from '../../../(app)/admin/decimal.ts';
 import { onLine, textCell, withTexts } from '../../../(app)/sales/text-rows.tsx';
 import './invoice.css';
 
@@ -29,7 +29,7 @@ function Lines({ v }: { v: View }) {
         </div>
       )) },
       { header: t('sales.public.col.hsn'), cell: onLine((l) => l.hsn ?? '') },
-      { header: t('sales.public.col.qty'), numeric: true, cell: onLine((l) => <>{asWritten(l.qty)} {l.unit}</>) },
+      { header: t('sales.public.col.qty'), numeric: true, cell: onLine((l) => <>{asQuantity(l.qty)} {l.unit}</>) },
       { header: t('sales.public.col.rate'), numeric: true, cell: onLine((l) => formatRate(l.rate)) },
       { header: t('sales.public.col.discount'), numeric: true, cell: onLine((l) => asWritten(l.discountPercent)) },
       { header: t('sales.public.col.taxable'), numeric: true, cell: onLine((l) => money(l.taxable)) },

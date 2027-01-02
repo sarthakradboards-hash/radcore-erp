@@ -5,7 +5,7 @@
 // (over_approved, the architect on RAD-136). It posts nothing to the books.
 import { after, purchaseOrderLines, purchaseOrderTexts, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
 import { listFilterOf, getCompanyProfile, getPartyById, holdPeriod, lockPeriod, partyNames } from '@radcore/lib-accounts';
-import { dec, type In, type Money, type Out } from '@radcore/lib-common';
+import { asQuantity, dec, type In, type Money, type Out } from '@radcore/lib-common';
 import { lineTax, namingItem, placeOfSupply, totalsOf, type LineTax, type Totals } from '@radcore/lib-gst';
 import {
   AppError, awaitingApproval, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, rejectionOf, requestApproval, rowOf, today,
@@ -324,7 +324,7 @@ async function checkReceived(ctx: Ctx, id: string, lines: readonly LineIn[]): Pr
         [{ path: ['lines', next === undefined ? now.length - 1 : i], code: 'po_billed', message: 'A bill names this line' }]);
     }
     if (next !== undefined && dec(next.qty).lt(got.get(l.id) ?? dec('0'))) {
-      throw new AppError('po_received', `${(got.get(l.id) ?? dec('0')).toFixed()} of this line have come in already`,
+      throw new AppError('po_received', `${asQuantity(got.get(l.id) ?? '0')} of this line have come in already`,
         [{ path: ['lines', i, 'qty'], code: 'po_received', message: 'Not below what has come in' }]);
     }
   }

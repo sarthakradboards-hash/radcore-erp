@@ -7,7 +7,7 @@ import { useId, type ReactNode } from 'react';
 import type { z } from 'zod';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { cardsOnly, StackBox } from '../../../../../components/ui/table/table.tsx';
-import { asWritten } from '../../../admin/decimal.ts';
+import { asQuantity, asWritten } from '../../../admin/decimal.ts';
 import { byRate } from './gstr1-rows.ts';
 
 type Gstr1 = z.output<typeof getGstr1.output>;
@@ -70,7 +70,7 @@ const noteCells = (n: Gstr1['table9b']['cdnr'][number]) => [n.buyerGstin ?? '', 
 
 export function Gstr1Tables({ r }: { r: Gstr1 }) {
   const hsn = (part: 'b2b' | 'b2c') => r.table12.filter((h) => h.part === part).map((h, i) => ({ key: `${part}-${i}`,
-    cells: [h.hsn, h.uqc, asWritten(h.qty), rate(h.rate), ...taxCells(h)] }));
+    cells: [h.hsn, h.uqc, asQuantity(h.qty), rate(h.rate), ...taxCells(h)] }));
   const hsnCols: Col[] = [{ label: 'gst.r1.col.hsn' }, { label: 'gst.r1.col.uqc' }, { label: 'gst.r1.col.qty', numeric: true },
     { label: 'gst.r1.col.rate', numeric: true }, ...TAX_COLS];
   return (

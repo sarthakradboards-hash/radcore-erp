@@ -7,7 +7,7 @@ import { indiaDate } from '@radcore/lib-common';
 import { findParties } from '@radcore/lib-accounts/contract';
 import { createJobWorkChallan, getItem, listItems, listJobWorkChallans } from '@radcore/lib-stock/contract';
 import { useRouter } from '../../../../../components/ui/page-router.ts';
-import { useEffect, useRef } from 'react';
+import { useLayoutEffect, useRef } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { SelectField, TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
@@ -48,8 +48,9 @@ function LineFields({ index, onSplit }: { index: number; onSplit: () => void }) 
   const itemId = useWatch({ control, name: `lines.${index}.itemId` });
   const from = useWatch({ control, name: 'locationId' });
   // A new item or From place leaves none of the old picks or serials, as the transfer form (auditor-3 on #375).
+  // Before StockPick's own effects, which fill the boxes again from what is read.
   const seen = useRef({ itemId, from });
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (seen.current.itemId === itemId && seen.current.from === from) return;
     seen.current = { itemId, from };
     setValue(`lines.${index}.pick`, {});
@@ -61,7 +62,7 @@ function LineFields({ index, onSplit }: { index: number; onSplit: () => void }) 
       <PickedField name={`lines.${index}.itemId`} label={t('stock.line.item')} hint={t('stock.line.item.hint')} initial={item}
         useSearch={useItems} optionLabel={(i) => i.name} optionDetail={(i) => i.sku} />
       <TextField name={`lines.${index}.qty`} label={t('stock.transfer.qty')} inputMode="decimal" autoComplete="off" />
-      {itemId === '' ? null : from === '' ? <p>{t('stock.jobWork.pickFrom')}</p> : <StockPick index={index} itemId={itemId} onSplit={onSplit} />}
+      {itemId === '' ? null : from === '' ? <p>{t('stock.jobWork.pickFrom')}</p> : <StockPick index={index} itemId={itemId} fill onSplit={onSplit} />}
     </>
   );
 }

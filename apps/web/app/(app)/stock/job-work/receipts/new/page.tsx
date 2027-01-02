@@ -15,7 +15,7 @@ import { Form, SubmitButton } from '../../../../../../components/ui/form/form.ts
 import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
-import { asWritten } from '../../../../admin/decimal.ts';
+import { asQuantity } from '../../../../admin/decimal.ts';
 import { PickedField } from '../../../../sales/picked-field.tsx';
 import { STOCK_MESSAGES, usePlaces } from '../../../shared.tsx';
 import { batchKey, blankReceiptLine, PARTS, receiptSchema, type ReceiptInput } from '../receipt-values.ts';
@@ -47,14 +47,14 @@ function LineFields({ index, line }: { index: number; line: Line }) {
     ...PARTS.map((p) => ({ value: p, label: t(`stock.jobWork.receipt.part.${p}`) }))];
   return (
     <fieldset>
-      <legend>{t('stock.jobWork.receipt.line', { name: `${line.name} (${line.sku})`, left: asWritten(line.left) })}</legend>
+      <legend>{t('stock.jobWork.receipt.line', { name: `${line.name} (${line.sku})`, left: asQuantity(line.left) })}</legend>
       <Made index={index} />
       {PARTS.map((p) => (
         <fieldset key={p}>
           <legend>{t(`stock.jobWork.receipt.part.${p}`)}</legend>
           {line.batches.map((b) => (
             <TextField key={batchKey(b.batchId)} name={`lines.${index}.${p}.${batchKey(b.batchId)}`} inputMode="decimal" autoComplete="off"
-              label={t('stock.jobWork.receipt.batch', { batch: b.batchNo ?? t('stock.batch.none'), sent: asWritten(b.qty) })} />
+              label={t('stock.jobWork.receipt.batch', { batch: b.batchNo ?? t('stock.batch.none'), sent: asQuantity(b.qty) })} />
           ))}
         </fieldset>
       ))}
