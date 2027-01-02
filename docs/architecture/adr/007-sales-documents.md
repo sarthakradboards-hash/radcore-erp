@@ -190,6 +190,9 @@ Other documents keep their dates, within the period lock.
   - A refund is a payment out naming the receipt (F24), within the receipt's cap and under the cash limit (§8).
   - **Later**, what was left as credit is refunded from the cancelled booking under the same keys and rule. The
     booking reads what's still held live from its receipts, so it stays right whatever else applies them.
+  - **An advance larger than the invoice** (RAD-278): what's left is refunded from the delivered booking under the same
+    keys and rule, once a posted invoice bills its line and none of those has anything left to pay. Until then the
+    refund is refused (`wrong_status`), since the advance goes to the invoice first. The booking stays delivered.
   - **A booking's advance is refunded only through its booking**, so the booking keys decide who may, as Sarthak
     asked. The receipt names what it's held for, `(held_for_table, held_for_id)` on `payments`, as an allocation
     names its document: lib-accounts stores the name and never reads the booking. POST /payments refuses a refund
