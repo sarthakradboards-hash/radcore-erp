@@ -58,6 +58,8 @@ div.kit-field[data-required] > label::after, .kit-field[data-required] > legend:
 .kit-field :where(input[type="date"], input[type="month"], input[type="time"], input[inputmode="decimal"], input[inputmode="numeric"]) { max-inline-size: 12rem; }
 .kit-field input[readonly] { background-color: var(--surface); }
 .kit-field [aria-invalid="true"] { border-color: var(--danger); border-width: 2px; }
+/* A box that filters the table under it stands clear of it (RAD-278). */
+.kit-field + .kit-table { margin-block-start: var(--space-3); }
 .kit-field-hint, .kit-field-error { margin: 0; font-size: var(--text-sm); }
 .kit-field-hint { color: var(--text-muted); overflow-wrap: anywhere; }
 .kit-field-error { color: var(--danger); }

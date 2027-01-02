@@ -236,7 +236,7 @@ export function PartyHistory({ partyId, bought, heading }: { partyId: string; bo
       {/* A merged record's history is named in sight (D-073). */}
       <h2 id={headingId} className={heading === undefined ? 'visually-hidden' : undefined}>{heading ?? t('admin.parties.history')}</h2>
       <Tabs.Root defaultValue={tabs[0].key} className="admin-tabs">
-        <Tabs.List aria-labelledby={headingId} className="record-tabs">
+        <Tabs.List aria-labelledby={headingId} className="record-tabs" onFocus={(e) => e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })}>
           {tabs.map((tab) => <Tabs.Trigger key={tab.key} value={tab.key}>{t(tab.label)}</Tabs.Trigger>)}
         </Tabs.List>
         {tabs.map(({ key, List }) => <Tabs.Content key={key} value={key}><List partyId={partyId} /></Tabs.Content>)}
