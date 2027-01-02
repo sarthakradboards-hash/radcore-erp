@@ -52,12 +52,16 @@ export default function StatutoryPage() {
   const [problem, setProblem] = useState('');
   const add = { pf: useApiMutation(addPfRate, { invalidates: [listStatutory] }), esic: useApiMutation(addEsicRate, { invalidates: [listStatutory] }),
     pt: useApiMutation(addPtSlab, { invalidates: [listStatutory] }), lwf: useApiMutation(addLwfRate, { invalidates: [listStatutory] }) };
+  const heading = (f: string) => t((f === 'state' ? 'hr.st.col.state' : `hr.st.f.${f}`) as MessageKey);
+  // What a row's Confirm confirms: its table, state, date and salary band, so no two read alike.
+  const rowName = (table: Table, r: Row) => [t(`hr.st.${table}` as MessageKey), ...FIELDS[table].filter((f) => ['state', 'effectiveFrom', 'grossFrom'].includes(f))
+    .map((f) => `${heading(f)} ${shown(f, r[f] as string | null)}`)].join(', ');
   const section = (table: Table) => {
     const columns: Column<Row>[] = [
-      ...FIELDS[table].map((f) => ({ id: f, header: t((f === 'state' ? 'hr.st.col.state' : `hr.st.f.${f}`) as MessageKey), numeric: !WORDS.has(f),
+      ...FIELDS[table].map((f) => ({ id: f, header: heading(f), numeric: !WORDS.has(f),
         cell: (r: Row) => shown(f, r[f] as string | null) })),
       { id: 'confirmed', header: t('hr.st.f.confirmed'), cell: (r) => (r.confirmed ? t('hr.st.yes') : (
-        <button type="button" className="kit-button" aria-disabled={confirm.isPending} onClick={() => {
+        <button type="button" className="kit-button" aria-disabled={confirm.isPending} aria-label={t('hr.st.confirmFor', { what: rowName(table, r) })} onClick={() => {
           if (confirm.isPending) return;
           setProblem('');
           confirm.submit({ table, id: r.id }).then(() => later(t('hr.st.confirmed')), (e: unknown) => setProblem(failure(e)));

@@ -197,6 +197,7 @@ export const purchases = {
   'purchases.err.bill_file_required': 'Attach the supplier’s bill before posting.',
   'purchases.err.goods_not_received': 'A line’s goods haven’t come in yet. Post it once the goods receipt names them.',
   'purchases.err.over_received': 'A line bills more than came in on its goods receipt.',
+  'purchases.err.stated_total_needed': 'Enter the total on the supplier’s bill before posting it.',
   'purchases.err.total_mismatch': 'The worked-out total doesn’t match the total on the supplier’s bill. Check the lines and charges. A supplier with no GSTIN, or on the composition scheme, can’t charge GST: if their bill has it, ask for one without it.',
   'purchases.err.nothing_to_revalue': 'The goods a price difference would revalue have already gone. Ask accounts.',
   'purchases.err.account_inactive': 'An account this posts to is switched off. Ask accounts.',

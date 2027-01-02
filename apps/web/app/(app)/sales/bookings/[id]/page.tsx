@@ -20,6 +20,7 @@ import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { BuyerAddressHint } from '../../buyer-address-hint.tsx';
 import { useMoneyAccounts } from '../../money-accounts.ts';
 import { CancelBooking, RefundHeld } from './cancel-dialogs.tsx';
 import { Checklist } from './checklist.tsx';
@@ -68,7 +69,7 @@ export default function BookingPage() {
             {mayChoose ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('unit')}>{t('sales.booking.unit.choose')}</button> : null}
             {mayWrite && live && (!unheld || booking.orderConfirmed) && accounts !== 'hidden' ? <button type="button" className={unheld ? 'kit-button' : 'kit-button kit-button-primary'} onClick={() => setDialog('advance')}>{t('sales.booking.advance.add')}</button> : null}
             {mayWrite && live ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('sales.booking.cancel')}</button> : null}
-            {mayWrite && mayRefund && booking.status === 'cancelled' && dec(booking.advance.left).gt(0)
+            {mayWrite && mayRefund && booking.refundable && dec(booking.advance.left).gt(0)
               ? <button type="button" className="kit-button" onClick={() => setDialog('refund')}>{t('sales.booking.refund.later')}</button> : null}
           </>
         )}
@@ -85,6 +86,7 @@ export default function BookingPage() {
               // Once delivered the invoice says what is owed, so it is only worked out while the booking is live.
               ...(total === null || !live ? [] : [{ label: t('sales.booking.count.due'), value: formatMoney(dec(total).minus(booking.advance.left).toFixed(2)) }]),
             ]} />
+            {live && total !== null ? <BuyerAddressHint partyId={booking.partyId} total={total} /> : null}
             <dl className="admin-facts" aria-label={t('sales.facts')}>
               <dt>{t('sales.party')}</dt><dd>{booking.partyName}</dd>
               <dt>{t('sales.date')}</dt><dd>{formatDate(booking.businessDate)}</dd>
@@ -93,7 +95,7 @@ export default function BookingPage() {
             </dl>
             {live && booking.unitHeld ? <p>{t('sales.booking.held')}</p> : null}
             {unheld ? <p>{t(booking.orderConfirmed ? 'sales.booking.unheld' : 'sales.booking.unheld.closed', { serial: booking.serialNo })}</p> : null}
-            {booking.unitCondition === 'damaged' && !unheld ? <p>{t('sales.booking.damaged')}</p> : null}
+            {booking.unitCondition === 'damaged' && live && !unheld ? <p>{t('sales.booking.damaged')}</p> : null}
             {mayWrite && live && accounts === 'hidden' ? <p>{t('sales.booking.advance.account.hidden')}</p> : null}
           </>
         )}
@@ -102,7 +104,7 @@ export default function BookingPage() {
 
       {mayChoose ? <ChooseUnit id={id} itemId={booking.itemId} open={dialog === 'unit'} onOpenChange={(open) => setDialog(open ? 'unit' : null)} /> : null}
       <CancelBooking id={id} number={booking.number ?? ''} left={booking.advance.left} unheld={unheld} open={dialog === 'cancel'} onOpenChange={(open) => setDialog(open ? 'cancel' : null)} />
-      <RefundHeld id={id} left={booking.advance.left} open={dialog === 'refund'} onOpenChange={(open) => setDialog(open ? 'refund' : null)} />
+      <RefundHeld id={id} left={booking.advance.left} delivered={booking.status === 'delivered'} open={dialog === 'refund'} onOpenChange={(open) => setDialog(open ? 'refund' : null)} />
 
       <Dialog open={dialog === 'advance'} onOpenChange={(open) => setDialog(open ? 'advance' : null)} title={t('sales.booking.advance.title')} description={t('sales.booking.advance.body')}>
         {accounts === 'hidden' ? null : (

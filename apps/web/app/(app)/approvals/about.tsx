@@ -29,10 +29,15 @@ function reason(key: string, w: Why, date: string | null): string {
     case 'periodUnlock':
       return w.code === 'reopen_year' && date !== null ? t('books.unlocks.kind.reopen_year', { year: financialYear(date).label }) : t('books.unlocks.kind.move_back');
     default:
+      if (w.code === 'below_cost' && w.amount !== null) return t('approvals.why.below_cost', { amount: formatMoney(w.amount) });
       if (w.code === 'no_credit') return w.amount === null ? t('approvals.why.no_credit') : t('approvals.why.no_credit.owing', { amount: formatMoney(w.amount) });
       return w.code === 'over_limit' && w.amount !== null ? t('approvals.why.over_limit', { amount: formatMoney(w.amount) }) : issueWords(w.code);
   }
 }
+
+/** "Below cost of ₹x", for each cost the row carries: the server gives one only to who may see costs. */
+export const costWords = (why: readonly Why[]) => why.flatMap((w) => (w.code === 'below_cost' && w.amount !== null
+  ? [t('approvals.why.below_cost', { amount: formatMoney(w.amount) })] : []));
 
 export const who = (r: Row) => r.requestedBy.displayName ?? '—';
 

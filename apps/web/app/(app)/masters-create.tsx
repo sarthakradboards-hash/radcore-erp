@@ -4,12 +4,13 @@
 import { createParty, getCompany, findParties } from '@radcore/lib-accounts/contract';
 import { createItem, listItemCategories, listItems, listUnitsOfMeasure } from '@radcore/lib-stock/contract';
 import { useState, type ReactNode } from 'react';
+import { z } from 'zod';
 import { useMe } from '../../components/shell/session-provider.tsx';
 import { Dialog } from '../../components/ui/dialog/dialog.tsx';
 import { FormDialog } from '../../components/ui/dialog/form-dialog.tsx';
 import { SearchBox } from '../../components/ui/form/search-box.tsx';
 import { later } from '../../components/ui/live-region.tsx';
-import { ApiError } from '../../lib/api-client.ts';
+import { stateName } from '@radcore/lib-common';
 import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../lib/api/query.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { costField } from './admin/items/cost-field.ts';
@@ -25,11 +26,8 @@ export type Masters = (label: string, query: string, choose: Choose) => {
   dialog: ReactNode;
 };
 
-type Open = { kind: 'edit' | 'more'; name: string; why?: string } | null;
-
-/** Why a one-click create didn't save, in the party form's own words. */
-const refusal = (e: unknown) => (e instanceof ApiError
-  ? (PARTY_MESSAGES as Partial<Record<string, string>>)[e.code] ?? e.envelope.message : t('kit.form.offline'));
+type Open = { kind: 'confirm' | 'edit' | 'more'; name: string } | null;
+const nothing = z.object({});
 
 /** Typed text that is a whole phone number, not a name. */
 const isPhone = (text: string) => /^\+?[\d\s()-]+$/.test(text) && text.replaceAll(/\D/g, '').length >= 10 && text.length <= 20;
@@ -114,22 +112,25 @@ function partyMasters(kind: PartyKind): Masters {
     const company = useApiQuery(getCompany, {}, { enabled: kind === 'customer' && may && permissions.includes('company:read') });
     const state = kind === 'customer' ? company.data?.company?.stateCode : undefined;
     const added = (id: string, name: string) => { choose({ id, name }); later(t('admin.parties.added', { name })); };
-    const quick = (name: string) => {
-      if (state === undefined) return setOpen({ kind: 'edit', name });
-      add.submit({ name, kinds: [kind], gstin: null, pan: null, composition: false, stateCode: state, phone: null, email: null,
-        addressLine1: null, addressLine2: null, city: null, pincode: null })
-        .then(({ id }) => added(id, name), (e: unknown) => setOpen({ kind: 'edit', name, why: refusal(e) }));
+    // Create "…" shows what it will make before making it: one arrow and Enter too many added a customer.
+    const quick = (name: string) => setOpen({ kind: state === undefined ? 'edit' : 'confirm', name });
+    const make = async (name: string, stateCode: string) => {
+      const { id } = await add.submit({ name, kinds: [kind], gstin: null, pan: null, composition: false, stateCode, phone: null, email: null,
+        addressLine1: null, addressLine2: null, city: null, pincode: null });
+      close();
+      added(id, name);
     };
     const close = () => setOpen(null);
     return {
-      // No second create while one is still saving: it would add the party twice.
       // A number is never made a name in one press: "Create and edit…" puts it in the Phone box.
-      actions: actionsFor(query, may, setOpen, isNumber(query) ? undefined : quick).filter((a) => a.key !== 'create' || !add.isPending),
+      actions: actionsFor(query, may, setOpen, isNumber(query) ? undefined : quick),
       dialog: open === null ? null : open.kind === 'more' ? (
         <MoreParties kind={kind} initial={open.name} title={t('kit.picker.more.title', { what: label })} choose={choose} close={close} />
+      ) : open.kind === 'confirm' && state !== undefined ? (
+        <FormDialog onOpenChange={close} title={t('kit.picker.confirm.title', { name: open.name })} description={t('kit.picker.confirm.body', { state: stateName(state) ?? state })}
+          schema={nothing} defaultValues={{}} messages={PARTY_MESSAGES} cancel={t('admin.cancel')} action={t('kit.picker.confirm.add')} onSubmit={() => make(open.name, state)} />
       ) : (
         <FormDialog onOpenChange={close} title={t('admin.parties.add')} schema={newPartySchema}
-          {...(open.why === undefined ? {} : { description: open.why })}
           defaultValues={{ ...blankParty, ...(isNumber(open.name) ? { name: '', phone: open.name.trim() } : { name: open.name }), kinds: [kind] }} messages={PARTY_MESSAGES} cancel={t('admin.cancel')}
           action={t('admin.parties.save')} onSubmit={async (v) => { const { id } = await add.submit(v); close(); added(id, v.name); }}>
           <PartyFields phoneTaken={{ filter: partyFilter(kind), onUse: (p) => { close(); choose(p); } }} />

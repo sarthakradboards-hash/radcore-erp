@@ -168,6 +168,7 @@ test('unpaid for a new customer: held, approved and completed from the held list
   const customer = page.getByRole('combobox', { name: 'Customer', exact: true });
   await customer.fill(NEW_BUYER);
   await page.getByRole('option', { name: `Create “${NEW_BUYER}”` }).click();
+  await page.getByRole('button', { name: 'Add customer' }).click();
   await expect(customer).toHaveValue(NEW_BUYER);
   const line = await addPlain(page);
   await line.getByLabel('Rate before GST').fill('100.00');

@@ -39,7 +39,7 @@ export function Review({ request }: { request: Pending }) {
               // The lines never move, so their place is their key.
               <div key={i} style={{ display: 'contents' }}>
                 <dt>{name(l.accountId)}</dt>
-                <dd>{l.debit === undefined ? t('books.entry.credit') : t('books.entry.debit')} {formatMoney(l.debit ?? l.credit ?? '0')}</dd>
+                <dd>{l.debit === undefined ? t('books.entry.credit.word') : t('books.entry.debit.word')} {formatMoney(l.debit ?? l.credit ?? '0')}</dd>
               </div>
             ))}
           </dl>

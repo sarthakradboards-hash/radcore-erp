@@ -33,6 +33,7 @@ export const approvals = {
   'sales.swap.err.swap_unit_unavailable': 'The right unit must be in stock at the delivery’s place, free, of this item and in the same condition.',
   'sales.swap.err.chassis_required': 'Record the right unit’s chassis number first.',
   'sales.approvals.doc.order': 'the order',
+  'sales.approvals.doc.workshopBill': 'the workshop bill',
   'sales.approvals.doc.delivery': 'the delivery',
   'sales.approvals.doc.invoice': 'the invoice',
   'sales.approvals.doc.credit': 'the credit note',

@@ -188,9 +188,11 @@ describe.skipIf(!url || !superUrl)('held quick bills', { timeout: 60_000 }, () =
         lines: [{ itemId, qty: q('1'), rate: unitPriceString().parse('345'), discountPercent: percentString({ max: '100' }).parse('0'),
           batches: [{ batchId, qty: q('1') }], serials: [serial] }] });
       await approve(h);
-      return [h.status, (await complete(ctx, h.orderId)).total];
+      const b = await complete(ctx, h.orderId);
+      // RAD-278: goods taken at the counter have no courier to add, and the delivery says so.
+      return [h.status, b.total, (await getDeliveryById(ctx, { id: b.delivery.id })).handedOver];
     });
-    expect(out).toEqual(['pending_override', '407.00']);
+    expect(out).toEqual(['pending_override', '407.00', true]);
   });
 
   // auditor-2 on #318: the plan is checked before anything is written, since a hold keeps it for good (its row and its
@@ -221,9 +223,9 @@ describe.skipIf(!url || !superUrl)('held quick bills', { timeout: 60_000 }, () =
       const b = await completeBillNow(ctx, { orderId: h.orderId, businessDate: '2026-11-25', approvalCodes: [] });
       const inv = await getInvoiceById(ctx, { id: b.invoice.id });
       return { due: inv.dueDate, tax: [inv.cgst, inv.igst, inv.shipTo?.name],
-        courier: (await getDeliveryById(ctx, { id: b.delivery.id })).courier };
+        courier: (await getDeliveryById(ctx, { id: b.delivery.id })).courier, handedOver: (await getDeliveryById(ctx, { id: b.delivery.id })).handedOver };
     });
-    expect(out).toEqual({ due: '2026-11-25', tax: ['0.00', '27.00', 'Site office'], courier: { name: 'Blue Dart', trackingNumber: null, deliveredOn: null } });
+    expect(out).toEqual({ due: '2026-11-25', tax: ['0.00', '27.00', 'Site office'], courier: { name: 'Blue Dart', trackingNumber: null, deliveredOn: null }, handedOver: false });
   });
 
   // RC-190's hold and recall (the architect on RAD-115): the till finds its held bills, at the order's scope; a list

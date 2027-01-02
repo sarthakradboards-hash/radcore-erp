@@ -147,6 +147,8 @@ export const books = {
   'books.entry.account': 'Account',
   'books.entry.debit': 'Debit (₹)',
   'books.entry.credit': 'Credit (₹)',
+  'books.entry.debit.word': 'Debit',
+  'books.entry.credit.word': 'Credit',
   'books.entry.totals': 'Totals',
   'books.entry.byGstPayment': 'This entry belongs to a GST payment. To undo it, cancel the payment under GST payments; it isn’t reversed here.',
   'books.entry.byFiling': 'This entry settles a filed GSTR-3B. Only undoing that filing reverses it; it isn’t reversed here.',

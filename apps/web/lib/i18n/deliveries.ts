@@ -56,7 +56,6 @@ export const deliveries = {
   'sales.delivery.col.value': 'Cost',
   'sales.delivery.batches.one': '1 batch', 'sales.delivery.batches': '{n} batches',
   'sales.delivery.batchUnknown': 'Batch unknown',
-  'sales.delivery.serials': '{n} serial(s)',
   'sales.delivery.noSerials': 'None',
   'sales.delivery.notPosted': 'Worked out when it’s posted',
   'sales.return.draftNote': 'A draft return is written elsewhere for now: its form is the next part. Here it can be posted or deleted.',

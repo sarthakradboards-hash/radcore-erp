@@ -21,7 +21,7 @@ import { z } from 'zod';
 import type {
   addBookingAdvance, BOOKING_STATUSES, cancelBooking, createBooking, getBooking, listBookableOrders, listBookings, refundBooking, saveBookingChecklist, chooseBookingUnit } from '../contract.ts';
 import { BOOKINGS_TABLE as TABLE } from './booking-advance.ts';
-import { otherLiveBooking, takesUnit } from './booking-holds.ts';
+import { noRefund, otherLiveBooking, takesUnit } from './booking-holds.ts';
 import { bookable } from './booking-rules.ts';
 import { netDelivered } from './delivered.ts';
 import { checkDate } from './document-rules.ts';
@@ -124,7 +124,7 @@ export async function getBookingById(ctx: Ctx, { id }: In<typeof getBooking>): P
   const [labels] = await labelled(ctx, [{ itemId: b.itemId }]);
   return { ...b, sku: labels?.sku ?? '', name: labels?.name ?? '', partyName: await partyName(ctx, b.partyId), advance: { taken, left },
     unitCondition: unit?.condition ?? null, unitId: unit?.id ?? null,
-    unitHeld: unit?.promisedTo === b.orderLineId, orderConfirmed: order!.status === 'confirmed', order: mayOrder ? { number: order!.number, total: order!.total } : { number: null, total: null }, receipts: receipts.map((r) => ({ id: r.id })) };
+    unitHeld: unit?.promisedTo === b.orderLineId, refundable: (await noRefund(ctx, b)) === null, orderConfirmed: order!.status === 'confirmed', order: mayOrder ? { number: order!.number, total: order!.total } : { number: null, total: null }, receipts: receipts.map((r) => ({ id: r.id })) };
 }
 
 /** PUT /sales/bookings/:id/checklist (bookings:write): a delivered booking's, saved whole; each file must be a ready
@@ -285,12 +285,13 @@ export async function cancelBookingNow(ctx: Ctx, { id, businessDate, reason, ref
   return { refunds, credit: (await heldLeft(ctx, heldFor(id))).left };
 }
 
-/** POST /sales/bookings/:id/refund (bookings:write): later, from a cancelled booking, under the same keys and rule. */
+/** POST /sales/bookings/:id/refund (bookings:write): later, from a cancelled booking or an invoiced and paid delivered one. */
 export async function refundBookingNow(ctx: Ctx, { id, ...r }: In<typeof refundBooking>): Promise<Out<typeof refundBooking>> {
   checkDate(r.businessDate, today());
   await holdPeriod(ctx, r.businessDate);
   const b = await bookingOf(ctx, id, 'bookings:write', true);
-  if (b.status !== 'cancelled') throw new AppError('wrong_status', `This booking is ${b.status}: refund from a cancelled booking`);
+  const why = await noRefund(ctx, b);
+  if (why !== null) throw new AppError('wrong_status', why);
   const refunds = await refundLeft(ctx, b, r);
   return { refunds, credit: (await heldLeft(ctx, heldFor(id))).left };
 }

@@ -1,5 +1,5 @@
 'use client';
-// Cancelling a booking, and paying back what is still held after it is cancelled (RAD-127 on RAD-117's contracts). Cancelling
+// Cancelling a booking, and paying back what is still held after it is cancelled, or after its invoice is paid (RAD-127 on RAD-117's contracts). Cancelling
 // takes a reason and a date; what is left of the advance (the server reads it live) can be paid back all at once, under
 // bookings:refund_full, or in part, under bookings:refund_part, each behind its own key, so only the choices the person
 // holds are shown. With neither key, or without the accounts to pay from, the booking is cancelled with no refund and the
@@ -100,13 +100,13 @@ export function CancelBooking({ id, number, left, unheld, open, onOpenChange }: 
 
 const laterSchema = z.object({ businessDate: dateString(), ...refundFields }).superRefine(needsRefundParts);
 
-/** The dialog that pays back what is still held for a cancelled booking. */
-export function RefundHeld({ id, left, open, onOpenChange }: { id: string; left: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+/** The dialog that pays back what is still held for a cancelled or a delivered booking. */
+export function RefundHeld({ id, left, delivered, open, onOpenChange }: { id: string; left: string; delivered: boolean; open: boolean; onOpenChange: (open: boolean) => void }) {
   const accounts = useMoneyAccounts();
   const choices = useRefundChoices(left, accounts);
   const refund = useApiMutation(refundBooking, { invalidates: [getBooking, listBookings] });
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title={t('sales.booking.refund.later.title')} description={t('sales.booking.refund.later.body')}>
+    <Dialog open={open} onOpenChange={onOpenChange} title={t('sales.booking.refund.later.title')} description={t(delivered ? 'sales.booking.refund.later.body.delivered' : 'sales.booking.refund.later.body')}>
       <Form schema={laterSchema} saved={false} messages={BOOKING_MESSAGES}
         defaultValues={{ businessDate: indiaDate(new Date()), choice: choices[0] ?? 'full', amount: '', accountId: '' }}
         onSubmit={async (v) => {

@@ -68,6 +68,7 @@ test.describe(() => {
     // The owner approves exactly what's shown.
     await signedIn(page, baseURL!, owner);
     await page.goto('/hr/pay-approvals');
+    await expect(page.getByRole('table', { name: 'Payroll months waiting' })).toContainText(new RegExp(`${SAID} · \\d+ (person|people) · ₹`));
     await page.getByRole('table', { name: 'Payroll months waiting' }).getByRole('button', { name: new RegExp(`^Review change [0-9]+, by E2E Payroll Maker ${R}`) }).click();
     await expect(page.locator('dl[aria-label="The change"]').filter({ hasText: `E2E Payroll Two ${R}` })).toBeVisible();
     await noSideways(page);
@@ -115,6 +116,13 @@ test('a month nobody can be paid for is not made, and a payslip of nothing says 
   await seedPayrollReset('2025-05');
 });
 
+test('someone who may pay payroll but not prepare it isn’t offered Prepare', async ({ page, baseURL }) => {
+  await signedIn(page, baseURL!, await seedPerson('accounts', { name: `E2E Payroll Books ${R}` }));
+  await page.goto('/hr/payroll');
+  await expect(page.getByRole('table', { name: 'Payroll months' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Prepare the month' })).toHaveCount(0);
+});
+
 test('both gates on approval are said before Prepare, each with its page', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await signedIn(page, baseURL!, maker);
@@ -142,7 +150,7 @@ test('the rates page lists PF, ESIC, professional tax and LWF, each with a Confi
   await page.goto('/hr/statutory');
   await expect(page.getByRole('table', { name: 'PF rates' })).toBeVisible();
   for (const name of ['ESIC rates', 'Professional tax slabs', 'LWF rates']) await expect(page.getByRole('table', { name })).toBeVisible();
-  await expect(page.getByRole('table', { name: 'Professional tax slabs' }).getByRole('button', { name: 'Confirm' }).first()).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Professional tax slabs' }).getByRole('button', { name: /^Confirm Professional tax slabs, State .+, / }).first()).toBeVisible();
   // Figures and places as a person reads them, and each title said once: the caption is for screen readers (RAD-277).
   const pf = page.getByRole('table', { name: 'PF rates' });
   await expect(pf).toContainText('₹15,000.00');

@@ -2,7 +2,7 @@
 // A price list's draft (RAD-99 on RAD-98's contracts). prices:write prices an item, changes or takes out a rate, says
 // whether the rates include GST, and sends the draft for approval; none of it prices anything until someone else
 // approves the draft as sent (RAD-38). Everyone who reads prices sees what the draft changes against the prices in force.
-import { unitPriceString } from '@radcore/lib-common';
+import { formatRate, unitPriceString } from '@radcore/lib-common';
 import {
   getPriceListChanges, getPriceListVersion, listPriceListRates, putPriceListRates, requestPriceListApproval, setPriceListTax,
 } from '@radcore/lib-sales/contract';
@@ -34,7 +34,7 @@ export const rateColumns: Column<PriceRate>[] = [
   { id: 'sku', header: t('admin.items.sku'), cell: (r) => r.sku },
   { id: 'name', header: t('admin.items.name'), cell: (r) => r.name },
   { id: 'unit', header: t('admin.items.unit'), cell: (r) => r.unit },
-  { id: 'rate', header: t('admin.prices.rate'), numeric: true, cell: (r) => asPrice(r.rate) },
+  { id: 'rate', header: t('admin.prices.rate'), numeric: true, cell: (r) => formatRate(r.rate) },
 ];
 
 /** Prices an item in the draft: the kit's Picker over active items, then its rate. */
@@ -105,9 +105,11 @@ export function Draft({ draftId, name }: { draftId: string; name: string }) {
       <h3>{t('admin.prices.changes.heading')}</h3>
       <PriceChanges versionId={draftId} />
       {mayWrite ? (
-        <button type="button" className="kit-button kit-button-primary" onClick={() => setActing({ kind: 'send' })}>
-          {t('admin.prices.send')}
-        </button>
+        <div className="kit-actions">
+          <button type="button" className="kit-button kit-button-primary" onClick={() => setActing({ kind: 'send' })}>
+            {t('admin.prices.send')}
+          </button>
+        </div>
       ) : null}
 
       <Dialog open={acting?.kind === 'change'} onOpenChange={close} title={t('admin.prices.change.title', { name: target?.name ?? '' })}>

@@ -7,7 +7,7 @@ import { getPriceListChanges } from '@radcore/lib-sales/contract';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asPrice } from '../decimal.ts';
+import { formatRate } from '@radcore/lib-common';
 
 /** `failed`: what to say when they can't be read; the approver's screen says what that stops. */
 export function PriceChanges({ versionId, failed }: { versionId: string; failed?: string }) {
@@ -28,8 +28,8 @@ export function PriceChanges({ versionId, failed }: { versionId: string; failed?
           { header: t('admin.items.sku'), cell: (r) => r.sku },
           { header: t('admin.items.name'), cell: (r) => r.name },
           { header: t('admin.items.unit'), cell: (r) => r.unit },
-          { header: t('admin.prices.changes.inForce'), numeric: true, cell: (r) => r.inForce === null ? '—' : asPrice(r.inForce) },
-          { header: t('admin.prices.changes.proposed'), numeric: true, cell: (r) => r.proposed === null ? '—' : asPrice(r.proposed) },
+          { header: t('admin.prices.changes.inForce'), numeric: true, cell: (r) => r.inForce === null ? '—' : formatRate(r.inForce) },
+          { header: t('admin.prices.changes.proposed'), numeric: true, cell: (r) => r.proposed === null ? '—' : formatRate(r.proposed) },
           { header: t('admin.prices.changes.what'), cell: (r) => t(r.inForce === null ? 'admin.prices.changes.new' : r.proposed === null ? 'admin.prices.changes.out' : 'admin.prices.changes.changed') },
         ]} />
       )}

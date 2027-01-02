@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { bookingSchema } from './booking-values.ts';
+import { bookingSchema, onlyUnit } from './booking-values.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const base = { orderLineId: id(1), leadId: '', serialNo: ' MD2-001 ', reference: '', amount: '5000', accountId: id(2), businessDate: '2026-11-22' };
@@ -23,4 +23,10 @@ it('sends a typed reference with the advance, and none when the box is empty', (
 it('sends the enquiry only when one is chosen', () => {
   expect(bookingSchema.parse({ ...base, leadId: '' })).not.toHaveProperty('leadId');
   expect(bookingSchema.parse({ ...base, leadId: id(3) })).toMatchObject({ leadId: id(3) });
+});
+
+it('fills in the only free unit, never a damaged one or one of several', () => {
+  const unit = { serialNo: 'MD2-001', condition: 'new' };
+  expect([onlyUnit([unit], false), onlyUnit([{ ...unit, condition: 'damaged' }], false), onlyUnit([unit, unit], false), onlyUnit([unit], true)])
+    .toEqual(['MD2-001', null, null, null]);
 });
