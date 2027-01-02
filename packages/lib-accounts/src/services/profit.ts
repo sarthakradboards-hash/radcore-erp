@@ -60,6 +60,14 @@ function swapsByParty(ctx: Ctx, where: SQL | undefined) {
     .groupBy(accounts.systemKey, vUnitSwapBills.partyId);
 }
 const inRange = (from: string, to: string) => and(gte(journalEntries.businessDate, from), lte(journalEntries.businessDate, to));
+/** What each serial correction dated in the range put into Cost of Goods Sold (D-105), for lib-sales' sales report. */
+export async function swapCosts(ctx: Ctx, from: string, to: string): Promise<{ swapId: string; cost: string }[]> {
+  const rows = await accountsTx(ctx).select({ swapId: journalEntries.sourceId, debit: sum(journalLines.debit), credit: sum(journalLines.credit) })
+    .from(journalLines).innerJoin(journalEntries, eq(journalEntries.id, journalLines.entryId)).innerJoin(accounts, eq(accounts.id, journalLines.accountId))
+    .where(and(eq(journalEntries.sourceTable, SWAPS), eq(accounts.systemKey, 'cogs'), inRange(from, to)))
+    .groupBy(journalEntries.sourceId);
+  return rows.map((r) => ({ swapId: r.swapId, cost: dec(r.debit ?? '0').minus(dec(r.credit ?? '0')).toString() }));
+}
 const totalsOf = async (ctx: Ctx, from: string, to: string) =>
   out((await figures(ctx, inRange(from, to), 'none')).get('') ?? none());
 

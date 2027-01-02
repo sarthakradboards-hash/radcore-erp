@@ -126,6 +126,7 @@ export default function OrderPage() {
             {live.every((d) => d.courier === null) ? null : <><dt>{t('sales.courier')}</dt><dd>{live.map((d) => d.courier === null ? null : (
               <div key={d.id}>{t('sales.order.delivery.courier', { number: d.number ?? t('sales.draft'), courier: courierText(d.courier) })}</div>))}</dd></>}
             <ShipFact shipTo={order.shipTo} />
+            {order.agent === null ? null : <><dt>{t('sales.agent')}</dt><dd>{order.agent.name}</dd></>}
             <dt>{t('sales.notes')}</dt><dd>{order.notes ?? t('sales.noNotes')}</dd>
             {order.closeReason === null ? null : <><dt>{t('sales.order.closeReason')}</dt><dd>{order.closeReason}</dd></>}
           </dl>

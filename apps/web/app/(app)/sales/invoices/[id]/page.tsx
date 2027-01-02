@@ -121,6 +121,7 @@ function Other({ i }: { i: Invoice }) {
   const { issuer } = i;
   return (
     <dl className="admin-facts" aria-label={t('sales.invoice.otherInfo')}>
+      {i.agent === null ? null : <><dt>{t('sales.agent')}</dt><dd>{i.agent.name}</dd></>}
       <dt>{t('sales.invoice.notes')}</dt><dd>{i.notes ?? t('sales.noNotes')}</dd>
       {issuer === null ? null : (
         <>

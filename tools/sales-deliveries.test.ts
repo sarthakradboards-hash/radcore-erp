@@ -6,7 +6,7 @@
 // serialised unit leaves with its `delivered` event and comes back with `delivery_returned`. Each test makes its own
 // party, item and place, so the shuffled order doesn't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
+import { addParty, openFinancialYear, profitByBill, setCreditTerms } from '@radcore/lib-accounts';
 import { dateString, dec, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, listPendingApprovals, saveSetting, Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -15,7 +15,7 @@ import {
   addDelivery, changeDelivery, addDeliveryReturn, addInvoice, postInvoiceNow, listDeliveryReturnsPage,
   addOrder, challanPrint, saveDeliveryCourier, cancelDeliveryNow, cancelDeliveryReturnNow, askDeliveryOverride,
   cancelOrderNow, changeOrder, closeOrderNow, confirmOrderNow, deliveryOverride, askOrderOverride,
-  orderOverride, cancelInvoiceNow, dropDelivery, addCreditNote, askCreditNoteApproval, askUnitSwap,
+  orderOverride, cancelInvoiceNow, dropDelivery, addCreditNote, askCreditNoteApproval, askUnitSwap, salesBy,
   creditNoteApprovalSpec, getInvoiceById, unitSwapSpec,
   getDeliveryById, getOrderById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, postDeliveryReturnNow, salesDraftCounts,
 } from '@radcore/lib-sales';
@@ -23,6 +23,7 @@ import { checkBooks } from '@radcore/lib-service';
 import { NEGATIVE_STOCK, postUnitEvents, addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { billOf } from '../packages/lib-sales/src/services/delivered.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
@@ -35,7 +36,7 @@ const KEYS = ['sales:read', 'sales:write', 'deliveries:write', 'deliveries:cance
   'cost:read', 'gst:write', 'invoices:write', 'invoices:cancel', 'credit_notes:write'];
 const person = (ownScope: string[] = []): Principal => ({ kind: 'user', userId: randomUUID(), permissions: KEYS, ownScope });
 /** Posts invoices dated before today, which a person who isn't the Owner can't (D-089). */
-const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: [...KEYS, 'invoices:cancel'] };
+const SYSTEM: Principal = { kind: 'system', name: 'test', permissions: [...KEYS, 'invoices:cancel', 'reports:read'] };
 const tag = () => randomBytes(6).toString('hex').toUpperCase();
 const q = (s: string) => quantityString().parse(s);
 
@@ -194,12 +195,35 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     };
     const waits = async () => [(await run((ctx) => salesDraftCounts(ctx), mine)).toInvoice,
       (await run((ctx) => listToInvoicePage(ctx, { limit: 5, filter: {} }), mine)).items.map((d) => d.id)];
-    await bill();
+    const first = await bill();
     expect(await waits()).toEqual([1, [sent.id]]);
     const last = await bill();
+    // Billed on two, the line's bill is the first by date then id, whichever row the database reads first.
+    expect(await run((ctx) => billOf(ctx, lineId))).toBe([first, last].sort()[0]);
     expect(await waits()).toEqual([0, []]);
     await run((ctx) => cancelInvoiceNow(ctx, { id: last, businessDate: DATE, reason: 'Billed in error' }), SYSTEM);
     expect(await waits()).toEqual([1, [sent.id]]);
+  });
+
+  // RAD-278: until its cancellation the invoice still bills the goods, so a return dated earlier would take them off twice.
+  it('dates a return, and the delivery\'s cancellation, no earlier than the cancellation that freed the goods', async () => {
+    const at = await setup({ stock: '1', rate: '30', ordered: '1' });
+    const sent = await deliver(at, '1');
+    // Drafted while nothing is billed, so only its posting can refuse it.
+    const early = await run(async (ctx) => addDeliveryReturn(ctx, { deliveryId: sent.id, locationId: at.placeId, businessDate: DATE, notes: null,
+      lines: [{ deliveryLineId: (await getDeliveryById(ctx, { id: sent.id })).lines[0]?.id ?? '', qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] }));
+    const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
+    const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
+    await run((ctx) => postInvoiceNow(ctx, { id }), SYSTEM);
+    await run((ctx) => cancelInvoiceNow(ctx, { id, businessDate: today(), reason: 'Billed in error' }), SYSTEM);
+    const cancel = () => failure(run((ctx) => cancelDeliveryNow(ctx, { id: sent.id, businessDate: DATE, reason: 'Wrong customer' })));
+    expect([await failure(takeBack(at, sent.id, '1')), await failure(run((ctx) => postDeliveryReturnNow(ctx, { id: early.id }))), await cancel()])
+      .toEqual(['date_before_source', 'date_before_source', 'date_before_source']);
+    const back = await takeBack(at, sent.id, '1', [], today());
+    // A cancelled return frees its goods on its cancellation's day too.
+    await run((ctx) => cancelDeliveryReturnNow(ctx, { id: back.id, businessDate: today(), reason: 'Entered by mistake' }));
+    expect([await failure(takeBack(at, sent.id, '1')), await cancel()]).toEqual(['date_before_source', 'date_before_source']);
+    expect((await takeBack(at, sent.id, '1', [], today())).number).toMatch(/^DR\//);
   });
 
   // RC-111 (ADR-007 §4): a delivery is dated neither after today nor before its order.
@@ -363,6 +387,21 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       expect(await failure(ask(a, b))).toBe('swap_pending');
       const first = await swap(a, b, waiting);
       expect(await entryOf('unit_swaps', first)).toEqual(['stock 30.00 0.00', 'stock 0.00 32.00', 'cogs 2.00 0.00']);
+      // The sales report counts the correction's cost as profit by bill does (D-094, D-105).
+      const [reported, billed] = await run(async (ctx) => {
+        const dates = { from: DATE, to: today() };
+        const rows = await Promise.all((['product', 'store'] as const).map(async (by) =>
+          (await salesBy(ctx, { by, ...dates })).rows.find((r) => r.key === (by === 'product' ? at.itemId : at.placeId))));
+        let profit = dec('0');
+        let after: string | null = null;
+        do {
+          const page: Awaited<ReturnType<typeof profitByBill>> = await profitByBill(ctx, { filter: dates, limit: 200, ...(after === null ? {} : { after }) });
+          for (const b of page.items) if (b.partyId === at.partyId) profit = profit.plus(dec(b.profit as string));
+          after = page.next;
+        } while (after !== null);
+        return [rows.map((r) => [r?.cost, r?.profit]), profit.toFixed(2)];
+      }, SYSTEM);
+      expect([reported, billed]).toEqual([[['32.00', '18.00'], ['32.00', '18.00']], '18.00']);
       expect((await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.serials).toEqual([b]);
       expect(await failure(ask(a, b))).toBe('not_on_source');
       // A second swap on the same line, and back again.

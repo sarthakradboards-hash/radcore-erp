@@ -2,7 +2,7 @@
 import { defineApproval, defineExport, defineImport, defineRoute } from '@radcore/lib-platform';
 import {
   addList, askApproval, changeList, getChanges, getList, getVersion, listLimits, listListsPage, listRatesPage, priceListApproval,
-  priceOf, putRates, listAgentsByName, saveAgentRate, vyaparItems, setLimit, setTax, startDraft, getPartyList, salePrice, setPartyList, acceptQuoteNow, addOrder, addQuote, cancelOrderNow, changeOrder, changeQuote,
+  priceOf, putRates, listAgentsByName, agentNames, commissionsOfMonth, saveAgentRate, vyaparItems, setLimit, setTax, startDraft, getPartyList, salePrice, setPartyList, acceptQuoteNow, addOrder, addQuote, cancelOrderNow, changeOrder, changeQuote,
   closeOrderNow, closeQuoteNow, confirmOrderNow, dropOrder, dropQuote, getOrderById, getQuoteById, listOrdersPage, listQuotesPage,
   sendQuoteNow, emailQuoteNow, b2cLimit, quoteFromLead, askOrderOverride, orderOverride, addDelivery, askDeliveryOverride, askUnitSwap, unitSwapSpec, changeDelivery, deliveryOverride, dropDelivery,
   getDeliveryById, listDeliveriesPage, listToInvoicePage, postDeliveryNow, saveDeliveryCourier, addDeliveryReturn, changeDeliveryReturn, dropDeliveryReturn,
@@ -27,7 +27,7 @@ import {
   getPartyPriceList, getSalePrice, setPartyPriceList,
   amendInvoice, cancelEInvoice, cancelInvoice, emailInvoice, listInvoiceLinks, recordEInvoice, revokeInvoiceLink, shareInvoice, viewInvoiceLink, cancelCreditNote, createCreditNote, creditNoteApproval, deleteCreditNote, getCreditNote, listCreditNotes,
   requestCreditNoteApproval,
-  listAgents, saveAgent, countDeliveryReturns, countOrders, countQuotes, countSalesDrafts,
+  listAgents, listAgentNames, listCommissions, saveAgent, countDeliveryReturns, countOrders, countQuotes, countSalesDrafts,
   cancelDelivery, cancelDeliveryReturn,
   addBookingAdvance, cancelBooking, createBooking, getBooking, listBookings, refundBooking,
   listTestRides, recordTestRide, saveBookingChecklist, scheduleTestRide, createQuickBill, holdQuickBill, completeQuickBill, previewQuickBill, listHeldQuickBills,
@@ -85,6 +85,8 @@ export default [
   defineRoute(deleteDelivery, dropDelivery),
   defineRoute(setDeliveryCourier, saveDeliveryCourier),
   defineRoute(listAgents, listAgentsByName),
+  defineRoute(listAgentNames, agentNames),
+  defineRoute(listCommissions, commissionsOfMonth),
   defineRoute(saveAgent, saveAgentRate),
   defineRoute(postDelivery, postDeliveryNow),
   defineRoute(requestDeliveryOverride, askDeliveryOverride),

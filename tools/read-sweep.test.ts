@@ -339,6 +339,13 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       await run((ctx) => cancelGoodsReceipt(ctx, { id: undone.id, businessDate: DATE, reason: 'Entered in error' }));
       const draft = await arriveOn('1');
       add(['GET /purchasing/receipts/:id'], posted.id, undone.id, draft.id);
+      // Saving one takes an overseas order's receipt; reading one shares over any receipt, so it is written here.
+      const shipmentId = randomUUID();
+      const asTest = "with p as (select set_config('app.principal', 'system:test', true))";
+      await su.query(`${asTest} insert into radcore.import_shipments (id, business_date, reference) select $1, $2, 'BL-SWEEP' from p`, [shipmentId, DATE]);
+      await su.query(`${asTest} insert into radcore.import_shipment_receipts (shipment_id, receipt_id) select $1, $2 from p`, [shipmentId, posted.id]);
+      await su.query(`${asTest} insert into radcore.import_shipment_costs (shipment_id, line_no, kind, amount) select $1, 1, 'duty', 50 from p`, [shipmentId]);
+      add(['GET /purchasing/shipments/:id'], shipmentId);
       // A draft bill on the PO line (a bill names its receipt line from RAD-138's posting PR).
       const bill = await run((ctx) => addBill(ctx, { supplierId: base.supplier, businessDate: DATE, supplierInvoiceNumber: `INV/${tag()}`,
         supplierInvoiceDate: DATE, supplierGstin, statedTotal: m('210'), fileId: null, notes: null,
@@ -677,6 +684,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       'GET /reports/cash-book': { filter: { accountId: ids['GET /bank/accounts/:id/reconciliation']?.[0] ?? '', from: DATE, to: DATE }, limit: 50 },
       // Today's ageing: a past day is refused (ageing_in_past).
       'GET /reports/ageing': { filter: { side: 'receivable' }, limit: 50 },
+      'GET /agents/commissions': { month: DATE.slice(0, 7) },
       'GET /hr/attendance': { month: DATE.slice(0, 7) },
       'GET /hr/attendance/days': { employeeId: ids['GET /hr/employees/:id']?.[0] ?? '', month: DATE.slice(0, 7) },
       'GET /hr/applicants': { openingId: ids['opening']?.[0] ?? '' },
@@ -782,6 +790,21 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         if (all.length === 0 || all.some((a) => a === null || says.some((k) => a[k] === null))) wrong.push(`${kind}: ${JSON.stringify(all.slice(0, 3))}`);
         if ((await listed(without(full, READ), path)).some((a) => a !== null)) wrong.push(`${kind}: said without its read key`);
         if (SCOPED.includes(kind) && (await listed({ ...other, ownScope: READ }, path)).some((a) => a !== null)) wrong.push(`${kind}: said outside own scope`);
+        // Approving only their own records, whatever they may edit: nobody else's is queued, or theirs to reject.
+        const key = routes.find((x) => x.contract.path === path)?.contract.perm ?? '';
+        if (SCOPED.includes(kind)) {
+          const own = { ...other, ownScope: [key] };
+          if ((await listed(own, path)).length > 0) wrong.push(`${kind}: queued outside own approvals`);
+          reader = own;
+          const id = ids[`GET ${path}/:id`]?.[0] ?? '';
+          const opened = await fetch(`http://127.0.0.1:${server.port}/api${path}/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`,
+            { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } });
+          if (opened.status !== 404) wrong.push(`${kind}: opening outside own approvals answered ${opened.status}`);
+          const res = await fetch(`http://127.0.0.1:${server.port}/api${path}/${id}/decision`, { method: 'POST',
+            headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+            body: JSON.stringify({ id, decision: 'reject', reason: 'Sweep' }) });
+          if (res.status !== 404) wrong.push(`${kind}: rejecting outside own approvals answered ${res.status}`);
+        }
         if (kind.startsWith('purchase-') && (await listed(without(full, ['cost:read']), path)).some((a) => a?.['name'] === null || a?.['amount'] !== null)) {
           wrong.push(`${kind}: amount said without cost:read`);
         }

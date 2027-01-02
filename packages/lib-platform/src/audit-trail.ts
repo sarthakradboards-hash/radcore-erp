@@ -60,6 +60,7 @@ export const COST_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.
   purchase_bills: Object.freeze(['stated_total', 'taxable', 'cgst', 'sgst', 'igst', 'round_off', 'total', 'tds', 'owed']),
   purchase_bill_lines: Object.freeze(['grni_value', 'jwcb_value', 'rate', 'amount', 'taxable', 'cgst', 'sgst', 'igst', 'line_total', 'credit_cgst',
     'credit_sgst', 'credit_igst', 'rcm_cgst', 'rcm_sgst', 'rcm_igst']),
+  import_shipment_costs: Object.freeze(['amount']),
   supplier_returns: Object.freeze(['unbilled_value', 'taxable', 'cgst', 'sgst', 'igst', 'round_off', 'total']),
   supplier_return_debits: Object.freeze(['rate', 'taxable', 'cgst', 'sgst', 'igst']),
   supplier_return_lines: Object.freeze(['rate', 'unbilled_value']),

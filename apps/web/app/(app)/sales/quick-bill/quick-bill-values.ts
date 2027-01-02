@@ -74,6 +74,7 @@ const boxes = z.object({
   contactPhone: z.string().trim(),
   buyer: buyerBox,
   notes: z.string().trim().transform((s) => (s === '' ? null : s)).pipe(shape.notes),
+  agentId: z.string().default(''),
   lines: z.array(line).min(1, t('sales.quick.line.none')).max(200, t('sales.lines.max')),
   payments: z.array(payment).max(10),
   // New invoice's own (RAD-255): how the goods leave, where to and with whom, and a due date; Quick bill leaves them as they start.
@@ -104,6 +105,7 @@ function toBill(v: z.output<typeof boxes>, ctx: z.RefinementCtx, filled: ShipBox
   if (v.customer === 'named' && v.partyId === '') ctx.addIssue({ code: 'custom', message: t('sales.quick.err.party'), path: ['partyId'] });
   const bill = {
     ...(v.customer === 'named' ? { partyId: v.partyId } : {}), businessDate: v.businessDate, locationId: v.locationId, notes: v.notes, lines: v.lines,
+    ...(v.agentId === '' ? {} : { agentId: v.agentId }),
     payments: v.payments.map((p, i) => mapPayment(p, i, v.mode === 'hold', ctx)),
     ...sending(v, filled, ctx),
   };
