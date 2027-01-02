@@ -101,7 +101,7 @@ test('the final settlement is prepared by one person and approved by another', a
   await expect(see).toBeVisible();
   expect((await see.boundingBox())!.height).toBeGreaterThanOrEqual(24);
   await see.click();
-  const mine = page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(`${SAID}: Final settlement: E2E Exit Leaver ${R}.*Being prepared`) });
+  const mine = page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(`${SAID}: Final settlement: E2E Exit Leaver ${R}.*Waiting for someone else to approve it`) });
   await expect(mine).toBeVisible();
   await mine.getByRole('button', { name: new RegExp(`Open .*${SAID}`) }).click();
   // 30,000 for the whole month less PF 1,800 (the leaver is over ESIC's limit): 28,200.
