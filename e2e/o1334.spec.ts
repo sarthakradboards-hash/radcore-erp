@@ -85,7 +85,7 @@ test('a booking begun without an order: the order is searched, its line and unit
   await page.getByRole('option', { name: new RegExp(no.replaceAll('/', '\\/')) }).click(); await expect(page.getByLabel('Order line', { exact: true })).not.toHaveValue(''); await expect(page.getByLabel('Enquiry (optional)')).toHaveValue('');
   await expect(page.getByRole('button', { name: `Use ${serials[0]!}`, exact: true })).toBeVisible(); if (booking !== '') await expect(page.getByRole('button', { name: `Use ${serials[2]!}`, exact: true }), 'the unit already booked').toHaveCount(0);
 });
-test('the booking page: what it links to, and its amounts', async ({ page, baseURL }) => {
+test('the booking page: what it links to, and its amounts', async ({ page, baseURL, pageProblems }) => {
   expect(booking, 'made by the first test').not.toBe(''); await be(page, r); await page.goto(`/sales/bookings/${booking}`); await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Booking \S+/);
   const so = await get<Order>(r, '/sales/orders', order), total = so.amounts?.total ?? so.total!; N('order total', total);
   await expect(fact(page, 'Order total')).toHaveText(money(total)); await expect(fact(page, 'Advance taken')).toHaveText('₹5,000.50'); await expect(fact(page, 'Advance left')).toHaveText('₹5,000.50'); await expect(fact(page, 'Order total less this advance')).toHaveText(money((Number(total) - 5000.5).toFixed(2)));
@@ -95,8 +95,10 @@ test('the booking page: what it links to, and its amounts', async ({ page, baseU
   }
   const letters = s.u.toLowerCase().replace(/\d/g, (d) => 'ghijklmnop'[Number(d)]!); await seedRole(`bookonly_${letters}`, 'E2E sees bookings only', ['session:read', 'bookings:read']); const only = await apiSignIn(baseURL!, (await seedPerson(`bookonly_${letters}`)).email);
   const raw = await get<{ order: { number: string | null; total: string | null } }>(only, '/sales/bookings', booking); expect(raw.order).toEqual({ number: null, total: null });
-  await be(page, only); await page.goto(`/sales/bookings/${booking}`); await expect(fact(page, 'Advance taken')).toBeVisible(); await expect(fact(page, 'Order total')).toHaveCount(0); await expect(main(page).locator('a[href^="/sales/orders/"], a[href^="/accounts/payments/"], a[href^="/stock/units/"]')).toHaveCount(0);
+  expect(pageProblems.splice(0), 'nothing refused to the admin').toEqual([]); await be(page, only); await page.goto(`/sales/bookings/${booking}`); await expect(fact(page, 'Advance taken')).toBeVisible(); await expect(fact(page, 'Order total')).toHaveCount(0); await expect(main(page).locator('a[href^="/sales/orders/"], a[href^="/accounts/payments/"], a[href^="/stock/units/"]')).toHaveCount(0);
   await page.goto('/sales/test-rides'); const hid = main(page).getByRole('row').filter({ hasText: `later ${s.u}` }); await expect(hid).toContainText('A lead you can’t open'); await expect(hid).not.toContainText(NAMED);
+  // Without money_accounts:read the page asks for the accounts and is refused, as on dev: that read and no other.
+  expect(pageProblems.splice(0).filter((p) => !/^HTTP 403: GET .*\/api\/money-accounts(\?|$)/.test(p))).toEqual([]);
 });
 test('test rides: to come soonest first, past newest first, overdue and unnamed said', async ({ page }) => {
   await be(page, r); await page.goto('/sales/test-rides'); const table = (name: string) => main(page).getByRole('table', { name: new RegExp(name) });
@@ -106,7 +108,7 @@ test('test rides: to come soonest first, past newest first, overdue and unnamed 
   const row = (note: string) => main(page).getByRole('row').filter({ hasText: `${note} ${s.u}` });
   await expect(row('sooner')).toContainText(`Unnamed lead of ${day}`); await expect(row('sooner')).toContainText('Not recorded yet'); await expect(row('later')).toContainText(NAMED);
   await expect(row('overdue')).toContainText('Overdue: not recorded'); await expect(row('overdue')).toContainText(`Unnamed lead of ${day}`); await expect(row('newest')).toContainText('Liked it');
-  expect(await main(page).getByText('Test rides', { exact: true }).count(), 'the title once').toBe(1); N('Group by choices', await main(page).getByLabel(/^Group by/).evaluateAll((l) => l.map((x) => [...x.querySelectorAll('option')].map((y) => y.textContent)))); N('headings', await main(page).getByRole('heading').allInnerTexts());
+  expect(await main(page).getByText('Test rides', { exact: true }).and(page.locator(':not(nav *)')).count(), 'the title once, beside the trail at the top').toBe(1); N('Group by choices', await main(page).getByLabel(/^Group by/).evaluateAll((l) => l.map((x) => [...x.querySelectorAll('option')].map((y) => y.textContent)))); N('headings', await main(page).getByRole('heading').allInnerTexts());
   await expectAccessible(page); await narrow(page);
   await row('overdue').getByRole('button', { name: /^Record how it went/ }).click(); await page.getByRole('dialog').getByLabel('Outcome').selectOption({ label: 'Didn’t turn up' }); await page.getByRole('dialog').getByRole('button', { name: 'Record it' }).click(); await expect(row('overdue')).toContainText('Didn’t turn up'); await expect(row('overdue')).not.toContainText('Overdue');
 });
