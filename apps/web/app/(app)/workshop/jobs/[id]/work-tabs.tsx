@@ -15,6 +15,7 @@ import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextAreaField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
+import { useLeaveGuard } from '../../../../../components/ui/form/leave-guard.ts';
 import { asWritten } from '../../../admin/decimal.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
@@ -119,21 +120,28 @@ export function ChecklistTab({ id, status }: Tab) {
   );
 }
 
-export function PartsTab({ id, status }: Tab) {
+/** What is typed in the count boxes, until Save (or Enter). Held by the page, since a tab is dropped when another opens,
+ * and leaving the page with unsaved counts asks first. */
+export function useTypedCounts() {
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const guard = useLeaveGuard(Object.keys(draft).length > 0, () => draft, true);
+  return { draft, type: (itemId: string, typed: string) => { guard.acted(); setDraft((d) => ({ ...d, [itemId]: typed })); }, setDraft };
+}
+
+export function PartsTab({ id, status, counts: { draft, type, setDraft } }: Tab & { counts: ReturnType<typeof useTypedCounts> }) {
   const editable = useEditable(status, ['diagnosis', 'quote']);
   const work = useApiQuery(getJobWork, { id });
   const picker = useApiQuery(listJobParts, { id }, { enabled: editable });
   const save = useApiMutation(putJobParts, { invalidates: refresh });
   const [all, setAll] = useState(false);
-  // What is typed in the count boxes stays here until Save (or Enter).
-  const [draft, setDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const data = work.data;
   if (data === undefined) return waiting(work);
   const picked = new Map(data.parts.map((p) => [p.itemId, p.count]));
   // Every save sends the whole list: what is picked, with the typed counts over it.
   const write = async () => {
-    if (save.isPending || Object.keys(draft).length === 0) return;
+    if (save.isPending) return;
+    if (Object.keys(draft).length === 0) { setError(t('service.parts.noneTyped')); return; }
     const sent = draft;
     const next = new Map(picked);
     for (const [itemId, typed] of Object.entries(sent)) {
@@ -171,12 +179,13 @@ export function PartsTab({ id, status }: Tab) {
                     <label>{t('sales.line.qty')}{' '}
                       <input type="number" min={0} max={99} inputMode="numeric" aria-label={t('service.parts.qty', { name: p.name })}
                         value={draft[p.itemId] ?? String(picked.get(p.itemId) ?? 0)}
-                        onChange={(e) => setDraft({ ...draft, [p.itemId]: e.target.value })} />
+                        onChange={(e) => { setError(null); type(p.itemId, e.target.value); }} />
                     </label>
                   </li>
                 ))}
               </ul>
               <button type="submit" className="kit-button kit-button-primary" aria-disabled={save.isPending}>{t('service.parts.save')}</button>
+              {Object.keys(draft).length === 0 ? null : <span className="kit-field-hint">{' '}{t('service.parts.unsaved')}</span>}
             </form>
           )}
         </>

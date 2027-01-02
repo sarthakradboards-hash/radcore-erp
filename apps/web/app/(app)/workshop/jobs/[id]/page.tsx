@@ -22,7 +22,7 @@ import { Supply } from './supply.tsx';
 import { useJobSteps } from './steps.tsx';
 import { HandBack, isHeld, type Mark } from './hand-back.tsx';
 import { useTrackingLink } from './tracking-link.tsx';
-import { ChecklistTab, DiagnosisTab, PartsTab } from './work-tabs.tsx';
+import { ChecklistTab, DiagnosisTab, PartsTab, useTypedCounts } from './work-tabs.tsx';
 import '../../../admin/admin.css';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
@@ -68,10 +68,10 @@ function History({ job }: { job: Job }) {
 }
 
 /** The card's sections: each a key, a label and what it shows. W3 and W4 add theirs here, behind their own permission. */
-const TABS: readonly { key: string; label: MessageKey; perm: string; render: (job: Job) => ReactNode }[] = [
+const TABS: readonly { key: string; label: MessageKey; perm: string; render: (job: Job, counts: ReturnType<typeof useTypedCounts>) => ReactNode }[] = [
   // W4 (RAD-183): the work tabs write only in `diagnosis`, and only for jobs:work.
   { key: 'checklist', label: 'service.tab.checklist', perm: 'jobs:read', render: (job) => <ChecklistTab id={job.id} status={job.status} /> },
-  { key: 'parts', label: 'service.tab.parts', perm: 'jobs:read', render: (job) => <><PartsTab id={job.id} status={job.status} /><Supply id={job.id} status={job.status} /></> },
+  { key: 'parts', label: 'service.tab.parts', perm: 'jobs:read', render: (job, counts) => <><PartsTab id={job.id} status={job.status} counts={counts} /><Supply id={job.id} status={job.status} /></> },
   { key: 'diagnosis', label: 'service.tab.diagnosis', perm: 'jobs:read', render: (job) => <DiagnosisTab id={job.id} status={job.status} /> },
   // W5 (RAD-184): prices are seen under estimates:read and worked under estimates:write.
   { key: 'estimate', label: 'service.tab.estimate', perm: 'estimates:read', render: (job) => <EstimateTab id={job.id} status={job.status} /> },
@@ -102,6 +102,7 @@ export default function JobCardPage() {
   const hidden = q.data !== undefined && ((mark?.kind === 'billed' && q.data.status === 'ready') || (q.data.status === 'ready' && isHeld(mark, work.data)));
   const steps = useJobSteps({ id, status: q.data?.status ?? '', hidden, toHeading });
   const track = useTrackingLink(id);
+  const counts = useTypedCounts();
   // With no step or bill next, giving the job to somebody is the main thing to do.
   const assignIsMain = q.data?.status !== 'repair' && q.data?.status !== 'ready';
   const assign = useAssign(id, q.data?.status ?? '', assignIsMain, toHeading);
@@ -138,7 +139,7 @@ export default function JobCardPage() {
         status={<StatusBar label={t('jobs.card.step')} steps={STEPS.map((key) => ({ key, label: t(`jobs.status.${key}` as MessageKey) }))} current={job.status} />}
         linked={track?.rest}
         title={t('jobs.card.title', { number: job.number ?? '' })} fields={<Overview job={job} holder={assign?.name} />} tabsLabel={t('jobs.card.tabs')}
-        tabs={TABS.filter((x) => permissions.includes(x.perm)).map((x) => ({ key: x.key, label: t(x.label), content: x.render(job) }))} />
+        tabs={TABS.filter((x) => permissions.includes(x.perm)).map((x) => ({ key: x.key, label: t(x.label), content: x.render(job, counts) }))} />
     </>
   );
 }
