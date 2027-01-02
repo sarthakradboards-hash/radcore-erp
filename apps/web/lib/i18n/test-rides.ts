@@ -41,7 +41,6 @@ export const testRides = {
   'sales.ride.form.lead.forbidden': 'You don’t have permission to see leads, so a ride can’t be scheduled from here.',
   'sales.ride.form.lead.error': 'The leads couldn’t be loaded. Try again in a moment.',
   'sales.ride.form.lead.empty': 'There are no leads to choose from.',
-  'sales.ride.form.lead.unnamed': 'Unnamed lead',
   'sales.ride.form.lead.option': '{name}, {phone}',
   'sales.ride.form.lead.unnamed.dated': 'Unnamed lead of {date}',
   'sales.ride.form.item': 'Vehicle model',
