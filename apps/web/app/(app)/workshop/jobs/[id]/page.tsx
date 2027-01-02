@@ -137,7 +137,7 @@ export default function JobCardPage() {
         badge={t(`jobs.status.${job.status}` as MessageKey)}
         status={<StatusBar label={t('jobs.card.step')} steps={STEPS.map((key) => ({ key, label: t(`jobs.status.${key}` as MessageKey) }))} current={job.status} />}
         linked={track?.rest}
-        title={t('jobs.card.title', { number: job.number ?? '' })} fields={<Overview job={job} holder={assign?.holder} />} tabsLabel={t('jobs.card.tabs')}
+        title={t('jobs.card.title', { number: job.number ?? '' })} fields={<Overview job={job} holder={assign?.name} />} tabsLabel={t('jobs.card.tabs')}
         tabs={TABS.filter((x) => permissions.includes(x.perm)).map((x) => ({ key: x.key, label: t(x.label), content: x.render(job) }))} />
     </>
   );

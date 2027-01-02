@@ -9,7 +9,7 @@ import {
   getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis,
 } from '@radcore/lib-service/contract';
 import Image from 'next/image';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { z } from 'zod';
 import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
@@ -124,32 +124,25 @@ export function PartsTab({ id, status }: Tab) {
   const picker = useApiQuery(listJobParts, { id }, { enabled: editable });
   const save = useApiMutation(putJobParts, { invalidates: refresh });
   const [all, setAll] = useState(false);
-  // What is typed in a count box stays here until it is committed (Enter or leaving the box), so typing isn't cut short by a save.
+  // What is typed in the count boxes stays here until Save (or Enter).
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
-  // Counts committed but not yet saved or refetched: each save sends the whole list, so a box committed while another
-  // save runs builds on these, and the saves go one after another, never dropped or overwriting each other.
-  const [unsaved, setUnsaved] = useState<Map<string, number> | null>(null);
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const inflight = useRef(0);
   const data = work.data;
   if (data === undefined) return waiting(work);
   const picked = new Map(data.parts.map((p) => [p.itemId, p.count]));
-  const shown = unsaved ?? picked;
-  const commit = (itemId: string, n: number) => {
-    const next = new Map(shown);
-    if (n === 0) next.delete(itemId); else next.set(itemId, n);
-    setUnsaved(next);
-    inflight.current += 1;
-    queue.current = queue.current.then(() => write(next)).finally(() => {
-      inflight.current -= 1;
-      if (inflight.current === 0) setUnsaved(null);
-    });
-  };
-  const write = async (next: Map<string, number>) => {
+  // Every save sends the whole list: what is picked, with the typed counts over it.
+  const write = async () => {
+    if (save.isPending || Object.keys(draft).length === 0) return;
+    const sent = draft;
+    const next = new Map(picked);
+    for (const [itemId, typed] of Object.entries(sent)) {
+      const n = Math.max(0, Math.min(99, Math.trunc(Number(typed))));
+      if (n === 0) next.delete(itemId); else next.set(itemId, n);
+    }
     setError(null);
     try {
       await save.submit({ id, parts: [...next].map(([itemId, count]) => ({ itemId, count })) });
+      setDraft((d) => Object.fromEntries(Object.entries(d).filter(([k, v]) => sent[k] !== v)));
       later(t('service.saved'));
     } catch (e) {
       setError(MESSAGES[(e as { code?: string }).code ?? ''] ?? t('service.err.unknown'));
@@ -168,27 +161,22 @@ export function PartsTab({ id, status }: Tab) {
           <h2>{t('service.parts.catalog')}</h2>
           <button type="button" className="kit-button" aria-pressed={all} onClick={() => setAll(!all)}>{t('service.parts.showAll')}</button>
           {offered.length === 0 ? <p>{t('service.parts.empty')}</p> : (
-            <ul className="kit-list">
-              {offered.map((p) => (
-                <li key={p.itemId}>
-                  {p.pictureUrl === null ? null : <Image src={p.pictureUrl} alt="" width={48} height={48} unoptimized />}
-                  {t('service.parts.catalogLine', { name: p.name, sku: p.sku })}{p.fits ? '' : ` ${t('service.parts.noFit')}`}{' '}
-                  <label>{t('service.parts.qty', { name: p.name })}{' '}
-                    <input type="number" min={0} max={99} inputMode="numeric" value={draft[p.itemId] ?? String(shown.get(p.itemId) ?? 0)}
-                      aria-disabled={save.isPending}
-                      onChange={(e) => setDraft({ ...draft, [p.itemId]: e.target.value })}
-                      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
-                      onBlur={() => {
-                        const typed = draft[p.itemId];
-                        if (typed === undefined) return;
-                        setDraft(Object.fromEntries(Object.entries(draft).filter(([k]) => k !== p.itemId)));
-                        const n = Math.max(0, Math.min(99, Math.trunc(Number(typed))));
-                        if (n !== (shown.get(p.itemId) ?? 0)) commit(p.itemId, n);
-                      }} />
-                  </label>
-                </li>
-              ))}
-            </ul>
+            <form noValidate onSubmit={(e) => { e.preventDefault(); void write(); }}>
+              <ul className="kit-list">
+                {offered.map((p) => (
+                  <li key={p.itemId}>
+                    {p.pictureUrl === null ? null : <Image src={p.pictureUrl} alt="" width={48} height={48} unoptimized />}
+                    {t('service.parts.catalogLine', { name: p.name, sku: p.sku })}{p.fits ? '' : ` ${t('service.parts.noFit')}`}{' '}
+                    <label>{t('sales.line.qty')}{' '}
+                      <input type="number" min={0} max={99} inputMode="numeric" aria-label={t('service.parts.qty', { name: p.name })}
+                        value={draft[p.itemId] ?? String(picked.get(p.itemId) ?? 0)}
+                        onChange={(e) => setDraft({ ...draft, [p.itemId]: e.target.value })} />
+                    </label>
+                  </li>
+                ))}
+              </ul>
+              <button type="submit" className="kit-button kit-button-primary" aria-disabled={save.isPending}>{t('service.parts.save')}</button>
+            </form>
           )}
         </>
       )}
