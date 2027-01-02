@@ -173,6 +173,7 @@ export const core = {
   'approvals.hidden': 'You don’t have the right to see these details.',
   'approvals.why.over_limit': 'Over the credit limit by {amount}',
   'approvals.why.no_credit': 'The customer has no credit',
+  'approvals.why.below_cost': 'A line is priced below its cost of {amount} each, before GST',
   'approvals.why.no_credit.owing': 'No credit: the customer would owe {amount}',
   'approvals.why.refund': 'Counter refund of {amount}',
   'approvals.why.late': 'Past section 34’s limit',

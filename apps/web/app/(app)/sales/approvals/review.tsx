@@ -15,26 +15,26 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
 import { DecidedContext, onScreen, useDecide, useFocusWhenGone } from '../../approval-review.tsx';
 import { issueWords } from '../issue-words.ts';
+import type { Row } from '../../approvals/about.tsx';
 import { CreditLines, DeliveryLines, InvoiceLines, OrderLines } from '../../approvals/lines.tsx';
 import { SALES_MESSAGES } from '../shared.tsx';
 import { PlaceName } from '../deliveries/shared.tsx';
 
 export const KINDS = [
-  { key: 'order', perm: 'sales:override', approval: orderOverrideApproval, href: (id: string) => `/sales/orders/${id}`,
+  { key: 'order', waiting: 'overrideOrder', perm: 'sales:override', approval: orderOverrideApproval, href: (id: string) => `/sales/orders/${id}`,
     refresh: [getOrder, listOrders] },
-  { key: 'delivery', perm: 'sales:override', approval: deliveryOverrideApproval, href: (id: string) => `/sales/deliveries/${id}`,
+  { key: 'delivery', waiting: 'overrideDelivery', perm: 'sales:override', approval: deliveryOverrideApproval, href: (id: string) => `/sales/deliveries/${id}`,
     refresh: [getDelivery, listDeliveries] },
-  { key: 'invoice', perm: 'sales:override', approval: invoiceOverrideApproval, href: (id: string) => `/sales/invoices/${id}`,
+  { key: 'invoice', waiting: 'overrideInvoice', perm: 'sales:override', approval: invoiceOverrideApproval, href: (id: string) => `/sales/invoices/${id}`,
     refresh: [getInvoice, listInvoices] },
-  { key: 'credit', perm: 'credit_notes:approve', approval: creditNoteApproval, href: (id: string) => `/sales/credit-notes/${id}`,
+  { key: 'credit', waiting: 'creditNote', perm: 'credit_notes:approve', approval: creditNoteApproval, href: (id: string) => `/sales/credit-notes/${id}`,
     refresh: [getCreditNote, listCreditNotes] },
   // Its record is the request itself, so its delivery is named by the version shown.
-  { key: 'swap', perm: 'stock:approve', approval: unitSwapApproval, href: (id: string) => `/sales/deliveries/${id}`,
+  { key: 'swap', waiting: 'unitSwap', perm: 'stock:approve', approval: unitSwapApproval, href: (id: string) => `/sales/deliveries/${id}`,
     refresh: [getDelivery] },
 ] as const;
 export type Kind = (typeof KINDS)[number];
-export type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null };
-  about: { ref: string | null; why?: readonly { code: string }[] } | null };
+export type Pending = Row;
 
 const CODES = ['own_request', 'approver_too_new', 'version_changed', 'not_pending', 'credit_not_posted', 'not_a_rejects_place'] as const;
 const SWAP = ['swap_not_invoiced', 'not_on_source', 'swap_unit_unavailable', 'chassis_required'] as const;

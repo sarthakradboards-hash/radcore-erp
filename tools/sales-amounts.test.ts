@@ -230,6 +230,20 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
     expect([o.agent?.id, more, o.lines[0]?.qty, o.amounts?.total]).toEqual([agentId, 'change_over_checks', '1.000', '84000.00']);
   });
 
+  // RAD-278: the queue's row says the cost of a below-cost line only to someone who may see costs.
+  it('says the cost in a below-cost request’s row only with cost:read', async () => {
+    const at = await setup();
+    const { id } = await run((ctx) => addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
+      lines: [{ ...lines(at)[0]!, rate: unitPriceString().parse('60000') }] }));
+    await run((ctx) => askOrderOverride(ctx, { id }));
+    const why = async (permissions: string[]) => {
+      const approver = await approverWith(['sales:override', 'sales:read', ...permissions]);
+      const { items } = await run((ctx) => listPendingApprovals(ctx, orderOverride, { limit: 500 }), approver);
+      return items.find((r) => r.recordId === id)?.about?.why.find((w) => w.code === 'below_cost');
+    };
+    expect([await why(['cost:read']), await why([])]).toEqual([{ code: 'below_cost', amount: '61250.00' }, { code: 'below_cost', amount: null }]);
+  });
+
   // auditor-3 on #278: an order says where its override stands, so a screen needn't guess.
   it('says whether a draft order’s override is waiting, approved or neither', async () => {
     const at = await setup({ limit: '1000' });
