@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { returnSchema } from './return-values.ts';
+import { returnIssues, returnLines, returnSchema } from './return-values.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const base = { deliveryId: id(1), locationId: id(2), businessDate: '2026-11-20', reason: 'Came back', notes: '' };
@@ -17,6 +17,16 @@ it('refuses a line that names no batch, and a quantity that isn’t one', () => 
   // The refusal sits on the line's quantity box, which is always drawn: the form never shows a bare path.
   expect(!none.success && none.error.issues.some((i) => i.path.join('.') === 'lines.0.qty')).toBe(true);
   expect(returnSchema.safeParse({ ...base, lines: [line({ pick: { [id(5)]: 'one' } })] }).success).toBe(false);
+});
+
+it('leaves out a line with nothing typed, needs at least one filled, and offers no service charge', () => {
+  const blank = line({ deliveryLineId: id(7), qty: '', pick: { [id(5)]: '' } });
+  expect(returnSchema.parse({ ...base, lines: [blank, line({})] }).lines.map((l) => l.deliveryLineId)).toEqual([id(3)]);
+  expect(returnSchema.safeParse({ ...base, lines: [blank] }).error?.issues[0]?.path.join('.')).toBe('lines.0.qty');
+  // The server's first sent line is the form's second.
+  expect(returnIssues([{ path: ['lines', 0, 'qty'], code: 'x', message: 'x' }], { ...base, lines: [blank, line({})] })[0]?.path).toEqual(['lines', 1, 'qty']);
+  const source = { id: id(3), itemId: id(4), name: 'Helmet', sku: 'H-1' };
+  expect(returnLines({ lines: [{ ...source, stocked: false }, { ...source, id: id(8), stocked: true }] } as never).map((l) => l.deliveryLineId)).toEqual([id(8)]);
 });
 
 it('needs a delivery, a place and a line, and carries the serials coming back', () => {

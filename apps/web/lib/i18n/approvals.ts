@@ -57,6 +57,7 @@ export const approvals = {
   'sales.approvals.credit.late': 'Late',
   'sales.approvals.credit.late.yes': 'Yes: it is past section 34’s limit, so the GST on it is borne, not credited back.',
   'sales.approvals.approve': 'Approve',
+  'sales.approvals.approve.post': 'Approve and post',
   'sales.approvals.approve.override.title': 'Approve this override?',
   'sales.approvals.approve.override.body': 'Its sender can then go on, with these issues overridden. Nothing is posted by this.',
   'sales.approvals.approve.credit.title': 'Approve and post this credit note?',

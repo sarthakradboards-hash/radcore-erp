@@ -1,0 +1,9 @@
+/* A count of thirty items fits (RAD-278): on a wide screen a line is one row, on a phone its boxes one under another. */
+.count-line { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; min-inline-size: 0; }
+@media (min-width: 64rem) {
+  .count-line { flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
+  .count-line > :not(legend, button) { flex: 1 1 9rem; min-inline-size: 0; }
+  .count-line > legend + * { flex-grow: 2; }
+  /* Level with the boxes, under their labels. */
+  .count-line > .kit-button { margin-block-start: 1.75rem; }
+}

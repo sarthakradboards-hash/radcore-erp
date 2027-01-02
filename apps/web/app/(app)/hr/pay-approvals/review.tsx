@@ -1,7 +1,7 @@
 'use client';
 // A pay approval under review (RAD-272): its own page and Approvals both open it from here.
 import { dec, formatDate, formatMoney, isMasked, sum } from '@radcore/lib-common';
-import { getPay, listPayrollMonths, type monthApproval, type salaryApproval } from '@radcore/lib-payroll/contract';
+import { getPay, listPayrollMonths, monthApproval, type salaryApproval } from '@radcore/lib-payroll/contract';
 import { Fragment } from 'react';
 import type { z } from 'zod';
 import { useApiQuery } from '../../../../lib/api/query.ts';
@@ -63,7 +63,7 @@ function Figures({ version }: { version: unknown }) {
 
 export function Review({ approval, id }: { approval: Approval | typeof monthApproval; id: string }) {
   return (
-    <ApprovalReview approval={approval} id={id} refresh={[getPay, listPayrollMonths]} p="hr.payApprovals" who={who} messages={HR_MESSAGES} focus
+    <ApprovalReview approval={approval} id={id} refresh={[getPay, listPayrollMonths]} p="hr.payApprovals" ap={approval === monthApproval ? 'hr.payApprovals.month' : 'hr.payApprovals'} who={who} messages={HR_MESSAGES} focus
       mayApprove={(a) => facts(a.version) !== null}>
       {(a) => <Figures version={a.version} />}
     </ApprovalReview>

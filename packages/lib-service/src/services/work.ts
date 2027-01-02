@@ -4,9 +4,10 @@
 import { checklistItems, jobChecks, jobDiagnoses, jobEvents, jobParts, jobs, productTypes, serviceModels, servicePartFits, serviceParts, serviceTx } from '@radcore/db/service';
 import type { In, Out } from '@radcore/lib-common';
 import { AppError, principalsOf, type Ctx } from '@radcore/lib-platform';
-import { itemLabels, itemPictureUrls } from '@radcore/lib-stock';
+import { itemLabels, itemPictureUrls, quantitiesAt } from '@radcore/lib-stock';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import type { getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis } from '../contract.ts';
+import { PARTS_PLACE } from '../settings.ts';
 import { jobFor } from './jobs.ts';
 
 const invalid = (path: (string | number)[], message: string) => new AppError('invalid_input', message, [{ path, code: 'invalid', message }]);
@@ -93,15 +94,18 @@ export async function setJobType(ctx: Ctx, { id, productTypeId, reason }: In<typ
   return {};
 }
 
-/** GET /jobs/:id/parts: by name, with each part's first picture. */
+/** GET /jobs/:id/parts: by name, with each part's first picture and its stock at the parts store. */
 export async function jobPartsPicker(ctx: Ctx, { id }: In<typeof listJobParts>): Promise<Out<typeof listJobParts>> {
   const parts = await partsFor(ctx, await workOn(ctx, id, null));
   const ids = parts.map((p) => p.itemId);
   const labels = await itemLabels(ctx, ids);
   const pictures = await itemPictureUrls(ctx, ids);
+  const store = ctx.settings.get(PARTS_PLACE);
+  const there = store === '' ? null : await quantitiesAt(ctx, ids.map((itemId) => ({ itemId, locationId: store })));
   return { parts: parts.flatMap((p) => {
     const l = labels.get(p.itemId);
-    return l === undefined || !l.active ? [] : [{ ...p, sku: l.sku, name: l.name, pictureUrl: pictures.get(p.itemId) ?? null }];
+    return l === undefined || !l.active ? [] : [{ ...p, sku: l.sku, name: l.name, pictureUrl: pictures.get(p.itemId) ?? null,
+      stock: there?.get(`${p.itemId} ${store}`) ?? null }];
   }).toSorted((a, b) => a.name.localeCompare(b.name)) };
 }
 

@@ -67,10 +67,39 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
   const { id: deliveryId } = await api<{ id: string }>(r, 'post', '/sales/deliveries', { orderId, locationId: storeId, businessDate: today, notes: null,
     lines: [{ orderLineId: await lineOf('/sales/orders', orderId), ...goods }] });
   await api(r, 'post', `/sales/deliveries/${deliveryId}/post`, { id: deliveryId });
+
+  // The return form (RAD-278): a service charge isn't offered, a line left empty isn't sent, each says what's still out.
+  // The delivery is real; a second line and a service charge are added to what the form reads.
+  await page.route(new RegExp(`/api/sales/deliveries/${deliveryId}(\\?|$)`), async (route) => {
+    const res = await route.fetch();
+    const json = (await res.json()) as { lines: Record<string, unknown>[] };
+    const more = (name: string, stocked: boolean) => ({ ...json.lines[0], id: randomUUID(), name, serials: [], stocked });
+    await route.fulfill({ response: res, json: { ...json, lines: [...json.lines, more('E2E left at home', true), more('E2E service charge', false)] } });
+  });
+  await page.goto(`/sales/delivery-returns/new?deliveryId=${deliveryId}`);
+  const line = page.getByRole('group', { name: /^Line 1:/ });
+  await expect(line).toContainText('1 still out');
+  await expect(page.getByRole('group', { name: /^Line 2:/ })).toContainText('E2E left at home');
+  await expect(page.getByText('E2E service charge')).toHaveCount(0);
+  await line.getByRole('checkbox', { name: new RegExp(CHASSIS) }).check();
+  await expect(line.getByRole('textbox', { name: /^Into / })).toHaveValue('1');
+  await line.getByLabel(/^Condition of /).selectOption('used');
+  await page.getByLabel('Return to').selectOption({ label: REJECTS });
+  await page.getByLabel('Why the goods came back').fill('E2E: one stays with the buyer');
+  await page.setViewportSize({ width: 320, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.getByRole('button', { name: 'Save the return' }).click();
+  await expect(page).toHaveURL(/\/sales\/delivery-returns\/[0-9a-f-]{36}$/);
+  // Removing a line puts the keyboard on the one that takes its place.
+  await page.goto(`/sales/delivery-returns/new?deliveryId=${deliveryId}`);
+  await page.getByRole('button', { name: 'Remove line 2' }).click();
+  await expect(line.getByLabel('Quantity coming back')).toBeFocused();
+  await page.unrouteAll({ behavior: 'wait' });
   const { id: returnId } = await api<{ id: string }>(r, 'post', '/sales/delivery-returns', { deliveryId, locationId: rejectsId, businessDate: today, reason: 'Came back', notes: null,
     lines: [{ deliveryLineId: await lineOf('/sales/deliveries', deliveryId), ...goods, conditions: serials.map((serialNo) => ({ serialNo, condition: 'used' })) }] });
   await api(r, 'post', `/sales/delivery-returns/${returnId}/post`, { id: returnId });
 
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/stock/on-hand');
   await page.getByLabel('Item’s SKU or name').fill(`RI-${u}`);
   await page.getByRole('button', { name: 'Show', exact: true }).click();

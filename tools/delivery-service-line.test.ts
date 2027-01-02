@@ -73,6 +73,8 @@ describe.skipIf(!url || !superUrl)('a delivery with a service line', () => {
         lines: [{ deliveryLineId: serviceLine?.id ?? '', qty: q('1'), batches: [], serials: [] }] })).rejects.toMatchObject({ code: 'invalid_input' });
       return posted.lines;
     });
+    // The return form offers no service charge, by this flag (RAD-278).
+    expect(lines.map((l) => l.stocked)).toEqual([false, true]);
     expect(lines.map((l) => [l.itemId, l.value])).toEqual([[made.serviceId, '0.00'], [made.partId, '500.00']]);
     const { rows } = await su.query<{ n: string }>('select count(*)::text as n from radcore.stock_movements where item_id = $1', [made.serviceId]);
     expect(rows[0]?.n).toBe('0');

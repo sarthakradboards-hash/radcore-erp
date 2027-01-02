@@ -22,7 +22,7 @@ export const FILE_KINDS = {
   // A supplier's bill as it came (RAD-138, ADR-008 §7, RC-172): a purchase bill posts only with it, so every posted bill
   // can be shown. Kept with the bills keys: entered under bills:write, seen by whoever reads purchasing.
   purchase_bill: { maxBytes: 10 * MB, types: ['application/pdf', 'image/jpeg', 'image/png'],
-    perms: { read: 'purchasing:read', write: 'bills:write' } },
+    perms: { read: 'purchasing:read', write: 'bills:write' }, prices: true },
   // An expense's bill as it came (RAD-152, ADR-009 §3): an expense posts only with it. Kept with the expenses keys.
   expense_bill: { maxBytes: 10 * MB, types: ['application/pdf', 'image/jpeg', 'image/png'],
     perms: { read: 'expenses:read', write: 'expenses:write' } },
@@ -34,9 +34,9 @@ export const FILE_KINDS = {
   // A supplier's credit note as it came (RAD-191, ADR-011 §10): the supplier's credit posts only with it. Kept with the warranty
   // claims key, since a claim is where it's booked; seen by whoever reads purchasing.
   supplier_credit: { maxBytes: 10 * MB, types: ['application/pdf', 'image/jpeg', 'image/png'],
-    perms: { read: 'purchasing:read', write: 'warranty_claims:write' } },
+    perms: { read: 'purchasing:read', write: 'warranty_claims:write' }, prices: true },
 } as const satisfies Record<string, { maxBytes: number; types: readonly string[]; view?: true;
-  perms?: { read: string; write: string } }>;
+  perms?: { read: string; write: string }; prices?: true }>;
 
 export type FileKind = keyof typeof FILE_KINDS;
 
@@ -46,6 +46,8 @@ export const fileKeys = (kind: FileKind): { read: Key; write: Key } => {
   const rule = FILE_KINDS[kind] as { perms?: { read: Key; write: Key } };
   return rule.perms ?? { read: `${kind}_files:read`, write: `${kind}_files:write` };
 };
+/** Whether a kind prints purchase prices, so downloading it needs `cost:read` too (ADR-008 §13, D-113). */
+export const showsPrices = (kind: FileKind): boolean => (FILE_KINDS[kind] as { prices?: true }).prices === true;
 /** Whether a kind is viewed inline (item pictures) rather than downloaded with a recorded event. */
 export const isViewKind = (kind: FileKind): boolean => (FILE_KINDS[kind] as { view?: true }).view === true;
 

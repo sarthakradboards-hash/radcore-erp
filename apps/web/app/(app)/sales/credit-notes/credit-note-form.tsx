@@ -7,10 +7,10 @@
 // posted. Never past what is left of the invoice: the server refuses (`exceeds_invoice`, `exceeds_credit`), and the form is
 // checked with the contract's own schema.
 import { formatMoney } from '@radcore/lib-common';
-import { getInvoice, listInvoices } from '@radcore/lib-sales/contract';
+import { getDelivery, getInvoice, listInvoices } from '@radcore/lib-sales/contract';
 import { getItem, listItems } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useController, useFieldArray, useFormContext, useWatch } from 'react-hook-form';
 import { RadioField, SelectField, TextAreaField, TextField } from '../../../../components/ui/form/fields.tsx';
 import { ActButton, Form, SubmitButton, useBoxError } from '../../../../components/ui/form/form.tsx';
@@ -184,18 +184,36 @@ function GoodsByAdjustment() {
   );
 }
 
-/** Where goods come back to: shown for goods back only. */
+/** Where goods come back to: shown for goods back only. It starts where they left from.
+ * shortcut: only for an invoice of one delivery; with several, the person chooses. */
 function PlaceField() {
   const { control } = useFormContext<CreditInput>();
-  const kind = useWatch({ control, name: 'kind' });
+  const [kind, invoiceId] = useWatch({ control, name: ['kind', 'invoiceId'] });
+  const invoice = useApiQuery(getInvoice, { id: invoiceId }, { enabled: kind === 'goods' && invoiceId !== '' }).data;
+  const only = invoice?.deliveries.length === 1 ? invoice.deliveries[0]!.id : '';
+  const left = useApiQuery(getDelivery, { id: only }, { enabled: only !== '' }).data?.locationId;
   return kind === 'goods'
-    ? <ReturnPlaceField current="" label={t('sales.credit.form.place')} placeholder={t('sales.credit.form.place.none')} />
+    ? <ReturnPlaceField current="" usual={left} label={t('sales.credit.form.place')} placeholder={t('sales.credit.form.place.none')} />
     : null;
 }
 
+/** Suggests the whole invoice as the refund once an account is named, and takes it back if the account is cleared. */
+function SuggestRefund({ amount }: { amount: string }) {
+  const { control, getValues, setValue } = useFormContext<CreditInput>();
+  const account = useWatch({ control, name: 'refund.accountId' });
+  useEffect(() => {
+    const now = getValues('refund.amount');
+    if (account !== '' && now === '') setValue('refund.amount', amount, { shouldDirty: true });
+    // shouldDirty, or an emptied box still counts as typed and Cancel asks about leaving.
+    else if (account === '' && now === amount) setValue('refund.amount', '', { shouldDirty: true });
+  }, [account, amount, getValues, setValue]);
+  return null;
+}
+
 /** The form. `against` names an opening invoice from Vyapar, whose note is by value only. */
-export function CreditNoteForm({ labelledBy, initial, against, submit, onSubmit }: {
-  labelledBy: string; initial: CreditInput; against?: string | undefined; submit: string; onSubmit: (values: CreditValues) => Promise<unknown>;
+export function CreditNoteForm({ labelledBy, initial, against, refund = '', cancel, submit, onSubmit }: {
+  labelledBy: string; initial: CreditInput; against?: string | undefined; /** Suggested once an account is named. */ refund?: string;
+  cancel?: string | undefined; submit: string; onSubmit: (values: CreditValues) => Promise<unknown>;
 }) {
   const opening = against !== undefined;
   const accounts = useMoneyAccounts();
@@ -219,12 +237,13 @@ export function CreditNoteForm({ labelledBy, initial, against, submit, onSubmit 
       {accounts === null || accounts === 'hidden' || accounts.length === 0 ? null : (
         <fieldset>
           <legend>{t('sales.credit.form.refund')}</legend>
-          <p className="kit-field-hint">{t('sales.credit.form.refund.hint')}</p>
+          <p className="kit-field-hint">{t(refund === '' ? 'sales.credit.form.refund.hint' : 'sales.credit.form.refund.hint.fills')}</p>
           <TextField name="refund.amount" label={t('sales.credit.form.refund.amount')} inputMode="decimal" autoComplete="off" />
           <SelectField name="refund.accountId" label={t('sales.credit.form.refund.account')} placeholder={t('sales.credit.form.refund.account.none')} options={accounts} />
+          {refund === '' ? null : <SuggestRefund amount={refund} />}
         </fieldset>
       )}
-      <SubmitButton>{submit}</SubmitButton>
+      <SubmitButton cancel={cancel}>{submit}</SubmitButton>
     </Form>
   );
 }

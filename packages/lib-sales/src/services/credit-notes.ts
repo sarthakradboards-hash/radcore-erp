@@ -4,7 +4,7 @@
 // the draft's check and again at posting under the invoice's lock (credit-note-post.ts). Whose a note is: its invoice's
 // owner (ADR-007 §7), whoever drafts it.
 import { after, creditNoteLines, creditNotes, deliveryLines, invoiceLines, invoices, salesTx } from '@radcore/db/sales';
-import { listFilterOf, creditApplicationsOf, getCompanyProfile, moneyAccountRefusal, openingDocumentById, openingInvoiceToCredit, paidOf } from '@radcore/lib-accounts';
+import { listFilterOf, creditApplicationsOf, refundsOf, getCompanyProfile, moneyAccountRefusal, openingDocumentById, openingInvoiceToCredit, paidOf } from '@radcore/lib-accounts';
 import { addDays, dec, type In, type Money, type Out, roundMoney } from '@radcore/lib-common';
 import { AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, rowOf, today } from '@radcore/lib-platform';
 import { gstRateFor } from '@radcore/lib-gst';
@@ -203,7 +203,8 @@ export async function creditNoteShown(ctx: Ctx, { id }: In<typeof getCreditNote>
   // The note is its invoice's owner's (ADR-007 §7), so a reader who saw the note sees its invoice.
   if (inv !== undefined) ctx.see('sales:read', { owner: inv.owner });
   const applications = applied.map((a) => ({ ...a, documentNumber: a.documentId === sourceId ? inv?.number ?? null : null }));
-  return { applications, id: c.id, number: c.number, kind: c.kind as Kind, invoiceId: c.invoiceId, openingInvoiceId: c.openingInvoiceId, partyId: c.partyId, partyName: await partyName(ctx, c.partyId),
+  const refunds = ctx.can('payments:read') ? await refundsOf(ctx, 'credit_notes', id) : [];
+  return { applications, refunds, id: c.id, number: c.number, kind: c.kind as Kind, invoiceId: c.invoiceId, openingInvoiceId: c.openingInvoiceId, partyId: c.partyId, partyName: await partyName(ctx, c.partyId),
     businessDate: c.businessDate, status: c.status as Status, total: c.total, locationId: c.locationId, reason: c.reason,
     refund: c.refundAmount === null || c.refundAccountId === null ? null : { amount: roundMoney(c.refundAmount), accountId: c.refundAccountId },
     late: c.late, taxable: c.taxable, cgst: c.cgst, sgst: c.sgst, igst: c.igst, roundOff: c.roundOff, amountsNote: null,

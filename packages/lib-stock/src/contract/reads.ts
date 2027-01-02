@@ -66,7 +66,8 @@ const unitRow = z.object({
 export const listStockUnits = sessionContract('GET', '/stock/units', 'stock:read', {
   input: listInput(z.object({ itemId: idString().optional(), locationId: idString().optional(), ownership: z.enum(UNIT_OWNERSHIPS).optional(),
     search: z.string().trim().min(1).max(60).optional() })),
-  output: listOf(unitRow),
+  // `customer`: whose a customer's unit is, only to who may read the sale or the job (RAD-278).
+  output: listOf(unitRow.extend({ customer: z.string().nullable() })),
 });
 
 /** GET /stock/units/:id (stock:read): a unit, and its trail, oldest first: each event, where it left the unit, and its document. */
@@ -76,6 +77,8 @@ export const getStockUnit = sessionContract('GET', '/stock/units/:id', 'stock:re
     id: idString(), kind: z.enum(UNIT_EVENT_KINDS).exclude(['revalued']) /* a price event moves nothing: the unit's `cost` says where it stands */, businessDate: dateString(), postedAt: momentString(),
     locationId: idString().nullable(), locationName: z.string().nullable(), condition: z.enum(UNIT_CONDITIONS).nullable(),
     source: z.object({ table: z.string(), id: idString() }),
+    // The document's own number, null where it has none or may not be read.
+    number: z.string().nullable(),
   })) }),
 });
 

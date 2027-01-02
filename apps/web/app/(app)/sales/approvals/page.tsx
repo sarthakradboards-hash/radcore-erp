@@ -13,6 +13,7 @@ import { DataTable, type Column } from '../../../../components/ui/table/data-tab
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import './approvals.css';
+import { GoodsBackTo } from '../credit-notes/goods-back-to.tsx';
 import { KINDS, type Kind, type Pending, who, Review } from './review.tsx';
 
 function Queue({ kind }: { kind: Kind }) {
@@ -21,8 +22,9 @@ function Queue({ kind }: { kind: Kind }) {
   const doc = t(`sales.approvals.doc.${kind.key}`);
   const columns: Column<Pending>[] = [
     { id: 'doc', header: t('sales.approvals.col.document'), cell: (r) => (kind.key === 'swap' ? r.about?.ref ?? doc
-      : <Link className="sales-approvals-link" href={kind.href(r.recordId)}>{kind.key === 'order' && r.about?.ref != null
-        ? t('sales.approvals.open.job', { ref: r.about.ref }) : t('sales.approvals.open.doc', { doc })}</Link>) },
+      : <><Link className="sales-approvals-link" href={kind.href(r.recordId)}>{kind.key === 'order' && r.about?.ref != null
+        ? t('sales.approvals.open.job', { ref: r.about.ref }) : t('sales.approvals.open.doc', { doc })}</Link>
+        {kind.key === 'credit' ? <> <GoodsBackTo id={r.recordId} /></> : null}</>) },
     { id: 'when', header: t('sales.approvals.col.when'), cell: (r) => formatMoment(r.requestedAt) },
     { id: 'who', header: t('sales.approvals.col.who'), cell: (r) => who(r.requestedBy) },
     { id: 'review', header: t('admin.users.col.actions'), cell: (r) => (
