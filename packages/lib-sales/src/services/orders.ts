@@ -247,9 +247,11 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOr
   // confirmed on an override would fail them again (RAD-278).
   const old = await tx.select({ itemId: salesOrderLines.itemId, qty: salesOrderLines.qty, rate: salesOrderLines.rate,
     discountPercent: salesOrderLines.discountPercent }).from(salesOrderLines).where(eq(salesOrderLines.orderId, id)).orderBy(asc(salesOrderLines.lineNo));
+  // The stored GST must already be for the ship-to state: a Shopify edit writes a new state on the order before it calls here.
   const goodsKept = now.status === 'confirmed' && (input.shipTo === undefined || (input.shipTo?.stateCode ?? null) === now.ship.stateCode)
+    && (now.ship.stateCode === null || now.ship.stateCode === now.stored.placeOfSupply)
     && old.length === lines.length && old.every((o, i) => same(o, lines[i]!));
-  await tx.update(salesOrders).set({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, priceListId, agentId, ...ship })
+  await tx.update(salesOrders).set({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, priceListId: goodsKept ? undefined : priceListId, agentId, ...ship })
     .where(eq(salesOrders.id, id));
   if (!goodsKept) await writeLines(ctx, id, lines);
   await tx.delete(salesOrderTexts).where(eq(salesOrderTexts.orderId, id));

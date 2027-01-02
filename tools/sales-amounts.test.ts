@@ -230,6 +230,20 @@ describe.skipIf(!url || !superUrl)('quote and order amounts', () => {
     expect([o.agent?.id, more, o.lines[0]?.qty, o.amounts?.total]).toEqual([agentId, 'change_over_checks', '1.000', '84000.00']);
   });
 
+  // RAD-278: the ship-to state moves the GST, so the same lines going to another state are checked and worked out again.
+  it('works a confirmed order’s GST out again for a new ship-to state', async () => {
+    const at = await setup();
+    const out = await inBooks(async (ctx) => {
+      const { id } = await addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: lines(at) });
+      await confirmOrderNow(ctx, { id });
+      await changeOrder(ctx, { id, partyId: at.partyId, businessDate: DATE, notes: null, lines: lines(at),
+        shipTo: { name: 'Site', address: '3 Station Road', stateCode: '29' } });
+      const { amounts } = await getOrderById(ctx, { id });
+      return [amounts.placeOfSupply, amounts.cgst, amounts.igst];
+    });
+    expect(out).toEqual(['29', '0.00', '4000.00']);
+  });
+
   // RAD-278: the queue's row says the cost of a below-cost line only to someone who may see costs.
   it('says the cost in a below-cost request’s row only with cost:read', async () => {
     const at = await setup();

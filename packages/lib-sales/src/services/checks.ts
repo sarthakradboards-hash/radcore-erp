@@ -176,7 +176,7 @@ export function overrideApproval(o: Readonly<{
         if (f === undefined) return {};
         // Below cost says the cost, one entry for each different one, only to a reader who may see costs (cost:read).
         const below = !ctx.can('cost:read') ? []
-          : [...new Set(version.issues.flatMap((i) => (i.code === 'below_cost' ? [f.costs[i.line] ?? null] : [])))].flatMap((c) => (c === null ? [] : [roundMoney(c)]));
+          : version.issues.flatMap((i) => (i.code === 'below_cost' ? [f.costs[i.line] ?? null] : [])).flatMap((c) => (c === null ? [] : [roundMoney(c)]));
         return { name: names.get(f.partyId) ?? null, ref: refs?.get(id) ?? null, date: f.date, amount: f.total,
           why: [...new Set(version.issues.map((i) => i.code))].flatMap((code) => (code === 'below_cost' && below.length > 0
             ? [...new Set(below)].map((amount) => ({ code: code as string, amount }))
