@@ -22,7 +22,7 @@ const readOnly = (c: BrowserContext) => c.route('**/api/**', (r) => (r.request()
 const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 test('every role’s menus at 320 px', async ({ browser, baseURL }) => {
-  test.setTimeout(50 * 60_000);
+  test.skip(process.env['SWEEP_ONLY'] !== undefined && process.env['SWEEP_ONLY'] !== ''); test.setTimeout(50 * 60_000);
   const faults: string[] = [];
   for (const { key } of await builtInRoles()) {
     const held = (await sql('select permission from radcore.role_grants where role = $1', [key])).map((r) => String(r['permission']));
@@ -100,10 +100,12 @@ test('every button on the three admin pages', async ({ browser, baseURL }) => {
     await expect(shut, `${from}: Escape shuts it`).toHaveCount(0);
   };
   for (const [path, all] of [['/admin/settings', true], ['/admin/users', false], ['/admin/sessions', true]] as const) {
+    if (!new RegExp(process.env['SWEEP_ONLY'] ?? '').test(path)) continue;
     const said = (what: string) => { faults.push(`${path} ${what}`); };
     await page.goto(path); await settle(page);
     const more = page.locator('#main').getByRole('button', { name: /^(Show|Load) more/ });
-    for (let n = 0; n < 10 && await more.isVisible(); n += 1) { await more.click(); await settle(page); }
+    for (let n = 0; n < 10 && await more.isVisible(); n += 1) { await more.click({ timeout: 8000 }).catch(() => undefined); await settle(page); } // the button may leave with its last page
+    page.setDefaultTimeout(20_000);
     const rows = page.locator('#main tbody').getByRole('button'), count = await rows.count(), seen = new Set<string>(); let dialogs = 0;
     for (let n = 0; n < count; n += 1) {
       const row = rows.nth(n), name = (await row.getAttribute('aria-label')) ?? (await row.innerText()).trim(); failed.length = 0;

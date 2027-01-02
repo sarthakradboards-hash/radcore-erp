@@ -105,6 +105,12 @@ async function fillGaps(browser: Browser, baseURL: string) {
       await sql("insert into radcore.reconciliation_days (business_date, status, run_id, compared_at) values ('2026-05-31', 'compared', gen_random_uuid(), now()) on conflict do nothing");
       await sql(`insert into radcore.reconciliation_runs (business_date, figure, name, issue, vyapar, radcore, needs_reason) values ('2026-05-31', 'sales.taxable', '', null, 1200, 1200, false), ('2026-05-31', 'document.sales', 'INV-7', 'amount', 1000, 900, true)`);
     });
+    await make('import shipment', async () => {
+      const [gr] = await sql("select r.id from radcore.goods_receipts r where r.status = 'posted' and not exists (select 1 from radcore.import_shipment_receipts s where s.receipt_id = r.id) order by r.id desc limit 1");
+      const [sh] = await sql("insert into radcore.import_shipments (business_date, reference, notes) values (current_date, 'E2E-BOL-SHANGHAI-NHAVASHEVA-2026-0001', 'E2E: one container of frames') returning id");
+      await sql('insert into radcore.import_shipment_receipts (shipment_id, receipt_id) values ($1, $2)', [sh!['id'], gr!['id']]);
+      await sql("insert into radcore.import_shipment_costs (shipment_id, line_no, kind, amount, note) values ($1, 1, 'freight', 125000.50, 'Ocean freight'), ($1, 2, 'duty', 48200, 'Bill of entry, customs duty and social welfare surcharge'), ($1, 3, 'clearing', 9500, null)", [sh!['id']]);
+    });
     await make('opening balances', () => sql("insert into radcore.opening_balances (kind, business_date) values ('balances', '2026-05-31')"));
     await make('opening invoice', async () => {
       const [doc] = await sql(`insert into radcore.opening_invoices (party_id, business_date, number, document_date, total, due_date, place_of_supply) values ($1, '2026-05-31', 'VY-7', '2026-05-01', 1050, '2026-05-31', '27') returning id`, [ids.buyer]);
@@ -138,6 +144,9 @@ async function visits(): Promise<{ all: Visit[]; missing: string[] }> {
   add('/workshop/jobs/[id]', await one(`select job_id from radcore.estimates order by id desc limit 1`), 'with an estimate');
   add('/accounts/collect/[partyId]', await one(`select party_id from radcore.invoices where status = 'posted' group by 1 order by count(*) desc limit 1`));
   add('/accounts/vyapar/compare/[date]', await one(`select to_char(max(business_date), 'YYYY-MM-DD') from radcore.reconciliation_days`));
+  add('/purchases/shipments/[id]', await one('select id from radcore.import_shipments order by id desc limit 1'));
+  add('/sales/deliveries/[id]', await one('select l.delivery_id from radcore.unit_swaps s join radcore.delivery_lines l on l.id = s.delivery_line_id order by s.applied_at desc nulls last limit 1'), 'a serial corrected');
+  add('/admin/parties/[id]', await one('select id from radcore.parties where merged_into is not null limit 1'), 'merged');
   add('/admin/roles/[key]', 'sales'); add('/admin/roles/[key]', 'admin', 'admin');
   const open = await one(`select 'invoice/' || id from radcore.opening_invoices limit 1`) ?? await one(`select 'bill/' || id from radcore.opening_bills limit 1`);
   add('/accounts/vyapar/documents/[type]/[id]', open, '', `/accounts/vyapar/documents/${open}`);
