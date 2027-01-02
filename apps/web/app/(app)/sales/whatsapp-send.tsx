@@ -39,7 +39,7 @@ export function WhatsappSend({ title, phone, text, failed }: { title: string; ph
     }, (e: unknown) => setProblem(failed(e))).finally(() => setBusy(false));
   };
   return (
-    <section aria-labelledby={`${id}-title`}>
+    <section className="wa-send" aria-labelledby={`${id}-title`}>
       <h3 id={`${id}-title`}>{title}</h3>
       <div className="kit-field">
         <label htmlFor={`${id}-phone`}>{t('sales.wa.phone')}</label>
