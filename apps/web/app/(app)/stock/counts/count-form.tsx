@@ -61,23 +61,24 @@ function BatchBox({ index }: { index: number }) {
   const locationId = useWatch({ control, name: 'locationId' });
   const itemId = useWatch({ control, name: `lines.${index}.itemId` });
   const current = useWatch({ control, name: `lines.${index}.batchId` });
-  // A new item leaves no batch of the old one (auditor-3 on #352): not on the first render, so an edit keeps its batch.
-  const seenItem = useRef(itemId);
+  const picked = `${itemId} ${locationId}`;
+  // `seen`: a new item or place leaves no batch of the old one (auditor-3 on #352). `filled`: the one batch held there is
+  // filled in, once for each pick. Neither on the first render, so an edit keeps its saved lines.
+  const seen = useRef(picked);
+  const filled = useRef(picked);
   useEffect(() => {
-    if (seenItem.current === itemId) return;
-    seenItem.current = itemId;
+    if (seen.current === picked) return;
+    seen.current = picked;
+    filled.current = '';
     setValue(`lines.${index}.batchId`, '');
-  }, [itemId, index, setValue]);
+  }, [picked, index, setValue]);
   const onHand = useApiQuery(getOnHand, { itemId, locationId, limit: 1 }, { enabled: itemId !== '' && locationId !== '' }).data;
-  // The one batch held there is filled in, once for each item and place picked: never over an edit's saved lines.
-  const filled = useRef(`${itemId} ${locationId}`);
   useEffect(() => {
-    const picked = `${itemId} ${locationId}`;
     if (onHand === undefined || filled.current === picked) return;
     filled.current = picked;
     const [only, more] = onHand.batches;
     if (more === undefined && only?.batchId != null && getValues(`lines.${index}.batchId`) === '') setValue(`lines.${index}.batchId`, only.batchId);
-  }, [onHand, itemId, locationId, index, getValues, setValue]);
+  }, [onHand, picked, index, getValues, setValue]);
   const named = (onHand?.batches ?? []).filter((b) => b.batchId !== null).map((b) => ({ value: b.batchId as string, label: b.batchNo ?? '' }));
   if (current !== '' && !named.some((o) => o.value === current)) named.push({ value: current, label: t('stock.line.batch') });
   return <SelectField name={`lines.${index}.batchId`} label={t('stock.line.batch')} options={[{ value: '', label: t('stock.batch.none') }, ...named]} />;
