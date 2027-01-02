@@ -68,6 +68,8 @@ export default function PayrollPage() {
       else if (r.id === null) setProblem(made);
     }, (e: unknown) => setProblem(failure(e)));
   };
+  // Preparing reads pay and writes it: anyone short of either isn't offered it.
+  const mayPrepare = may.includes('pay:read') && may.includes('pay:write');
   const columns: Column<Month>[] = [
     { id: 'month', header: t('hr.pr.col.month'), cell: (m) => (m.who === null ? monthText(m.month) : `${monthText(m.month)}: ${t('hr.pr.final', { who: m.who })}`) },
     { id: 'status', header: t('hr.pr.col.status'), cell: (m) => (m.waits ? t('hr.pr.waits') : t(`hr.pr.status.${m.status}` as MessageKey)) },
@@ -94,7 +96,7 @@ export default function PayrollPage() {
     { id: 'er', header: t('hr.pr.col.employer'), cell: (s) => (isMasked(s.pfEpf) ? <Pii value={s.pfEpf} /> : formatMoney(sum(s, ['pfEpf', 'pfEps', 'pfEdli', 'pfAdmin', 'esicEmployer', 'lwfEmployer']))) },
     { id: 'net', header: t('hr.pr.col.net'), cell: (s) => (isMasked(s.net) || !dec(s.net).eq('0') ? figure(s.net) : <>{figure(s.net)}
       <div className="kit-field-hint">{s.paidDays === '0' ? t('hr.pr.zero.noDays', { month: monthText(detail.data?.month ?? '') }) : t('hr.pr.zero.taken')}</div></>) },
-    ...(detail.data?.status === 'open' && !isMasked(detail.data.payslips[0]?.tds ?? '0') ? [{ id: 'edit', header: '', cell: (s: Slip) => (
+    ...(mayPrepare && detail.data?.status === 'open' && !isMasked(detail.data.payslips[0]?.tds ?? '0') ? [{ id: 'edit', header: '', cell: (s: Slip) => (
       <button type="button" className="kit-button" aria-label={t('hr.pr.editBtn', { name: s.name })} onClick={() => setEditing(s)}>{t('hr.pr.edit')}</button>
     ) }] : []),
   ];
@@ -103,14 +105,14 @@ export default function PayrollPage() {
       <h1>{t('hr.pr.title')}</h1>
       <p>{t('hr.pr.intro')} {may.includes('payroll:approve') ? <Link href="/hr/pay-approvals">{t('hr.pr.toApprove')}</Link> : null}</p>
       <Gates month={month} />
-      <form className="kit-form" onSubmit={(e) => { e.preventDefault(); void run(month, undefined); }}>
+      {!mayPrepare ? null : <form className="kit-form" onSubmit={(e) => { e.preventDefault(); void run(month, undefined); }}>
         <label>{t('hr.pr.month')} <input type="month" disabled={!ready} value={month} placeholder={t('hr.att.monthHint')} aria-invalid={missing !== null}
           onKeyUp={(e) => setHalf(e.currentTarget.validity.badInput)} onBlur={(e) => setHalf(e.currentTarget.validity.badInput)}
           aria-describedby={[missing === null ? '' : 'pr-month-error', hint === undefined ? '' : 'pr-month-hint'].join(' ').trim() || undefined} 
           onChange={(e) => { setMonth(e.target.value); setHalf(e.target.validity.badInput); }} /></label>
         {hint === undefined ? null : <span id="pr-month-hint">{hint}</span>}{' '}
         <div className="kit-actions"><button type="submit" className="kit-button kit-button-primary" disabled={!ready || month === '' || wrong || prepare.isPending}>{t('hr.pr.prepare')}</button></div>
-      </form>
+      </form>}
       {missing === null ? null : <p id="pr-month-error" role="status" className="kit-field-error">{t(missing)}</p>}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       {left === null ? null : (

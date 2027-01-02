@@ -238,7 +238,8 @@ export const monthSpec: ApprovalSpec = {
     if (!ctx.can('pay:read')) return new Map();
     return aboutEach(rows, true, (version) => {
       const v = version as { month: string; payslips: { net: string }[] };
-      return { date: `${v.month}-01`, amount: roundMoney(sum(v.payslips.map((s) => s.net))) };
+      const n = v.payslips.length;
+      return { date: `${v.month}-01`, amount: roundMoney(sum(v.payslips.map((s) => s.net))), note: n === 1 ? '1 person' : `${n} people` };
     });
   },
   async lockFirst(ctx, id) {

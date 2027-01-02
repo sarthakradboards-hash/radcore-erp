@@ -52,6 +52,8 @@ describe.skipIf(!url || !superUrl)('attendance', () => {
       expect((await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: today, status: 'present', late: false, reason: '' })).status).toBe(400);
       expect((await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: '2999-01-01', status: 'present', late: false, reason: 'Future' })).body['code']).toBe('day_out_of_range');
       expect((await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: today, status: 'present', late: false, reason: 'Forgot to clock out' })).status).toBe(200);
+      // Saying what the day already is corrects nothing, so nothing is kept.
+      expect((await call('POST', '/hr/attendance/corrections', { employeeId: worker.employee, day: today, status: 'present', late: false, reason: 'Again' })).body['code']).toBe('nothing_changed');
       const shown = (await call('GET', `/hr/attendance/days${q({ employeeId: worker.employee, month })}`)).body as { mayCorrect: boolean; days: { day: string; status: string; source: string; late: boolean; corrections: object[] }[] };
       expect(shown.mayCorrect).toBe(true);
       expect(shown.days.find((d) => d.day === today)).toMatchObject({ status: 'present', source: 'hr',

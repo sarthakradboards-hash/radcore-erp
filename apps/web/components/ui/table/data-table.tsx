@@ -101,13 +101,15 @@ type Props<T, K extends string> = {
   /** Drawn under the table, for a screen that acts on the ticked rows: only those in view, so never one the search box or a
    * closed group hides. `clear` unticks all. */
   withTicked?: (inView: readonly T[], clear: () => void) => ReactNode;
+  /** False where ticking rows does nothing: no tick boxes (RAD-278). */
+  pick?: boolean;
 };
 
 /** What the filter box compares: lower case, and no commas inside a figure, so 1000 finds 1,000 and 1,000 finds 1000. */
 export const searchText = (s: string) => s.toLowerCase().replace(/(\d),(?=\d)/g, '$1');
 
 export function DataTable<T extends RowData, K extends string = string>(
-  { caption, savedAs = caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, inAll, main = false, filtersOn = false, instead, view, withTicked }: Props<T, K>,
+  { caption, savedAs = caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, inAll, main = false, filtersOn = false, instead, view, withTicked, pick = true }: Props<T, K>,
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
@@ -227,7 +229,7 @@ export function DataTable<T extends RowData, K extends string = string>(
           <thead>
             {table.getHeaderGroups().map((group) => (
               <tr key={group.id}>
-                <th scope="col" className="kit-pick">
+                {!pick ? null : <th scope="col" className="kit-pick">
                   {shown.length === 0 ? <span className="visually-hidden">{t('kit.table.pick')}</span> : (
                     <label className="kit-pick-all">
                       <input type="checkbox" aria-label={t('kit.table.pickAll')} checked={allTicked}
@@ -236,7 +238,7 @@ export function DataTable<T extends RowData, K extends string = string>(
                       <span>{t('kit.table.pickAllShort')}</span>
                     </label>
                   )}
-                </th>
+                </th>}
                 {group.headers.map(({ column }) => {
                   const col = byId.get(column.id);
                   const dir = column.getIsSorted();
@@ -259,7 +261,7 @@ export function DataTable<T extends RowData, K extends string = string>(
               return (
               <tbody key={name}>
               {groupBy === undefined || left.length === 0 ? null : (
-                <tr className="kit-group"><th colSpan={columns.length + 1} scope="rowgroup">
+                <tr className="kit-group"><th colSpan={columns.length + Number(pick)} scope="rowgroup">
                   <button type="button" aria-expanded={!folded.has(name)} onClick={() => setFolded(toggle(folded, name))}>
                     <span aria-hidden="true">{folded.has(name) ? '▸ ' : '▾ '}</span>
                     {name === '' ? t('kit.table.groupBlank') : name} ({left.length})
@@ -270,11 +272,11 @@ export function DataTable<T extends RowData, K extends string = string>(
               )}
               {rows.map((row) => (
               <tr key={row.id} data-row data-key={row.id} data-group={groupBy === undefined ? undefined : name}>
-                <td className="kit-pick">
+                {!pick ? null : <td className="kit-pick">
                   {/* Named "Select" and the row's first cell, so no two boxes read alike. */}
                   <input type="checkbox" aria-labelledby={`${captionId}-pick ${captionId}-r${encodeURIComponent(row.id)}`} checked={picked.has(row.id)}
                     onChange={() => setPicked(toggle(picked, row.id))} />
-                </td>
+                </td>}
                 {columns.map((c) => (
                   <td key={c.id} id={c === columns[0] ? `${captionId}-r${encodeURIComponent(row.id)}` : undefined} className={c.numeric === true ? 'kit-numeric' : undefined}
                     data-col={c.id} data-label={c.header} data-minor={(typeof c.minor === 'function' ? c.minor(row.original) : c.minor) === true ? true : undefined}>
@@ -295,14 +297,14 @@ export function DataTable<T extends RowData, K extends string = string>(
             {list.items.length === 0 && list.error === null && list.isPending
               ? Array.from({ length: SKELETON_ROWS }, (_, i) => (
                 <tr key={i} className="kit-skeleton-row" aria-hidden={i > 0 ? 'true' : undefined}>
-                  <td />
+                  {!pick ? null : <td />}
                   {columns.map((c, j) => (
                     <td key={c.id}>{i === 0 && j === 0 ? <span className="visually-hidden">{t('loading')}</span> : null}<span className="kit-skeleton" /></td>
                   ))}
                 </tr>))
               : null}
             {list.items.length === 0 && list.error === null && !list.isPending ? (
-              <tr><td colSpan={columns.length + 1}>
+              <tr><td colSpan={columns.length + Number(pick)}>
                 <div className="kit-empty">
                   <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="32" height="32"><path d="M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10" /></svg>
                   <p>{empty}</p>
@@ -315,7 +317,7 @@ export function DataTable<T extends RowData, K extends string = string>(
           {totals.length === 0 || shown.length === 0 ? null : (
             <tfoot>
               <tr>
-                <td />
+                {!pick ? null : <td />}
                 {columns.map((c, i) => (
                   <td key={c.id} className={c.numeric === true ? 'kit-numeric' : undefined} data-label={c.total === undefined ? undefined : c.header}>
                     {c.total !== undefined ? totalOf(c, ticked.length > 0 ? ticked : shown)
