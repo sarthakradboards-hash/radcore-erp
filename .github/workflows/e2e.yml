@@ -25,13 +25,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: chromium-again, browser: chromium, sweep: "more", shard: "1/1", files: "o1074 o2701" }
-          - { name: firefox-again, browser: firefox, sweep: "more", shard: "1/1", files: "o1074 o2701" }
-          - { name: webkit-again, browser: webkit, sweep: "more", shard: "1/1", files: "o1074 o2701" }
-          - { name: chromium-pages-look, browser: chromium, sweep: "pages", shard: "1/1", files: "sweep.spec", only: "^/admin/roles/.key.$|^/accounts/bank$|^/accounts/vyapar/compare/|^/sales/bookings/.id.$|^/admin/settings$" }
-          - { name: chromium-dialogs-look, browser: chromium, sweep: "dialogs", shard: "1/1", files: "sweep.spec", only: "^/admin/roles/.key.$|^/accounts/bank$|^/accounts/vyapar/compare/|^/sales/bookings/.id.$|^/admin/settings$" }
-          - { name: webkit-pages-look, browser: webkit, sweep: "pages", shard: "1/1", files: "sweep.spec", only: "^/admin/roles/.key.$|^/accounts/bank$|^/accounts/vyapar/compare/|^/sales/bookings/.id.$|^/admin/settings$" }
-          - { name: webkit-dialogs-look, browser: webkit, sweep: "dialogs", shard: "1/1", files: "sweep.spec", only: "^/admin/roles/.key.$|^/accounts/bank$|^/accounts/vyapar/compare/|^/sales/bookings/.id.$|^/admin/settings$" }
+          - { name: chromium-again, browser: chromium, sweep: "more", shard: "1/1", files: "o2701" }
+          - { name: firefox-again, browser: firefox, sweep: "more", shard: "1/1", files: "o2701" }
+          - { name: webkit-again, browser: webkit, sweep: "more", shard: "1/1", files: "o2701" }
+          - { name: chromium-fresh, browser: chromium, sweep: "fresh", shard: "1/1", files: "sweep.spec", only: "^/admin/roles/.key.$|^/accounts/bank$|^/sales/bookings/.id.$|^/accounts/collect/.partyId.$" }
+          - { name: webkit-fresh, browser: webkit, sweep: "fresh", shard: "1/1", files: "sweep.spec", only: "^/admin/roles/.key.$|^/accounts/bank$|^/sales/bookings/.id.$|^/accounts/collect/.partyId.$" }
     timeout-minutes: 65
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).

@@ -64,7 +64,8 @@ test('the leads board on a laptop: every stage in view, nothing cut', async ({ p
 test('a record’s tabs at 320 px: each title whole, and in view when it is chosen', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 }); let seen = 0;
   for (const path of [`/crm/leads/${lead}`, `/sales/invoices/${s.open.id}`, `/admin/parties/${s.dealerId}`, '/dashboard', '/dashboard/sales', '/dashboard/accounts', '/dashboard/stores', '/dashboard/hr', '/admin/audit']) {
-    await page.goto(path); const tabs = main(page).getByRole('tab'); await tabs.first().waitFor({ timeout: 15_000 }).catch(() => undefined); const n = await tabs.count(); if (n === 0) { say(`no tabs, ${path}`, page.url()); continue; } seen++;
+    await page.goto(path); const tabs = main(page).getByRole('tablist').last().getByRole('tab'); // a page may hold one set in another: the arrows keep to theirs
+    await tabs.first().waitFor({ timeout: 15_000 }).catch(() => undefined); const n = await tabs.count(); if (n === 0) { say(`no tabs, ${path}`, page.url()); continue; } seen++;
     await tabs.first().click(); const out: unknown[] = [];
     for (let i = 0; i < n; i++) {
       if (i > 0) await page.keyboard.press('ArrowRight'); await expect(tabs.nth(i)).toBeFocused(); await page.waitForTimeout(120);

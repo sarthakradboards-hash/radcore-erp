@@ -514,6 +514,30 @@ test('roles', async ({ browser, baseURL, browserName }) => {
   }
 });
 
+/** Is a fault there on a page opened at its width, or only after the window changed, and does it stay? */
+test('fresh', async ({ browser, baseURL, browserName }) => {
+  test.skip(!MODE.includes('fresh')); test.setTimeout(30 * 60_000);
+  const put = writer(browserName), kept = async (v: Visit, page: Page, at: string) => {
+    const f = (await look(page)).filter((x) => x.kind === 'words over words' || x.kind === 'scrolls inside'); put(v, at, f); await snap(page, v, at, f);
+    console.log(`FRESH ${browserName} ${v.template} ${v.note} ${at}: ${f.length} ${JSON.stringify(f.slice(0, 3).map((x) => x.what))}`);
+  };
+  for (const v of plan) {
+    for (const width of [768, 360, 320]) {
+      const { context, page } = await fresh(browser, baseURL!, v, 'admin', width);
+      await page.goto(address(v)); await settle(page); await kept(v, page, `${width} opened so`);
+      if (v.template === '/sales/bookings/[id]' && width === 320) {
+        const b = page.locator('main').getByRole('button', { name: /^Cancel/ }).first();
+        if (await b.count() > 0) { await b.click(); await page.waitForTimeout(600); await kept(v, page, '320 cancel opened so'); } else console.log(`FRESH no cancel button: ${v.note}`);
+      }
+      await context.close();
+    }
+    const { context, page } = await fresh(browser, baseURL!, v, 'admin', 1366);
+    await page.goto(address(v)); await settle(page);
+    for (const width of [768, 320]) { await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(250); await kept(v, page, `${width} resized`); await page.waitForTimeout(2000); await kept(v, page, `${width} resized, 2 s on`); }
+    await context.close();
+  }
+});
+
 /** Every dialog a page's buttons open (one menu deep): its buttons reachable and whole at 320 px, Escape shuts it, and the cursor goes back. */
 test('dialogs', async ({ browser, baseURL, browserName }) => {
   test.skip(!MODE.includes('dialogs')); test.setTimeout(55 * 60_000);
