@@ -66,7 +66,7 @@ export const stock = {
   'stock.count.new.title': 'New stock count',
   'stock.count.edit.title': 'Edit the count',
   'stock.count.countedAt': 'Counted at',
-  'stock.count.countedAt.hint': 'When the count was taken: the book quantity is as at this moment.',
+  'stock.count.countedAt.hint': 'When the count was taken: the book quantity is as at this moment. India time.',
   'stock.count.found': 'Found',
   'stock.count.book': 'In the books',
   'stock.count.difference': 'Difference',
