@@ -35,7 +35,8 @@ export default function ShipmentPage() {
   const [deleting, setDeleting] = useState(false);
   const back = <p><Link href="/purchases/shipments">{t('purchases.shipment.back')}</Link></p>;
   if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('purchases.shipment.missing')} error={q.error} retry={q.refetch} />;
-  if (s === undefined) return <p>{t('loading')}</p>;
+  // Only a read made since the page opened fills the boxes, not what an earlier visit left behind.
+  if (s === undefined || !q.isFetchedAfterMount) return <p>{t('loading')}</p>;
   if (version === undefined) setVersion(s.version);
   else if (s.version === version && filled !== version) setFilled(version);
   const share = (v: Parameters<typeof showCost>[0] | null) => (v === null ? '—' : showCost(v));

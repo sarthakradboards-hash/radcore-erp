@@ -261,7 +261,7 @@ export const jobs = {
   'jobs.bill.override.lead': 'This bill can’t be made yet: {issues}.',
   'jobs.bill.override.credit': 'Take the full amount now, or ask someone who manages credit limits to raise this customer’s limit.',
   'jobs.bill.override.rate': 'Put the item on the customer’s price list with a price, then bill again.',
-  'jobs.bill.override.send': 'Or send it for approval: someone else who can approve overrides is asked, and you finish the bill here once they agree.',
+  'jobs.bill.override.send': 'Or send it for approval: a second person who can approve overrides is asked (the Owner may approve their own), and you finish the bill here once they agree.',
   'jobs.bill.send': 'Send for approval',
   'jobs.bill.sent': 'Bill sent for approval.',
   'jobs.bill.held.waiting': 'This bill is waiting for approval.',

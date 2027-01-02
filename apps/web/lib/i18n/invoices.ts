@@ -91,7 +91,7 @@ export const invoices = {
   'sales.invoice.pay.open': 'Open the receipt to apply it',
   'sales.invoice.posted': 'Invoice {number} posted, total {total}',
   'sales.invoice.override': 'Ask for an override',
-  'sales.invoice.override.body': 'The checks found the issues above. Someone else who may approve overrides will see them and decide; confirm again once they approve.',
+  'sales.invoice.override.body': 'The checks found the issues above. A second person who may approve overrides decides, or you if you’re the Owner; confirm again once they approve.',
   'sales.invoice.overridden': 'An override was asked for',
   'sales.invoice.delete.title': 'Delete this draft invoice?',
   'sales.invoice.delete.body': 'It never had a number, so nothing is missing from the series.',

@@ -108,6 +108,8 @@ export const DELIVERY_MESSAGES = { ...own(t('sales.delivery.err.date_before_sour
 export const COURIER_MESSAGES = own(t('sales.courier.err.date_before_source'));
 export const DELIVERY_CANCEL_MESSAGES = { ...own(t('sales.delivery.err.cancel_date')), serial_swapped: t('sales.delivery.err.serial_swapped') };
 // A return's own words for the two refusals that read as an invoice's in the shared ones (e2e-2 on #293).
-export const RETURN_MESSAGES = { ...own(t('sales.return.err.date_before_source')), not_a_rejects_place: t('sales.return.place.held'), over_quantity: t('sales.return.err.over_quantity'),
+// A return is refused for its delivery's date or a later cancellation's: the server's sentence names which, and the day.
+const RETURN_SALES = Object.fromEntries(Object.entries(SALES_MESSAGES).filter(([code]) => code !== 'date_before_source'));
+export const RETURN_MESSAGES = { ...RETURN_SALES, not_a_rejects_place: t('sales.return.place.held'), over_quantity: t('sales.return.err.over_quantity'),
   not_on_source: t('sales.return.err.not_on_source') };
 export const RETURN_CANCEL_MESSAGES = own(t('sales.return.err.cancel_date'));

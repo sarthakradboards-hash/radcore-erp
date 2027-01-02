@@ -41,8 +41,8 @@ export const stock = {
   'stock.delete': 'Delete',
   'stock.send': 'Send for approval',
   'stock.cancelDoc': 'Cancel it',
-  'stock.approval.pending': 'This is waiting for someone else’s approval. Nothing has changed in stock yet; approving it posts it.',
-  'stock.approval.none': 'This draft hasn’t been sent for approval. Nothing changes in stock until someone else approves it.',
+  'stock.approval.pending': 'This is waiting for approval. Nothing has changed in stock yet; approving it posts it.',
+  'stock.approval.none': 'This draft hasn’t been sent for approval. Nothing changes in stock until a second person approves it; the Owner may approve their own.',
   'stock.sent': 'Sent for approval',
   'stock.deleted': 'Draft deleted',
   'stock.saved': 'Draft saved',
@@ -58,7 +58,7 @@ export const stock = {
   'stock.serials.inHint': 'One unit per line: its serial, then a comma and its chassis number where the item keeps one.',
 
   'stock.counts.title': 'Stock counts',
-  'stock.counts.intro': 'What was found at a place, against the books. The differences post only when someone else approves the count.',
+  'stock.counts.intro': 'What was found at a place, against the books. The differences post only when a second person approves the count; the Owner may approve their own.',
   'stock.counts.new': 'New count',
   'stock.counts.empty': 'No counts here.',
   'stock.count.title': 'Count {number}',
@@ -76,7 +76,7 @@ export const stock = {
   'stock.count.missing': 'This count could not be loaded.',
 
   'stock.adjustments.title': 'Stock adjustments',
-  'stock.adjustments.intro': 'Goods damaged, lost or found, each with a reason. Nothing changes in stock until someone else approves.',
+  'stock.adjustments.intro': 'Goods damaged, lost or found, each with a reason. Nothing changes in stock until a second person approves; the Owner may approve their own.',
   'stock.adjustments.new': 'New adjustment',
   'stock.adjustments.empty': 'No adjustments here.',
   'stock.adjustment.title': 'Adjustment {number}',

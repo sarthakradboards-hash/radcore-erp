@@ -176,7 +176,7 @@ export const books = {
   'books.new.totals': 'Debits {debits}, credits {credits}.',
   'books.new.off': 'They differ by {by}.',
   'books.nav.journalApprovals': 'Journal approvals',
-  'books.new.sent': 'Sent for approval. It’s posted when someone else approves it.',
+  'books.new.sent': 'Sent for approval. It’s posted once a second person approves it; the Owner may approve their own.',
   'books.jv.approvals.title': 'Journal approvals',
   'books.jv.approvals.intro': 'Manual journals waiting for a second person. The Owner may approve their own.',
   'books.jv.approvals.none': 'You can’t decide journal approvals.',

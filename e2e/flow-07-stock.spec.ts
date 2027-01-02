@@ -138,7 +138,7 @@ test.describe('stores, moving goods', () => {
     await expect(page).toHaveURL(/\/stock\/counts\/[0-9a-f-]{36}$/);
     run.countUrl = new URL(page.url()).pathname;
     await expect(page.getByRole('heading', { level: 1, name: 'Draft count' })).toBeVisible();
-    await expect(page.getByText('This draft hasn’t been sent for approval. Nothing changes in stock until someone else approves it.')).toBeVisible();
+    await expect(page.getByText('This draft hasn’t been sent for approval. Nothing changes in stock until a second person approves it; the Owner may approve their own.')).toBeVisible();
     const row = page.getByRole('row').filter({ hasText: ITEM.sku });
     await expect(row.getByRole('cell').nth(2)).toHaveText('12');
     await expect(row.getByRole('cell').nth(3)).toHaveText('15');
@@ -148,7 +148,7 @@ test.describe('stores, moving goods', () => {
     await dialog(page).getByRole('button', { name: 'Send for approval' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Sent for approval').first()).toBeAttached();
-    await expect(page.getByText('This is waiting for someone else’s approval. Nothing has changed in stock yet; approving it posts it.')).toBeVisible();
+    await expect(page.getByText('This is waiting for approval. Nothing has changed in stock yet; approving it posts it.')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Draft count' })).toBeVisible();
     expect(await onHand(request, PLACES.stockroom), 'nothing changes until it is approved').toBe(15);
     await screenOnHand(page, PLACES.stockroom, '15');
@@ -201,7 +201,7 @@ test.describe('admin, adjusting', () => {
     await btn(page, 'Send for approval').click();
     await dialog(page).getByRole('button', { name: 'Send for approval' }).click();
     await expect(dialog(page)).toHaveCount(0);
-    await expect(page.getByText('This is waiting for someone else’s approval. Nothing has changed in stock yet; approving it posts it.')).toBeVisible();
+    await expect(page.getByText('This is waiting for approval. Nothing has changed in stock yet; approving it posts it.')).toBeVisible();
     // the admin holds the approval key, but this is their own request
     await page.goto('/stock/approvals');
     const adjustments = page.getByRole('region', { name: 'Adjustments' });
@@ -239,11 +239,11 @@ test.describe('admin, asking again', () => {
 
   test('sends the same adjustment again', async ({ page }) => {
     await page.goto(run.adjustmentUrl);
-    await expect(page.getByText('This draft hasn’t been sent for approval. Nothing changes in stock until someone else approves it.')).toBeVisible();
+    await expect(page.getByText('This draft hasn’t been sent for approval. Nothing changes in stock until a second person approves it; the Owner may approve their own.')).toBeVisible();
     await btn(page, 'Send for approval').click();
     await dialog(page).getByRole('button', { name: 'Send for approval' }).click();
     await expect(dialog(page)).toHaveCount(0);
-    await expect(page.getByText('This is waiting for someone else’s approval. Nothing has changed in stock yet; approving it posts it.')).toBeVisible();
+    await expect(page.getByText('This is waiting for approval. Nothing has changed in stock yet; approving it posts it.')).toBeVisible();
   });
 });
 
