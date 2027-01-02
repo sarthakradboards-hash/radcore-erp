@@ -49,11 +49,11 @@ const paySchema = (others: readonly OpenDoc[], doc: { date: string; due: string 
 type Values = z.output<ReturnType<typeof paySchema>>;
 
 /** What the boxes come to: the payment about to be recorded. */
-function Total() {
+function Total({ side }: { side: Side }) {
   const { control } = useFormContext<Values>();
   const split: string[] = useWatch({ control, name: 'split' });
   const typed = split.map((a) => a.trim()).filter((a) => moneyString().safeParse(a).success);
-  return <p>{t('books.pay.each.total', { amount: formatMoney(sum(typed)) })}</p>;
+  return <p>{t(side === 'receipt' ? 'books.pay.each.total.receipt' : 'books.pay.each.total', { amount: formatMoney(sum(typed)) })}</p>;
 }
 
 /** What this document gets of the amount entered, once the others have theirs. */
@@ -83,7 +83,7 @@ function PaymentDialog({ target, warnings, onClose, onSubmit }: {
       messages={receipt ? PAYMENT_MESSAGES : SUPPLIER_MESSAGES}
       defaultValues={{ amount: target.each ? '' : target.due, accountId: '', businessDate: indiaDate(new Date()), reference: '',
         split: target.others.map((d) => (target.each && d.id === target.id ? d.open : '')) }}
-      description={t(target.each ? 'books.pay.each.about' : receipt ? 'sales.invoice.pay.over' : 'books.pay.split.over.payment')}
+      description={t(target.each ? (receipt ? 'books.pay.each.about.receipt' : 'books.pay.each.about') : receipt ? 'sales.invoice.pay.over' : 'books.pay.split.over.payment')}
       cancel={t('sales.cancel')} action={t('sales.invoice.pay')} onSubmit={(v) => onSubmit(v, () => mounted.current, sameReference)}>
       {warnings}
       {target.each ? null : <TextField name="amount" label={t('sales.invoice.pay.amount')} inputMode="decimal" autoComplete="off" />}
@@ -98,7 +98,7 @@ function PaymentDialog({ target, warnings, onClose, onSubmit }: {
             <TextField key={`${d.table}:${d.id}`} name={`split.${i}`} inputMode="decimal" autoComplete="off"
               label={t('books.pay.split.box', { document: d.label, open: formatMoney(d.open) })} />
           ))}
-          {target.each ? <Total /> : <ThisGets target={target} />}
+          {target.each ? <Total side={target.side} /> : <ThisGets target={target} />}
         </fieldset>
       )}
     </FormDialog>
@@ -256,7 +256,7 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
             try {
               await allocate.submit({ id: saved.id, businessDate: v.businessDate, lines });
               setHeld('');
-              later(t(receipt ? 'sales.invoice.pay.done' : target.each ? 'books.pay.done.each' : 'books.pay.done.payment', { number }));
+              later(t(receipt ? (target.each ? 'books.pay.done.each.receipt' : 'sales.invoice.pay.done') : target.each ? 'books.pay.done.each' : 'books.pay.done.payment', { number }));
             } catch (e) {
               // A refusal means nothing was applied; a lost answer doesn't say either way.
               let text = e instanceof ApiError
@@ -343,4 +343,27 @@ export function useSupplierPayment(page: z.output<typeof getToPay.output> | unde
     partyId: page.party.id, date: first.date, ...balance(page.bills, first.id), each: true };
   return usePayment(target, true, [read], async (on) => balance((await readAnew(client, getToPay, { id: on.partyId })).bills, on.id),
     page === undefined ? null : { side: 'payment', partyId: page.party.id });
+}
+
+/** The same from a customer's statement: a box for each open bill, the one due first filled in. */
+export function useCustomerPayment(partyId: string, page: Read) {
+  const { permissions } = useMe();
+  const client = useQueryClient();
+  const today = indiaDate(new Date());
+  const asked = { id: partyId, from: today, to: today };
+  const may = permissions.includes('receivables:read');
+  const statement = useApiQuery(getPartyStatement, asked, { enabled: may });
+  type Bills = NonNullable<typeof statement.data>['openBills'];
+  const payable = (bills: Bills) => bills.filter((b) => dec(b.open).gt(0))
+    .map((b) => ({ table: b.table, id: b.id, label: b.documentNumber ?? b.entryNumber, open: b.open, date: b.date }));
+  // shortcut: one save applies to 50 documents at most; the rest are applied from the receipt's page.
+  const balance = (bills: Bills, id: string): Balance => {
+    const open = payable(bills);
+    return { due: open.find((b) => b.id === id)?.open ?? '0.00', others: open.slice(0, 50) };
+  };
+  const bills = statement.data?.openBills ?? [];
+  const [first] = payable(bills);
+  const target: Target | null = first === undefined ? null : { side: 'receipt', table: first.table, id: first.id, partyId, date: first.date, ...balance(bills, first.id), each: true };
+  return usePayment(target, true, may ? [page, statement] : [page], async (on) => balance((await readAnew(client, getPartyStatement, asked)).openBills, on.id),
+    may ? { side: 'receipt', partyId } : null);
 }

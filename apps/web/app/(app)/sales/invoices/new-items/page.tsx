@@ -94,7 +94,7 @@ export default function NewDirectInvoicePage() {
             <Preview onFigures={onFigures} schema={schema} />
             <Payments figures={figures} hint="sales.invoice.direct.payments.hint" />
             <p className="kit-field-hint">{t('sales.invoice.direct.credit')}</p>
-            <AgentField />
+            <AgentField bill />
             <TextAreaField name="notes" label={t('sales.quick.notes')} />
             <HoldChoice figures={figures} refused={refused} />
           </Counter>

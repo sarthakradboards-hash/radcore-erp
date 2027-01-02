@@ -17,15 +17,15 @@ export type Tile = { id: string; name: string; serialised: boolean };
 const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join('').toUpperCase();
 const tint = (id: string) => String((id.charCodeAt(id.length - 1) % 3) + 1);
 
-export function Tiles({ onPick, picked }: { onPick: (item: Tile) => void; picked: ReadonlyMap<string, string> }) {
+export function Tiles({ onPick, picked, focus = false }: { onPick: (item: Tile) => void; picked: ReadonlyMap<string, string>; focus?: boolean }) {
   const [text, setText] = useState('');
   const [category, setCategory] = useState('');
   const [note, setNote] = useState('');
   const search = useDebounced(text.trim(), 300);
   const categories = useApiQuery(listItemCategories, {}).data?.categories ?? [];
   const list = useApiList(listItems, { filter: { active: true, ...(search === '' ? {} : { search }), ...(category === '' ? {} : { categoryId: category }) } }, { limit: 24 });
-  // Enter in the box: the item whose barcode or SKU is exactly the code (any case for the SKU), and nothing else: a code that is only part of
-  // an item's name, SKU or barcode adds nothing and leaves the matches as tiles to click. Never submits the bill behind it.
+  // Enter in the box: the item whose barcode or SKU is exactly the code (any case for the SKU), or the only item the text matches. A long
+  // number is a scanned barcode, so it must be exact. Otherwise the matches are left as tiles to click. Never submits the bill behind it.
   // A scanner can send the next code before the last lookup is back: the box is emptied at once and the lookups run one after the other,
   // so every scan counts, in order, a repeated code too.
   const queue = useRef<Promise<void>>(Promise.resolve());
@@ -33,6 +33,9 @@ export function Tiles({ onPick, picked }: { onPick: (item: Tile) => void; picked
   const box = useRef<HTMLInputElement>(null);
   const [restored, setRestored] = useState(0);
   useEffect(() => { if (restored > 0) box.current?.select(); }, [restored]);
+  useEffect(() => { if (focus) box.current?.focus({ preventScroll: true }); }, [focus]);
+  // Pictures that didn't load: their tile shows the initials instead of a broken image.
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => { pick.current = onPick; }); // the latest, for a lookup that finishes after the screen has drawn again
   const scan = () => {
     const code = text.trim();
@@ -43,7 +46,8 @@ export function Tiles({ onPick, picked }: { onPick: (item: Tile) => void; picked
   const lookup = async (code: string) => {
     try {
       const found = (await callContract(listItems, { filter: { search: code }, limit: 5 })).items;
-      const hit = found.find((i) => i.barcode === code || i.sku.toLowerCase() === code.toLowerCase());
+      const hit = found.find((i) => i.barcode === code || i.sku.toLowerCase() === code.toLowerCase())
+        ?? (found.length === 1 && !/^\d{8,}$/.test(code) ? found[0] : undefined);
       // No exact match: the code goes back in the box (if nothing newer is there) and is selected, so its matches show as tiles and the
       // next scan types over it instead of after it.
       if (hit === undefined) {
@@ -78,18 +82,20 @@ export function Tiles({ onPick, picked }: { onPick: (item: Tile) => void; picked
       </div>
       <p id="quick-scan-hint" className="visually-hidden">{t('sales.quick.tiles.hint')}</p>
       {note === '' ? null : <p role="alert" className="kit-form-alert">{note}</p>}
+      {/* Past all the tiles, by keyboard. */}
+      <a className="quick-skip" href="#quick-ticket">{t('sales.quick.tiles.skip')}</a>
       {list.pages.length === 0 && list.error !== null ? (
         <p role="alert" className="kit-form-alert">{t('sales.quick.tiles.err')} <button type="button" className="kit-button" onClick={list.refetch}>{t('error.retry')}</button></p>
       ) : list.isPending ? <p>{t('loading')}</p> : list.items.length === 0 ? <p>{t('sales.quick.tiles.none')}</p> : (
         <ul className="quick-tiles">
           {list.items.map((i) => {
-            const picture = i.pictures[0]?.url ?? null;
+            const picture = broken.has(i.id) ? null : i.pictures[0]?.url ?? null;
             return (
               <li key={i.id}>
                 <button type="button" className="quick-tile" data-picked={picked.has(i.id) || undefined} onClick={() => onPick(i)}>
                   {/* Decorative: the button's own text names the item. */}
                   {picture === null ? <span className="quick-thumb" data-tint={tint(i.id)} aria-hidden="true">{initials(i.name)}</span>
-                    : <Image src={picture} alt="" width={240} height={160} unoptimized />}
+                    : <Image src={picture} alt="" width={240} height={160} unoptimized onError={() => setBroken((b) => new Set(b).add(i.id))} />}
                   {picked.has(i.id) ? <span className="quick-n" aria-hidden="true">{picked.get(i.id)}</span> : null}
                   <span>{i.name}</span>
                   <span className="kit-field-hint">{i.sku}</span>

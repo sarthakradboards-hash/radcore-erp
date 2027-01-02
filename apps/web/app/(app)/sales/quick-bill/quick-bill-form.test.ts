@@ -95,10 +95,10 @@ it('on a hold neither asks for a card’s approval code nor sends it (the code i
   expect(paths(quickBillSchema.safeParse({ ...base, mode: 'save', payments: [card] }))).toEqual(['payments.0.approvalCode']);
 });
 
-it('draws the hold choice for a check, an override refusal, or a balance left by someone who may leave one, and defaults to hold only after a refusal', () => {
+it('draws the hold choice for a check, an override refusal, or a balance left by someone who may leave one, and defaults to hold for a check or a refusal', () => {
   const o = { issues: 0, refused: null, counter: true, mayCredit: true, leftOver: false } as const;
   expect(holdChoiceState(o)).toEqual({ shown: false, holdByDefault: false });
-  expect(holdChoiceState({ ...o, issues: 1 })).toEqual({ shown: true, holdByDefault: false });
+  expect(holdChoiceState({ ...o, issues: 1 })).toEqual({ shown: true, holdByDefault: true });
   expect(holdChoiceState({ ...o, leftOver: true })).toEqual({ shown: true, holdByDefault: false });
   // a balance for a named customer, or for someone who may not leave one, is not this choice's business
   expect(holdChoiceState({ ...o, leftOver: true, counter: false }).shown).toBe(false);
