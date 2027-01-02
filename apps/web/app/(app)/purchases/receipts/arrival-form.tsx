@@ -111,8 +111,11 @@ export function ArrivalForm({ labelledBy, initial, submit, fixedOrder = false, p
     }
   };
   if (!accepted.ready) return <p>{t('loading')}</p>;
+  // The only place goods can go is picked already (RAD-278).
+  const [only, more] = accepted.options;
+  const start = initial.locationId === '' && only !== undefined && more === undefined ? { ...initial, locationId: only.value } : initial;
   return (
-    <Form aria-labelledby={labelledBy} schema={arrivalSchema} saved={false} messages={RECEIPT_MESSAGES} defaultValues={initial} onSubmit={save}>
+    <Form aria-labelledby={labelledBy} schema={arrivalSchema} saved={false} messages={RECEIPT_MESSAGES} defaultValues={start} onSubmit={save}>
       <p>{t('inward.form.intro')}</p>
       <TextField name="businessDate" label={t('inward.form.date')} type="date" />
       <SelectField name="locationId" label={t('inward.form.place')} placeholder={t('inward.form.place.none')} options={accepted.options} />

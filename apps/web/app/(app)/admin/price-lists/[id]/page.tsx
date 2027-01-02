@@ -52,7 +52,8 @@ export default function PriceListPage() {
         <Form aria-labelledby="draft" schema={nothing} defaultValues={{}} saved={t('admin.prices.draft.started')}
           onSubmit={() => start.submit({ id })}>
           <p>{t('admin.prices.draft.startHint')}</p>
-          <SubmitButton>{t('admin.prices.draft.start')}</SubmitButton>
+          {/* In a row of actions the button doesn't stick over the section (RAD-278). */}
+          <div className="kit-actions"><SubmitButton>{t('admin.prices.draft.start')}</SubmitButton></div>
         </Form>
       ) : <p>{t('admin.prices.draft.noneWaiting')}</p>}
     </>

@@ -245,7 +245,7 @@ describe.skipIf(!url || !superUrl)('commission and credit notes', { timeout: 30_
     expect(await stands()).toMatchObject({ due: '5.00', billed: '0.00', left: '5.00', laterMonth: null });
     const { id } = await make('C-1');
     expect(await stands()).toMatchObject({ due: '5.00', billed: '5.00', left: '0.00' });
-    expect(await run((ctx) => getBillById(ctx, { id }))).toMatchObject({ status: 'draft', supplierInvoiceNumber: 'C-1', statedTotal: '5.00' });
+    expect(await run((ctx) => getBillById(ctx, { id }))).toMatchObject({ status: 'draft', supplierInvoiceNumber: 'C-1', statedTotal: '0.00' });
     await expect(make('C-2')).rejects.toMatchObject({ code: 'nothing_to_bill' });
     // A draft thrown away frees its rows.
     await run((ctx) => dropBill(ctx, { id }));

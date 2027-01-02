@@ -102,7 +102,7 @@ export default function PurchaseBillPage() {
               <dt>{t('purchases.bill.supplierGstin')}</dt><dd>{b.supplierGstin ?? t('purchases.bill.unregistered')}</dd>
               <dt>{t('purchases.bill.supplierInvoice')}</dt><dd>{b.supplierInvoiceNumber}, <span className="kit-date">{formatDate(b.supplierInvoiceDate)}</span></dd>
               <dt>{t('purchases.bill.date')}</dt><dd>{formatDate(b.businessDate)}</dd>
-              <dt>{t('purchases.bill.statedTotal')}</dt><dd>{showCost(b.statedTotal)}</dd>
+              <dt>{t('purchases.bill.statedTotal')}</dt><dd>{draft && !isMasked(b.statedTotal) && dec(b.statedTotal).isZero() ? t('purchases.bill.statedTotal.none') : showCost(b.statedTotal)}</dd>
               {b.amounts.total === null ? null : <><dt>{t('purchases.bill.workedTotal')}</dt><dd>{showCost(b.amounts.total)}</dd></>}
               {b.amounts.total === null || (!isMasked(b.tds) && !dec(b.tds).gt(0)) ? null : <><dt>{t('purchases.bill.tdsHeld')}</dt><dd>{showCost(b.tds)}</dd></>}
               {payment.due === null ? null : <><dt>{t('sales.invoice.due')}</dt><dd>{showCost(payment.due)}</dd></>}

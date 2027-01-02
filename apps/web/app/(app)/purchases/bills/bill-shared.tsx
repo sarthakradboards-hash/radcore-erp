@@ -43,7 +43,7 @@ export function MatchView({ bill }: { bill: Bill }) {
   const rcm = charges.some((l) => l.amounts.reverseCharge !== null);
   return (
     <>
-      <Table caption={t('purchases.bill.match')} rows={goods} rowKey={(l) => l.id} stack columns={[
+      {goods.length === 0 ? null : <Table caption={t('purchases.bill.match')} rows={goods} rowKey={(l) => l.id} stack columns={[
         { header: t('purchases.bill.col.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('purchases.bill.col.po'), cell: (l) => l.poNumber },
         { header: t('purchases.bill.col.received'), cell: (l) => l.receiptLineId === null ? t('purchases.bill.notReceived') : t('purchases.bill.received') },
@@ -55,9 +55,9 @@ export function MatchView({ bill }: { bill: Bill }) {
         { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },
         { header: t('purchases.bill.col.gst'), numeric: true, cell: (l) => tax(l.amounts) },
         { header: t('purchases.bill.col.lineTotal'), numeric: true, cell: (l) => money(l.amounts.lineTotal) },
-      ]} />
+      ]} />}
       {charges.length === 0 ? null : (
-        <Table caption={t('purchases.bill.charges')} rows={charges} rowKey={(l) => l.id} stack columns={[
+        <Table caption={t(goods.length === 0 && jobWork.length === 0 ? 'purchases.bill.charges.only' : 'purchases.bill.charges')} rows={charges} rowKey={(l) => l.id} stack columns={[
           { header: t('purchases.bill.col.charge'), cell: (l) => <>{t(`purchases.bill.charge.${l.charge}`)}: {l.description}</> },
           { header: t('purchases.bill.col.hsn'), cell: (l) => l.hsn },
           { header: t('sales.amounts.taxable'), numeric: true, cell: (l) => money(l.amounts.taxable) },

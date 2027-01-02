@@ -15,6 +15,10 @@ export type Group = {
   permissions: Permission[];
 };
 
+/** A screen's group with something ticked but not the permission that opens it. */
+export const unopened = (g: Group, ticked: ReadonlySet<string>): boolean =>
+  g.screens.length > 0 && !ticked.has(g.permissions[0]?.key ?? '') && g.permissions.some((p) => ticked.has(p.key));
+
 const resource = (key: string) => key.slice(0, key.indexOf(':'));
 
 export function byScreen(permissions: readonly Permission[], pages: readonly NavPage[] = NAV.flatMap((i) => i.pages)): Group[] {
