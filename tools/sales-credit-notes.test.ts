@@ -487,7 +487,7 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
     const serial = `SN-${tag()}`;
     const approver = await approverWith(['credit_notes:approve']);
     const at = await setup({ stock: '1', stockRate: '61250', rate: '80000', sold: '1', serials: [serial] });
-    const unit = async (ctx: Ctx) => (await rows<{ ownership: string; sale: string | null }>(ctx, sql`select ownership, sale_line_id as sale
+    const unit = async (ctx: Ctx) => (await rows<{ ownership: string; sale: string | null; condition: string }>(ctx, sql`select ownership, sale_line_id as sale, condition
       from radcore.units where item_id = ${at.itemId}`))[0];
     /** The invoice, and the unit back on an approved goods-back note: the note's id. */
     const noted = async (ctx: Ctx) => {
@@ -518,13 +518,13 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       await reverseCreditApplication(ctx, { id: application?.id ?? '', businessDate: DATE, reason: 'Raised in error' });
       await cancelCreditNoteNow(ctx, { id, businessDate: DATE, reason: 'Raised in error' });
       return { status: (await getCreditNoteById(ctx, { id })).status, mirror: await entryOf(ctx, id, DATE, true), stock: await onHand(ctx, at),
-        again: (await unit(ctx))?.ownership };
+        again: (await unit(ctx))?.ownership, condition: (await unit(ctx))?.condition };
     });
-    expect(refused).toEqual({ sold: 'customer', back: { ownership: 'ours', sale: null }, invoiceCancel: 'credit_note_stands',
+    expect(refused).toEqual({ sold: 'customer', back: { ownership: 'ours', sale: null, condition: 'used' }, invoiceCancel: 'credit_note_stands',
       applied: 'RA006:document_still_applied' });
     expect(cancelled).toEqual({ status: 'cancelled',
       mirror: ['Sales 0.00 80000.00', 'Output CGST 0.00 2000.00', 'Output SGST 0.00 2000.00', 'Debtors 84000.00 0.00',
-        'Stock in Hand 0.00 61250.00', 'Cost of Goods Sold 61250.00 0.00'], stock: { qty: '0', value: '0.00' }, again: 'customer' });
+        'Stock in Hand 0.00 61250.00', 'Cost of Goods Sold 61250.00 0.00'], stock: { qty: '0', value: '0.00' }, again: 'customer', condition: 'new' });
   });
 
   // ui-2's "reverse the application" (RAD-114): a note lists where it's applied, each with its invoice's number and
