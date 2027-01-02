@@ -46,7 +46,7 @@ export function Commissions() {
               { header: t('books.agents.col.earns'), cell: (r) => (r.basis === 'percent' ? t('books.agents.percent', { figure: asWritten(r.rate) })
                 : t('books.agents.fixed', { figure: formatMoney(r.rate) })) },
               { header: t('books.agents.earned.col.amount'), numeric: true, cell: (r) => formatMoney(r.amount) },
-              { header: t('books.agents.earned.col.paid'), cell: (r) => t(r.customerPaid ? 'books.agents.earned.paid' : 'books.agents.earned.unpaid') },
+              { header: t('books.agents.earned.col.paid'), cell: (r) => (r.customerPaid === null ? '—' : t(r.customerPaid ? 'books.agents.earned.paid' : 'books.agents.earned.unpaid')) },
             ]} />
         ))}
     </section>

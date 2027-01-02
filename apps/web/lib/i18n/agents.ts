@@ -39,6 +39,6 @@ export const agents = {
   'books.agents.earned.col.paid': 'Customer paid',
   'books.agents.earned.paid': 'Yes',
   'books.agents.earned.unpaid': 'Not yet',
-  'books.agents.earned.due': 'Earned when the invoice posts. It’s due to the agent once the customer has paid the invoice in full.',
+  'books.agents.earned.due': 'Earned when the invoice posts. It’s due to the agent once the customer has paid the invoice in full. This list doesn’t show what the agent has already been paid, and an earlier month’s due amount grows as its invoices are paid.',
   'books.agents.err.version_changed': 'Nothing was saved: this supplier is already an agent, or their terms changed since this page was loaded. Reload the page and use Change.',
 } as const;

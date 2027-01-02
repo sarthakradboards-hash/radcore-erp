@@ -33,5 +33,5 @@ export const listCommissions = sessionContract('GET', '/agents/commissions', 'ag
   output: z.object({ items: z.array(z.object({ partyId: idString(), name: z.string(), total: moneyString({ signed: true }), due: moneyString({ signed: true }),
     rows: z.array(z.object({ date: dateString(), invoiceId: idString(), invoiceNumber: z.string(), creditNoteNumber: z.string().nullable(),
       value: moneyString({ signed: true }), basis: z.enum(['percent', 'fixed']), rate: moneyString(), amount: moneyString({ signed: true }),
-      customerPaid: z.boolean() })) })) }),
+      customerPaid: z.boolean().nullable() })) })) }),
 });

@@ -165,6 +165,6 @@ describe.skipIf(!url || !superUrl)('commission on a scooter', { timeout: 30_000 
     await run((ctx) => reverseAllocation(ctx, { id: applied!.id, businessDate: DATE, reason: 'Test' }));
     expect(await mine()).toMatchObject({ due: '0.00' });
     await run((ctx) => cancelInvoiceNow(ctx, { id: invoiceId, businessDate: DATE, reason: 'Test' }));
-    expect(await mine()).toMatchObject({ total: '0.00', rows: [{ amount: '5.00' }, { amount: '-5.00' }] });
+    expect(await mine()).toMatchObject({ total: '0.00', rows: [{ amount: '5.00', customerPaid: null }, { amount: '-5.00', customerPaid: null }] });
   });
 });

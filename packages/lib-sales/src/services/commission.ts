@@ -79,6 +79,7 @@ export async function commissionsOfMonth(ctx: Ctx, { month }: In<typeof listComm
     is: paymentStatusWhere(invoices.total) }).from(invoices)
     .leftJoin(vDocumentPaid, and(eq(vDocumentPaid.documentTable, 'invoices'), eq(vDocumentPaid.documentId, invoices.id)))
     .where(inArray(invoices.id, rows.map((r) => r.invoiceId)));
+  const cancelled = new Set(numbered.filter((i) => i.status === 'cancelled').map((i) => i.id));
   const paid = new Set(numbered.filter((i) => paymentStatusOf(i.status, i.is) === 'paid').map((i) => i.id));
   const notes = await salesTx(ctx).select({ id: creditNotes.id, number: creditNotes.number, owner: creditNotes.owner }).from(creditNotes)
     .where(inArray(creditNotes.id, rows.flatMap((r) => r.creditNoteId ?? [])));
@@ -92,6 +93,6 @@ export async function commissionsOfMonth(ctx: Ctx, { month }: In<typeof listComm
     return { partyId, name: names.get(partyId) ?? '', total: sumOf(mine), due: sumOf(mine.filter((r) => paid.has(r.invoiceId))),
       rows: mine.map((r) => ({ date: r.date, invoiceId: r.invoiceId, invoiceNumber: number.get(r.invoiceId) ?? '',
         creditNoteNumber: r.creditNoteId === null ? null : number.get(r.creditNoteId) ?? '', value: r.value as Money, basis: r.basis as Basis,
-        rate: moneyString().parse(r.rate), amount: r.amount as Money, customerPaid: paid.has(r.invoiceId) })) };
+        rate: moneyString().parse(r.rate), amount: r.amount as Money, customerPaid: cancelled.has(r.invoiceId) ? null : paid.has(r.invoiceId) })) };
   }).toSorted((a, b) => a.name.localeCompare(b.name)) };
 }
