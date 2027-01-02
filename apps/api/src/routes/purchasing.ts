@@ -5,6 +5,7 @@ import {
   dropReceipt, getBillById, getOrderById, getReceiptById, listBillsPage, listOrderLimits, listOrdersPage, listReceiptsPage, orderApproval, previewBill,
   placeOrder, postBillNow, postReceipt, setOrderLimit, addReturn, cancelReturnNow, changeReturn, dropReturn, getReturnById,
   listReturnsPage, postReturn, purchasingCounts, purchaseRegister, purchasingReportExports,
+  addShipment, changeShipment, dropShipment, getShipmentById, listShipmentsPage,
 } from '@radcore/lib-purchasing';
 import {
   cancelGoodsReceipt, cancelPurchaseBill, countPurchasing, cancelPurchaseOrder, closePurchaseOrder, createGoodsReceipt, createPurchaseBill, createPurchaseOrder, deleteGoodsReceipt,
@@ -12,6 +13,7 @@ import {
   listPurchaseOrderLimits, listPurchaseOrders, placePurchaseOrder, postGoodsReceipt, previewPurchaseBill, postPurchaseBill, purchaseBillApproval, purchaseOrderApproval,
   setPurchaseOrderLimit, updateGoodsReceipt, updatePurchaseBill, updatePurchaseOrder, cancelSupplierReturn, createSupplierReturn,
   deleteSupplierReturn, getSupplierReturn, listSupplierReturns, postSupplierReturn, updateSupplierReturn, purchaseRegisterContract,
+  createImportShipment, deleteImportShipment, getImportShipment, listImportShipments, updateImportShipment,
 } from '@radcore/lib-purchasing/contract';
 
 export default [
@@ -52,4 +54,9 @@ export default [
   defineRoute(deleteSupplierReturn, dropReturn),
   defineRoute(postSupplierReturn, postReturn),
   defineRoute(cancelSupplierReturn, cancelReturnNow),
+  defineRoute(listImportShipments, listShipmentsPage),
+  defineRoute(getImportShipment, getShipmentById),
+  defineRoute(createImportShipment, addShipment),
+  defineRoute(deleteImportShipment, dropShipment),
+  defineRoute(updateImportShipment, changeShipment),
 ];

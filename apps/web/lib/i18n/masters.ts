@@ -338,7 +338,7 @@ export const masters = {
   'admin.prices.changes.out': 'Taken out',
   'admin.prices.changes.changed': 'Changed',
   'admin.approvals.title': 'Price approvals',
-  'admin.approvals.intro': 'Drafts waiting for someone other than their maker, oldest first. Approve the changes shown, or reject them with a reason.',
+  'admin.approvals.intro': 'Drafts waiting for a second person, oldest first; the Owner may approve their own. Approve the changes shown, or reject them with a reason.',
   'admin.approvals.caption': 'Drafts waiting',
   'admin.approvals.empty': 'Nothing is waiting.',
   'admin.approvals.col.list': 'Price list',

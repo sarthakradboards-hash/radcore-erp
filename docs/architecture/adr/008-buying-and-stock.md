@@ -111,7 +111,7 @@ the document it comes from (`date_before_source`):
   - **An approval covers the currency, `fx_rate` and each `foreign_rate`,** not only the rupee figures, so a PO
     changed while it waits is refused `version_changed`. Once placed, its currency and `fx_rate` are fixed
     (`fixed_once_placed`).
-  - Its goods can't be billed yet (ADR-010 §4).
+  - Its goods can't be billed yet (ADR-010 §4); §7b drafts how they will be.
 - **Lines** are an item, a quantity and a rate before tax. The tax figures are worked out by lib-gst as a sale's are
   (place of supply from the supplier's state against ours), computed on read while a draft and stored when placed. A supplier with no GSTIN, or on
   composition, charges no GST, so its lines are at 0% (§7a).
@@ -239,6 +239,81 @@ supplier's order, bill and credit note lines are at 0%, by one shared rule, judg
 document is worked out; what's placed or posted keeps its figures. A bill from one that states GST is refused
 (`total_mismatch`), to be put right with the supplier. A reverse-charge line isn't affected: its tax is ours (ADR-010
 §4). What a regular supplier's bill claims is [ADR-009](009-accounts.md) §2's.
+
+### 7b. Imported goods: what posts (draft; D-001, RAD-278)
+
+**A draft. Nothing here is built until the CA answers** (CA-15, CA-16, CA-32, CA-53;
+[the list](../../ca-questions.md)). Ordering (§5), receiving and the draft shipment are built, and post nothing beyond
+the goods receipt. Freight is split by weight and duty by value (Sarthak, 1 Jan); insurance, clearing and the rest by
+value.
+
+- **New system accounts and entry kinds.** Import Costs to be Shared (`import_costs`, asset, a new control kind
+  `import`) holds what bringing goods in has cost until a shipment shares it out. Two kinds: `bill_of_entry`, allowed on
+  `party`, `gst` and `import`; and `import_shipment`, allowed on `stock` and `import`. `purchase_bill` and `opening` are
+  allowed on `import` too.
+- **The supplier's bill** is a purchase bill in the supplier's currency, with its own `fx_rate` and each line's
+  `foreign_rate`. It clears Goods Received Not Billed, and its difference in rupees goes onto its receipt line's own
+  units (ADR-006 §4). It has no GST, no reverse charge and no TDS. Its total in both currencies is kept.
+- **The bill of entry** is a new document (`bills_of_entry`, draft → posted → cancelled) naming one shipment: its
+  number, date, port code, customs value, duty and IGST, as customs printed them, with its file. It posts Dr Import
+  Costs to be Shared (the duty), Dr Input IGST, Cr Creditors. The creditor is whoever is paid: customs, kept as a
+  supplier, or the agent who paid for us. IGST never goes into the goods' cost. It's claimed in GSTR-3B 4(A)(1), in the
+  bill of entry's own month.
+- **Freight, insurance and the agent** are ordinary service bills. A charge line names the shipment instead of an
+  expense category, so its amount before GST goes to Import Costs to be Shared. Its GST, reverse charge and TDS follow
+  the rules they have now.
+- **Posting the shipment** needs every cost on it to come from a posted bill or bill of entry (`cost_not_billed`): a
+  typed figure is only an estimate. It posts Cr Import Costs to be Shared, and each receipt line's share onto that
+  line's own units: Dr Stock in Hand for those still ours, Dr Cost of Goods Sold for those sold or gone. An item without
+  serials follows ADR-006 §4's split for a bill's difference.
+- **A cost that arrives later:** the shipment is cancelled, as a bill's difference is undone (ADR-006 §4), and posted
+  again. A bill or bill of entry can't be cancelled while its shipment is posted.
+- **Paying abroad** is F11's entry. A payment states the amount in the supplier's currency and the rupees the bank took.
+  It clears the bill's rupees in proportion to its currency amount, the last payment clearing the rest, and the
+  difference goes to Foreign Exchange Gain / Loss. An advance applied later posts the same difference on that day, as a
+  new kind `fx_difference`, allowed on `party`. Amounts still owed at the year's end aren't revalued.
+- **Books check:** Import Costs to be Shared equals the costs billed to shipments that aren't posted.
+- **Lock order (§12):** `bills_of_entry` comes just before `purchase_bills`, and `import_shipments` just after.
+
+| Rule in this draft | Confirmed by | If the answer differs |
+|---|---|---|
+| Duty, freight, insurance and clearing go into cost | CA-15 | which kinds of cost are shared, and which are an expense |
+| Agents' and hauliers' GST is claimed | CA-16 | that GST is shared too |
+| IGST is claimed in the bill of entry's month | CA-15 | the month only |
+| The bill's own rate values it; differences go to gain or loss, an advance's included | CA-32 | the rate's date, and where the difference posts |
+| No revaluation at the year's end | CA-32 | one more entry at the year's close |
+| No tax deducted on goods paid abroad | CA-53 | a TDS section for payments abroad |
+
+**F32. An import** (made-up figures; IGST at 5% is an example). Two scooters of equal weight, USD 1,000.0000 each,
+ordered at 80.00000000. One is sold before the costs come in.
+- Receipt: Dr Stock in Hand 1,60,000.00; Cr Goods Received Not Billed 1,60,000.00.
+- Supplier's bill at 82.00000000, both still here: Dr Goods Received Not Billed 1,60,000.00; Dr Stock in Hand 4,000.00;
+  Cr Creditors 1,64,000.00. Each scooter is now at 82,000.00.
+- One is sold and invoiced: 82,000.00 to Cost of Goods Sold.
+- Bill of entry, customs value 1,70,000.00, duty 17,000.00, IGST 5% of 1,87,000.00: Dr Import Costs to be Shared
+  17,000.00; Dr Input IGST 9,350.00; Cr Creditors (customs) 26,350.00.
+- Freight bill from another state, 6,000.00 with 18% GST: Dr Import Costs to be Shared 6,000.00; Dr Input IGST 1,080.00;
+  Cr Creditors 7,080.00.
+- Shipment: Dr Stock in Hand 11,500.00; Dr Cost of Goods Sold 11,500.00; Cr Import Costs to be Shared 23,000.00. Each
+  scooter cost 93,500.00.
+- Paid when the rate is 83.00000000: Dr Creditors 1,64,000.00; Dr Foreign Exchange Gain / Loss 2,000.00; Cr Bank
+  1,66,000.00.
+
+### 7c. An agent's commission (D-055, RAD-278)
+
+Commission is worked out as an invoice posts and taken back by a credit note or a cancellation (`commissions`,
+lib-sales). **An agent's month becomes a draft purchase bill for a service,** and posts as any such bill does: there's
+no new entry kind.
+
+- **What goes on it:** one charge line for everything the agent has earned up to the month's end that no live bill
+  holds, with what came back taken off. Nothing is made while that's 0 or less, so it carries to the next month.
+- **It's only a draft.** A person enters the agent's bill number and date, attaches the agent's bill or signed
+  statement, and posts it. GST, credit, TDS and the payment limit are those rules' own, at their present defaults
+  (D-08).
+- **Each commission row is on one live bill at most.** Deleting the draft or cancelling the bill frees its rows.
+- **Where it lives:** in lib-service, the lowest library that may call both lib-sales (what's owed) and lib-purchasing
+  (the draft), as ADR-001 §3 says. lib-sales keeps which rows a bill holds. It needs `agents:read` and `bills:write`.
+- **CA-54** confirms the document, the month and the tax deducted. Its answer changes the TDS row or the bill's date.
 
 ### 8. Supplier returns and debit notes (M4-05, RC-129)
 

@@ -87,7 +87,7 @@ async function checkedDueDate(ctx: Ctx, partyId: string, businessDate: string, d
 /** The quick bill's order: handed over at the shop with no ship-to, or sent to the address given, else the customer's. */
 function counterOrder(ctx: Ctx, input: In<typeof createQuickBill>, partyId: string, job: JobBill | undefined) {
   const sent = input.handover?.to === 'sent' ? input.handover : undefined;
-  return addCounterOrder(ctx, { partyId, businessDate: input.businessDate, notes: input.notes, lines: orderLinesOf(input.lines),
+  return addCounterOrder(ctx, { partyId, businessDate: input.businessDate, notes: input.notes, lines: orderLinesOf(input.lines), ...(input.agentId === undefined ? {} : { agentId: input.agentId }),
     ...(sent === undefined ? { shipTo: null } : sent.shipTo === undefined ? {} : { shipTo: sent.shipTo }) }, { job, handedOver: sent === undefined });
 }
 

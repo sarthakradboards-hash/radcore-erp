@@ -163,7 +163,7 @@ export const vyapar = {
   'books.vyapar.close.early': 'It’s too early to close. Wait until the cut-over date, then close once the tie-out is signed.',
   'books.nav.opening': 'Opening balances',
   'books.opening.title': 'Opening balances',
-  'books.opening.intro': 'What the books start with, brought over from Vyapar. Each is posted only when someone other than the person who imported it approves it.',
+  'books.opening.intro': 'What the books start with, brought over from Vyapar. Each is posted only when a second person approves it. The Owner may approve their own.',
   'books.opening.none': 'You need permission to see reports to see opening balances.',
   'books.opening.empty': 'No opening balances are imported yet.',
   'books.opening.cutOver': 'Cut-over date: {date}. Opening balances are dated the day before it.',

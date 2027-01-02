@@ -4,7 +4,7 @@ export const payments = {
   'books.nav.pay': 'Payments',
   'books.nav.payApprovals': 'Payment approvals',
   'books.pay.approvals.title': 'Payment approvals',
-  'books.pay.approvals.intro': 'Receipts, payments and refunds in cash past the day’s limit, waiting for someone other than whoever asked.',
+  'books.pay.approvals.intro': 'Receipts, payments and refunds in cash past the day’s limit, waiting for a second person. The Owner may approve their own.',
   'books.pay.approvals.none': 'You can’t decide payment approvals.',
   'books.pay.approvals.empty': 'No cash payment is waiting for approval. Supplier payments past the day’s limit are under Approvals.',
   'books.pay.approvals.col.when': 'Asked',

@@ -2,7 +2,7 @@
 // reader of a posted line's picks goes through here.
 import { salesTx, unitSwaps } from '@radcore/db/sales';
 import { dec, formatDate, type Quantity, roundQty } from '@radcore/lib-common';
-import type { Ctx } from '@radcore/lib-platform';
+import { awaitingApproval, type Ctx, principalsOf } from '@radcore/lib-platform';
 import { serialKey } from '@radcore/lib-stock';
 import { and, asc, inArray, isNotNull } from 'drizzle-orm';
 
@@ -39,4 +39,17 @@ export async function swapped<T extends { id: string; picks: unknown }>(ctx: Ctx
 export async function correctionNotes(ctx: Ctx, deliveryLineIds: readonly string[]): Promise<Map<string, string>> {
   return new Map((await swapsOf(ctx, deliveryLineIds)).map((s) => [`${s.deliveryLineId}:${serialKey(s.serialIn)}`,
     `Serial corrected from ${s.serialOut} on ${formatDate(s.appliedOn ?? '')}`]));
+}
+
+/** The approval kind of a correction; here, so the delivery's read needn't import the file that asks for one. */
+export const SWAP_KIND = 'unit-swap';
+
+/** A delivery's corrections for its page: those approved and those still waiting; a refused one isn't shown. */
+export async function swapsShown(ctx: Ctx, deliveryLineIds: readonly string[]) {
+  const rows = deliveryLineIds.length === 0 ? [] : await salesTx(ctx).select().from(unitSwaps)
+    .where(inArray(unitSwaps.deliveryLineId, [...deliveryLineIds])).orderBy(asc(unitSwaps.createdAt), asc(unitSwaps.id));
+  const waiting = await awaitingApproval(ctx, { kind: SWAP_KIND }, rows.filter((r) => r.appliedAt === null).map((r) => r.id));
+  const shown = rows.filter((r) => r.appliedAt !== null || waiting.has(r.id));
+  const who = await principalsOf(ctx, shown.map((r) => r.createdBy));
+  return shown.map((r) => ({ id: r.id, serialOut: r.serialOut, serialIn: r.serialIn, askedBy: who(r.createdBy).displayName ?? 'someone', waiting: r.appliedAt === null }));
 }

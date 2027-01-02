@@ -74,6 +74,7 @@ export const WEB_PAGES = ['/', '/account/password', '/account/sessions', '/accou
   '/purchases/returns/[id]',
   '/purchases/returns/[id]/edit',
   '/purchases/returns/new',
+  '/purchases/shipments', '/purchases/shipments/[id]', '/purchases/shipments/new',
   '/sales/approvals', '/sales/bookings', '/sales/bookings/[id]', '/sales/bookings/new', '/sales/credit-notes',
   '/sales/credit-notes/[id]', '/sales/credit-notes/new', '/sales/deliveries', '/sales/deliveries/[id]',
   '/sales/deliveries/[id]/edit', '/sales/deliveries/new', '/sales/delivery-returns',

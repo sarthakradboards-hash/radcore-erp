@@ -138,12 +138,12 @@ export async function itemPictureUrls(ctx: Ctx, ids: readonly string[]): Promise
 /** Each item's SKU, name and unit, by id, for another library showing the items it refers to (lib-sales' price lists).
  * An id that names no item is left out. */
 export async function itemLabels(ctx: Ctx, ids: readonly string[]):
-  Promise<Map<string, { sku: string; name: string; unit: string; hsn: string; active: boolean; stocked: boolean }>> {
+  Promise<Map<string, { sku: string; name: string; unit: string; hsn: string; active: boolean; stocked: boolean; weightKg: string | null }>> {
   if (ids.length === 0) return new Map();
   const rows = await stockTx(ctx).select({ id: items.id, sku: items.sku, name: items.name, unit: items.unit, hsn: items.hsn,
-    active: items.active, stocked: items.stocked }).from(items).where(inArray(items.id, [...ids]));
+    active: items.active, stocked: items.stocked, weightKg: items.weightKg }).from(items).where(inArray(items.id, [...ids]));
   // `active` for a document that refuses a switched-off item (a purchase order, RAD-136).
-  return new Map(rows.map((r) => [r.id, { sku: r.sku, name: r.name, unit: r.unit, hsn: r.hsn, active: r.active, stocked: r.stocked }]));
+  return new Map(rows.map((r) => [r.id, { sku: r.sku, name: r.name, unit: r.unit, hsn: r.hsn, active: r.active, stocked: r.stocked, weightKg: r.weightKg }]));
 }
 
 /** The ids of the items whose name matches every word of `text`, for a search that also finds a job by its model (RAD-189).

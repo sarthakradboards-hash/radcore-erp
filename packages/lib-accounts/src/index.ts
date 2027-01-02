@@ -39,7 +39,7 @@ export { balanceSheet, profitAndLoss, trialBalanceReport } from './services/repo
 export { accountLedger, cashBook, dayBook, partyLedger } from './services/ledgers.ts';
 export { reportExports } from './services/report-exports.ts';
 export { ageing } from './services/ageing.ts';
-export { profitByBill, profitByCustomer } from './services/profit.ts';
+export { profitByBill, profitByCustomer, swapCosts } from './services/profit.ts';
 export { partyReceivable } from './services/receivables.ts';
 export { accountNamesOf, listMoneyAccountsNow } from './services/money-accounts.ts';
 // A receipt for its printout (RAD-120): lib-sales' template prints it.
@@ -52,7 +52,7 @@ export {
 } from './services/allocations.ts';
 export type { Receivable } from './rules/receivable.ts';
 export {
-  addDeskCustomer, addParty, changeParty, getPartyById, holdParty, isDeskCustomer, samePerson, listPartiesPage, partiesWithPhone, isFranchisee, partyIdsNamed, partyNames, partyWithGstin, partyWithPhone, setCreditTerms,
+  addDeskCustomer, addParty, changeParty, getPartyById, holdParty, isDeskCustomer, samePerson, listPartiesPage, partiesWithPhone, partyIdsNamed, partyNames, partyWithGstin, partyWithPhone, setCreditTerms,
   systemPartyId,
 } from './services/parties.ts';
 export { mergeParty, partyMerges } from './services/party-merge.ts';

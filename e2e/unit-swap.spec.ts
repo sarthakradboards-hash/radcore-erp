@@ -80,10 +80,18 @@ test('ask for the right serial, approve it as someone else, and the delivery car
   await ask.getByLabel('Reason').fill('Wrong scooter picked at the counter');
   await ask.getByRole('button', { name: 'Send for approval' }).click();
   await expect(page.getByText('Sent for approval. Nothing has moved yet.')).toBeVisible();
+  const corrections = page.getByRole('region', { name: 'Serial corrections' });
+  await expect(corrections.getByRole('listitem')).toContainText([`${WRONG} → ${RIGHT}`]);
+  await expect(corrections).toContainText('Waiting for approval');
+  // The stores can't approve stock changes, so they get no link.
+  await expect(corrections.getByRole('link')).toHaveCount(0);
 
   const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
   try {
     const o = await owner.newPage();
+    const theirs = o.getByRole('region', { name: 'Serial corrections' });
+    await o.goto(`/sales/deliveries/${delivery.id}`);
+    await expect(theirs.getByRole('link', { name: 'Decide in Sales approvals' })).toBeVisible();
     await o.goto('/sales/approvals');
     const row = o.getByRole('region', { name: 'Serial corrections' }).getByRole('row').filter({ hasText: delivery.number });
     await row.getByRole('button', { name: /^Review the delivery/ }).click();
@@ -93,12 +101,16 @@ test('ask for the right serial, approve it as someone else, and the delivery car
     await o.getByRole('dialog', { name: 'Correct this serial?' }).getByRole('button', { name: 'Approve', exact: true }).click();
     await expect(o.getByText('Approved', { exact: true }).first()).toBeVisible();
     await expect(row).toHaveCount(0);
+    await o.goto(`/sales/deliveries/${delivery.id}`);
+    await expect(theirs).toContainText('Approved');
+    await expect(theirs.getByRole('link')).toHaveCount(0);
   } finally {
     await owner.close();
   }
 
   // The page counts serials and doesn't list them: the correction window offers exactly the ones now on the delivery.
   await page.reload();
+  await expect(corrections.getByRole('listitem')).toContainText(['Approved']);
   await inMore(page, 'Correct a serial');
   await expect(ask.getByLabel('Serial the sale shows').locator('option', { hasText: RIGHT })).toHaveCount(1);
   await expect(ask.getByLabel('Serial the sale shows').locator('option', { hasText: WRONG })).toHaveCount(0);

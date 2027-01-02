@@ -16,11 +16,11 @@ import { reverseStock } from '@radcore/lib-stock';
 import { eq } from 'drizzle-orm';
 import type { cancelDelivery, cancelDeliveryReturn } from '../contract.ts';
 import { deliveryOf } from './deliveries.ts';
-import { netDelivered, orderDelivered, picksOf, returnedOf } from './delivered.ts';
+import { freedOn, netDelivered, orderDelivered, picksOf, returnedOf } from './delivered.ts';
 import { swapsOf } from './swapped.ts';
 import { bookingsBack, lockLiveBookings } from './booking-holds.ts';
 import { returnOf } from './delivery-returns.ts';
-import { checkDate } from './document-rules.ts';
+import { checkDate, checkFreed } from './document-rules.ts';
 
 const cancelled = (ctx: Ctx, reason: string, cancelEntryId: string | undefined) => {
   if (cancelEntryId === undefined) throw new Error('a posted document has an entry to reverse');
@@ -66,6 +66,7 @@ export async function cancelDeliveryNow(ctx: Ctx, { id, businessDate, reason }: 
   if ([...(await returnedOf(ctx, lines)).values()].some((g) => dec(g.qty).gt(0))) {
     throw new AppError('delivery_in_use', 'Goods on this delivery have been invoiced or taken back: cancel those first');
   }
+  checkFreed(businessDate, await freedOn(ctx, lines.map((l) => l.id)));
   await reverseStock(ctx, { sourceTable: 'deliveries', sourceId: id, businessDate });
   // A booked line back: its booking is booked again, holding the unit that came back.
   await bookingsBack(ctx, { sourceTable: 'deliveries', sourceId: id, businessDate }, booked,

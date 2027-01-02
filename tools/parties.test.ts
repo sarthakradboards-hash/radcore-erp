@@ -273,7 +273,7 @@ describe.skipIf(!url)('parties', { timeout: 30_000 }, () => {
 
   // RAD-278: the migration that made the approve keys all-only meets an own-scope row and deletes it, never widens it.
   it('drops an own-scope grant of an approve key when migrating, and keeps an all one', async () => {
-    const migration = await readFile(new URL('../packages/db/migrations/0230_approve_keys_all_only.sql', import.meta.url), 'utf8');
+    const migration = await readFile(new URL('../packages/db/migrations/0232_approve_keys_all_only.sql', import.meta.url), 'utf8');
     const deletes = migration.split('--> statement-breakpoint').filter((s) => s.includes('DELETE FROM'));
     const c = await superPool.connect();
     try {

@@ -49,6 +49,7 @@ const handover = z.discriminatedUnion('to', [z.object({ to: z.literal('shop') })
 const billIn = z.object({
   handover: handover.optional(), dueDate: dateString().optional(),
   partyId: idString().optional(), businessDate: dateString(), locationId: idString(), notes: z.string().trim().max(500).nullable(),
+  agentId: idString().optional(),
   lines: z.array(lineIn.extend(picks)).min(1, 'Add at least one line').max(200, 'At most 200 lines'),
   payments: z.array(payment).max(10),
 });

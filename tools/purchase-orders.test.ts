@@ -4,12 +4,12 @@
 // or its placer's limit. Each test makes its own supplier, item and role, so the shuffled order doesn't matter.
 import { randomBytes, randomUUID } from 'node:crypto';
 import { addParty, changeParty, getPartyById, openFinancialYear } from '@radcore/lib-accounts';
-import { PURCHASE_ORDER_STATUSES, STATE_TRANSITIONS, gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
+import { PURCHASE_ORDER_STATUSES, STATE_TRANSITIONS, dec, gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addOrder, addReceipt, cancelOrder, changeOrder, closeOrder, dropOrder, getOrderById, getReceiptById, listOrderLimits, listOrdersPage, orderApproval, placeOrder,
+  addOrder, addReceipt, addShipment, cancelOrder, cancelReceiptNow, changeShipment, dropShipment, changeOrder, closeOrder, dropOrder, getOrderById, getReceiptById, getShipmentById, shareOut, listOrderLimits, listOrdersPage, orderApproval, placeOrder,
   postReceipt, purchaseOrderPrint, purchasingCounts, setOrderLimit,
 } from '@radcore/lib-purchasing';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
@@ -68,6 +68,8 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     return { kind: 'user', userId: rows[0]?.id ?? '', permissions, role: roleKey };
   };
   const placer = async (limit?: string) => newUser(KEYS, await role(limit));
+  // Saving a shipment takes bills:write, which its service checks again on the row.
+  const importer = async () => newUser([...KEYS, 'bills:write'], await role('500000'));
   const approver = async () => newUser(['purchasing:read', 'purchasing:approve', 'cost:read'], await role());
 
   // A supplier (or, with `kinds`, another party) and an item with a GST rate of its own from the test's day.
@@ -158,6 +160,23 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
       notes: null, currency: 'USD', fxRate, lines: [{ itemId: at.itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('100') }] }), buyer);
     expect(await code(again('80'))).toBe('fixed_once_placed');
     expect(await code(again('83.500'))).toBe('ok');
+    const bills = await importer();
+    // D-001 slice 3: the receipt goes in a shipment, its duty shared by value; freight waits for a weight.
+    const shipment = { businessDate: DATE, reference: `BL-${tag()}`, notes: null, receiptIds: [receiptId],
+      costs: [{ kind: 'freight' as const, amount: moneyString().parse('100.00'), note: null }, { kind: 'duty' as const, amount: moneyString().parse('50.00'), note: null }] };
+    const { id: shipmentId } = await run((ctx) => addShipment(ctx, shipment), bills);
+    const split = await run((ctx) => getShipmentById(ctx, { id: shipmentId }), bills);
+    expect(split.lines).toMatchObject([{ value: '8350.00', others: '50.00', freight: null, each: null }]);
+    expect(split.withoutWeight).toHaveLength(1);
+    expect(await code(run((ctx) => addShipment(ctx, shipment), bills))).toBe('receipt_in_shipment');
+    // With no freight, the missing weight holds nothing back.
+    const { version } = await run((ctx) => getShipmentById(ctx, { id: shipmentId }), bills);
+    const saved = await run((ctx) => changeShipment(ctx, { ...shipment, id: shipmentId, version, costs: shipment.costs.slice(1) }), bills);
+    // A save from the read before that one is refused (D-086); the one it answers goes through.
+    expect(await code(run((ctx) => changeShipment(ctx, { ...shipment, id: shipmentId, version }), bills))).toBe('version_changed');
+    await run((ctx) => changeShipment(ctx, { ...shipment, id: shipmentId, version: saved.version, costs: shipment.costs.slice(1) }), bills);
+    expect(await run((ctx) => getShipmentById(ctx, { id: shipmentId }), bills))
+      .toMatchObject({ lines: [{ freight: '0.00', others: '50.00', each: '8400.00' }], withoutWeight: [] });
     // The party keeps its country and currency, and loses them when unticked as overseas.
     const where = async () => { const p = await run((ctx) => getPartyById(ctx, { id: abroad })); return [p.country, p.currency]; };
     expect(await where()).toEqual(['China', 'USD']);
@@ -167,6 +186,44 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     expect(await where()).toEqual([null, null]);
     // A placed order is still changed after its supplier is no longer overseas.
     expect(await code(again('83.5'))).toBe('ok');
+  });
+
+  it('shares a cost to the paisa, so the shares add up to it', () => {
+    expect(shareOut(dec('100'), [dec('1'), dec('1'), dec('1')]).map((x) => x.toFixed(2))).toEqual(['33.33', '33.34', '33.33']);
+  });
+
+  it('shares freight by weight and duty by value, drops a cancelled receipt and deletes a draft shipment (D-001)', async () => {
+    const [a, b] = [await setup(), await setup()];
+    for (const [id, kg] of [[a.itemId, '1'], [b.itemId, '3']]) {
+      await su.query("with p as (select set_config('app.principal', 'system:test', true)) update radcore.items set weight_kg = $2 from p where id = $1", [id, kg]);
+    }
+    const { id: abroad } = await run((ctx) => addParty(ctx, { name: `Cells abroad ${tag()}`, kinds: ['supplier'], gstin: null, pan: null,
+      composition: false, overseas: true, stateCode: '96', country: 'China', currency: 'USD', phone: null, email: null, addressLine1: null,
+      addressLine2: null, city: null, pincode: null }));
+    const buyer = await importer();
+    const { id: orderId } = await run((ctx) => addOrder(ctx, { supplierId: abroad, businessDate: DATE, expectedBy: null, notes: null, currency: 'USD',
+      fxRate: '83.5', lines: [line(a.itemId, '1', '300'), line(b.itemId, '1', '100')] }), buyer);
+    await run((ctx) => placeOrder(ctx, { id: orderId }), buyer);
+    const storekeeper = await newUser([...KEYS, 'inward:write', 'inward:qc'], await role());
+    const checker = await newUser([...KEYS, 'inward:write', 'inward:qc'], await role());
+    const places = await run(async (ctx) => ({ stores: (await addPlace(ctx, { code: `S${tag()}`, name: `Stores ${tag()}`, kind: 'stores' })).id,
+      rejects: (await addPlace(ctx, { code: `R${tag()}`, name: `Rejected ${tag()}`, kind: 'rejected' })).id }));
+    const ordered = (await run((ctx) => getOrderById(ctx, { id: orderId }), buyer)).lines;
+    const { id: receiptId } = await run((ctx) => addReceipt(ctx, { orderId, businessDate: DATE, locationId: places.stores, rejectsLocationId: places.rejects,
+      supplierRef: null, notes: null, lines: ordered.map((l) => ({ orderLineId: l.id, received: quantityString().parse('1') })) }), storekeeper);
+    const arrived = (await run((ctx) => getReceiptById(ctx, { id: receiptId }), storekeeper)).lines;
+    await run((ctx) => postReceipt(ctx, { id: receiptId, lines: arrived.map((l) => ({ lineId: l.id, batches: [{ batchNo: null,
+      accepted: quantityString().parse('1'), rejected: quantityString().parse('0') }], rejectReason: null, serials: [] })) }), checker);
+    const shipment = { businessDate: DATE, reference: `BL-${tag()}`, notes: null, receiptIds: [receiptId],
+      costs: [{ kind: 'freight' as const, amount: moneyString().parse('100.00'), note: null }, { kind: 'duty' as const, amount: moneyString().parse('50.00'), note: null }] };
+    const { id } = await run((ctx) => addShipment(ctx, shipment), buyer);
+    const read = () => run((ctx) => getShipmentById(ctx, { id }), buyer);
+    expect((await read()).lines).toMatchObject([{ freight: '25.00', others: '37.50' }, { freight: '75.00', others: '12.50' }]);
+    await run((ctx) => cancelReceiptNow(ctx, { id: receiptId, businessDate: DATE, reason: 'Entered in error' }), checker);
+    expect((await read()).lines).toEqual([]);
+    expect(await code(run((ctx) => changeShipment(ctx, { ...shipment, id }), buyer))).toBe('receipt_cancelled');
+    await run((ctx) => dropShipment(ctx, { id }), buyer);
+    expect(await code(read())).toBe('not_found');
   });
 
   // D-001: what is approved is the dollars as much as the rupees.
