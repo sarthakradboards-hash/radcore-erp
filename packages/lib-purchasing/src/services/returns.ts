@@ -9,7 +9,7 @@
 // Lock order (§12): period → its POs → its receipts → the return → its bills → stock → the JV, SR and DBN turns → numbers.
 import { after, purchaseBills, purchaseOrderLines, purchasingTx, supplierReturnLines, supplierReturns } from '@radcore/db/purchasing';
 import { listFilterOf, creditApplicationsOf, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, supplierNumbers, type JournalLine } from '@radcore/lib-accounts';
-import { dec, formatDate, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
+import { asQuantity, dec, formatDate, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
 import {
   AppError, cursorOf, DATED_PAGE_KEY, defineSeries, holdSeries, insertOne, listScope, nextNumber, pageRows, principalId, rowOf, today, wrongStatus,
   type Ctx,
@@ -107,7 +107,7 @@ async function checkDraft(ctx: Ctx, d: Draft, o: { except?: string; posting: boo
     const r = receipt.get(l.receiptLineId) as ReceiptLine;
     const left = dec(r.received).minus(back.get(r.id) ?? dec('0'));
     if ((asked.get(r.id) ?? dec('0')).gt(left)) {
-      throw refuse('over_received', `Only ${left.toFixed()} of that receipt line is left to send back`, ['lines', n, 'qty']);
+      throw refuse('over_received', `Only ${asQuantity(left)} of that receipt line is left to send back`, ['lines', n, 'qty']);
     }
   }
   return receipt;
