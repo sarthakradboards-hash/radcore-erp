@@ -64,7 +64,7 @@ export {
 } from './services/bookings.ts';
 export { listTestRidesPage, recordRide, scheduleRide } from './services/test-rides.ts';
 export { jobBillTotal } from './services/document-amounts.ts';
-export { invoiceJobDelivery, jobReceipts } from './services/job-invoice.ts';
+export { invoiceJobDelivery, jobInvoiced, jobReceipts } from './services/job-invoice.ts';
 export { CARD_ACCOUNT } from './services/quick-bill-receipts.ts';
 export { completeBillNow, completeJobBill, holdBillNow, holdJobBill, jobBill, previewBill, quickBill } from './services/quick-bills.ts';
 export { heldBillsPage, jobBillHold, orderOfDelivery } from './services/held-bills.ts';

@@ -36,7 +36,7 @@ export const getEstimate = sessionContract('GET', '/jobs/:id/estimate', 'estimat
     gstNote: z.string().nullable(),
     /** What the hand-back bill will ask, GST and all, once the job is repaired and ready with its estimate approved; null before that, and where an HSN has no GST rate today. */
     amountDue: moneyString().nullable(),
-    /** After a declined change: what the approved estimate still bills, GST and all; null otherwise. */
+    /** After a declined or unsent change: what the approved estimate bills, or the bill once made, GST and all; null otherwise. */
     approvedStill: moneyString().nullable(),
     /** The service items a service line may name. */
     charges: z.array(z.object({ itemId: idString(), name: z.string() })),

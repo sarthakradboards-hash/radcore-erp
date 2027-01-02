@@ -26,12 +26,15 @@ const moving = first.extend({ reason: reassignJob.input.shape.reason.unwrap() })
 const holderName = (data: Data, id: string) =>
   data.people.find((p) => p.id === id)?.name ?? data.technicians.find((x) => x.userId === id)?.name ?? t('tech.assign.someone');
 
-/** Said before the press: the server's rule for flagging an assignment (switched off, or not set up for the job's type). */
+/** At the picker, before the press: who is set up for the job's type, and whether the one chosen is (the server's rule for flagging it). */
 function Outside({ data, jobId }: { data: Data; jobId: string }) {
   const userId = useWatch({ name: 'userId' }) as string;
   const type = data.jobs.find((j) => j.id === jobId)?.productTypeId;
-  const set = data.technicians.some((x) => x.userId === userId && x.active && x.productTypeIds.includes(type ?? ''));
-  return userId === '' || type === undefined || set ? null : <p role="status">{t('tech.assign.outsideHint')}</p>;
+  const setUp = (id: string) => data.technicians.some((x) => x.userId === id && x.active && x.productTypeIds.includes(type ?? ''));
+  if (type === undefined) return null;
+  if (userId !== '') return setUp(userId) ? null : <p role="status">{t('tech.assign.outsideHint')}</p>;
+  const names = data.people.filter((p) => setUp(p.id)).map((p) => p.name).join(', ');
+  return <p className="kit-field-hint">{names === '' ? t('tech.assign.noneSetUp') : t('tech.assign.setUp', { names })}</p>;
 }
 
 export function AssignDialog({ job, data, onClose, onDone }: {
@@ -51,10 +54,10 @@ export function AssignDialog({ job, data, onClose, onDone }: {
       {job === null ? null : (
         <Form schema={why ? moving : first} saved={false} messages={MESSAGES} defaultValues={{ userId: '', reason: '' }}
           onSubmit={async (v) => {
-            const { outsideRules } = await move.submit({ id: job.id, userId: v.userId, ...(why && { reason: v.reason }) })
+            await move.submit({ id: job.id, userId: v.userId, ...(why && { reason: v.reason }) })
               .catch((e: { code?: string }) => { if (e.code === 'reason_needed') setRaced(job.id); throw e; });
             onClose();
-            onDone(t(outsideRules ? (held ? 'tech.reassign.outside' : 'tech.assign.outside') : held ? 'tech.reassign.done' : 'tech.assign.done'));
+            onDone(t(held ? 'tech.reassign.done' : 'tech.assign.done'));
           }}>
           <SelectField name="userId" label={t('tech.reassign.to')} placeholder={t('tech.reassign.to')}
             options={people.filter((p) => p.id !== job.technicianId).map((p) => ({ value: p.id, label: p.name }))} />
@@ -94,7 +97,12 @@ export function useAssign(jobId: string, status: string, primary = false, gone?:
       <>
         {notice === '' ? null : <p role="status">{notice}</p>}
         <AssignDialog job={asking === false ? null : job} data={q.data} onClose={() => setAsking(false)}
-          onDone={(said) => { setNotice(said); if (primary && asking === 'first') gone?.(); }} />
+          onDone={(said) => {
+            // A first assignment from the job's page also says what comes next; the page opens that tab.
+            const next = primary && asking === 'first';
+            setNotice(next && status === 'diagnosis' ? `${said} ${t('tech.assign.next')}` : said);
+            if (next) gone?.();
+          }} />
       </>
     ),
   };

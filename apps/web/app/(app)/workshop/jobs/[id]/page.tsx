@@ -41,7 +41,8 @@ function Overview({ job, holder }: { job: Job; holder: string | undefined }) {
     [t('jobs.card.left'), job.itemsLeft.length === 0 ? t('jobs.card.leftNone') : job.itemsLeft.map((v) => t(`jobs.left.${v}` as MessageKey)).join(', ')],
     [t('jobs.card.warranty'), [t(`jobs.warranty.${job.warranty}` as MessageKey), ...(job.soldOn === null ? [] : [t('jobs.card.soldOn', { date: formatDate(job.soldOn) })]),
       ...(job.warrantyReason === null ? [] : [t('jobs.card.reason', { reason: job.warrantyReason })])].join('. ')],
-    [t('jobs.card.deadline'), <TimeLeft key="deadline" clock={job.clock} />],
+    // A finished job has no clock left to show: an empty "Deadline" beside "deadline missed" read as if there had been none.
+    ...(job.clock === null && job.tat !== null ? [] : [[t('jobs.card.deadline'), <TimeLeft key="deadline" clock={job.clock} />] as [string, ReactNode]]),
     [t('jobs.card.open'), <OpenFor key="open" open={job.daysOpen} />],
     ...(job.tat === null ? [] : [[t('jobs.card.tat'), t('jobs.card.tat.value', { n: String(job.tat.days), verdict: t(job.tat.onTime ? 'jobs.card.tat.onTime' : 'jobs.card.tat.breach') })] as [string, ReactNode]]),
     [t('jobs.card.photos'), String(job.photoIds.length)],
@@ -108,7 +109,8 @@ export default function JobCardPage() {
   const counts = useTypedCounts(q.data?.status ?? '');
   // With no step or bill next, giving the job to somebody is the main thing to do.
   const assignIsMain = q.data?.status !== 'repair' && q.data?.status !== 'ready';
-  const assign = useAssign(id, q.data?.status ?? '', assignIsMain, toHeading);
+  const [assigned, setAssigned] = useState(false);
+  const assign = useAssign(id, q.data?.status ?? '', assignIsMain, () => { setAssigned(true); toHeading(); });
   if (!may) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('jobs.cannot')}</p></PageState>;
   // A failed background refresh keeps the job drawn, so what was typed in a tab and the steps already taken stay.
   if (q.data === undefined && q.error !== null) {
@@ -142,7 +144,7 @@ export default function JobCardPage() {
         status={<StatusBar label={t('jobs.card.step')} steps={STEPS.map((key) => ({ key, label: t(`jobs.status.${key}` as MessageKey) }))} current={job.status} />}
         linked={track?.rest}
         title={t('jobs.card.title', { number: job.number ?? '' })} fields={<Overview job={job} holder={assign?.name} />} tabsLabel={t('jobs.card.tabs')}
-        start={STAGE_TAB[job.status]} jumpTo={job.status === 'quote' ? 'estimate' : null}
+        start={STAGE_TAB[job.status]} jumpTo={job.status === 'quote' ? 'estimate' : assigned && job.status === 'diagnosis' ? 'diagnosis' : null}
         tabs={TABS.filter((x) => permissions.includes(x.perm)).map((x) => ({ key: x.key, label: t(x.label), content: x.render(job, counts) }))} />
     </>
   );

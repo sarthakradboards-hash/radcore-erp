@@ -136,7 +136,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
     if ((mark?.kind === 'held' || mark?.kind === 'dropped') && work.dataUpdatedAt > mark.at) onMark(null);
   }, [mark, onMark, work.dataUpdatedAt]);
   /** The dialog, with what is owed as asked when it was opened; `due` is undefined when it couldn't be read. */
-  const [open, setOpen] = useState<{ due: string | null | undefined } | null>(null);
+  const [open, setOpen] = useState<{ due: string | null | undefined; needsApproval: boolean } | null>(null);
   const [opening, setOpening] = useState(false);
   const [refused, setRefused] = useState(false);
   const [completing, setCompleting] = useState(false);
@@ -148,8 +148,10 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
     setOpening(true);
     const asked = mayRead ? await readAnew(client, getEstimate, { id }).catch(() => undefined) : undefined;
     setOpening(false);
-    setRefused(false);
-    setOpen({ due: asked?.amountDue });
+    // A line no price list holds is sure to need approval, so sending for it is offered at once.
+    const needsApproval = asked?.lines.some((l) => l.noListRate) === true;
+    setRefused(needsApproval);
+    setOpen({ due: asked?.amountDue, needsApproval });
   };
   const total = open === null ? undefined : open.due === undefined ? t('jobs.bill.totalUnread')
     : open.due === null ? t('jobs.bill.noTotal') : t('jobs.bill.body', { total: formatMoney(open.due) });
@@ -159,6 +161,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
   const held = mark?.kind === 'held' ? { orderId: mark.orderId as string | null, state: read?.state ?? 'waiting' as const, cards: mark.cards }
     : mark?.kind === 'dropped' || mark?.kind === 'billed' ? null : read;
   const cards = held?.cards ?? 0;
+  const owed = useApiQuery(getEstimate, { id }, { enabled: completing && mayRead, staleTime: 0 }).data?.amountDue;
   const codesSchema = z.object({ businessDate: dateString(), codes: z.array(z.string().trim().min(1, t('jobs.bill.code.err'))) });
   return (
     <>
@@ -193,6 +196,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
           }}>
           <InvoiceDate label={t('sales.date')} />
           <PaymentFields warranty={warranty} />
+          {open.needsApproval ? <p className="kit-field-hint">{t('jobs.bill.override.rate')} {t('jobs.bill.override.send')}</p> : null}
           {!refused ? null : <SendForApproval onSend={async (v) => {
             const payments = paymentsOf(v);
             const sent = await hold.submit({ id, businessDate: v.businessDate, payments });
@@ -204,7 +208,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
         </FormDialog>
       )}
       {!completing ? null : (
-        <FormDialog onOpenChange={setCompleting} title={t('jobs.bill.complete')} description={t('jobs.bill.complete.body')} schema={codesSchema} messages={COMPLETE_MESSAGES}
+        <FormDialog onOpenChange={setCompleting} title={t('jobs.bill.complete')} description={`${owed == null ? '' : `${t('jobs.bill.body', { total: formatMoney(owed) })} `}${t('jobs.bill.complete.body')}`} schema={codesSchema} messages={COMPLETE_MESSAGES}
           cancel={t('workshop.cancel')} action={t('jobs.bill.complete')} defaultValues={{ businessDate: indiaDate(new Date()), codes: Array.from({ length: cards }, () => '') }}
           onSubmit={async (v) => {
             const done = await complete.submit({ id, businessDate: v.businessDate, approvalCodes: v.codes });
