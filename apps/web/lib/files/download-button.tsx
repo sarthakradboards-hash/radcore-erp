@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { ApiError, callContract } from '../api/client.ts';
+import { ApiError, callContract } from '../api-client.ts';
 import { assignQuietly } from '../../components/ui/form/leave-guard.ts';
 import type { purchaseBillFiles } from '@radcore/lib-platform/contract';
 

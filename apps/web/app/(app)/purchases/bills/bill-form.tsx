@@ -44,8 +44,13 @@ export function BillFile({ files = purchaseBillFiles, messages = PURCHASE_MESSAG
   const confirm = useApiMutation(files.confirmUpload);
   const [state, setState] = useState<{ busy: boolean; problem: string }>({ busy: false, problem: '' });
   const { invalid, error } = useBoxError('fileId');
-  // "Attach their bill" on the bill's page lands on this box (RAD-278); focusing it scrolls it into view.
-  const landed = typeof window !== 'undefined' && window.location.hash === '#attach';
+  // "Attach their bill" on the bill's page lands on this box (RAD-278); focusing it scrolls it into view. Looked at after the first
+  // draw, and after Next's own scrolling: a cached bill draws the form before the address reads #attach.
+  useEffect(() => {
+    if (window.location.hash !== '#attach') return;
+    const timer = setTimeout(() => document.getElementById(inputId)?.focus());
+    return () => clearTimeout(timer);
+  }, [inputId]);
   const add = async (file: File) => {
     setState({ busy: true, problem: '' });
     try {
@@ -65,7 +70,7 @@ export function BillFile({ files = purchaseBillFiles, messages = PURCHASE_MESSAG
     <div className="kit-field">
       <label htmlFor={inputId}>{label}</label>
       <p className="kit-hint">{fileId === '' ? hint : t('purchases.bill.file.ready')}</p>
-      <input id={inputId} type="file" autoFocus={landed} accept={files.startUpload.input.shape.contentType.options.join(',')} disabled={state.busy} {...invalid}
+      <input id={inputId} type="file" accept={files.startUpload.input.shape.contentType.options.join(',')} disabled={state.busy} {...invalid}
         onChange={(e) => { const f = e.currentTarget.files?.[0]; if (f !== undefined) void add(f); }} />
       {state.busy ? <p role="status">{t('purchases.bill.file.uploading')}</p> : null}
       {state.problem === '' ? null : <p role="alert" className="kit-form-alert">{state.problem}</p>}

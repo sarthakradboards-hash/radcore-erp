@@ -109,7 +109,9 @@ export default function PurchaseBillPage() {
               {b.amounts.placeOfSupply === null ? null
                 : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(b.amounts.placeOfSupply) ?? b.amounts.placeOfSupply}</dd></>}
               <dt>{t('purchases.bill.file')}</dt><dd>{b.fileId === null ? t('purchases.bill.file.none')
-                : <DownloadButton files={purchaseBillFiles} id={b.fileId} label={t('purchases.bill.file.download')} failed={t('purchases.bill.file.failed')} />}</dd>
+                : sees ? <DownloadButton files={purchaseBillFiles} id={b.fileId} label={t('purchases.bill.file.download')} failed={t('purchases.bill.file.failed')} />
+                // Their bill prints every price, so it isn't offered to someone the prices are hidden from (RAD-232).
+                : t('purchases.bill.file.attached')}</dd>
               <dt>{t('purchases.order.notes')}</dt><dd>{b.notes ?? t('purchases.order.noNotes')}</dd>
               {b.cancelReason === null ? null : <><dt>{t('purchases.bill.cancelReason')}</dt><dd>{b.cancelReason}</dd></>}
             </dl>
@@ -124,7 +126,7 @@ export default function PurchaseBillPage() {
         ) }]} />
 
       <ConfirmDialog open={dialog === 'post'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.bill.post.title')}
-        body={t(past ? 'purchases.bill.post.past' : unjudged ? 'purchases.bill.post.body' : 'purchases.bill.post.within')} action={t('purchases.bill.post')} done={t('purchases.bill.sentForApproval')}
+        body={t(b.fileId === null ? 'purchases.bill.post.noFile' : past ? 'purchases.bill.post.past' : unjudged ? 'purchases.bill.post.body' : 'purchases.bill.post.within')} action={t('purchases.bill.post')} done={t('purchases.bill.sentForApproval')}
         onConfirm={async () => {
           const r = await post.submit({ id });
           after(r, r.status === 'posted' ? 'posted' : 'draft', r.number, r.status !== 'posted');

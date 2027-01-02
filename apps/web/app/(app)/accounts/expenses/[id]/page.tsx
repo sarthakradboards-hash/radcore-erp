@@ -15,7 +15,6 @@ import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx'
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { announce } from '../../../../../components/ui/live-region.tsx';
 import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
-import { ApiError, callContract } from '../../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';

@@ -132,7 +132,7 @@ export async function paidOf(ctx: Ctx, documentTable: string, ids: readonly stri
     paid: roundMoney(r.paid ?? '0') }]));
 }
 
-/** For a document's owner (lib-sales: a job's invoice, RAD-188): the receipts applied to these documents and not since reversed, oldest first. Not record-scoped, as paidOf. */
+/** For a document's owner (lib-sales: a job's invoice, RAD-188): the money applied to these documents (receipts in, or payments out on a supplier's bill) and not since reversed, oldest first. Not record-scoped, as paidOf. */
 export async function receiptsApplied(ctx: Ctx, documentTable: string, ids: readonly string[]): Promise<{ paymentId: string; number: string; businessDate: string; amount: Money }[]> {
   if (ids.length === 0) return [];
   const tx = accountsTx(ctx);
