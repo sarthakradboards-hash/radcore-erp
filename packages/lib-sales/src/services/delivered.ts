@@ -5,7 +5,8 @@
 // whoever made it, as the answers are about the order or party, not a person: so this file reads past the record scope,
 // and is E7's one exemption (the architect on RAD-112, ADR-001 §6a). Its rules:
 // - each export answers only aggregates (Money, Quantity, boolean), keyed by ids, batches and serials its caller passed
-//   in, never another document's row, id or field: the return types below say so (billOf alone answers an id);
+//   in, never another document's row, id or field: the return types below say so (billOf alone answers an id, and
+//   freedOn the latest date one of their invoices or returns was cancelled);
 // - the caller has already applied ctx.see to the order, delivery or party it asks about.
 import {
   creditNoteLines, creditNotes, deliveries, deliveryCouriers, deliveryLines, deliveryReturnLines, deliveryReturns, invoiceLines, invoices, salesOrderLines,

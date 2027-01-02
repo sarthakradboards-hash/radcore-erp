@@ -131,11 +131,11 @@ export const deliveries = {
   'sales.return.cancelled': 'Return cancelled',
 
   'sales.delivery.err.date_before_source': 'A delivery can’t be dated before its order.',
-  'sales.return.err.date_before_source': 'A return can’t be dated before the delivery it takes back.',
+  'sales.return.err.date_before_source': 'A return can’t be dated before its delivery, or before an invoice or return of these goods was cancelled.',
   'sales.courier.err.date_before_source': 'It can’t have been delivered before the delivery’s date.',
   'sales.delivery.err.over_quantity': 'A line delivers more than is left to deliver on its order line.',
   'sales.delivery.err.not_on_source': 'A line isn’t one of this order’s lines.',
-  'sales.delivery.err.cancel_date': 'The cancellation can’t be dated before the delivery.',
+  'sales.delivery.err.cancel_date': 'The cancellation can’t be dated before the delivery, or before an invoice or return of its goods was cancelled.',
   'sales.return.err.cancel_date': 'The cancellation can’t be dated before the return.',
   'sales.deliveries.new': 'New delivery',
   'sales.delivery.new.title': 'New delivery',
