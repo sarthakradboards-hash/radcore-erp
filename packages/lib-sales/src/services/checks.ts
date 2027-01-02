@@ -144,7 +144,7 @@ export function overrideApproval(o: Readonly<{
   rejected?: ApprovalSpec<OverrideVersion>['rejected'];
 }>): ApprovalSpec<OverrideVersion> & { judged(ctx: Ctx, id: string): Promise<Judged | null> } {
   // What each version's row says, kept from working it out, so the list never runs checkSale twice (RAD-272).
-  const said = new WeakMap<OverrideVersion, { partyId: string; date: string; total: Money; over: Money; noCredit: boolean }>();
+  const said = new WeakMap<OverrideVersion, { partyId: string; date: string; total: Money; over: Money; noCredit: boolean; costs: (string | null)[] }>();
   const spec: ApprovalSpec<OverrideVersion> & { judged(ctx: Ctx, id: string): Promise<Judged | null> } = {
     kind: o.kind,
     table: o.table,
@@ -157,7 +157,7 @@ export function overrideApproval(o: Readonly<{
       const version = { figures: doc.figures, issues: r.issues };
       said.set(version, { partyId: doc.sale.partyId, date: doc.sale.on, total: roundMoney(doc.total),
         over: roundMoney(dec(r.credit.after).minus(dec(r.credit.limit ?? '0'))),
-        noCredit: noCredit(r.credit.limit), costs: r.lines.map((l) => l.cost) });
+        noCredit: noCredit(r.credit.limit), costs: r.lines.map((l) => (typeof l.cost === 'string' ? l.cost : null)) });
       return version;
     },
     async about(ctx, rows) {

@@ -87,7 +87,7 @@ export default function OrderPage() {
   const linked = [
     ...(order.quoteId === null ? [] : [{ label: t('sales.order.quote'), href: `/sales/quotes/${order.quoteId}` }]),
     ...live.map((d) => ({ label: d.number === null ? t('sales.order.delivery.draft') : t('sales.order.delivery.of', { number: d.number }), href: `/sales/deliveries/${d.id}` })),
-    ...bookings.items.map((b) => ({ label: t('sales.order.booking', { number: b.number ?? '' }), href: `/sales/bookings/${b.id}` })),
+    ...bookings.items.map((b) => ({ label: t(b.status === 'cancelled' ? 'sales.order.booking.cancelled' : 'sales.order.booking', { number: b.number ?? '' }), href: `/sales/bookings/${b.id}` })),
     ...(billed === 0 ? [] : [{ label: t('sales.order.invoices', { count: `${billed}${invoices.hasNextPage ? '+' : ''}` }), href: `/sales/invoices?orderId=${id}` }]),
   ];
   return (
@@ -137,7 +137,7 @@ export default function OrderPage() {
             <dt>{t('sales.date')}</dt><dd>{formatDate(order.businessDate)}</dd>
             {order.amounts.placeOfSupply === null ? null : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(order.amounts.placeOfSupply) ?? order.amounts.placeOfSupply}</dd></>}
             {sold ? <><dt>{t('sales.order.invoiceStatus')}</dt><dd>{t(`sales.order.invoiceStatus.${progress.invoice}`)}</dd></> : null}
-            {order.stock === null ? null : <><dt>{t('sales.order.stock')}</dt><dd><StockBadge value={order.stock} /> {t('sales.order.stock.hint')}</dd></>}
+            {order.stock === null ? null : <><dt>{t('sales.order.stock')}</dt><dd><StockBadge value={order.stock} /><div>{t('sales.order.stock.hint')}</div></dd></>}
             {live.every((d) => d.courier === null) ? null : <><dt>{t('sales.courier')}</dt><dd>{live.map((d) => d.courier === null ? null : (
               <div key={d.id}>{t('sales.order.delivery.courier', { number: d.number ?? t('sales.draft'), courier: courierText(d.courier) })}</div>))}</dd></>}
             {bookings.items.filter((b) => b.status !== 'cancelled').map((b) => <Advance key={b.id} id={b.id} number={b.number ?? ''} />)}

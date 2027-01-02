@@ -111,7 +111,7 @@ export function DocumentLines({ caption, lines }: { caption: string; lines: read
       { header: t('sales.delivery.col.batches'), cell: (l) => batchesText(l) },
       { header: t('sales.delivery.col.serials'), cell: (l) => l.serials.length === 0 ? t('sales.delivery.noSerials') : l.conditions?.length
         ? l.conditions.map((c) => `${c.serialNo}: ${t(`stock.adjustment.condition.${c.condition}`)}`).join(', ')
-        : t('sales.delivery.serials', { n: String(l.serials.length) }) },
+        : l.serials.join(', ') },
       { header: t('sales.delivery.col.taxable'), numeric: true, cell: (l) => <Money x={l.taxable} /> },
       { header: t('sales.delivery.col.gst'), numeric: true, cell: (l) => <Money x={l.gst} /> },
       { header: t('sales.delivery.col.value'), numeric: true, cell: (l) => <Money x={l.value} /> },

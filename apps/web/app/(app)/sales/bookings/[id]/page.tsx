@@ -93,7 +93,7 @@ export default function BookingPage() {
             </dl>
             {live && booking.unitHeld ? <p>{t('sales.booking.held')}</p> : null}
             {unheld ? <p>{t(booking.orderConfirmed ? 'sales.booking.unheld' : 'sales.booking.unheld.closed', { serial: booking.serialNo })}</p> : null}
-            {booking.unitCondition === 'damaged' && !unheld ? <p>{t('sales.booking.damaged')}</p> : null}
+            {booking.unitCondition === 'damaged' && live && !unheld ? <p>{t('sales.booking.damaged')}</p> : null}
             {mayWrite && live && accounts === 'hidden' ? <p>{t('sales.booking.advance.account.hidden')}</p> : null}
           </>
         )}
