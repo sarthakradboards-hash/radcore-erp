@@ -67,6 +67,7 @@ export const approvals = {
   'sales.approvals.status.approved': 'Approved.',
   'sales.approvals.status.rejected': 'Rejected.',
   'sales.approvals.status.superseded': 'Replaced by a later request.',
+  'sales.approvals.issue.no_credit': 'This customer has no credit, and this sale would leave them owing',
   'sales.approvals.issue.over_limit': 'This takes the customer over their credit limit',
   'sales.approvals.issue.overdue': 'The customer has a bill past its credit days',
   'sales.approvals.issue.needs_approval': 'The prices on it need approval',

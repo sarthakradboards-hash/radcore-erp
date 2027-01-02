@@ -111,7 +111,7 @@ export function Preview({ onFigures, refusalRef, schema = quickBillSchema }: { o
           <ul className="kit-field-hint">
             {[...new Set(approvalIssues(data.issues))].map((c) => {
               const n = data.issues.filter((i) => i === c).length;
-              return <li key={c}>{issueWords(c)}{n > 1 ? ` ${t('sales.quick.preview.items', { n: String(n) })}` : ''}</li>;
+              return <li key={c}>{issueWords(c === 'over_limit' && data.noCredit ? 'no_credit' : c)}{n > 1 ? ` ${t('sales.quick.preview.items', { n: String(n) })}` : ''}</li>;
             })}
           </ul>
         </>
