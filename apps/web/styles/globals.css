@@ -253,7 +253,8 @@ button, input, select, textarea {
 }
 
 /* Grouped fields (RAD-277): a rule and a heading with even gaps under it, so a group inside a group is never a box in a box. */
-:where(fieldset:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-inline-size: 0; margin: 0; padding: var(--space-3) 0 0;
+/* min-content rows: WebKit otherwise keeps the heights of the wider window when it narrows (RAD-278). */
+:where(fieldset:not([hidden])) { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: min-content; gap: var(--space-3); min-inline-size: 0; margin: 0; padding: var(--space-3) 0 0;
   border: 0; border-block-start: 1px solid var(--border-subtle); }
 /* Floated, so the heading sits under the rule as every group's does, not on it. No inline-size of 100%: the grid stretches it,
    and WebKit keeps a legend's old percentage width when the window narrows (auditor-web on #826). The 100vw makes WebKit work a long heading out again. */

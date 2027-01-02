@@ -1,6 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import type { z } from 'zod';
 import {
+  asQuantity,
   amountInWords, dec, Decimal, fitsUnit, formatMoney, formatNumber, formatRate, lineAmount, moneyString, percentString, quantityString,
   unitPriceString,
   roundMoney, roundQty, roundRate, sum, type Money, type Percent, type Quantity, type Rate,
@@ -118,6 +119,10 @@ describe('display, en-IN', () => {
   it('refuses a malformed string', () => {
     expect(() => formatMoney('1e5')).toThrow(RangeError);
     expect(() => formatNumber('1', 7)).toThrow(RangeError);
+  });
+
+  it('groups a quantity, with decimals only when there are any (D-028)', () => {
+    expect(['1000.000', '100000', '1234.500', '12', '-0.000'].map(asQuantity)).toEqual(['1,000', '1,00,000', '1,234.5', '12', '0']);
   });
 
   it('writes the amount in words', () => {

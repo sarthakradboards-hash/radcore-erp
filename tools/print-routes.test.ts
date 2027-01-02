@@ -7,7 +7,7 @@ import { recordPayment, setCompanyProfile, systemAccountId } from '@radcore/lib-
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { AppError, createPrintPool, createSecrets, loadConfig, type Ctx, type PrintBlock, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
-import { addInvoice, addQuote, cancelEInvoiceNow, cancelInvoiceNow, challanPrint, invoicePrint, postInvoiceNow, quotePrint, receiptPrint, recordEInvoiceNow, addDeliveryReturn, getDeliveryById, postDeliveryReturnNow } from '@radcore/lib-sales';
+import { addInvoice, getInvoiceById, addQuote, cancelEInvoiceNow, cancelInvoiceNow, challanPrint, invoicePrint, postInvoiceNow, quotePrint, receiptPrint, recordEInvoiceNow, addDeliveryReturn, getDeliveryById, postDeliveryReturnNow } from '@radcore/lib-sales';
 import { recordEInvoice } from '@radcore/lib-sales/contract';
 import { addPlace } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
@@ -160,7 +160,7 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
   it('prints the state by name, a line’s discount, and the units a whole line bills, none on a part', async () => {
     const at = await postedDelivery(run, su, DATE, 'new', { units: 2, chassis: true });
     const billing = async (qty: string) => {
-      let out = { words: '', discounted: '', pages: [] as number[] };
+      let out = { words: '', discounted: '', screen: '', pages: [] as number[] };
       await run(async (ctx) => {
         await setCompanyProfile(ctx, COMPANY);
         const { id } = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null,
@@ -175,7 +175,8 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
           const pdf = await printing.render(invoicePrint.layout(many, paper), paper, 'x');
           pages.push(Buffer.from(pdf).toString('latin1').match(/\/Type\s*\/Page\b(?!s)/g)?.length ?? 0);
         }
-        out = { pages, words: words(m), discounted: words({ ...m, lines: m.lines.map((l) => ({ ...l, discountPercent: '10.00' })) }) };
+        const screen = (await getInvoiceById(ctx, { id })).lines[0]?.serialText ?? '';
+        out = { pages, screen, words: words(m), discounted: words({ ...m, lines: m.lines.map((l) => ({ ...l, discountPercent: '10.00' })) }) };
         throw new RolledBack();
       }).catch((e: unknown) => {
         if (!(e instanceof RolledBack)) throw e;
@@ -184,10 +185,13 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
     };
     const whole = await billing('2');
     expect(whole.words).toContain('["Place of supply","Maharashtra (27)"]');
-    for (const s of at.serials) expect(whole.words).toContain(`Serial ${s}, chassis CH${s}`);
+    // The invoice's page reads the same text as its print.
+    for (const s of at.serials) for (const said of [whole.words, whole.screen]) expect(said).toContain(`Serial ${s}, chassis CH${s}`);
     expect([whole.words.includes('Disc.'), whole.discounted.includes('"Disc."'), whole.discounted.includes('"10%"')]).toEqual([false, true, true]);
     expect([(whole.pages[0] ?? 0) > 1, whole.pages[1]]).toEqual([true, 1]);
-    expect((await billing('1')).words).not.toContain('Serial SN-');
+    const part = await billing('1');
+    expect(part.words).not.toContain('Serial SN-');
+    expect(part.screen).toBe('');
 
     // Cancelled, then the goods back: the reprint still names what it billed.
     const cancels: Principal = { ...staff, userId: randomUUID(), permissions: [...KEYS, 'invoices:cancel'] };
@@ -202,8 +206,9 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
       const [line] = (await getDeliveryById(ctx, { id: at.deliveryId })).lines;
       // A serialised unit comes back only into a rejects place (D-036).
       const { id: rejectsId } = await addPlace(ctx, { code: `R${randomUUID().slice(0, 8).toUpperCase()}`, name: `Rejects ${randomUUID()}`, kind: 'rejected' });
-      const back = await addDeliveryReturn(ctx, { deliveryId: at.deliveryId, locationId: rejectsId, businessDate: DATE, notes: null,
-        lines: [{ deliveryLineId: at.deliveryLineId, qty: q('2'), batches: line!.batches.map((b) => ({ batchId: b.batchId, qty: q(b.qty) })), serials: at.serials }] });
+      const back = await addDeliveryReturn(ctx, { deliveryId: at.deliveryId, locationId: rejectsId, businessDate: DATE, reason: 'Came back', notes: null,
+        lines: [{ deliveryLineId: at.deliveryLineId, qty: q('2'), batches: line!.batches.map((b) => ({ batchId: b.batchId, qty: q(b.qty) })), serials: at.serials,
+          conditions: at.serials.map((serialNo) => ({ serialNo, condition: 'used' as const })) }] });
       await postDeliveryReturnNow(ctx, { id: back.id });
     });
     const reprint = JSON.stringify(invoicePrint.layout(await run((ctx) => invoicePrint.read(ctx, id)), 'a4'));

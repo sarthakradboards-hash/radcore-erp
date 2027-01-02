@@ -21,6 +21,8 @@ import type { cancelCreditNote, deleteCreditNote, getCreditNote, requestCreditNo
 import { takeBackOnNote, undoCommission } from './commission.ts';
 import { isLate, isMonthDay, refundRoom } from './credit-note-rules.ts';
 import { creditNoteShown, draftedLines, type NoteLineIn, noteOf, sourceOf, unpaidOf } from './credit-notes.ts';
+import type { Picks } from './swapped.ts';
+import { unitsBack } from './document-lines.ts';
 import { checkDate } from './document-rules.ts';
 import { plain } from './invoice-post.ts';
 import { totalsOf } from './invoice-rules.ts';
@@ -45,7 +47,7 @@ export const CREDIT_NOTE_TAX_DEADLINE = defineSetting('sales.credit_note_tax_dea
  * the amounts stored as it posted, which are the ones approved. */
 type NoteVersion = { invoiceId: string | null; openingInvoiceId?: string; kind: string; businessDate: string; locationId: string | null; reason: string;
   refund: { amount: string; accountId: string } | null;
-  lines: { invoiceLineId: string | null; openingInvoiceLineId?: string; itemId?: string; qty: string | null; taxable: string | null; batches: { batchId: string | null; qty: string }[]; serials: string[] }[];
+  lines: { invoiceLineId: string | null; openingInvoiceLineId?: string; itemId?: string; qty: string | null; taxable: string | null; batches: { batchId: string | null; qty: string }[]; serials: string[]; conditions?: NonNullable<Picks['conditions']> }[];
   amounts: { taxable: string; cgst: string; sgst: string; igst: string; total: string; late: boolean } | null };
 
 /** The entry (ADR-006 §6, F9, F25, F26). Lines of 0 are left out. */
@@ -104,7 +106,7 @@ async function postNote(ctx: Ctx, id: string): Promise<void> {
   const moved = note.locationId === null ? [] : await postStock(ctx, { sourceTable: 'credit_notes', sourceId: id, businessDate: note.businessDate,
     ins: figures.map((f) => ({ itemId: f.itemId, locationId: note.locationId ?? '', sourceLineId: lineIds.get(f.lineNo) ?? null,
       qty: quantityString().parse(f.line.qty), value: f.cost, rate: roundRate(dec(f.cost).div(dec(f.line.qty ?? '1'))), batches: f.line.batches ?? [],
-      units: (f.line.serials ?? []).map((serialNo) => ({ serialNo })), unitEvent: 'returned' as const })) });
+      units: unitsBack(f.line.serials ?? [], f.line.conditions), unitEvent: 'returned' as const })) });
   // The lines' figures first: once the note is posted, its lines are fixed (guard_document_line).
   for (const f of figures) {
     await tx.update(creditNoteLines).set({ taxable: f.taxable, gstRate: f.gstRate, gstRateSource: f.gstRateSource, supplyKind: f.supplyKind, hsn: f.hsn,
@@ -178,7 +180,9 @@ export const creditNoteApprovalSpec: ApprovalSpec<NoteVersion> = {
         : { amount: roundMoney(note.refundAmount), accountId: note.refundAccountId },
       lines: (await draftedLines(ctx, id)).map((l: NoteLineIn) => ({ invoiceLineId: l.invoiceLineId ?? null,
         ...(l.openingInvoiceLineId !== undefined && { openingInvoiceLineId: l.openingInvoiceLineId, itemId: l.itemId ?? '' }), qty: l.qty ?? null,
-        taxable: l.taxable ?? null, batches: l.batches ?? [], serials: l.serials ?? [] })),
+        taxable: l.taxable ?? null, batches: l.batches ?? [], serials: l.serials ?? [],
+        // Only where units say one, so an older note's digest is what it was.
+        ...(l.conditions !== undefined && l.conditions.length > 0 && { conditions: l.conditions }) })),
       amounts: w instanceof AppError ? null : { taxable: w.totals.taxable, cgst: w.totals.cgst, sgst: w.totals.sgst, igst: w.totals.igst,
         total: w.totals.total, late: w.late } };
   },

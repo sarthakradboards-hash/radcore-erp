@@ -7,7 +7,7 @@ import { AppError, type Ctx, today } from '@radcore/lib-platform';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { completeJobBill, dropJobBill, invoiceJobDelivery, jobBillHold, orderOfDelivery } from '@radcore/lib-sales';
 import type { getJobWork, billJobAgain, cancelJob, completeJobBill as completeBillRoute, dropBill, holdBill, handBackRepaired, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '../contract.ts';
-import { billJob, holdJobBillFor } from './job-bill.ts';
+import { billJob, holdJobBillFor, refuseUnfitted } from './job-bill.ts';
 import { jobFor } from './jobs.ts';
 import { jobWork as workOf, moveJob } from './work.ts';
 
@@ -29,6 +29,7 @@ async function lock(ctx: Ctx, id: string, key: 'jobs:work' | 'jobs:hand_back' | 
 /** POST /jobs/:id/repair-done. */
 export async function repairDone(ctx: Ctx, { id }: In<typeof markRepairDone>): Promise<Out<typeof markRepairDone>> {
   await lock(ctx, id, 'jobs:work', ['repair']);
+  await refuseUnfitted(ctx, id);
   await moveJob(ctx, id, 'repair', { status: 'ready', outcome: 'repaired' }, null);
   return {};
 }

@@ -74,7 +74,7 @@ export function PaySection({ id, name }: { id: string; name: string }) {
   ];
   return (
     <section aria-labelledby="pay-title">
-      <h2 id="pay-title">{t('hr.pay.title')}</h2>
+      <h2 id="pay-title" tabIndex={-1}>{t('hr.pay.title')}</h2>
       <p>{t('hr.pay.intro')}</p>
       {mayWrite ? (
         <div className="admin-toolbar">

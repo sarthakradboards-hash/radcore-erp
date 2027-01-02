@@ -36,6 +36,8 @@ const posted = {
 const line = z.object({ id: idString(), lineNo: z.number().int().positive(), deliveryLineId: idString(), itemId: idString(),
   sku: z.string(), name: z.string(), qty: quantityString(), rate: unitPriceString(), discountPercent: z.string(), ...posted,
   unitCondition: z.enum(['demo', 'used', 'damaged']).nullable(),
+  /** The units it bills with their chassis numbers, worded as the printout words them (D-015); null when it names none. */
+  serialText: z.string().nullable(),
   // For a credit note's goods back (ui-2 on #298): the batches the line's goods left in, as delivered, and its units still
   // out with the batch each left in; goods back name batches and serials from these.
   goods: z.object({ batches: z.array(z.object({ batchId: idString().nullable(), batchNo: z.string().nullable(), qty: quantityString() })),

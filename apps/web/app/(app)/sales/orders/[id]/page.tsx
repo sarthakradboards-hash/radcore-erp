@@ -21,9 +21,10 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
-import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
+import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
+import { orderWord } from '../../status-columns.tsx';
 import { AmountsSummary, LinesTable, SALES_MESSAGES, useNoteStop } from '../../shared.tsx';
 import { orderProgress, orderSteps } from '../../status.ts';
 import { CreateInvoice } from '../create-invoice.tsx';
@@ -106,7 +107,7 @@ export default function OrderPage() {
           mayWrite && order.status === 'confirmed' ? { label: t('sales.order.close'), onSelect: open('close') } : null,
           mayWrite && order.status === 'confirmed' ? { label: t('sales.order.cancel'), onSelect: open('cancel') } : null,
         ].filter((x) => x !== null)}
-        badge={order.status === 'draft' && order.override === 'pending' ? `${t('sales.order.status.draft')} · ${t('sales.order.waitingApproval')}` : t(`sales.order.status.${order.status}` as MessageKey)}
+        badge={order.status === 'draft' && order.override === 'pending' ? `${t('sales.order.status.draft')} · ${t('sales.order.waitingApproval')}` : orderWord(order.status, progress.invoice === 'to_invoice')}
         status={<StatusBar label={t('sales.status.step')} steps={orderSteps(order.status)}
           current={order.status === 'draft' && order.quoteId !== null ? 'sent' : order.status} />}
         linked={linked.length === 0 ? undefined : <RelatedRecords label={t('sales.related')} links={linked} />}

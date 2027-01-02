@@ -12,7 +12,7 @@ import { textCell } from './text-rows.tsx';
 import { t } from '../../../lib/i18n/index.ts';
 import { Pii } from '../../../components/ui/masked.tsx';
 import { Table } from '../../../components/ui/table/table.tsx';
-import { asWritten } from '../admin/decimal.ts';
+import { asQuantity, asWritten } from '../admin/decimal.ts';
 import '../../../components/ui/record/record.css';
 import { orderProgress } from './status.ts';
 
@@ -49,7 +49,7 @@ export function LinesTable({ number, lines, texts = [], status }: { number: stri
   const progress = lines.some((l) => l.delivered !== undefined);
   // What is still to do, when the document is an order.
   const left = progress ? orderProgress(status ?? '', lines.map((l) => ({ qty: l.qty, delivered: l.delivered ?? '0', invoiced: l.invoiced ?? '0' }))).lines : [];
-  const leftOf = (l: TableLine, k: 'toDeliver' | 'toInvoice') => asWritten(left[lines.indexOf(l)]?.[k] ?? '0');
+  const leftOf = (l: TableLine, k: 'toDeliver' | 'toInvoice') => asQuantity(left[lines.indexOf(l)]?.[k] ?? '0');
   // A section or a note sits among the lines after the item line it follows, in the item column and nowhere else (RAD-228).
   const at = (n: number): Row[] => texts.flatMap((x, i) => (x.afterLine === n ? [{ text: x, id: `text-${i}` }] : []));
   const rows: Row[] = [...at(0), ...lines.flatMap((l, i): Row[] => [{ line: l, id: l.id }, ...at(i + 1)])];
@@ -58,9 +58,9 @@ export function LinesTable({ number, lines, texts = [], status }: { number: stri
   return (
     <Table caption={number === null ? t('sales.lines') : t('sales.lines.of', { number })} rows={rows} rowKey={(r) => r.id} stack columns={[
       { header: t('sales.line.item'), cell: (r) => (r.text === undefined ? `${item(r)?.name ?? ''} (${item(r)?.sku ?? ''})` : textCell(r.text)) },
-      { header: t('sales.line.qty'), numeric: true, cell: num((l) => asWritten(l.qty)) },
-      progress && { header: t('sales.line.delivered'), numeric: true, quietZero: true, cell: num((l) => (l.delivered === undefined ? '' : asWritten(l.delivered))) },
-      progress && { header: t('sales.line.invoiced'), numeric: true, quietZero: true, cell: num((l) => (l.invoiced === undefined ? '' : asWritten(l.invoiced))) },
+      { header: t('sales.line.qty'), numeric: true, cell: num((l) => asQuantity(l.qty)) },
+      progress && { header: t('sales.line.delivered'), numeric: true, quietZero: true, cell: num((l) => (l.delivered === undefined ? '' : asQuantity(l.delivered))) },
+      progress && { header: t('sales.line.invoiced'), numeric: true, quietZero: true, cell: num((l) => (l.invoiced === undefined ? '' : asQuantity(l.invoiced))) },
       progress && { header: t('sales.line.toDeliver'), numeric: true, quietZero: true, cell: num((l) => leftOf(l, 'toDeliver')) },
       progress && { header: t('sales.line.toInvoice'), numeric: true, quietZero: true, cell: num((l) => leftOf(l, 'toInvoice')) },
       { header: t('sales.line.rate'), numeric: true, cell: num((l) => formatRate(l.rate)) },

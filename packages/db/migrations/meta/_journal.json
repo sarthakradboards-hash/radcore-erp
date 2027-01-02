@@ -1611,6 +1611,27 @@
       "when": 1798854486914,
       "tag": "0232_approve_keys_all_only",
       "breakpoints": true
+    },
+    {
+      "idx": 230,
+      "version": "7",
+      "when": 1798858449162,
+      "tag": "0233_opening_rows_by_value",
+      "breakpoints": true
+    },
+    {
+      "idx": 231,
+      "version": "7",
+      "when": 1798862049162,
+      "tag": "0234_delivery_return_reason",
+      "breakpoints": true
+    },
+    {
+      "idx": 232,
+      "version": "7",
+      "when": 1798865649162,
+      "tag": "0235_commission_bill",
+      "breakpoints": true
     }
   ]
 }

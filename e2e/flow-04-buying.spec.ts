@@ -106,7 +106,7 @@ test.describe('accounts, ordering', () => {
     await dialog(page).getByRole('button', { name: 'Confirm order' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Above your limit, so it’s waiting for approval').first()).toBeAttached();
-    await expect(page.getByText('This purchase order is at or above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
+    await expect(page.getByText('This purchase order is at or above its placer’s limit and waits for approval.')).toBeVisible();
     await expect(page.getByRole('heading', { level: 1, name: 'Draft purchase order' })).toBeVisible();
     await expectAccessible(page);
   });
@@ -409,8 +409,8 @@ test.describe('accounts, billing', () => {
     await expect(dialog(page)).toContainText('It’s past the tolerance, so it waits');
     await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     await expect(dialog(page)).toHaveCount(0);
-    await expect(status(page, 'Past the tolerance, so it’s waiting for someone else’s approval').first()).toBeAttached();
-    await expect(page.getByText('This bill is waiting for someone else’s approval')).toBeVisible();
+    await expect(status(page, 'Past the tolerance, so it’s waiting for approval').first()).toBeAttached();
+    await expect(page.getByText('This bill is waiting for a second person’s approval')).toBeVisible();
     await expect(btn(page, 'Confirm')).toHaveCount(0);
     await expectAccessible(page);
   });

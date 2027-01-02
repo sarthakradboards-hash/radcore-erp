@@ -17,7 +17,7 @@ import { ApiError } from '../../../../lib/api-client.ts';
 import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { BucketRefused, postToBucket } from '../../../../lib/files/post-to-bucket.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asPrice, asWritten } from '../../admin/decimal.ts';
+import { asPrice, asQuantity, asWritten } from '../../admin/decimal.ts';
 import { supplierMasters } from '../../masters-create.tsx';
 import { DocPicker, PickedField } from '../../sales/picked-field.tsx';
 import { focusSoon, rowIssues, rowsAmong, TextRowFieldset } from '../../sales/text-rows.tsx';
@@ -196,7 +196,7 @@ function ReceiptPick({ index }: { index: number }) {
         : receiptLineId !== '' ? <p className="kit-hint">{t('purchases.bill.receipt.saved')}</p> : null}
       {receipt !== undefined && found === undefined ? <p role="alert" className="kit-form-alert">{t('purchases.bill.receipt.noLine')}</p> : null}
       {found === undefined || found.accepted === null ? null
-        : <p className="kit-hint">{t('purchases.bill.receipt.accepted', { qty: asWritten(found.accepted), rate: priceText(found.rate) })}</p>}
+        : <p className="kit-hint">{t('purchases.bill.receipt.accepted', { qty: asQuantity(found.accepted), rate: priceText(found.rate) })}</p>}
     </>
   );
 }

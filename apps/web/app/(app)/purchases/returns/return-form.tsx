@@ -13,7 +13,7 @@ import { Form, SubmitButton, useBoxError } from '../../../../components/ui/form/
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asWritten } from '../../admin/decimal.ts';
+import { asQuantity } from '../../admin/decimal.ts';
 import { DocPicker, PickedField } from '../../sales/picked-field.tsx';
 import { ReadFailed, RETURN_MESSAGES } from '../shared.tsx';
 import { returnable } from './returnable.ts';
@@ -74,7 +74,7 @@ function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
         <ul>
           {offered.map(({ l, qty, held, batches, serials }) => (
             <li key={l.id}>
-              {t(held ? 'purchases.return.heldOn' : 'purchases.return.rejectedOn', { name: `${l.name} (${l.sku})`, qty: asWritten(qty) })}{' '}
+              {t(held ? 'purchases.return.heldOn' : 'purchases.return.rejectedOn', { name: `${l.name} (${l.sku})`, qty: asQuantity(qty) })}{' '}
               <button type="button" className="kit-button" onClick={() => onAdd({ receiptLineId: l.id,
                 label: `${l.name} (${l.sku}), ${receipt.number ?? ''}`, batchOptions: batches, serialOptions: serials,
                 batches: Object.fromEntries(batches.map((b) => [b.batchId, b.qty])), serials })}>{t('purchases.return.addLine')}</button>
@@ -129,7 +129,7 @@ function Lines() {
           <legend>{t('purchases.return.line', { n: String(i + 1), label: f.label })}</legend>
           {f.batchOptions.map((b) => (
             <TextField key={b.batchId} name={`lines.${i}.batches.${b.batchId}`} inputMode="decimal" autoComplete="off"
-              label={b.qty === '' ? t('purchases.return.batch.saved', { batch: b.batchNo }) : t('purchases.return.batch', { batch: b.batchNo, qty: asWritten(b.qty) })} />
+              label={b.qty === '' ? t('purchases.return.batch.saved', { batch: b.batchNo }) : t('purchases.return.batch', { batch: b.batchNo, qty: asQuantity(b.qty) })} />
           ))}
           {f.serialOptions.length === 0 ? null : <Units index={i} options={f.serialOptions} />}
           <button type="button" className="kit-button" onClick={() => remove(i)}>{t('purchases.return.removeLine', { n: String(i + 1) })}</button>

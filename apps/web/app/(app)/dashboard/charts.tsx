@@ -1,7 +1,7 @@
 // The dashboard's charts (RAD-176), drawn as plain SVG: no chart library (ADR-003). Every figure is the server's, as
 // a decimal string; the drawing only turns them into lengths. The picture is hidden from screen readers, and each chart
 // has a table of the same figures for them instead (visually hidden), so nothing is told by the picture alone.
-import { dec, formatMoney, type Decimal } from '@radcore/lib-common';
+import { dec, formatDate, formatMoney, type Decimal } from '@radcore/lib-common';
 import type { ReactNode } from 'react';
 
 /** 1 to 4: the --chart-n colour a series or slice takes. */
@@ -16,12 +16,21 @@ const LEFT = 8;
 const RIGHT = W - 8;
 
 /** Which names a phone leaves out. It draws the picture small, so its names are drawn bigger (28 of the 600 across, about
- * 12px), and where `slot` can't hold one, only every second (or third, ...) is shown, never a smaller one (RAD-278). */
-function crowded(names: readonly string[], slot: number): (i: number) => true | undefined {
-  const every = Math.max(1, Math.ceil((Math.max(0, ...names.map((n) => n.length)) * 15 + 6) / slot));
-  const from = Math.floor(((names.length - 1) % every) / 2); // as far in from one end as from the other
-  return (i) => (i % every === from ? undefined : true);
+ * 12px), and where `slot` can't hold one, only every second (or third, ...) is shown, never a smaller one. One that would
+ * stand past an end of the drawing is left out too; `first` is where the first name is centred (RAD-278). */
+function crowded(names: readonly string[], slot: number, first: number): (i: number) => true | undefined {
+  const wide = Math.max(0, ...names.map((n) => n.length)) * 15;
+  const every = Math.max(1, Math.ceil((wide + 6) / slot));
+  const lo = Math.max(0, Math.ceil((wide / 2 - first) / slot));
+  const hi = names.length - 1 - lo; // the two ends have the same room
+  const from = lo + Math.floor((Math.max(0, hi - lo) % every) / 2); // as far in from one end as from the other
+  return (i) => (i >= lo && i <= hi && (i - from) % every === 0 ? undefined : true);
 }
+
+const MONTH = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
+/** Dates as an axis writes them, "9 Nov", with the year on those outside the first one's year (RAD-278). */
+const shortDates = (dates: readonly string[]) => dates.map((d) => `${Number(d.slice(8))} ${MONTH.format(new Date(`${d}T00:00:00Z`))}${
+  d.slice(0, 4) === dates[0]!.slice(0, 4) ? '' : ` ${d.slice(2, 4)}`}`);
 
 /** The value scale over [low, high], always taking in 0, so a bar starts at the axis. */
 function scale(values: readonly string[]) {
@@ -72,17 +81,20 @@ export function ChartCard({ title, children, wide = false }: { title: string; ch
 }
 
 /** Grouped bars: one group per category, one bar per series. */
-export function Bars({ caption, categoryHead, categories, series, narrow = false, format = formatMoney }: {
+export function Bars({ caption, categoryHead, categories, series, narrow = false, dates = false, format = formatMoney }: {
   caption: string; categoryHead: string; categories: readonly string[]; series: readonly Series[];
   /** How a figure is written in the table: money by default, or a count's own. */ format?: (value: string) => string;
   /** Drawn half as wide, so its labels stay readable in a one-column card. */ narrow?: boolean;
+  /** The categories are YYYY-MM-DD: short on the axis, in full in the tooltip and the table. */ dates?: boolean;
 }) {
   const { y, zero } = scale(series.flatMap((s) => s.values));
   const right = narrow ? W / 2 - LEFT : RIGHT;
   const slot = (right - LEFT) / categories.length;
   const bar = Math.min(28, (slot * 0.7) / series.length);
+  const full = dates ? categories.map(formatDate) : categories;
+  const names = dates ? shortDates(categories) : categories;
   // A narrow chart is already drawn near its own size on a phone, with names that fit.
-  const out = narrow ? () => undefined : crowded(categories, slot);
+  const out = narrow ? () => undefined : crowded(names, slot, LEFT + slot / 2);
   return (
     <>
       <Legend items={series} />
@@ -92,18 +104,19 @@ export function Bars({ caption, categoryHead, categories, series, narrow = false
           const x0 = LEFT + slot * i + (slot - bar * series.length) / 2;
           return (
             <g key={c}>
+              {dates ? <title>{full[i]}</title> : null}
               {series.map((s, j) => {
                 const v = y(s.values[i] ?? '0');
                 return <rect key={s.name} className={`dash-tone-${s.tone}`} x={x0 + j * bar} width={bar - 3}
                   y={Math.min(v, zero)} height={Math.abs(zero - v)} rx="4" />;
               })}
-              <text className="dash-tick" x={LEFT + slot * i + slot / 2} y={H - 6} textAnchor="middle" data-crowded={out(i)}>{c}</text>
+              <text className="dash-tick" x={LEFT + slot * i + slot / 2} y={H - 6} textAnchor="middle" data-crowded={out(i)}>{names[i]}</text>
             </g>
           );
         })}
       </svg>
       <DataTable caption={caption} head={[categoryHead, ...series.map((s) => s.name)]}
-        rows={categories.map((c, i) => [c, ...series.map((s) => format(s.values[i] ?? '0'))])} />
+        rows={full.map((c, i) => [c, ...series.map((s) => format(s.values[i] ?? '0'))])} />
     </>
   );
 }
@@ -113,15 +126,15 @@ export function Area({ caption, categoryHead, categories, series }: {
   caption: string; categoryHead: string; categories: readonly string[]; series: Series;
 }) {
   const { y, zero } = scale(series.values);
-  const step = categories.length > 1 ? (RIGHT - LEFT - 40) / (categories.length - 1) : 0;
-  const pts = categories.map((_, i) => [LEFT + 20 + step * i, y(series.values[i] ?? '0')] as const);
+  const step = categories.length > 1 ? (RIGHT - LEFT - 80) / (categories.length - 1) : 0;
+  const pts = categories.map((_, i) => [LEFT + 40 + step * i, y(series.values[i] ?? '0')] as const);
   const line = pts.map(([x, py], i) => {
     if (i === 0) return `M${x},${py}`;
     const [px, ppy] = pts[i - 1]!;
     const mid = (px + x) / 2;
     return `C${mid},${ppy} ${mid},${py} ${x},${py}`;
   }).join(' ');
-  const out = crowded(categories, step || RIGHT - LEFT);
+  const out = crowded(categories, step || RIGHT - LEFT, LEFT + 40); // 40 in: a month's name fits
   const first = pts[0];
   const last = pts.at(-1);
   return (

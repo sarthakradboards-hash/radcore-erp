@@ -2,7 +2,7 @@
 // the lowest running quantity a back-dated issue may take, an issue's value at the average or, beyond what's on hand in
 // negative-stock mode, at the estimate, and the revaluation a receipt into negative stock makes. No database, so its
 // unit tests reach every branch and Stryker can judge them in CI; stock.ts reads the rows and the estimate.
-import { dec, formatDate, roundMoney, roundRate, type Money, type Quantity, type Rate } from '@radcore/lib-common';
+import { asQuantity, dec, formatDate, roundMoney, roundRate, type Money, type Quantity, type Rate } from '@radcore/lib-common';
 import { AppError } from '@radcore/lib-platform';
 
 /** An item's movements at a location, summed by business date and direction (stock.ts's byDate). */
@@ -43,7 +43,7 @@ export function estimatedIssue(on: Position, qty: Quantity, rate: string | undef
   const q = dec(qty);
   if (rate === undefined) {
     throw new AppError('no_estimate', 'There’s no rate to estimate the stock not yet received: set the item’s purchase price, or receive it first',
-      [{ path: ['qty'], code: 'no_estimate', message: `Only ${on.qty.toFixed()} on hand, no earlier receipt here and no purchase price` }]);
+      [{ path: ['qty'], code: 'no_estimate', message: `Only ${asQuantity(on.qty)} on hand, no earlier receipt here and no purchase price` }]);
   }
   const held = on.qty.gt(0) ? on.qty : dec('0');
   return roundMoney((on.qty.gt(0) ? on.value : dec('0')).plus(q.minus(held).times(dec(rate))));
@@ -55,7 +55,7 @@ export function averageIssue(on: Position, qty: Quantity, low: ReturnType<typeof
   const q = dec(qty);
   if (q.gt(low)) {
     throw new AppError('not_enough_stock', 'There isn’t that much of this item here',
-      [{ path: ['qty'], code: 'short', message: `Only ${low.toFixed()} on hand from ${formatDate(date)} on` }]);
+      [{ path: ['qty'], code: 'short', message: `Only ${asQuantity(low)} on hand from ${formatDate(date)} on` }]);
   }
   return q.eq(on.qty) ? roundMoney(on.value) : roundMoney(on.value.times(q).div(on.qty));
 }

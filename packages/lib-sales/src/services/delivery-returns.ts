@@ -6,7 +6,7 @@
 // number (DR) last. Its share of the line's selling value leaves the party's delivered-not-invoiced with it.
 import { after, deliveries, deliveryLines, deliveryReturnLines, deliveryReturns, salesOrders, salesTx } from '@radcore/db/sales';
 import { listFilterOf, holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
-import { dec, type In, type Out, quantityString, roundMoney, roundRate } from '@radcore/lib-common';
+import { asQuantity, dec, type In, type Out, quantityString, roundMoney, roundRate } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, rowOf, today, wrongStatus,
 } from '@radcore/lib-platform';
@@ -19,7 +19,7 @@ import type {
 import { freedOn, orderDelivered, picksOf, returnedOf } from './delivered.ts';
 import { swapped } from './swapped.ts';
 import { checkDate, checkFreed, shareOf } from './document-rules.ts';
-import { atPath, checkStillOut, labelled, numberedBatches } from './document-lines.ts';
+import { atPath, checkConditions, checkStillOut, labelled, numberedBatches, unitsBack } from './document-lines.ts';
 
 type LineIn = In<typeof createDeliveryReturn>['lines'][number];
 type Status = 'draft' | 'posted' | 'cancelled';
@@ -29,7 +29,7 @@ export const DELIVERY_RETURN_SERIES = defineSeries('sales.delivery_return', 'DR'
 
 const header = { id: deliveryReturns.id, number: deliveryReturns.number, deliveryId: deliveryReturns.deliveryId,
   partyId: deliveryReturns.partyId, locationId: deliveryReturns.locationId, businessDate: deliveryReturns.businessDate,
-  status: deliveryReturns.status, notes: deliveryReturns.notes };
+  status: deliveryReturns.status, notes: deliveryReturns.notes, reason: deliveryReturns.reason };
 const q = (s: string) => quantityString().parse(s);
 const notOnSource = (path: (string | number)[], message: string) =>
   new AppError('not_on_source', 'That didn’t go on this delivery', [{ path, code: 'not_on_source', message }]);
@@ -82,10 +82,11 @@ async function checkedLines(ctx: Ctx, deliveryId: string, lines: readonly LineIn
     const out = dec(line.qty).minus(dec(was.qty));
     if (dec(l.qty).gt(out)) {
       throw new AppError('over_quantity', 'That’s more than is still out on this delivery',
-        [{ path: ['lines', n, 'qty'], code: 'over_quantity', message: `${out.toFixed()} still out` }]);
+        [{ path: ['lines', n, 'qty'], code: 'over_quantity', message: `${asQuantity(out)} still out` }]);
     }
     checkStillOut(l, picksOf(line.picks), was, n, 'is still out', notOnSource);
-    rows.push({ lineNo: n + 1, deliveryLineId: line.id, itemId: line.itemId, qty: l.qty, picks: { batches: l.batches, serials: l.serials },
+    checkConditions(l.serials, l.conditions, n);
+    rows.push({ lineNo: n + 1, deliveryLineId: line.id, itemId: line.itemId, qty: l.qty, picks: { batches: l.batches, serials: l.serials, conditions: l.conditions ?? [] },
       sent: line, was });
   }
   return rows;
@@ -115,7 +116,7 @@ export async function getDeliveryReturnById(ctx: Ctx, { id }: In<typeof getDeliv
     picks: deliveryReturnLines.picks, value: deliveryReturnLines.value, taxable: deliveryReturnLines.taxable, gst: deliveryReturnLines.gst })
     .from(deliveryReturnLines).where(eq(deliveryReturnLines.returnId, id)).orderBy(asc(deliveryReturnLines.lineNo));
   return { ...r, status: r.status as Status, partyName: await partyName(ctx, r.partyId),
-    lines: await numberedBatches(ctx, (await labelled(ctx, lines)).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks) }))) };
+    lines: await numberedBatches(ctx, (await labelled(ctx, lines)).map(({ picks, ...l }) => ({ ...l, ...picksOf(picks), conditions: picksOf(picks).conditions ?? [] }))) };
 }
 
 
@@ -129,7 +130,7 @@ async function drafted(ctx: Ctx, id: string | null, input: In<typeof createDeliv
   await checkPlace(ctx, input.locationId, { rejects: lines.some((l) => l.picks.serials.length > 0) });
   await refuseUnstocked(ctx, lines); // a service line moves no stock, so it can't come back
   const tx = salesTx(ctx);
-  const head = { deliveryId: d.id, partyId: d.partyId, owner: d.owner, locationId: input.locationId, businessDate: input.businessDate, notes: input.notes };
+  const head = { deliveryId: d.id, partyId: d.partyId, owner: d.owner, locationId: input.locationId, businessDate: input.businessDate, reason: input.reason, notes: input.notes };
   if (id !== null) {
     await tx.update(deliveryReturns).set(head).where(eq(deliveryReturns.id, id));
     await tx.delete(deliveryReturnLines).where(eq(deliveryReturnLines.returnId, id));
@@ -173,6 +174,8 @@ export async function postDeliveryReturnNow(ctx: Ctx, { id }: In<typeof postDeli
   const r = await returnOf(ctx, id, 'deliveries:write', true);
   if (r.status !== 'draft') throw wrongStatus('return', r.status, 'posted');
   if (r.businessDate !== held) throw new AppError('version_changed', 'This return changed while it was being posted: post it again');
+  // A draft from before a reason was asked for (D-059).
+  if (r.reason === null) throw new AppError('reason_required', 'Edit this return and say why the goods came back');
   const d = await deliveryFor(ctx, r.deliveryId, true);
   // Its order, locked after the delivery as a delivery's posting locks them, for reopening below.
   const [order] = await tx.select({ status: salesOrders.status, closeReason: salesOrders.closeReason, owner: salesOrders.createdBy })
@@ -194,7 +197,7 @@ export async function postDeliveryReturnNow(ctx: Ctx, { id }: In<typeof postDeli
       const value = shares[i]?.value ?? roundMoney('0');
       return { itemId: l.itemId, locationId: r.locationId, sourceLineId: drafted[i]?.id ?? null, qty: q(l.qty), value,
         rate: roundRate(dec(value).div(dec(l.qty))), batches: l.picks.batches,
-        units: l.picks.serials.map((serialNo) => ({ serialNo })), unitEvent: 'delivery_returned' as const };
+        units: unitsBack(l.picks.serials, l.picks.conditions), unitEvent: 'delivery_returned' as const };
     }) });
   // The lines' figures first: once the return is posted, its lines are fixed (guard_document_line).
   for (const [i, l] of drafted.entries()) {

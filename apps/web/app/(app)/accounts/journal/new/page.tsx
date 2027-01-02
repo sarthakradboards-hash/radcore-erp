@@ -15,6 +15,8 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { JOURNAL_MESSAGES, type Account } from '../../shared.tsx';
+import { accountName } from '../../reports/report-frame.tsx';
+import '../../../../../components/ui/record/record.css';
 import { MaySave } from '../../../may-save.tsx';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 
@@ -52,21 +54,24 @@ function Totals() {
 function Lines({ accounts }: { accounts: Account[] }) {
   const { control } = useFormContext<Values>();
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
-  const options = accounts.filter((a) => !a.control).map((a) => ({ value: a.id, label: a.name }));
+  const options = accounts.filter((a) => !a.control).map((a) => ({ value: a.id, label: accountName(a) }));
   return (
     <>
-      {fields.map((f, i) => (
-        <fieldset key={f.id}>
-          <legend>{t('books.new.line', { n: String(i + 1) })}</legend>
-          <SelectField name={`lines.${i}.accountId`} label={t('books.entry.account')} placeholder={t('books.new.pick')} options={options} />
-          <TextField name={`lines.${i}.debit`} label={t('books.entry.debit')} inputMode="decimal" autoComplete="off" />
-          <TextField name={`lines.${i}.credit`} label={t('books.entry.credit')} inputMode="decimal" autoComplete="off" />
-          {fields.length > 2 ? (
-            <button type="button" className="kit-button" onClick={() => remove(i)}>{t('books.new.remove', { n: String(i + 1) })}</button>
-          ) : null}
-        </fieldset>
-      ))}
-      <button type="button" className="kit-button" onClick={() => append(blank)}>{t('books.new.add')}</button>
+      {/* A line is one row on a wide screen (account, debit, credit) and a card on a narrow one. */}
+      <div className="record-lines">
+        {fields.map((f, i) => (
+          <fieldset key={f.id}>
+            <legend>{t('books.new.line', { n: String(i + 1) })}</legend>
+            <SelectField name={`lines.${i}.accountId`} label={t('books.entry.account')} placeholder={t('books.new.pick')} options={options} />
+            <TextField name={`lines.${i}.debit`} label={t('books.entry.debit')} inputMode="decimal" autoComplete="off" />
+            <TextField name={`lines.${i}.credit`} label={t('books.entry.credit')} inputMode="decimal" autoComplete="off" />
+            {fields.length > 2 ? (
+              <button type="button" className="kit-button" onClick={() => remove(i)}>{t('books.new.remove', { n: String(i + 1) })}</button>
+            ) : null}
+          </fieldset>
+        ))}
+        <button type="button" className="kit-button" onClick={() => append(blank)}>{t('books.new.add')}</button>
+      </div>
       <Totals />
     </>
   );
@@ -96,7 +101,7 @@ function NewJournal() {
         <TextField name="businessDate" label={t('books.journal.date')} type="date" />
         <TextAreaField name="reason" label={t('books.reason')} hint={t('books.new.reason.hint')} />
         <Lines accounts={accounts} />
-        <SubmitButton>{t('books.new.post')}</SubmitButton>
+        <SubmitButton>{t(owner ? 'books.new.post' : 'books.new.send')}</SubmitButton>
       </Form>
       {/* Below the form: the list of names is long, and on a phone it pushed the form off the screen. */}
       {control.length === 0 ? null : (

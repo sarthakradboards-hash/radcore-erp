@@ -191,7 +191,7 @@ test.describe('sales, then stores, then sales again', () => {
     // A first sale to a new customer has no credit and no price list to check against, so the order stops for an override.
     await btn(page, 'Confirm').click();
     await dialog(page).getByRole('button', { name: 'Confirm' }).click();
-    await expect(dialog(page).getByRole('alert').first()).toContainText('needs someone else to approve an override');
+    await expect(dialog(page).getByRole('alert').first()).toContainText('needs an approved override');
     await dialog(page).getByRole('button', { name: 'Ask for an override' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(page).toHaveURL(/\/sales\/orders\/[0-9a-f-]{36}$/);
@@ -360,6 +360,24 @@ test.describe('accounts', () => {
     await expect(pay).toHaveCount(0);
     await expect(fact(page, 'Amount due')).toHaveText('₹0.00');
     await expect(btn(page, 'Register payment')).toHaveCount(0);
+    // The unit billed is named under its item, as the print names it (D-015), on a phone too.
+    const units = page.locator('.record-note', { hasText: /^Serial \S+, chassis \S+/ });
+    await expect(units).toBeVisible();
+    await fitsPhone(page);
+    // With the order, delivery and receipt links there, the tiles stay on the header's first row (B9).
+    const top = async (css: string) => (await page.locator(css).boundingBox())!.y;
+    for (const width of [600, 768, 1024, 1100, 1280, 1366]) {
+      await page.setViewportSize({ width, height: 720 });
+      expect(await top('.record-counts') - await top('.record-linked')).toBeLessThan(30);
+    }
+    // On a phone card the units sit under the item's name, not beside it.
+    await page.setViewportSize({ width: 320, height: 640 });
+    expect(await units.evaluate((el) => {
+      const name = document.createRange();
+      name.selectNodeContents(el.parentElement!.firstChild!);
+      return el.getBoundingClientRect().top >= name.getBoundingClientRect().bottom - 1;
+    })).toBe(true);
+    await page.setViewportSize({ width: 1280, height: 720 });
     await expectAccessible(page);
   });
 });

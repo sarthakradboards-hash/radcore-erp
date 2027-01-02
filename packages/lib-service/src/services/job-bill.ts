@@ -28,16 +28,36 @@ function takeFrom(pool: Pool, count: number): Pool {
 
 type Payments = In<typeof handBackRepaired>['payments'];
 
+const approvedLines = async (ctx: Ctx, jobId: string) => {
+  const tx = serviceTx(ctx);
+  const [approved] = await tx.select().from(estimates).where(and(eq(estimates.jobId, jobId), eq(estimates.status, 'approved'))).orderBy(desc(estimates.version)).limit(1);
+  return approved === undefined ? [] : tx.select().from(estimateLines).where(eq(estimateLines.estimateId, approved.id)).orderBy(asc(estimateLines.lineNo));
+};
+const fittedOf = (ctx: Ctx, jobId: string) => serviceTx(ctx).select({ itemId: jobParts.itemId, transferId: jobParts.transferId, quantity: jobParts.quantity }).from(jobParts)
+  .where(and(eq(jobParts.jobId, jobId), isNotNull(jobParts.transferId)));
+
+/** The estimate's count wins: an item fitted in less than its lines add up to is neither called repaired nor billed short. */
+async function refuseShort(ctx: Ctx, lines: Awaited<ReturnType<typeof approvedLines>>, kept: Awaited<ReturnType<typeof fittedOf>>): Promise<void> {
+  const fittedCount = new Map(kept.map((p) => [p.itemId, p.quantity]));
+  const missing = [...new Set(lines.filter((l) => l.kind === 'part'
+    && lines.filter((m) => m.itemId === l.itemId).reduce((n, m) => n.plus(String(m.quantity)), dec('0')).gt(String(fittedCount.get(l.itemId) ?? 0))).map((l) => l.itemId))];
+  if (missing.length === 0) return;
+  const names = [...(await itemLabels(ctx, missing)).values()].map((l) => l.name).join(', ');
+  throw new AppError('parts_not_fitted', `Fit these parts first: ${names}`);
+}
+
+/** Repair done waits for every part of the approved estimate: at ready there is no fitting them. */
+export async function refuseUnfitted(ctx: Ctx, jobId: string): Promise<void> {
+  await refuseShort(ctx, await approvedLines(ctx, jobId), await fittedOf(ctx, jobId));
+}
+
 /**
  * Makes the quick bill's input for the job's approved estimate through the quick bill, from the bay, and records the bill on the job. With `partsOnly` (a job handed
  * back unrepaired) only the fitted parts are billed, and none fitted means no bill (null). The caller holds the job's lock.
  */
 async function billOf(ctx: Ctx, job: typeof jobs.$inferSelect, input: { businessDate: string; payments: Payments }, partsOnly: boolean) {
-  const tx = serviceTx(ctx);
-  const [approved] = await tx.select().from(estimates).where(and(eq(estimates.jobId, job.id), eq(estimates.status, 'approved'))).orderBy(desc(estimates.version)).limit(1);
-  const all = approved === undefined ? [] : await tx.select().from(estimateLines).where(eq(estimateLines.estimateId, approved.id)).orderBy(asc(estimateLines.lineNo));
-  const kept = await tx.select({ itemId: jobParts.itemId, transferId: jobParts.transferId, quantity: jobParts.quantity }).from(jobParts)
-    .where(and(eq(jobParts.jobId, job.id), isNotNull(jobParts.transferId)));
+  const all = await approvedLines(ctx, job.id);
+  const kept = await fittedOf(ctx, job.id);
   const fitted = new Map(kept.map((p) => [p.itemId, p.transferId ?? '']));
   // Unrepaired: only what was fitted, at the estimate's rate.
   const lines = partsOnly ? all.filter((l) => l.kind === 'part' && fitted.has(l.itemId)) : all;
@@ -45,14 +65,7 @@ async function billOf(ctx: Ctx, job: typeof jobs.$inferSelect, input: { business
   if (lines.length === 0) throw new AppError('not_approved', 'This job has no approved estimate to bill');
   const bay = ctx.settings.get(BAY);
   if (bay === '' || job.partyId === null) throw new AppError('places_not_set', 'Set the service bay in settings before billing a job');
-  // The estimate's count wins: an item fitted in less than its lines add up to isn't billed short.
-  const fittedCount = new Map(kept.map((p) => [p.itemId, p.quantity]));
-  const missing = [...new Set(lines.filter((l) => l.kind === 'part'
-    && lines.filter((m) => m.itemId === l.itemId).reduce((n, m) => n.plus(String(m.quantity)), dec('0')).gt(String(fittedCount.get(l.itemId) ?? 0))).map((l) => l.itemId))];
-  if (missing.length > 0) {
-    const names = [...(await itemLabels(ctx, missing)).values()].map((l) => l.name).join(', ');
-    throw new AppError('parts_not_fitted', `Fit these parts first: ${names}`);
-  }
+  await refuseShort(ctx, lines, kept);
   const pools = new Map<string, Pool>();
   for (const [itemId, transferId] of fitted) pools.set(itemId, await fittedPicks(ctx, transferId, itemId));
   return { bill: { partyId: job.partyId, businessDate: input.businessDate, locationId: bay, notes: `Job ${job.number ?? ''}`.trim(),

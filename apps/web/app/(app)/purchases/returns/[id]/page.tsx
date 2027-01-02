@@ -21,10 +21,11 @@ import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { documentHref } from '../../../accounts/collect/document-href.ts';
-import { asPrice, asWritten } from '../../../admin/decimal.ts';
+import { asPrice, asQuantity } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { costWords, RETURN_MESSAGES, showCost } from '../../shared.tsx';
+import { dated } from '../../../../../components/ui/dated.tsx';
 
 type Dialogs = 'post' | 'delete' | 'cancel' | null;
 type Status = 'draft' | 'posted' | 'cancelled';
@@ -78,16 +79,16 @@ export default function SupplierReturnPage() {
       <Table caption={t('purchases.return.lines')} rows={r.lines} rowKey={(l) => l.id} stack columns={[
         { header: t('purchases.bill.col.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('purchases.return.receipt'), cell: (l) => l.receiptId === null ? '' : <Link href={`/purchases/receipts/${l.receiptId}`}>{l.receiptNumber}</Link> },
-        { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
-        { header: t('purchases.return.batchesAndUnits'), cell: (l) => [...l.batches.map((b) => `${b.batchNo} (${asWritten(b.qty)})`), ...l.serials].join(', ') },
-        { header: t('purchases.return.unbilled'), cell: (l) => t('purchases.return.unbilledPart', { qty: asWritten(l.unbilledQty), rate: costWords(l.rate, asPrice), value: costWords(l.unbilledValue) }) },
+        { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asQuantity(l.qty)} {l.unit}</> },
+        { header: t('purchases.return.batchesAndUnits'), cell: (l) => [...l.batches.map((b) => `${b.batchNo} (${asQuantity(b.qty)})`), ...l.serials].join(', ') },
+        { header: t('purchases.return.unbilled'), cell: (l) => t('purchases.return.unbilledPart', { qty: asQuantity(l.unbilledQty), rate: costWords(l.rate, asPrice), value: costWords(l.unbilledValue) }) },
         { header: t('purchases.return.billed'), cell: (l) => (
           l.billed.length === 0 ? t('purchases.none') : (
             <ul>
               {l.billed.map((b) => (
                 <li key={b.billLineId}>
                   <Link href={`/purchases/bills/${b.billId}`}>{b.billNumber}</Link>: {t('purchases.return.billedPart',
-                    { qty: asWritten(b.qty), rate: costWords(b.rate, asPrice), taxable: costWords(b.taxable), gst: typeof b.taxable === 'string' ? gst(b) : t('kit.masked') })}
+                    { qty: asQuantity(b.qty), rate: costWords(b.rate, asPrice), taxable: costWords(b.taxable), gst: typeof b.taxable === 'string' ? gst(b) : t('kit.masked') })}
                 </li>
               ))}
             </ul>
@@ -113,7 +114,7 @@ export default function SupplierReturnPage() {
           <ul>
             {r.applications.map((a) => (
               <li key={a.id}>
-                {named(a.documentTable, a.documentId, a.documentNumber)}: {t('purchases.return.appliedTo', { amount: costWords(a.amount), date: formatDate(a.businessDate) })}
+                {named(a.documentTable, a.documentId, a.documentNumber)}: {dated(t('purchases.return.appliedTo', { amount: costWords(a.amount), date: formatDate(a.businessDate) }))}
                 {a.reversed ? `, ${t('purchases.return.reversed')}` : ''}
               </li>
             ))}

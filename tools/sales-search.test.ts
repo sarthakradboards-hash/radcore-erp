@@ -102,7 +102,7 @@ describe.skipIf(!url || !superUrl)('searching the sales lists', { timeout: 120_0
     const returned = async (at: typeof target) => {
       const d = await run((ctx) => getDeliveryById(ctx, { id: at.deliveryId }));
       const batches = d.lines[0]?.batches.map((b) => ({ batchId: b.batchId, qty: quantityString().parse(b.qty) })) ?? [];
-      return (await run((ctx) => addDeliveryReturn(ctx, { deliveryId: at.deliveryId, locationId: d.locationId, businessDate: DATE, notes: null,
+      return (await run((ctx) => addDeliveryReturn(ctx, { deliveryId: at.deliveryId, locationId: d.locationId, businessDate: DATE, reason: 'Came back', notes: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: quantityString().parse('1'), batches, serials: [] }] }))).id;
     };
     const first = await returned(target);
