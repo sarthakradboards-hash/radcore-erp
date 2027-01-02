@@ -7,7 +7,7 @@ import {
   jobWorkChallanLines, jobWorkChallans, jobWorkChallanStates, jobWorkReceiptLines, jobWorkReceipts, stockTx,
 } from '@radcore/db/stock';
 import { holdPeriod, JOURNAL_SERIES, partyNames, postEntry, type JournalLine } from '@radcore/lib-accounts';
-import { dec, type In, type Money, type Out, type Quantity, formatDate, quantityString, roundMoney, roundQty, roundRate } from '@radcore/lib-common';
+import { asQuantity, dec, type In, type Money, type Out, type Quantity, formatDate, quantityString, roundMoney, roundQty, roundRate } from '@radcore/lib-common';
 import { AppError, type Ctx, defineSeries, holdSeries, insertOne, listScope, nextNumber, rowOf, wrongStatus } from '@radcore/lib-platform';
 import { and, asc, eq } from 'drizzle-orm';
 import type { cancelJobWorkReceipt, createJobWorkReceipt, getJobWorkReceipt, listJobWorkReceipts } from '../contract.ts';
@@ -72,8 +72,8 @@ async function checkReceipt(ctx: Ctx, input: In<typeof createJobWorkReceipt>,
     const d = done.get(l.challanLineId) ?? { used: ZERO, back: ZERO, lost: ZERO };
     const left = dec(challanLines.get(l.challanLineId)?.qty ?? '0').minus(d.used).minus(d.back).minus(d.lost);
     if (dec(asked.get(l.challanLineId) ?? ZERO).gt(left)) {
-      throw new AppError('over_challan', `That’s more than the challan line has left to account for: ${roundQty(left, 3)}`,
-        [{ path: at(n, 'challanLineId'), code: 'over_challan', message: `At most ${roundQty(left, 3)}` }]);
+      throw new AppError('over_challan', `That’s more than the challan line has left to account for: ${asQuantity(roundQty(left, 3))}`,
+        [{ path: at(n, 'challanLineId'), code: 'over_challan', message: `At most ${asQuantity(roundQty(left, 3))}` }]);
     }
   }
   await checkLines(ctx, input.lines.flatMap((l) => (l.made === null ? [] : [{ itemId: l.made.itemId, qty: l.made.qty }])));

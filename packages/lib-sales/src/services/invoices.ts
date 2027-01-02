@@ -5,7 +5,7 @@
 import { after, creditNotes, deliveries, deliveryLines, invoiceAmendments, invoiceEmails, invoiceLines, invoices, invoiceTexts, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { vDocumentPaid } from '@radcore/db/views';
 import { companyForInvoice, listFilterOf, paymentStatusOf, paymentStatusWhere, receiptsApplied } from '@radcore/lib-accounts';
-import { dec, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
+import { asQuantity, dec, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, principalsOf, rowOf, today, wrongStatus,
   resolvedTexts,
@@ -109,7 +109,7 @@ export async function checkedLines(ctx: Ctx, partyId: string, lines: readonly Li
     const out = dec(line.qty).minus(dec(was.qty));
     if (dec(l.qty).gt(out)) {
       throw new AppError('over_quantity', 'That’s more than is still to invoice on this delivery',
-        [{ path: ['lines', n, 'qty'], code: 'over_quantity', message: `${out.toFixed()} still to invoice` }]);
+        [{ path: ['lines', n, 'qty'], code: 'over_quantity', message: `${asQuantity(out)} still to invoice` }]);
     }
     const rate = l.rate ?? line.rate;
     const discountPercent = l.discountPercent ?? line.discountPercent;
@@ -236,6 +236,7 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
   // A draft's units' condition is read as it stands; a posted line's is the one it carries (the architect on RAD-112).
   const live = frozen ? new Map<string, string | null>() : await soldCondition(ctx, lines.map((l) => l.deliveryLineId));
   const goods = await goodsOf(ctx, lines.map((l) => l.deliveryLineId));
+  const units = await billedUnits(ctx, id, r.cancelledAt);
   const [settled] = await salesTx(ctx).select({ is: paymentStatusWhere(invoices.total) }).from(invoices)
     .leftJoin(vDocumentPaid, and(eq(vDocumentPaid.documentTable, 'invoices'), eq(vDocumentPaid.documentId, invoices.id)))
     .where(and(eq(invoices.id, id), listScope(ctx, 'sales:read', invoices.owner)));
@@ -243,7 +244,7 @@ export async function getInvoiceById(ctx: Ctx, { id }: In<typeof getInvoice>): P
   // A draft's line carries no HSN yet, so it's the item's, which posting will store (RAD-277).
   const shown = lines.map(({ itemName, ...l }) => ({ ...l, sku: labels.get(l.itemId)?.sku ?? '', name: itemName ?? labels.get(l.itemId)?.name ?? '', hsn: l.hsn ?? labels.get(l.itemId)?.hsn ?? null,
     unitCondition: (frozen ? l.unitCondition : live.get(l.deliveryLineId) ?? null) as 'demo' | 'used' | 'damaged' | null,
-    goods: goods.get(l.deliveryLineId) ?? { batches: [], units: [] } }));
+    serialText: units.get(l.lineNo) ?? null, goods: goods.get(l.deliveryLineId) ?? { batches: [], units: [] } }));
   const [mail] = await salesTx(ctx).select({ at: invoiceEmails.emailedAt, by: invoiceEmails.emailedBy }).from(invoiceEmails).where(eq(invoiceEmails.invoiceId, id));
   const who = await principalsOf(ctx, mail?.by == null ? [] : [mail.by]);
   // A draft's figures are worked out now, as posting will work them out, and nothing is stored (RAD-277).
