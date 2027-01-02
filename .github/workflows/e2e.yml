@@ -25,9 +25,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: chromium-agent, browser: chromium, sweep: "more", shard: "1/1", files: "o2704", first: "", only: "" }
-          - { name: firefox-agent, browser: firefox, sweep: "more", shard: "1/1", files: "o2704", first: "", only: "" }
-          - { name: webkit-agent, browser: webkit, sweep: "more", shard: "1/1", files: "o2704", first: "", only: "" }
+          - { name: chromium-merged, browser: chromium, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "party-history", only: "^/admin/parties/.id.$" }
+          - { name: firefox-merged, browser: firefox, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "party-history", only: "^/admin/parties/.id.$" }
+          - { name: webkit-merged, browser: webkit, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "party-history", only: "^/admin/parties/.id.$" }
     timeout-minutes: 65
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
