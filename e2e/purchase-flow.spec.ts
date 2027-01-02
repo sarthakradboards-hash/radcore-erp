@@ -205,12 +205,12 @@ test('request for quotation to a new supplier, confirmed above the limit, approv
   // Nothing a draft that has gone for approval no longer allows comes back, and the page says where it is.
   await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
   await notOffered(page, 'Delete', 'Cancel the PO');
-  await expect(page.getByText('This purchase order is at or above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
+  await expect(page.getByText('This purchase order is at or above its placer’s limit and waits for approval.')).toBeVisible();
   await expect(page.getByText(/couldn’t refresh after your last step/)).toBeVisible();
   await expect(heading1(page)).toBeFocused();
   await restore();
   await btn(page, 'Try again').click();
-  await expect(page.getByText('This purchase order is at or above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
+  await expect(page.getByText('This purchase order is at or above its placer’s limit and waits for approval.')).toBeVisible();
   await expect(btn(page, 'Confirm order')).toHaveCount(0);
   dropped(pageProblems);
   await narrow(page);
@@ -440,7 +440,7 @@ test('the second bill starts with only what is left; a quantity typed too high i
   await btn(page, 'Confirm').click();
   await dialog(page).getByRole('button', { name: 'Confirm' }).click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(page.getByText(/waiting for someone else’s approval/).first()).toBeVisible();
+  await expect(page.getByText('This bill is waiting for a second person’s approval')).toBeVisible();
   await expect(btn(page, 'Confirm')).toHaveCount(0);
   await expectAccessible(page);
 
@@ -526,7 +526,7 @@ test('an order the approver turned down says so, with the reason, until it is se
   await btn(page, 'Confirm order').click();
   await dialog(page).getByRole('button', { name: 'Confirm order' }).click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(page.getByText('This purchase order is at or above its placer’s limit and waits for someone else’s approval.')).toBeVisible();
+  await expect(page.getByText('This purchase order is at or above its placer’s limit and waits for approval.')).toBeVisible();
   await expect(page.getByText(/The approver turned this order down/)).toHaveCount(0);
 });
 

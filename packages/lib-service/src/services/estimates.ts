@@ -3,7 +3,7 @@
 // conditional update. Only here are prices: a warranty line costs 0 (§4).
 import { createHash } from 'node:crypto';
 import { estimateLines, estimates, jobEvents, jobParts, jobs, partWaits, serviceParts, serviceTx } from '@radcore/db/service';
-import { lineAmount, percentString, quantityString, roundMoney, sum, unitPriceString, type In, type Out } from '@radcore/lib-common';
+import { dec, lineAmount, percentString, quantityString, roundMoney, sum, unitPriceString, type In, type Out } from '@radcore/lib-common';
 import { AppError, type Ctx, readyFile, rekeyFiles, storeKeys, today } from '@radcore/lib-platform';
 import { jobBillTotal, salePrice } from '@radcore/lib-sales';
 import { itemLabels, serviceItems } from '@radcore/lib-stock';
@@ -32,14 +32,12 @@ async function latest(ctx: Ctx, jobId: string) {
 type Line = Out<typeof getEstimate>['lines'][number];
 const total = (lines: readonly Line[]) => roundMoney(sum(lines.map((l) => l.amount)));
 
-/**
- * What the hand-back bill will ask, GST and all: the approved lines, a warranty line at 0, as billJob bills them. Null while
- * the job is not a repaired one at ready with an approved estimate, and where an HSN has no rate today (the page must still
- * open, and the bill itself says what is missing). Shared by the tracking page and the estimate.
- */
-export async function amountDue(ctx: Ctx, job: { status: string; outcome: string | null }, estimateStatus: string | undefined,
-  lines: readonly Pick<typeof estimateLines.$inferSelect, 'itemId' | 'quantity' | 'warranty' | 'rate'>[]): Promise<string | null> {
-  if (job.status !== 'ready' || job.outcome !== 'repaired' || estimateStatus !== 'approved') return null;
+type Priced = Pick<typeof estimateLines.$inferSelect, 'itemId' | 'quantity' | 'warranty' | 'rate'>;
+
+/** The lines' GST and total as the bill would have them today, a warranty line at 0. Null with no lines, and where an HSN has
+ * no rate today (the page must still open, and the bill itself says what is missing). */
+export async function withGst(ctx: Ctx, lines: readonly Priced[]) {
+  if (lines.length === 0) return null;
   return jobBillTotal(ctx, today(), lines.map((l) => ({ itemId: l.itemId, qty: quantityString().parse(String(l.quantity)),
     rate: unitPriceString().parse(l.warranty ? '0' : l.rate), discountPercent: percentString().parse('0') }))).catch((e: unknown) => {
     if (e instanceof AppError && e.code === 'no_gst_rate') return null;
@@ -47,27 +45,41 @@ export async function amountDue(ctx: Ctx, job: { status: string; outcome: string
   });
 }
 
+/**
+ * What the hand-back bill will ask, GST and all: the approved lines, a warranty line at 0, as billJob bills them. Null while
+ * the job is not a repaired one at ready with an approved estimate. Shared by the tracking page and the estimate.
+ */
+export async function amountDue(ctx: Ctx, job: { status: string; outcome: string | null }, estimateStatus: string | undefined,
+  lines: readonly Priced[]): Promise<string | null> {
+  if (job.status !== 'ready' || job.outcome !== 'repaired' || estimateStatus !== 'approved') return null;
+  return (await withGst(ctx, lines))?.total ?? null;
+}
+
 /** GET /jobs/:id/estimate. */
-export async function jobEstimate(ctx: Ctx, { id }: In<typeof getEstimate>): Promise<Out<typeof getEstimate>> {
+export async function jobEstimate(ctx: Ctx, { id, draft }: In<typeof getEstimate>): Promise<Out<typeof getEstimate>> {
   const job = await jobFor(ctx, id);
   const { estimate, lines } = await latest(ctx, id);
   const tx = serviceTx(ctx);
   // With no estimate yet: the parts picked at diagnosis at the customer's list rate (a warranty job's at 0), to start from.
-  const picked = estimate === undefined ? await tx.select().from(jobParts).where(eq(jobParts.jobId, id)) : [];
-  const starter = await Promise.all(picked.map(async (p) => ({
-    kind: 'part' as const, itemId: p.itemId, quantity: p.quantity, warranty: job.warranty === 'warranty',
-    rate: job.warranty === 'warranty' ? '0' : (await salePrice(ctx, { itemId: p.itemId, partyId: job.partyId ?? undefined, on: today() })).rate ?? '0',
-  })));
-  const source = estimate === undefined ? starter : lines;
+  const picked = estimate === undefined && draft === undefined ? await tx.select().from(jobParts).where(eq(jobParts.jobId, id)) : [];
+  const warranty = job.warranty === 'warranty';
+  const starter = await Promise.all(picked.map(async (p) => {
+    const list = warranty ? '0' : (await salePrice(ctx, { itemId: p.itemId, partyId: job.partyId ?? undefined, on: today() })).rate;
+    return { kind: 'part' as const, itemId: p.itemId, quantity: p.quantity, warranty, rate: list ?? '0', noListRate: list === null };
+  }));
+  // The lines being typed, priced as if they were saved: nothing is stored.
+  const typed = draft?.map((l) => ({ ...l, quantity: l.count, warranty }));
+  const source = typed ?? (estimate === undefined ? starter : lines);
   const labels = await itemLabels(ctx, source.map((l) => l.itemId));
   const out: Line[] = source.map((l) => ({
     kind: l.kind as Line['kind'], itemId: l.itemId, count: l.quantity, rate: l.rate as Line['rate'], warranty: l.warranty,
-    sku: labels.get(l.itemId)?.sku ?? '', name: labels.get(l.itemId)?.name ?? '', amount: lineAmount(String(l.quantity), l.rate),
+    sku: labels.get(l.itemId)?.sku ?? '', name: labels.get(l.itemId)?.name ?? '', amount: lineAmount(String(l.quantity), warranty ? '0' : l.rate),
+    noListRate: 'noListRate' in l && l.noListRate === true,
   }));
   return {
     warranty: job.warranty === 'warranty',
     version: estimate?.version ?? null, status: estimate === undefined ? null : (estimate.status === 'superseded' ? 'sent' : estimate.status) as Out<typeof getEstimate>['status'],
-    lines: out, total: total(out), amountDue: await amountDue(ctx, job, estimate?.status, lines), charges: (await serviceItems(ctx)).map((c) => ({ itemId: c.itemId, name: c.name })),
+    lines: out, total: total(out), gst: await withGst(ctx, source), amountDue: await amountDue(ctx, job, estimate?.status, lines), charges: (await serviceItems(ctx)).map((c) => ({ itemId: c.itemId, name: c.name })),
     answer: estimate?.answeredAt == null || estimate.answeredHow === null ? null
       : { at: estimate.answeredAt.toISOString(), how: estimate.answeredHow as 'phone' | 'in_person' | 'link', reason: estimate.declineReason },
   };
@@ -126,6 +138,8 @@ export async function sendEstimateNow(ctx: Ctx, { id }: In<typeof sendEstimate>)
   if (estimate?.status !== 'draft' || lines.length === 0) throw new AppError('empty_estimate', 'Price at least one line before sending');
   await refuseFittedChange(ctx, id, lines);
   const shown = lines.map((l) => [l.kind, l.itemId, l.quantity, l.rate, l.warranty]);
+  // Nothing to pay is only right under warranty (W5).
+  if (lines.every((l) => !l.warranty && dec(l.rate).isZero())) throw new AppError('empty_estimate', 'The estimate comes to nothing: give its lines a rate');
   await serviceTx(ctx).update(estimates).set({ status: 'sent', hash: createHash('sha256').update(JSON.stringify(shown)).digest('hex'), sentAt: new Date() })
     .where(and(eq(estimates.id, estimate.id), eq(estimates.status, 'draft')));
   await moveJob(ctx, id, 'quote', { status: 'approval' }, null);

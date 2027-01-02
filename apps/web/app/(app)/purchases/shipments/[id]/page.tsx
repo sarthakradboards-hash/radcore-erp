@@ -14,7 +14,7 @@ import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { asWritten } from '../../../admin/decimal.ts';
+import { asQuantity, asWritten } from '../../../admin/decimal.ts';
 import { focusSoon } from '../../../sales/text-rows.tsx';
 import { costWords, PURCHASE_MESSAGES, showCost } from '../../shared.tsx';
 import { ShipmentForm } from '../shipment-form.tsx';
@@ -35,7 +35,8 @@ export default function ShipmentPage() {
   const [deleting, setDeleting] = useState(false);
   const back = <p><Link href="/purchases/shipments">{t('purchases.shipment.back')}</Link></p>;
   if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('purchases.shipment.missing')} error={q.error} retry={q.refetch} />;
-  if (s === undefined) return <p>{t('loading')}</p>;
+  // Only a read made since the page opened fills the boxes, not what an earlier visit left behind.
+  if (s === undefined || !q.isFetchedAfterMount) return <p>{t('loading')}</p>;
   if (version === undefined) setVersion(s.version);
   else if (s.version === version && filled !== version) setFilled(version);
   const share = (v: Parameters<typeof showCost>[0] | null) => (v === null ? '—' : showCost(v));
@@ -58,7 +59,7 @@ export default function ShipmentPage() {
       <Table caption={t('purchases.shipment.split')} rows={s.lines} rowKey={(l) => `${l.receiptNumber} ${l.sku} ${l.qty}`} stack columns={[
         { header: t('purchases.bill.col.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('purchases.return.receipt'), cell: (l) => l.receiptNumber },
-        { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
+        { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asQuantity(l.qty)} {l.unit}</> },
         { header: t('purchases.shipment.col.weight'), numeric: true, cell: (l) => (l.weight === null ? '—' : asWritten(l.weight)) },
         { header: t('purchases.shipment.col.value'), numeric: true, cell: (l) => showCost(l.value) },
         { header: t('purchases.shipment.col.freight'), numeric: true, cell: (l) => share(l.freight) },

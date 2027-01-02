@@ -2,7 +2,7 @@
 // The stores dashboard (RAD-211): stock value now and by place (cost:read, as the valuation masks it without), and the
 // first positions on hand, quantities for everyone who reads stock. No purchase amount is read here.
 import { listLocations, listStockOnHand, stockValuationContract } from '@radcore/lib-stock/contract';
-import { asWritten, dec, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
+import { asQuantity, dec, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import Link from 'next/link';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { Pii } from '../../../../components/ui/masked.tsx';
@@ -58,7 +58,7 @@ function Positions() {
         <StackBox stack><div className="kit-table-scroll" role="group" aria-labelledby="dash-pos-h" tabIndex={0}><table>
           <thead><tr><th scope="col">{t('dash.item')}</th><th scope="col">{t('dash.place')}</th><th scope="col">{t('dash.qty')}</th><th scope="col">{t('dash.value')}</th></tr></thead>
           <tbody>{q.data.items.map((r) => (
-            <tr key={`${r.sku}/${r.locationId}`}><th scope="row">{r.sku} {r.name}</th><td data-label={t('dash.place')}>{r.locationName}</td><td data-label={t('dash.qty')}>{asWritten(r.qty)} {r.unit}</td>
+            <tr key={`${r.sku}/${r.locationId}`}><th scope="row">{r.sku} {r.name}</th><td data-label={t('dash.place')}>{r.locationName}</td><td data-label={t('dash.qty')}>{asQuantity(r.qty)} {r.unit}</td>
               <td data-label={t('dash.value')}><Pii value={typeof r.value === 'string' ? formatMoney(r.value) : r.value} /></td></tr>
           ))}</tbody>
         </table></div></StackBox>

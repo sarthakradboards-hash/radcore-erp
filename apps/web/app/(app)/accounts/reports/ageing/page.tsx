@@ -16,6 +16,7 @@ import { chooseInUrl, useShowFromUrl } from '../../../show-from-url.ts';
 import { ExportButton } from '../export-button.tsx';
 import { DatesForm, ReportPage, useAskedDates } from '../report-frame.tsx';
 import { askedOn, BUCKETS } from './ageing-values.ts';
+import { dated } from '../../../../../components/ui/dated.tsx';
 
 type Ageing = z.output<typeof ageingContract.output>;
 type Row = Ageing['items'][number];
@@ -54,7 +55,7 @@ function AgeingReport() {
           {whole === undefined ? null : (
             <section aria-labelledby={totalsId}>
               {/* The day is here, not in the table's caption, which a narrow screen cuts off. */}
-              <h2 id={totalsId}>{t(`reports.ageing.totals.${side}`, { date: formatDate(whole.on) })}</h2>
+              <h2 id={totalsId}>{dated(t(`reports.ageing.totals.${side}`, { date: formatDate(whole.on) }))}</h2>
               <dl className="admin-facts">
                 {BUCKETS.map((b) => (
                   // The list is a two-column grid, so each term and figure sit in it directly.

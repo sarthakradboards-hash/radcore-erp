@@ -5,7 +5,7 @@ import { CREDIT_MESSAGES, OPENING_CREDIT_MESSAGES } from './shared.tsx';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const base = { invoiceId: id(1), kind: 'value', businessDate: '2026-11-20', reason: 'Returned unused', locationId: '', refund: { amount: '', accountId: '' } };
-const line = (over: object) => ({ invoiceLineId: id(2), itemId: id(3), label: 'Fan (FAN-1200)', invoiced: '1850.50', taxable: '100.00', qty: '', pick: {}, serials: [] as string[], ...over });
+const line = (over: object) => ({ invoiceLineId: id(2), itemId: id(3), label: 'Fan (FAN-1200)', invoiced: '1850.50', taxable: '100.00', qty: '', pick: {}, serials: [] as string[], conditions: [] as { serialNo: string; condition: string }[], ...over });
 
 it('credits the lines that have a taxable value, leaves the empty ones out, and writes a value credit with no place or refund', () => {
   const out = creditSchema.parse({ ...base, lines: [line({}), line({ invoiceLineId: id(4), taxable: '' })] });
@@ -60,14 +60,16 @@ const goods = { ...base, kind: 'goods', locationId: id(8) };
 it('writes goods back to a place: the quantity, the batches with a null one for batch unknown, and the serials when there are any', () => {
   const out = creditSchema.parse({ ...goods, lines: [
     line({ taxable: '', qty: '3', pick: { [id(5)]: '2', unknown: '1', [id(6)]: '' } }),
-    line({ invoiceLineId: id(4), taxable: '', qty: '2', pick: { [id(7)]: '2' }, serials: ['SN-1', 'SN-2'] }),
+    line({ invoiceLineId: id(4), taxable: '', qty: '2', pick: { [id(7)]: '2' }, serials: ['SN-1', 'SN-2'],
+      conditions: [{ serialNo: 'SN-1', condition: 'used' }, { serialNo: 'SN-2', condition: 'damaged' }] }),
     line({ invoiceLineId: id(9), taxable: '', qty: '' }),
   ] });
   expect(out.kind).toBe('goods');
   expect(out.locationId).toBe(id(8));
   expect(out.lines).toEqual([
     { invoiceLineId: id(2), qty: '3', batches: [{ batchId: id(5), qty: '2' }, { batchId: null, qty: '1' }] },
-    { invoiceLineId: id(4), qty: '2', batches: [{ batchId: id(7), qty: '2' }], serials: ['SN-1', 'SN-2'] },
+    { invoiceLineId: id(4), qty: '2', batches: [{ batchId: id(7), qty: '2' }], serials: ['SN-1', 'SN-2'],
+      conditions: [{ serialNo: 'SN-1', condition: 'used' }, { serialNo: 'SN-2', condition: 'damaged' }] },
   ]);
 });
 
@@ -120,7 +122,7 @@ it('words every refusal a new credit note declares that isn’t the job page’s
   expect((createCreditNote.errors ?? []).filter((c) => c !== 'use_job' && CREDIT_MESSAGES[c] === undefined)).toEqual([]);
 });
 
-it('starts a return with every unit and batch coming back, needing only a place, a reason and an account (D-037)', () => {
+it('starts a return with every unit and batch coming back, needing only a place, a reason, each unit’s condition and an account (D-037)', () => {
   const goods = (batches: [string, string][], serials: string[]) => ({ batches: batches.map(([batchId, qty]) => ({ batchId, batchNo: 'B1', qty })),
     units: serials.map((serialNo) => ({ serialNo, batchId: id(7) })) });
   const billed = (n: number, qty: string, of: ReturnType<typeof goods>) => ({ id: id(n), itemId: id(3), name: 'Fan', sku: 'FAN', qty, taxable: '100.00', goods: of });
@@ -132,7 +134,10 @@ it('starts a return with every unit and batch coming back, needing only a place,
   const short = billed(2, '3.000', goods([[id(7), '3.000']], ['S1', 'S2']));
   expect([returnAll({ total: '315.00', lines: [...all, service] } as never, false), returnAll({ total: '315.00', lines: [short] } as never, false),
     returnAll({ total: '315.00', lines: all } as never, true)].map((r) => r.refund.amount)).toEqual(['', '', '']);
-  expect(creditSchema.parse({ ...start, invoiceId: id(1), locationId: id(9), reason: 'Came back', refund: { ...start.refund, accountId: id(6) } })).toMatchObject({
+  // No condition is chosen for the person (D-059).
+  expect(start.lines[0]?.conditions).toEqual([{ serialNo: 'S1', condition: '' }, { serialNo: 'S2', condition: '' }]);
+  const lines = start.lines.map((l) => ({ ...l, conditions: l.conditions.map((c) => ({ ...c, condition: 'used' })) }));
+  expect(creditSchema.parse({ ...start, lines, invoiceId: id(1), locationId: id(9), reason: 'Came back', refund: { ...start.refund, accountId: id(6) } })).toMatchObject({
     kind: 'goods', refund: { amount: '315.00', accountId: id(6) },
     lines: [{ invoiceLineId: id(2), qty: '2', batches: [{ batchId: id(7), qty: '2' }], serials: ['S1', 'S2'] },
       { invoiceLineId: id(4), batches: [{ batchId: id(8) }] }],

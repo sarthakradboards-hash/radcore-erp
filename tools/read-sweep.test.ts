@@ -240,7 +240,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const back = await run(async (ctx) => {
         const d = await getDeliveryById(ctx, { id: d2.deliveryId });
         const batchId = await batchOf(d2.itemId);
-        const { id } = await addDeliveryReturn(ctx, { deliveryId: d2.deliveryId, locationId: d.locationId, businessDate: DATE, notes: null,
+        const { id } = await addDeliveryReturn(ctx, { deliveryId: d2.deliveryId, locationId: d.locationId, businessDate: DATE, reason: 'Came back', notes: null,
           lines: [{ deliveryLineId: d2.deliveryLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] });
         await postDeliveryReturnNow(ctx, { id });
         return { id, orderId: d.orderId };
@@ -685,6 +685,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       // Today's ageing: a past day is refused (ageing_in_past).
       'GET /reports/ageing': { filter: { side: 'receivable' }, limit: 50 },
       'GET /agents/commissions': { month: DATE.slice(0, 7) },
+      'GET /agents/bills': { month: DATE.slice(0, 7) },
       'GET /hr/attendance': { month: DATE.slice(0, 7) },
       'GET /hr/attendance/days': { employeeId: ids['GET /hr/employees/:id']?.[0] ?? '', month: DATE.slice(0, 7) },
       'GET /hr/applicants': { openingId: ids['opening']?.[0] ?? '' },

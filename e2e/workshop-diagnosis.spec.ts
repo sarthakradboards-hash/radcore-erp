@@ -112,6 +112,9 @@ test('a diagnosis with parts: checklist ticked, parts that fit, diagnosis submit
   await expect(page.getByText('Write the diagnosis')).toBeVisible();
   await page.getByRole('textbox', { name: 'Diagnosis', exact: true }).fill('Motor worn; needs the fitting part');
   await page.getByRole('button', { name: 'Submit diagnosis' }).click();
+  // The estimate is what comes next, so its tab opens (W6); the diagnosis stays on its own.
+  await expect(page.getByRole('tab', { name: 'Estimate' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Diagnosis' }).click();
   await expect(page.getByText(/Diagnosed on/)).toBeVisible();
   await expect(page.getByText('Motor worn; needs the fitting part')).toBeVisible();
   // The job moved on to Estimate: the diagnosis is done.
@@ -175,8 +178,7 @@ async function toEstimate(page: Page, issue: string) {
   await page.getByRole('tab', { name: 'Diagnosis' }).click();
   await page.getByRole('textbox', { name: 'Diagnosis', exact: true }).fill('Motor worn');
   await page.getByRole('button', { name: 'Submit diagnosis' }).click();
-  await expect(page.getByText(/Diagnosed on/)).toBeVisible();
-  await page.getByRole('tab', { name: 'Estimate' }).click();
+  await expect(page.getByRole('tab', { name: 'Estimate' })).toHaveAttribute('aria-selected', 'true');
 }
 
 test('an estimate is priced, sent, revised and approved by phone', async ({ page }) => {
@@ -200,7 +202,7 @@ test('an estimate is priced, sent, revised and approved by phone', async ({ page
   await page.getByLabel('Rate of Service charge').fill('300');
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
-  await expect(page.getByText('Total ₹600.00')).toBeVisible();
+  await expect(page.getByText('Total ₹600.00 before GST')).toBeVisible();
   // Sent is frozen: revising opens a new version.
   await page.getByRole('button', { name: 'Revise estimate' }).click();
   await expect(page.getByText('Estimate version 2, being priced.')).toBeVisible();
@@ -422,9 +424,14 @@ test('the customer sees no estimate until it is sent, and a link that does not w
 test('the amount to pay when the device is ready is the bill’s, GST and all', async ({ page }) => {
   const issue = `Amount due ${R}`;
   await toEstimate(page, issue);
+  // A picked part that is off the lines is offered, and the keyboard follows it onto its new line.
+  await page.getByRole('button', { name: `Remove E2E fitting part ${R}` }).click();
+  await page.getByRole('button', { name: `Add part: E2E fitting part ${R}` }).click();
+  await expect(page.getByLabel(`Rate of E2E fitting part ${R}`)).toBeFocused();
   await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('125');
   await page.getByRole('button', { name: 'Send estimate' }).click();
-  await expect(page.getByText('Total ₹250.00')).toBeVisible();
+  await expect(page.getByText('Total ₹250.00 before GST')).toBeVisible();
+  await expect(page.getByText('Total with GST ₹295.00')).toBeVisible();
   await page.getByLabel('How the answer came').selectOption('phone');
   await page.getByLabel('Answer', { exact: true }).selectOption('approved');
   const answered = page.waitForResponse((r) => r.url().endsWith('/estimate/answer') && r.request().method() === 'POST');

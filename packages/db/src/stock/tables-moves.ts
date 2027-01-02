@@ -144,10 +144,12 @@ export const openingBalanceLines = radcoreTable('opening_balance_lines', {
   value: money().notNull(),
   // [{ serialNo, chassisNo }] for a serialised item, else [].
   units: json().notNull(),
+  unitlessLocationId: uuid().generatedAlwaysAs(sql`case when jsonb_array_length(units) = 0 then location_id end`),
 }, (t) => [
   check('ck_opening_balance_lines_line_no', sql`${t.lineNo} > 0`),
   uniqueIndex('ux_opening_balance_lines_line').on(t.openingId, t.lineNo),
-  uniqueIndex('ux_opening_balance_lines_place').on(t.openingId, t.itemId, t.locationId),
+  // One row per place without serial numbers; serialised rows repeat, one per price (D-105).
+  uniqueIndex('ux_opening_balance_lines_place').on(t.openingId, t.itemId, t.unitlessLocationId),
   index('ix_opening_balance_lines_item').on(t.itemId),
   index('ix_opening_balance_lines_location').on(t.locationId),
 ]);

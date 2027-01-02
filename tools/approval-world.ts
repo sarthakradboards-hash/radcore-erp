@@ -96,5 +96,5 @@ export function approvalWorld(mail: string) {
   const postDelivery = (at: At, id: string) => failure(run((ctx) => postDeliveryNow(ctx, { id }), at.maker));
   const postInvoice = (at: At, id: string) => failure(run((ctx) => postInvoiceNow(ctx, { id }), at.maker));
 
-  return { su, staff, run, failure, newUser, setup, limit, order, draftDelivery, delivered, grow, postDelivery, postInvoice };
+  return { db, su, staff, run, failure, newUser, setup, limit, order, draftDelivery, delivered, grow, postDelivery, postInvoice };
 }

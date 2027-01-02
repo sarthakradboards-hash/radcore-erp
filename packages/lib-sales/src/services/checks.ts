@@ -219,7 +219,7 @@ export function overridden(ctx: Ctx, d: { overrideVersion: string | null; overri
   r: SaleCheckResult, what: string, done: string, say?: (issue: CheckIssue) => string | undefined): void {
   if (r.issues.length === 0) return;
   if (d.overrideVersion === null || d.overrideVersion !== versionHash({ figures, issues: r.issues } satisfies OverrideVersion)) {
-    throw new AppError('needs_override', `This ${what} needs someone else to approve an override before it’s ${done}`,
+    throw new AppError('needs_override', `This ${what} needs an approved override before it’s ${done}`,
       toldTo(ctx, r.issues).map((i) => ({ path: 'line' in i ? ['lines', i.line] : ['partyId'], code: i.code, message: say?.(i) ?? ISSUE_WORDS[i.code] ?? i.code })));
   }
   refuseGrown(d.overrideAfter, r, what);

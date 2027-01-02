@@ -20,14 +20,18 @@ const line = z.object({
  * made, the parts picked at diagnosis at their list rate for the job's customer, to start from (`version` null).
  */
 export const getEstimate = sessionContract('GET', '/jobs/:id/estimate', 'estimates:read', {
-  input: z.object({ id: idString() }),
+  input: z.object({ id: idString(), draft: z.array(line.omit({ warranty: true })).max(50).optional() }),
   output: z.object({
     /** The job is under warranty: every line costs nothing. */
     warranty: z.boolean(),
     version: z.number().int().nullable(),
     status: z.enum(['draft', 'sent', 'approved', 'declined']).nullable(),
-    lines: z.array(line.extend({ sku: z.string(), name: z.string(), amount: moneyString() })),
+    /** `noListRate`: a part proposed from diagnosis that no price list holds, so its rate is to be typed. */
+    lines: z.array(line.extend({ sku: z.string(), name: z.string(), amount: moneyString(), noListRate: z.boolean() })),
+    /** Before GST. */
     total: moneyString(),
+    /** GST and the total with it, as the invoice would have them today; null with no lines or where an HSN has no rate. */
+    gst: z.object({ tax: moneyString(), roundOff: moneyString({ signed: true }), total: moneyString() }).nullable(),
     /** What the hand-back bill will ask, GST and all, once the job is repaired and ready with its estimate approved; null before that, and where an HSN has no GST rate today. */
     amountDue: moneyString().nullable(),
     /** The service items a service line may name. */
