@@ -205,6 +205,7 @@ function Job({ v, token, reload }: { v: View; token: string; reload: () => void 
             <div>
               <h3>{t('service.public.doc.quotation', { version: String(v.quotation.version), status: t(`service.public.doc.status.${v.quotation.status}` as MessageKey) })}</h3>
               <Lines q={v.quotation} caption={t('service.public.estimate')} />
+              {v.approvedStill === null ? null : <p><strong>{/[1-9]/.test(v.approvedStill) ? t('service.public.approvedStill', { total: formatMoney(v.approvedStill) }) : t('service.public.declinedFree')}</strong></p>}
             </div>
           )}
         </section>

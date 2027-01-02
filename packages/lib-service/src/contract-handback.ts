@@ -28,6 +28,12 @@ export const sendBackToRepair = sessionContract('POST', '/jobs/:id/back-to-repai
   input: z.object({ id: idString(), reason: reason() }), output: z.object({}), errors: ['wrong_status', 'bill_held'],
 });
 
+/** POST /jobs/:id/change-estimate (jobs:work, at the person's scope): from `repair` or `parts` back to `quote`, with the reason, when an
+ * approved part won't be fitted or more is found. The new version is sent and approved again (ADR-011 §7). */
+export const changeEstimate = sessionContract('POST', '/jobs/:id/change-estimate', 'jobs:work', {
+  input: z.object({ id: idString(), reason: reason() }), output: z.object({}), errors: ['wrong_status', 'bill_held'],
+});
+
 /** POST /jobs/:id/return (jobs:hand_back): a `ready` job that was not repaired is handed back as it came, `returned`, with nothing to pay. */
 export const handBackUnrepaired = sessionContract('POST', '/jobs/:id/return', 'jobs:hand_back', {
   input: z.object({ id: idString(), businessDate: dateString().optional(), payments }),

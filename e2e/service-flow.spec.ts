@@ -8,7 +8,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { indiaDate } from '@radcore/lib-common';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { notOffered } from './more.ts';
+import { inMore, notOffered } from './more.ts';
 import { apiSignIn, seedPerson, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
@@ -231,6 +231,23 @@ test('AC-05: a part is added, the job is closed and billed in cash', async ({ pa
   await expect(page.getByRole('list', { name: 'Job stage' }).locator('[aria-current="step"]')).toContainText('Handed back');
 });
 
+test('a job in repair goes back to its estimate and is approved again', async ({ page, browser, baseURL }) => {
+  await readyToBill(page, browser, baseURL!, `Again ${R}`, 'Estimate changes', false);
+  await inMore(page, 'Change the estimate');
+  const ask = page.getByRole('dialog', { name: 'Change the estimate' });
+  await ask.getByLabel('Reason').fill('A dearer service is needed');
+  await ask.getByRole('button', { name: 'Back to estimate' }).click();
+  await expect(page.getByText('Back at the estimate.').first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Estimate' }).click();
+  await page.getByLabel(/^Rate of /).last().fill('400');
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Version 2 sent: waiting for the customer.')).toBeVisible();
+  const answered = page.waitForResponse((r) => r.url().endsWith('/estimate/answer') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Record answer' }).click();
+  await answered;
+  await expect(page.getByRole('list', { name: 'Job stage' }).locator('[aria-current="step"]')).toContainText('Repair');
+});
+
 // RAD-264: the page already holds the estimate the Estimate tab read, from before the job was ready, so the dialog asks
 // again and opens on that answer: not on what it held, whether that was no total (slow answer) or an old one.
 const ESTIMATE = /\/api\/jobs\/[^/]+\/estimate(\?|$)/;
@@ -360,6 +377,11 @@ test('a bill the checks refuse says what to do, keeps what was typed, and paying
   await dialog.getByRole('button', { name: 'Create invoice' }).click();
   await expect(page.getByText(/Invoice .* made and the job handed back/).first()).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  // Handed over at the counter, its invoice names no ship-to (W13).
+  await page.getByRole('link', { name: /^Invoice / }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Invoice');
+  await expect(page.getByText('Place of supply')).toBeVisible();
+  await expect(page.getByText('Ship to')).toHaveCount(0);
 });
 
 test('once billed, a failed refresh brings back no button, and the invoice link stays', async ({ page, browser, baseURL, pageProblems }) => {
@@ -385,8 +407,11 @@ async function decide(browser: Browser, baseURL: string, job: string, decision: 
   const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL });
   try {
     const o = owner.request;
-    const pending = (await (await o.get(`/api/approvals/sales-order-override?input=${q({ filter: {}, limit: 100 })}`)).json()) as { items: { id: string; recordId: string }[] };
-    const request = pending.items.find((p) => p.recordId === orderId)!.id;
+    const pending = (await (await o.get(`/api/approvals/sales-order-override?input=${q({ filter: {}, limit: 100 })}`)).json()) as { items: { id: string; recordId: string; about: { ref: string | null } | null }[] };
+    const row = pending.items.find((p) => p.recordId === orderId)!;
+    // A workshop bill's row names its job (W12).
+    expect(row.about?.ref).toBeTruthy();
+    const request = row.id;
     const { versionHash } = (await (await o.get(`/api/approvals/sales-order-override/${request}?input=${q({ id: request })}`)).json()) as { versionHash: string };
     const res = await o.post(`/api/approvals/sales-order-override/${request}/decision`, { headers: { 'idempotency-key': randomUUID(), origin: new URL(baseURL).origin },
       data: decision === 'approve' ? { id: request, decision, versionHash } : { id: request, decision, reason: 'E2E: too much owed' } });
