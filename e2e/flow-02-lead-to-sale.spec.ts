@@ -366,7 +366,7 @@ test.describe('accounts', () => {
     await fitsPhone(page);
     // With the order, delivery and receipt links there, the tiles stay on the header's first row (B9).
     const top = async (css: string) => (await page.locator(css).boundingBox())!.y;
-    for (const width of [1280, 1366]) {
+    for (const width of [600, 768, 1024, 1100, 1280, 1366]) {
       await page.setViewportSize({ width, height: 720 });
       expect(await top('.record-counts') - await top('.record-linked')).toBeLessThan(30);
     }
