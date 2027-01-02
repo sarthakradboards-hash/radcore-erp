@@ -68,6 +68,8 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     return { kind: 'user', userId: rows[0]?.id ?? '', permissions, role: roleKey };
   };
   const placer = async (limit?: string) => newUser(KEYS, await role(limit));
+  // Saving a shipment takes bills:write, which its service checks again on the row.
+  const importer = async () => newUser([...KEYS, 'bills:write'], await role('500000'));
   const approver = async () => newUser(['purchasing:read', 'purchasing:approve', 'cost:read'], await role());
 
   // A supplier (or, with `kinds`, another party) and an item with a GST rate of its own from the test's day.
@@ -158,18 +160,23 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
       notes: null, currency: 'USD', fxRate, lines: [{ itemId: at.itemId, qty: quantityString().parse('2'), rate: unitPriceString().parse('100') }] }), buyer);
     expect(await code(again('80'))).toBe('fixed_once_placed');
     expect(await code(again('83.500'))).toBe('ok');
+    const bills = await importer();
     // D-001 slice 3: the receipt goes in a shipment, its duty shared by value; freight waits for a weight.
     const shipment = { businessDate: DATE, reference: `BL-${tag()}`, notes: null, receiptIds: [receiptId],
       costs: [{ kind: 'freight' as const, amount: moneyString().parse('100.00'), note: null }, { kind: 'duty' as const, amount: moneyString().parse('50.00'), note: null }] };
-    const { id: shipmentId } = await run((ctx) => addShipment(ctx, shipment), buyer);
-    const split = await run((ctx) => getShipmentById(ctx, { id: shipmentId }), buyer);
+    const { id: shipmentId } = await run((ctx) => addShipment(ctx, shipment), bills);
+    const split = await run((ctx) => getShipmentById(ctx, { id: shipmentId }), bills);
     expect(split.lines).toMatchObject([{ value: '8350.00', others: '50.00', freight: null, each: null }]);
     expect(split.withoutWeight).toHaveLength(1);
-    expect(await code(run((ctx) => addShipment(ctx, shipment), buyer))).toBe('receipt_in_shipment');
+    expect(await code(run((ctx) => addShipment(ctx, shipment), bills))).toBe('receipt_in_shipment');
     // With no freight, the missing weight holds nothing back.
-    await run((ctx) => changeShipment(ctx, { ...shipment, id: shipmentId, costs: shipment.costs.slice(1) }), buyer);
-    expect(await run((ctx) => getShipmentById(ctx, { id: shipmentId }), buyer))
-      .toMatchObject({ lines: [{ freight: '0.00', others: '50.00', each: '4200.00' }], withoutWeight: [] });
+    const { version } = await run((ctx) => getShipmentById(ctx, { id: shipmentId }), bills);
+    const saved = await run((ctx) => changeShipment(ctx, { ...shipment, id: shipmentId, version, costs: shipment.costs.slice(1) }), bills);
+    // A save from the read before that one is refused (D-086); the one it answers goes through.
+    expect(await code(run((ctx) => changeShipment(ctx, { ...shipment, id: shipmentId, version }), bills))).toBe('version_changed');
+    await run((ctx) => changeShipment(ctx, { ...shipment, id: shipmentId, version: saved.version, costs: shipment.costs.slice(1) }), bills);
+    expect(await run((ctx) => getShipmentById(ctx, { id: shipmentId }), bills))
+      .toMatchObject({ lines: [{ freight: '0.00', others: '50.00', each: '8400.00' }], withoutWeight: [] });
     // The party keeps its country and currency, and loses them when unticked as overseas.
     const where = async () => { const p = await run((ctx) => getPartyById(ctx, { id: abroad })); return [p.country, p.currency]; };
     expect(await where()).toEqual(['China', 'USD']);
@@ -193,7 +200,7 @@ describe.skipIf(!url || !superUrl)('purchase orders', () => {
     const { id: abroad } = await run((ctx) => addParty(ctx, { name: `Cells abroad ${tag()}`, kinds: ['supplier'], gstin: null, pan: null,
       composition: false, overseas: true, stateCode: '96', country: 'China', currency: 'USD', phone: null, email: null, addressLine1: null,
       addressLine2: null, city: null, pincode: null }));
-    const buyer = await placer('500000');
+    const buyer = await importer();
     const { id: orderId } = await run((ctx) => addOrder(ctx, { supplierId: abroad, businessDate: DATE, expectedBy: null, notes: null, currency: 'USD',
       fxRate: '83.5', lines: [line(a.itemId, '1', '300'), line(b.itemId, '1', '100')] }), buyer);
     await run((ctx) => placeOrder(ctx, { id: orderId }), buyer);

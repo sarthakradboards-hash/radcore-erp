@@ -4,7 +4,7 @@ import {
   after, goodsReceiptLines, goodsReceipts, importShipmentCosts, importShipmentReceipts, importShipments, purchaseOrders, purchasingTx,
 } from '@radcore/db/purchasing';
 import { dec, roundMoney, type Decimal, type In, type Out } from '@radcore/lib-common';
-import { AppError, cursorOf, DATED_PAGE_KEY, insertOne, listScope, pageRows, rowOf, today, type Ctx } from '@radcore/lib-platform';
+import { AppError, cursorOf, DATED_PAGE_KEY, insertOne, listScope, pageRows, refuseStale, rowOf, today, type Ctx } from '@radcore/lib-platform';
 import { itemLabels } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import type { createImportShipment, getImportShipment, listImportShipments, updateImportShipment, deleteImportShipment } from '../contract.ts';
@@ -83,13 +83,15 @@ export async function addShipment(ctx: Ctx, input: Input): Promise<Out<typeof cr
 }
 
 export async function changeShipment(ctx: Ctx, input: In<typeof updateImportShipment>): Promise<Out<typeof updateImportShipment>> {
-  await shipmentOf(ctx, input.id, 'bills:write', true);
+  const was = await shipmentOf(ctx, input.id, 'bills:write', true);
+  refuseStale(input.version, was.updatedAt);
   await check(ctx, input, input.id);
-  await purchasingTx(ctx).update(importShipments).set(header(input)).where(eq(importShipments.id, input.id));
+  const now = await insertOne(purchasingTx(ctx).update(importShipments).set(header(input)).where(eq(importShipments.id, input.id))
+    .returning({ updatedAt: importShipments.updatedAt }));
   await purchasingTx(ctx).delete(importShipmentReceipts).where(eq(importShipmentReceipts.shipmentId, input.id));
   await purchasingTx(ctx).delete(importShipmentCosts).where(eq(importShipmentCosts.shipmentId, input.id));
   await write(ctx, input.id, input);
-  return {};
+  return { version: now.updatedAt.toISOString() };
 }
 
 /** Nothing is posted from a shipment, so a wrong one is deleted; its receipts and costs go with it. */
@@ -141,7 +143,7 @@ export async function getShipmentById(ctx: Ctx, { id }: In<typeof getImportShipm
   const names = await supplierNames(ctx, receipts.map((r) => r.partyId));
   const numbers = new Map(receipts.map((r) => [r.id, r.number]));
   return {
-    id: s.id, businessDate: s.businessDate, reference: s.reference, notes: s.notes,
+    id: s.id, version: s.updatedAt.toISOString(), businessDate: s.businessDate, reference: s.reference, notes: s.notes,
     receipts: receipts.map((r) => ({ id: r.id, number: r.number, status: r.status, supplierName: names.get(r.partyId) ?? '' })),
     costs: costs.map((c) => ({ kind: c.kind as Input['costs'][number]['kind'], amount: roundMoney(c.amount), note: c.note })),
     lines: lines.map((l, i) => {
