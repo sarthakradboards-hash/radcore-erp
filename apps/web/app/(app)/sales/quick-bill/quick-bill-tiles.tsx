@@ -24,30 +24,39 @@ export function Tiles({ onPick, picked, focus = false }: { onPick: (item: Tile) 
   const search = useDebounced(text.trim(), 300);
   const categories = useApiQuery(listItemCategories, {}).data?.categories ?? [];
   const list = useApiList(listItems, { filter: { active: true, ...(search === '' ? {} : { search }), ...(category === '' ? {} : { categoryId: category }) } }, { limit: 24 });
-  // Enter in the box: the item whose barcode or SKU is exactly the code (any case for the SKU), or the only item the text matches. A long
-  // number is a scanned barcode, so it must be exact. Otherwise the matches are left as tiles to click. Never submits the bill behind it.
+  // Enter in the box: the item whose barcode or SKU is exactly the code (any case for the SKU). The only other way in is a typed name: the one
+  // tile left on screen, its name (not its code) holding the text, and Enter after a pause, which no scanner makes. A part of a code never
+  // adds: a wrong item on a bill is worse than a click. Never submits the bill behind it.
   // A scanner can send the next code before the last lookup is back: the box is emptied at once and the lookups run one after the other,
   // so every scan counts, in order, a repeated code too.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const pick = useRef(onPick);
   const box = useRef<HTMLInputElement>(null);
+  const typedAt = useRef(0);
   const [restored, setRestored] = useState(0);
   useEffect(() => { if (restored > 0) box.current?.select(); }, [restored]);
   useEffect(() => { if (focus) box.current?.focus({ preventScroll: true }); }, [focus]);
   // Pictures that didn't load: their tile shows the initials instead of a broken image.
   const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
   useEffect(() => { pick.current = onPick; }); // the latest, for a lookup that finishes after the screen has drawn again
-  const scan = () => {
+  const add = (hit: Tile) => {
+    setNote('');
+    pick.current(hit);
+    later(t('sales.quick.scan.added', { name: hit.name }));
+  };
+  const scan = (at: number) => {
     const code = text.trim();
     if (code === '') return;
+    const only = search === code && !list.isPending && list.items.length === 1 && !list.hasNextPage && at - typedAt.current > 100 ? list.items[0] : undefined;
+    const holds = (s: string | null) => s?.toLowerCase().includes(code.toLowerCase()) === true;
+    const seen = only !== undefined && holds(only.name) && !holds(only.sku) && !holds(only.barcode) ? only : undefined;
     setText('');
-    queue.current = queue.current.then(() => lookup(code));
+    queue.current = queue.current.then(() => (seen === undefined ? lookup(code) : add(seen)));
   };
   const lookup = async (code: string) => {
     try {
       const found = (await callContract(listItems, { filter: { search: code }, limit: 5 })).items;
-      const hit = found.find((i) => i.barcode === code || i.sku.toLowerCase() === code.toLowerCase())
-        ?? (found.length === 1 && !/^\d{8,}$/.test(code) ? found[0] : undefined);
+      const hit = found.find((i) => i.barcode === code || i.sku.toLowerCase() === code.toLowerCase());
       // No exact match: the code goes back in the box (if nothing newer is there) and is selected, so its matches show as tiles and the
       // next scan types over it instead of after it.
       if (hit === undefined) {
@@ -56,9 +65,7 @@ export function Tiles({ onPick, picked, focus = false }: { onPick: (item: Tile) 
         return;
       }
       if (!hit.active) { setNote(t('sales.quick.scan.off', { name: hit.name })); return; }
-      setNote('');
-      pick.current(hit);
-      later(t('sales.quick.scan.added', { name: hit.name }));
+      add(hit);
     } catch {
       setNote(t('sales.quick.scan.err'));
     }
@@ -69,8 +76,8 @@ export function Tiles({ onPick, picked, focus = false }: { onPick: (item: Tile) 
       <div className="bill-search">
         <div className="kit-field">
           <label htmlFor="quick-search" className="visually-hidden">{t('sales.quick.tiles.search')}</label>
-          <input id="quick-search" ref={box} type="search" placeholder={t('sales.quick.tiles.placeholder')} title={t('sales.quick.tiles.hint')} value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" aria-describedby="quick-scan-hint"
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(); } }} />
+          <input id="quick-search" ref={box} type="search" placeholder={t('sales.quick.tiles.placeholder')} title={t('sales.quick.tiles.hint')} value={text} onChange={(e) => { typedAt.current = e.timeStamp; setText(e.target.value); }} autoComplete="off" aria-describedby="quick-scan-hint"
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); scan(e.timeStamp); } }} />
         </div>
         <div className="kit-field">
           <label htmlFor="quick-category" className="visually-hidden">{t('sales.quick.tiles.category')}</label>
