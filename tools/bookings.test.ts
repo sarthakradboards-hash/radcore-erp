@@ -12,9 +12,9 @@ import { putGstRate } from '@radcore/lib-gst';
 import { AppError, loadConfig, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
-  addAdvance, addBooking, addDelivery, addInvoice, addOrder, cancelBookingNow, cancelDeliveryNow, cancelInvoiceNow, cancelOrderNow, changeOrder, closeOrderNow,
+  addAdvance, addBooking, addDelivery, addDeliveryReturn, addInvoice, addOrder, cancelBookingNow, cancelDeliveryNow, cancelDeliveryReturnNow, chooseUnit, cancelInvoiceNow, cancelOrderNow, changeOrder, closeOrderNow,
   confirmOrderNow, getBookingById, getDeliveryById, getOrderById, listBookable, listBookingsPage, listTestRidesPage, postDeliveryNow, postInvoiceNow,
-  closeQuoteNow, dropQuote, quoteFromLead, recordRide, refundBookingNow, saveChecklist, scheduleRide, sendQuoteNow,
+  postDeliveryReturnNow, closeQuoteNow, dropQuote, quoteFromLead, recordRide, refundBookingNow, saveChecklist, scheduleRide, sendQuoteNow,
 } from '@radcore/lib-sales';
 import { addBookingAdvance } from '@radcore/lib-sales/contract';
 import { addCategory, addItem, addPlace, listUnitsPage, postUnitEvents } from '@radcore/lib-stock';
@@ -406,6 +406,90 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     const deliveryId = await deliver(at, line, at.placeId, booked);
     await run((ctx) => cancelDeliveryNow(ctx, { id: deliveryId, businessDate: DATE, reason: 'Wrong scooter loaded' }));
     expect([(await run((ctx) => getBookingById(ctx, { id }))).status, (await unit(booked))?.promised_to]).toEqual(['booked', line.orderLineId]);
+  });
+
+  describe('a booked unit’s delivery returned before it’s invoiced', () => {
+    // Choosing a unit dates its hold today.
+    beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${DATE}T06:00:00Z`) }); });
+    afterAll(() => { vi.useRealTimers(); });
+
+    /** A posted return of one unit of a delivery into `rejects`. */
+    const takeBack = async (at: { itemId: string; placeId: string }, deliveryId: string, rejects: string, serial: string) => {
+      const batchId = await batchOf(at.itemId, at.placeId);
+      return run(async (ctx) => {
+        const { lines } = await getDeliveryById(ctx, { id: deliveryId });
+        const made = await addDeliveryReturn(ctx, { deliveryId, locationId: rejects, businessDate: DATE, reason: 'Faulty', notes: null,
+          lines: [{ deliveryLineId: lines[0]?.id ?? '', qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [serial], conditions: [{ serialNo: serial, condition: 'used' }] }] });
+        await postDeliveryReturnNow(ctx, { id: made.id });
+        return made.id;
+      });
+    };
+    /** Booked with an advance, delivered, and returned into a rejects place. */
+    async function returned(spares: string[] = []) {
+      const booked = `S-${tag()}`;
+      const at = await setup({ serials: [booked, ...spares] });
+      const line = at.lines[0] ?? { orderId: '', orderLineId: '' };
+      const { id } = await book(line.orderLineId, booked, '10000');
+      const deliveryId = await deliver(at, line, at.placeId, booked);
+      const rejects = (await run((ctx) => addPlace(ctx, { code: `R${tag()}`, name: `Rejects ${tag()}`, kind: 'rejected' }))).id;
+      const returnId = await takeBack(at, deliveryId, rejects, booked);
+      return { at, line, id, booked, returnId, rejects };
+    }
+    const now = async (id: string) => run((ctx) => getBookingById(ctx, { id }));
+    const choose = (id: string, serialNo: string) => failure(run((ctx) => chooseUnit(ctx, { id, serialNo })));
+    const cancelReturn = (returnId: string) => failure(run((ctx) => cancelDeliveryReturnNow(ctx, { id: returnId, businessDate: DATE, reason: 'Kept after all' })));
+
+    it('is booked again with its advance and no unit, and can be cancelled with the whole refund', async () => {
+      const { id, booked } = await returned();
+      const b = await now(id);
+      expect([b.status, b.serialNo, b.unitHeld, b.orderConfirmed, b.advance.left]).toEqual(['booked', booked, false, true, '10000.00']);
+      await run(async (ctx) => cancelBookingNow(ctx, { id, businessDate: DATE, reason: 'Faulty scooter',
+        refund: { amount: m('10000'), accountId: await systemId('bank') } }));
+      const after = await now(id);
+      expect([after.status, after.advance.left]).toEqual(['cancelled', '0.00']);
+    });
+    it('takes another unit, which is delivered and billed with the advance applied', async () => {
+      const spare = `S-${tag()}`;
+      const other = `S-${tag()}`;
+      const { at, line, id, booked } = await returned([spare, other]);
+      expect(await choose(id, booked)).toBe('place_not_sellable');
+      await run((ctx) => postUnitEvents(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+        changes: [{ kind: 'reserved', itemId: at.itemId, serialNo: other, promisedTo: randomUUID() }] }));
+      expect(await choose(id, other)).toBe('unit_held');
+      expect(await choose(id, spare)).toBe('ok');
+      expect([(await now(id)).unitHeld, (await unit(spare))?.promised_to]).toEqual([true, line.orderLineId]);
+      expect(await choose(id, spare)).toBe('wrong_status');
+      const deliveryId = await deliver(at, line, at.placeId, spare);
+      const invoice = await run(async (ctx) => {
+        const { lines } = await getDeliveryById(ctx, { id: deliveryId });
+        const made = await addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lines[0]?.id ?? '', qty: q('1') }] });
+        await postInvoiceNow(ctx, { id: made.id });
+        return made.id;
+      });
+      expect([(await now(id)).status, (await now(id)).serialNo, await paid(invoice)]).toEqual(['delivered', spare, '10000.00']);
+    });
+    it('is delivered with another unit without choosing one first, and shows that unit', async () => {
+      const spare = `S-${tag()}`;
+      const { at, line, id } = await returned([spare]);
+      await deliver(at, line, at.placeId, spare);
+      expect([(await now(id)).status, (await now(id)).serialNo]).toEqual(['delivered', spare]);
+    });
+    it('is delivered again when the return is cancelled, unless a unit has been chosen since', async () => {
+      const kept = await returned();
+      expect(await cancelReturn(kept.returnId)).toBe('ok');
+      expect((await now(kept.id)).status).toBe('delivered');
+      const spare = `S-${tag()}`;
+      const chosen = await returned([spare]);
+      expect(await choose(chosen.id, spare)).toBe('ok');
+      expect(await cancelReturn(chosen.returnId)).toBe('booking_live');
+    });
+    it('names the unit going back out when an earlier return is cancelled after a later one', async () => {
+      const spare = `S-${tag()}`;
+      const { at, line, id, booked, returnId, rejects } = await returned([spare]);
+      await takeBack(at, await deliver(at, line, at.placeId, spare), rejects, spare);
+      expect(await cancelReturn(returnId)).toBe('ok');
+      expect([(await now(id)).status, (await now(id)).serialNo]).toEqual(['delivered', booked]);
+    });
   });
 
   it('refuses to close the order short, cancel it or rewrite its lines while a booking holds its unit', async () => {

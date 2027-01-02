@@ -19,10 +19,9 @@ import { checkPlace, itemFlags, postUnitEvents, releasePromises, SELL_DAMAGED_UN
 import { and, asc, desc, eq, exists, isNull, not, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
-  addBookingAdvance, BOOKING_STATUSES, cancelBooking, createBooking, getBooking, listBookableOrders, listBookings, refundBooking, saveBookingChecklist,
-} from '../contract.ts';
+  addBookingAdvance, BOOKING_STATUSES, cancelBooking, createBooking, getBooking, listBookableOrders, listBookings, refundBooking, saveBookingChecklist, chooseBookingUnit } from '../contract.ts';
 import { BOOKINGS_TABLE as TABLE } from './booking-advance.ts';
-import { otherLiveBooking } from './booking-holds.ts';
+import { otherLiveBooking, takesUnit } from './booking-holds.ts';
 import { bookable } from './booking-rules.ts';
 import { netDelivered } from './delivered.ts';
 import { checkDate } from './document-rules.ts';
@@ -116,7 +115,7 @@ const checklistOf = (c: { checklistInspected: boolean; checklistBriefed: boolean
 export async function getBookingById(ctx: Ctx, { id }: In<typeof getBooking>): Promise<Out<typeof getBooking>> {
   const b = await bookingOf(ctx, id, 'bookings:read');
   const { taken, left, receipts } = await heldLeft(ctx, heldFor(id));
-  const [order] = await salesTx(ctx).select({ number: salesOrders.number, total: salesOrders.total, owner: salesOrders.createdBy }).from(salesOrders)
+  const [order] = await salesTx(ctx).select({ number: salesOrders.number, total: salesOrders.total, status: salesOrders.status, owner: salesOrders.createdBy }).from(salesOrders)
     .where(eq(salesOrders.id, b.orderId));
   // The order's own figures are for who may see the order.
   const mayOrder = ctx.can('sales:read', { owner: order!.owner });
@@ -124,7 +123,8 @@ export async function getBookingById(ctx: Ctx, { id }: In<typeof getBooking>): P
   const { unit } = await unitFor(ctx, b.itemId, b.serialNo);
   const [labels] = await labelled(ctx, [{ itemId: b.itemId }]);
   return { ...b, sku: labels?.sku ?? '', name: labels?.name ?? '', partyName: await partyName(ctx, b.partyId), advance: { taken, left },
-    unitCondition: unit?.condition ?? null, unitId: unit?.id ?? null, order: mayOrder ? { number: order!.number, total: order!.total } : { number: null, total: null }, receipts: receipts.map((r) => ({ id: r.id })) };
+    unitCondition: unit?.condition ?? null, unitId: unit?.id ?? null,
+    unitHeld: unit?.promisedTo === b.orderLineId, orderConfirmed: order!.status === 'confirmed', order: mayOrder ? { number: order!.number, total: order!.total } : { number: null, total: null }, receipts: receipts.map((r) => ({ id: r.id })) };
 }
 
 /** PUT /sales/bookings/:id/checklist (bookings:write): a delivered booking's, saved whole; each file must be a ready
@@ -143,6 +143,38 @@ export async function saveChecklist(ctx: Ctx, { id, ...c }: In<typeof saveBookin
 const positive = (amount: string) => {
   if (!dec(amount).gt(0)) throw new AppError('advance_required', 'An advance is more than 0', [{ path: ['amount'], code: 'too_small', message: 'Enter an amount' }]);
 };
+
+/** The unit: one a delivery would take, promised to no one, then promised to the booking's order line. Judged under the
+ * unit's own lock (§1's step 5, after the party), so a booking or move at the same time waits for it. */
+async function holdUnit(ctx: Ctx, b: { id: string; itemId: string; orderLineId: string; serialNo: string; businessDate: string }): Promise<void> {
+  const { serialised, unit } = await unitFor(ctx, b.itemId, b.serialNo, { lock: true });
+  if (!serialised) throw new AppError('not_serialised', 'Only a serialised item is booked by its unit');
+  if (unit === null || unit.locationId === null || !bookable(unit, ctx.settings.get(SELL_DAMAGED_UNITS))) {
+    throw new AppError('unit_unavailable', `${b.serialNo} isn’t a unit we can sell`,
+      [{ path: ['serialNo'], code: 'unit_unavailable', message: 'Choose a unit of ours, new or used, at a sellable place' }]);
+  }
+  if (unit.promisedTo !== null) {
+    throw new AppError('unit_held', `${b.serialNo} is held for another order`, [{ path: ['serialNo'], code: 'unit_held', message: 'Choose another unit' }]);
+  }
+  await checkPlace(ctx, unit.locationId, { sellable: true });
+  await postUnitEvents(ctx, { sourceTable: TABLE, sourceId: b.id, businessDate: b.businessDate,
+    changes: [{ kind: 'reserved', itemId: b.itemId, serialNo: b.serialNo, promisedTo: b.orderLineId }] });
+}
+
+/** POST /sales/bookings/:id/unit (bookings:write): a unit for a booked booking that holds none, as one whose delivery was
+ * returned. The period, the booking, the unit. */
+export async function chooseUnit(ctx: Ctx, { id, serialNo }: In<typeof chooseBookingUnit>): Promise<Out<typeof chooseBookingUnit>> {
+  await holdPeriod(ctx, today());
+  const b = await bookingOf(ctx, id, 'bookings:write', true);
+  if (b.status !== 'booked') throw new AppError('wrong_status', `This booking is ${b.status}: a unit is chosen for a live booking`);
+  if (!(await takesUnit(ctx, b.orderId))) throw new AppError('wrong_status', 'This order is no longer confirmed: cancel the booking instead');
+  if ((await unitFor(ctx, b.itemId, b.serialNo)).unit?.promisedTo === b.orderLineId) {
+    throw new AppError('wrong_status', `This booking holds ${b.serialNo} already`);
+  }
+  await holdUnit(ctx, { id, itemId: b.itemId, orderLineId: b.orderLineId, serialNo, businessDate: today() });
+  await salesTx(ctx).update(vehicleBookings).set({ serialNo }).where(eq(vehicleBookings.id, id));
+  return {};
+}
 
 /** POST /sales/bookings (bookings:write). */
 export async function addBooking(ctx: Ctx, input: In<typeof createBooking>): Promise<Out<typeof createBooking>> {
@@ -175,20 +207,7 @@ export async function addBooking(ctx: Ctx, input: In<typeof createBooking>): Pro
   if (made === undefined) throw new AppError('line_booked', 'This order line is booked already', [{ path: ['orderLineId'], code: 'line_booked', message: 'Cancel its booking first' }]);
   if (input.leadId !== undefined) await leadConverted(ctx, input.leadId, `Booked ${input.serialNo}`);
   await holdParty(ctx, order.partyId);
-  // The unit: one a delivery would take, promised to no one, then promised to this line.
-  // Judged under the unit's own lock (§1's step 5, after the party), so a booking or move at the same time waits for it.
-  const { serialised, unit } = await unitFor(ctx, line.itemId, input.serialNo, { lock: true });
-  if (!serialised) throw new AppError('not_serialised', 'Only a serialised item is booked by its unit');
-  if (unit === null || unit.locationId === null || !bookable(unit, ctx.settings.get(SELL_DAMAGED_UNITS))) {
-    throw new AppError('unit_unavailable', `${input.serialNo} isn’t a unit we can sell`,
-      [{ path: ['serialNo'], code: 'unit_unavailable', message: 'Choose a unit of ours, new or used, at a sellable place' }]);
-  }
-  if (unit.promisedTo !== null) {
-    throw new AppError('unit_held', `${input.serialNo} is held for another order`, [{ path: ['serialNo'], code: 'unit_held', message: 'Choose another unit' }]);
-  }
-  await checkPlace(ctx, unit.locationId, { sellable: true });
-  await postUnitEvents(ctx, { sourceTable: TABLE, sourceId: made.id, businessDate: advance.businessDate,
-    changes: [{ kind: 'reserved', itemId: line.itemId, serialNo: input.serialNo, promisedTo: input.orderLineId }] });
+  await holdUnit(ctx, { id: made.id, itemId: line.itemId, orderLineId: input.orderLineId, serialNo: input.serialNo, businessDate: advance.businessDate });
   // ADR-006 §1 step 6 for a save that posts several documents: every series it draws, the journal first, after the period,
   // order, booking, lead, party and unit (the architect on RAD-115 and RAD-117). Then the advance and the booking's number.
   await holdSeries(ctx, [JOURNAL_SERIES, RECEIPT_SERIES, BOOKING_SERIES]);

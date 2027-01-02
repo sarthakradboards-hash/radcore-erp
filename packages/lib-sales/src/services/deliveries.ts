@@ -284,7 +284,7 @@ async function postDeliveryFor(ctx: Ctx, id: string, through?: ApprovedThrough):
     source: { table: 'deliveries', id }, lines: [{ account: { system: 'gdni' }, debit: cost }, ...stock] });
   const number = await nextNumber(ctx, DELIVERY_SERIES, d.businessDate);
   await tx.update(deliveries).set({ status: 'posted', number, postedEntryId: entry?.id ?? null }).where(eq(deliveries.id, id));
-  await bookingsDelivered(ctx, booked, done);
+  await bookingsDelivered(ctx, booked, done, lines.map((l) => ({ orderLineId: l.orderLineId, serials: picksOf(l.picks).serials })));
   // Every line gone: the order is closed (ADR-007 §1).
   if ((await orderDelivered(ctx, order.id)).all) await tx.update(salesOrders).set({ status: 'closed' }).where(eq(salesOrders.id, order.id));
   return { number };

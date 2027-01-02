@@ -19,8 +19,8 @@ import { useMoneyAccounts } from '../money-accounts.ts';
 import { bookingSchema, type BookingInput, type BookingValues } from './booking-values.ts';
 import { BOOKING_MESSAGES } from './shared.ts';
 
-/** The model's free units, each with its place. */
-function Units({ itemId }: { itemId: string }) {
+/** The model's free units, each with its place, to fill the form's serial number from. */
+export function Units({ itemId }: { itemId: string }) {
   const { control, setValue } = useFormContext<BookingInput>();
   const chosen = useWatch({ control, name: 'serialNo' });
   const units = useApiList(listStockUnits, { filter: { itemId, free: 'booking' } });
@@ -32,7 +32,7 @@ function Units({ itemId }: { itemId: string }) {
       <ul className="admin-checklist">
         {units.items.map((u) => (
           <li key={u.id}>
-            <button type="button" className="kit-button" aria-pressed={chosen === u.serialNo} onClick={() => setValue('serialNo', u.serialNo, { shouldValidate: true })}>
+            <button type="button" className="kit-button" aria-pressed={chosen === u.serialNo} onClick={() => setValue('serialNo', u.serialNo, { shouldValidate: true, shouldDirty: true })}>
               {t('sales.booking.form.unit.pick', { serial: u.serialNo })}
             </button>
             {' '}{t('sales.booking.form.unit', { condition: t(`sales.delivery.form.condition.${u.condition}`), place: u.locationName ?? '' })}

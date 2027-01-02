@@ -1,14 +1,15 @@
 // What a booking means to the documents around it (M3-13, RAD-117, RC-122; the architect's rulings): its order can't be
 // rewritten, cancelled or closed short while it's live (`booking_live`); its line's delivery locks it in the documents
 // step, before the units, and marks it delivered; a cancelled delivery puts it back to booked, with the unit that came
-// back promised to the line again.
+// back promised to the line again; a posted return puts it back to booked holding no unit, as that one waits in a
+// rejects place, and cancelling the return makes it delivered again.
 // E7's exemption (the architect on RAD-117, on delivered.ts's terms): these read past the principal's own bookings,
 // since someone delivering, changing an order or posting an invoice may hold no bookings key. Each is keyed by an order,
 // order lines, an invoice or a lead the calling service already has in scope, and answers only booleans, counts and ids: no booking row leaves here.
-import { deliveryLines, invoiceLines, salesOrderLines, salesTx, vehicleBookings } from '@radcore/db/sales';
+import { deliveryLines, invoiceLines, salesOrderLines, salesOrders, salesTx, vehicleBookings } from '@radcore/db/sales';
 import { dec } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
-import { postUnitEvents } from '@radcore/lib-stock';
+import { postUnitEvents, unitFor } from '@radcore/lib-stock';
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import { netDelivered } from './delivered.ts';
 import type { Named } from './kept-lines.ts';
@@ -84,10 +85,48 @@ export async function linesDone(ctx: Ctx, lines: readonly { orderLineId: string;
     .plus(lines.filter((l) => l.orderLineId === o.id).reduce((s, l) => s.plus(dec(l.qty)), dec('0'))).gte(dec(o.qty))).map((o) => o.id);
 }
 
-/** A delivery's finished booked lines: their bookings are delivered. Answers nothing. */
-export async function bookingsDelivered(ctx: Ctx, bookings: readonly LiveBooking[], done: readonly string[]): Promise<void> {
-  const ids = bookings.filter((b) => !b.delivered && done.includes(b.orderLineId)).map((b) => b.id);
-  if (ids.length > 0) await salesTx(ctx).update(vehicleBookings).set({ status: 'delivered' }).where(inArray(vehicleBookings.id, ids));
+/** Whether an order can still take a unit: a confirmed one. Answers a boolean. */
+export async function takesUnit(ctx: Ctx, orderId: string): Promise<boolean> {
+  const [order] = await salesTx(ctx).select({ status: salesOrders.status }).from(salesOrders).where(eq(salesOrders.id, orderId));
+  return order?.status === 'confirmed';
+}
+
+/** A delivery's finished booked lines: their bookings are delivered, each showing the unit that left. Answers nothing. */
+export async function bookingsDelivered(ctx: Ctx, bookings: readonly LiveBooking[], done: readonly string[],
+  sent: readonly { orderLineId: string; serials: readonly string[] }[]): Promise<void> {
+  for (const b of bookings.filter((x) => !x.delivered && done.includes(x.orderLineId))) {
+    const serialNo = sent.find((l) => l.orderLineId === b.orderLineId)?.serials[0];
+    await salesTx(ctx).update(vehicleBookings).set({ status: 'delivered', ...(serialNo === undefined ? {} : { serialNo }) })
+      .where(eq(vehicleBookings.id, b.id));
+  }
+}
+
+const NO_CHECKLIST = { checklistInspected: false, checklistBriefed: false, checklistWarranty: false, checklistPhotoId: null, checklistNoteId: null };
+
+/** A posted return's booked lines: each delivered booking is booked again with no unit held, and its checklist starts
+ * again for the next delivery. Answers nothing. */
+export async function bookingsReturned(ctx: Ctx, bookings: readonly LiveBooking[], back: readonly { orderLineId: string; serials: readonly string[] }[]): Promise<void> {
+  for (const b of bookings.filter((x) => x.delivered)) {
+    const serialNo = back.find((l) => l.orderLineId === b.orderLineId)?.serials[0];
+    if (serialNo === undefined) continue;
+    await salesTx(ctx).update(vehicleBookings).set({ status: 'booked', serialNo, ...NO_CHECKLIST }).where(eq(vehicleBookings.id, b.id));
+  }
+}
+
+/** A cancelled return's booked lines: each booking is delivered again with the unit going back out, unless a unit has been chosen for it since, as
+ * releasing that here would lock it out of ADR-006's order. Answers nothing, or refuses. */
+export async function bookingsGoneAgain(ctx: Ctx, bookings: readonly LiveBooking[], out: readonly { orderLineId: string; serials: readonly string[] }[]): Promise<void> {
+  for (const b of bookings.filter((x) => !x.delivered)) {
+    const [row] = await salesTx(ctx).select({ serialNo: vehicleBookings.serialNo }).from(vehicleBookings).where(eq(vehicleBookings.id, b.id));
+    const { unit } = await unitFor(ctx, b.itemId, row?.serialNo ?? '');
+    if (unit?.promisedTo === b.orderLineId) {
+      throw new AppError('booking_live', 'A unit is held for this booking since the return: cancel the booking first');
+    }
+    // Not the one it names now, which a later delivery and return may have left there.
+    const serialNo = out.find((l) => l.orderLineId === b.orderLineId)?.serials[0];
+    await salesTx(ctx).update(vehicleBookings).set({ status: 'delivered', ...(serialNo === undefined ? {} : { serialNo }) })
+      .where(eq(vehicleBookings.id, b.id));
+  }
 }
 
 /** A cancelled delivery's booked lines: each booking is booked again, holding the unit that came back on its line.
