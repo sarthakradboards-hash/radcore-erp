@@ -106,7 +106,8 @@ test('an admin creates an item, a party and a price list, and sends the list for
   await party.getByLabel('State', { exact: true }).selectOption('29');
   await party.getByRole('button', { name: 'Save party' }).click();
   await page.waitForURL(/\/admin\/parties\/[^/]+$/); // a new party opens on its own page
-  await expect(page.getByRole('heading', { name: PARTY })).toBeVisible();
+  // The new party's heading has the keyboard, which the closed dialog would otherwise leave nowhere.
+  await expect(page.getByRole('heading', { level: 1, name: PARTY })).toBeFocused();
 
   await page.goto('/admin/price-lists');
   await page.getByRole('button', { name: 'New price list' }).click();
