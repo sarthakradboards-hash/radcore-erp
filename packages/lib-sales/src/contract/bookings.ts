@@ -35,12 +35,24 @@ export const listBookings = sessionContract('GET', '/sales/bookings', 'bookings:
   output: listOf(bookingRow),
 });
 
+/** What there is to book (K1, K3): each confirmed order with a line of one numbered unit that has no live booking and
+ * isn't fully delivered, newest first, with those lines. `search` is the order's number or the customer; `orderId` asks
+ * one order. shortcut: the newest 200 lines, no paging; the search narrows it. */
+export const listBookableOrders = sessionContract('GET', '/sales/bookable-orders', 'sales:read', {
+  input: listInput(z.object({ orderId: idString().optional(), ...listFilter })),
+  output: listOf(z.object({ id: idString(), number: z.string().nullable(), partyName: z.string(), businessDate: dateString(), quoteId: idString().nullable(),
+    lines: z.array(z.object({ id: idString(), itemId: idString(), sku: z.string(), name: z.string() })) })),
+});
+
 /** One booking, with its advance read live from its held receipts: what it took in, and what's left of it (taken less
  * what's applied to an invoice or refunded, refunds waiting for approval included). `unitCondition` marks a damaged unit
  * booked under stock.sell_damaged_units. Once delivered, its checklist, and whether it's complete (RC-208). */
 export const getBooking = sessionContract('GET', '/sales/bookings/:id', 'bookings:read', {
   input: z.object({ id: idString() }),
   output: bookingRow.extend({ cancelReason: z.string().nullable(), advance: z.object({ taken: moneyString(), left: moneyString() }),
+    // The order it books, for the page's links and what is left to pay; and the advance's posted receipts.
+    order: z.object({ number: z.string().nullable(), total: moneyString().nullable() }), unitId: idString().nullable(),
+    receipts: z.array(z.object({ id: idString() })),
     unitCondition: z.string().nullable(),
     checklist: z.object({ inspected: z.boolean(), briefed: z.boolean(), warrantyRegistered: z.boolean(), photoId: idString().nullable(),
       noteId: idString().nullable(), complete: z.boolean() }) }),

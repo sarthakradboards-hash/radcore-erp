@@ -17,7 +17,7 @@ const PICKABLE = ['new', 'demo', 'used'] as const;
 const conditionOf = z.enum(UNIT_CONDITIONS);
 const SELLABLE = LOCATION_KIND_CODES.filter((k) => LOCATION_KINDS[k].sellable);
 // An ordinary order can't take what's in the service bay (use_job): those parts are on a job (RAD-256).
-const ORDER_KINDS = SELLABLE.filter((k) => k !== 'service_bay');
+export const ORDER_KINDS = SELLABLE.filter((k) => k !== 'service_bay');
 const BACKSLASH = String.fromCharCode(92);
 /** A LIKE pattern for keys starting with `key`, its % and _ taken literally. */
 export const prefix = (key: string) => `${[...key].map((c) => ('%_'.includes(c) || c === BACKSLASH ? BACKSLASH + c : c)).join('')}%`;

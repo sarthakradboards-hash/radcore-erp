@@ -13,11 +13,11 @@ import { AppError, loadConfig, Settings, type Ctx, type Principal } from '@radco
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addAdvance, addBooking, addDelivery, addInvoice, addOrder, cancelBookingNow, cancelDeliveryNow, cancelInvoiceNow, cancelOrderNow, changeOrder, closeOrderNow,
-  confirmOrderNow, getBookingById, getDeliveryById, getOrderById, listBookingsPage, listTestRidesPage, postDeliveryNow, postInvoiceNow,
+  confirmOrderNow, getBookingById, getDeliveryById, getOrderById, listBookable, listBookingsPage, listTestRidesPage, postDeliveryNow, postInvoiceNow,
   closeQuoteNow, dropQuote, quoteFromLead, recordRide, refundBookingNow, saveChecklist, scheduleRide, sendQuoteNow,
 } from '@radcore/lib-sales';
 import { addBookingAdvance } from '@radcore/lib-sales/contract';
-import { addCategory, addItem, addPlace, postUnitEvents } from '@radcore/lib-stock';
+import { addCategory, addItem, addPlace, listUnitsPage, postUnitEvents } from '@radcore/lib-stock';
 import { testSettings } from '@radcore/test-helpers';
 import pg from 'pg';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -245,6 +245,20 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     expect(await due()).toBe(true);
     await run((ctx) => dropQuote(ctx, { id: again.quoteId }));
     expect(await stageOf(lead)).toEqual({ stage: 'converted', follow_up_on: null });
+  });
+
+  it('offers only what can be booked: a one-unit line with no booking, and the units promised to nobody, wherever they are (K1, K2)', async () => {
+    const [a, b] = [`S-${tag()}`, `S-${tag()}`];
+    const at = await setup({ serials: [a], elsewhere: [b] });
+    const line = at.lines[0]!;
+    const orders = async () => (await run((ctx) => listBookable(ctx, { filter: { orderId: line.orderId }, limit: 50 }))).items;
+    const free = async () => (await run((ctx) => listUnitsPage(ctx, { filter: { itemId: at.itemId, free: 'booking' }, limit: 50 }))).items
+      .map((u) => u.serialNo).toSorted();
+    expect((await orders()).map((o) => o.lines.map((l) => l.id))).toEqual([[line.orderLineId]]);
+    expect(await free()).toEqual([a, b].toSorted());
+    await book(line.orderLineId, a, '1000');
+    expect(await orders()).toEqual([]);
+    expect(await free()).toEqual([b]);
   });
 
   it('books a unit on a line of 1, holds it for the line and takes the advance; refuses what isn’t bookable', async () => {

@@ -209,14 +209,15 @@ test.describe('sales, then stores, then sales again', () => {
   });
 
   test('the booking holds the unit and takes the advance', async ({ page }) => {
-    await page.goto('/sales/bookings/new');
-    await page.getByRole('combobox', { name: 'Order', exact: true }).fill(BUYER);
-    // Inside the picker's list: the Enquiry drop-down below has an option naming the buyer too.
-    await page.getByRole('listbox', { name: 'Suggestions' }).getByRole('option', { name: BUYER }).click();
-    await page.getByLabel('Order line', { exact: true }).selectOption({ index: 1 });
+    // From the order itself (K3): the order and its one line come filled in.
+    await page.goto(run.orderPath);
+    await page.getByRole('link', { name: 'Book a unit' }).click();
+    await expect(page.getByRole('combobox', { name: 'Order', exact: true })).toHaveValue(new RegExp(BUYER));
+    await expect(page.getByLabel('Order line', { exact: true })).not.toHaveValue('');
     // The order's quotation came from the enquiry, so the booking starts from it (RAD-235).
     await expect(page.getByLabel('Enquiry (optional)').locator('option:checked')).toContainText(BUYER);
-    await page.getByLabel('See the units at').selectOption({ label: STORE });
+    // The model's free units in one list, each with its place (K2).
+    await expect(page.getByRole('listitem').filter({ has: page.getByRole('button', { name: `Use ${SOLD}` }) })).toContainText(`at ${STORE}`);
     await page.getByRole('button', { name: `Use ${SOLD}` }).click();
     await page.getByLabel('Amount', { exact: true }).fill(ADVANCE);
     const account = page.getByLabel('Paid into');

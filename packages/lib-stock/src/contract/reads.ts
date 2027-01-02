@@ -62,10 +62,12 @@ const unitRow = z.object({
   cost: cost(moneyString()).nullable(),
 });
 
-/** GET /stock/units (stock:read): the serialised units, by serial; `search` a prefix of a serial or a chassis number. */
+/** GET /stock/units (stock:read): the serialised units, by serial; `search` a prefix of a serial or a chassis number.
+ * `free` narrows to what a form may offer, wherever it is: ours and promised to no one, and for `booking` new or used
+ * (damaged where stock.sell_damaged_units says) at an active place that sells to an order, for `ride` a demo unit. */
 export const listStockUnits = sessionContract('GET', '/stock/units', 'stock:read', {
   input: listInput(z.object({ itemId: idString().optional(), locationId: idString().optional(), ownership: z.enum(UNIT_OWNERSHIPS).optional(),
-    search: z.string().trim().min(1).max(60).optional() })),
+    free: z.enum(['booking', 'ride']).optional(), search: z.string().trim().min(1).max(60).optional() })),
   output: listOf(unitRow),
 });
 

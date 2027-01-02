@@ -12,7 +12,7 @@ import {
   listCreditNotesPage,
   cancelDeliveryNow, cancelDeliveryReturnNow,
   deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts,
-  addAdvance, addBooking, cancelBookingNow, getBookingById, listBookingsPage, refundBookingNow,
+  addAdvance, addBooking, cancelBookingNow, getBookingById, listBookable, listBookingsPage, refundBookingNow,
   closeOnlineOrderRefundNow, closeHeldPayoutNow, listHeldPayoutsNow, salesBy, salesExports, importSettlementsNow, settlementImportById, settlementImportsPage, undoSettlementImportNow, listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, listTestRidesPage, recordRide, saveChecklist, scheduleRide, quickBill, holdBillNow, completeBillNow, previewBill, heldBillsPage,
 } from '@radcore/lib-sales';
 import {
@@ -29,7 +29,7 @@ import {
   requestCreditNoteApproval,
   listAgents, listAgentNames, listCommissions, saveAgent, countDeliveryReturns, countOrders, countQuotes, countSalesDrafts,
   cancelDelivery, cancelDeliveryReturn,
-  addBookingAdvance, cancelBooking, createBooking, getBooking, listBookings, refundBooking,
+  addBookingAdvance, cancelBooking, createBooking, getBooking, listBookableOrders, listBookings, refundBooking,
   listTestRides, recordTestRide, saveBookingChecklist, scheduleTestRide, createQuickBill, holdQuickBill, completeQuickBill, previewQuickBill, listHeldQuickBills,
 } from '@radcore/lib-sales/contract';
 
@@ -128,6 +128,7 @@ export default [
   defineRoute(cancelDeliveryReturn, cancelDeliveryReturnNow),
   // Vehicle bookings (RAD-117).
   defineRoute(listBookings, listBookingsPage),
+  defineRoute(listBookableOrders, listBookable),
   defineRoute(getBooking, getBookingById),
   defineRoute(createBooking, addBooking),
   defineRoute(addBookingAdvance, addAdvance),

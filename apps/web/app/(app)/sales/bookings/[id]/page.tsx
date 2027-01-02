@@ -1,6 +1,6 @@
 'use client';
-// One vehicle booking (RAD-127 on RAD-117's contracts), in the record layout: where it is (the status bar), the order it is for
-// (a related-record button), the advance (count cards), and its facts. A booked unit stays held for the customer until it is
+// One vehicle booking (RAD-127 on RAD-117's contracts), in the record layout: what can be done at the top, where it is (the
+// status bar), its order, receipts and unit (related records), the order total and advance (count cards), and its facts. A booked unit stays held for the customer until it is
 // delivered or the booking is cancelled; another advance can be taken while it is booked. The advance is read live by the server
 // (what was taken, and what is left of it), so nothing is worked out here.
 import { dateString, dec, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
@@ -16,6 +16,8 @@ import { SelectField, TextField } from '../../../../../components/ui/form/fields
 import { Form } from '../../../../../components/ui/form/form.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
+import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { useMoneyAccounts } from '../../money-accounts.ts';
@@ -40,40 +42,56 @@ export default function BookingPage() {
   const accounts = useMoneyAccounts();
   const [dialog, setDialog] = useState<'advance' | 'cancel' | 'refund' | null>(null);
   const booking = q.data;
+  useCrumb(booking === undefined ? null : booking.number ?? '');
 
   if (q.error !== null) return <Missing back={<p><Link href="/sales/bookings">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (booking === undefined) return <p>{t('loading')}</p>;
 
+  const live = booking.status === 'booked';
+  const total = booking.order.total;
+  // What to open, each only for who may open it (bookings:read alone opens none of them).
+  const linked = [
+    ...(permissions.includes('sales:read') ? [{ label: booking.order.number === null ? t('sales.booking.order') : t('sales.order.title', { number: booking.order.number }), href: `/sales/orders/${booking.orderId}` }] : []),
+    ...(permissions.includes('payments:read') ? booking.receipts.map((r) => ({ label: t('sales.booking.receipt'), href: `/accounts/payments/${r.id}` })) : []),
+    ...(permissions.includes('stock:read') && booking.unitId !== null ? [{ label: t('sales.booking.unit.open'), href: `/stock/units/${booking.unitId}` }] : []),
+  ];
+
   return (
     <>
-      <h1>{t('sales.booking.title', { number: booking.number ?? '' })}</h1>
-      <StatusBar label={t('sales.status.step')} steps={bookingSteps(booking.status)} current={booking.status} />
-      <RelatedRecords label={t('sales.related')} links={[{ label: t('sales.booking.order'), href: `/sales/orders/${booking.orderId}` }]} />
-      <CountCards label={t('sales.counts')} cards={[
-        { label: t('sales.booking.count.taken'), value: formatMoney(booking.advance.taken) },
-        { label: t('sales.booking.count.left'), value: formatMoney(booking.advance.left) },
-      ]} />
-      <dl className="admin-facts" aria-label={t('sales.facts')}>
-        <dt>{t('sales.party')}</dt><dd>{booking.partyName}</dd>
-        <dt>{t('sales.date')}</dt><dd>{formatDate(booking.businessDate)}</dd>
-        <dt>{t('sales.booking.unit')}</dt><dd>{booking.serialNo} ({booking.name}, {booking.sku})</dd>
-        {booking.cancelReason === null ? null : <><dt>{t('sales.booking.cancelReason')}</dt><dd>{booking.cancelReason}</dd></>}
-      </dl>
-      {booking.status === 'booked' ? <p>{t('sales.booking.held')}</p> : null}
-      {booking.unitCondition === 'damaged' ? <p>{t('sales.booking.damaged')}</p> : null}
-      <div className="kit-actions">
-        {mayWrite && booking.status === 'booked' ? (
-          accounts === 'hidden' ? <p>{t('sales.booking.advance.account.hidden')}</p> : (
-            <button type="button" className="kit-button" onClick={() => setDialog('advance')}>{t('sales.booking.advance.add')}</button>
-          )
-        ) : null}
-        {mayWrite && booking.status === 'booked' ? (
-          <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('sales.booking.cancel')}</button>
-        ) : null}
-        {mayWrite && mayRefund && booking.status === 'cancelled' && dec(booking.advance.left).gt(0) ? (
-          <button type="button" className="kit-button" onClick={() => setDialog('refund')}>{t('sales.booking.refund.later')}</button>
-        ) : null}
-      </div>
+      <FormView
+        actions={(
+          <>
+            {mayWrite && live && accounts !== 'hidden' ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('advance')}>{t('sales.booking.advance.add')}</button> : null}
+            {mayWrite && live ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('sales.booking.cancel')}</button> : null}
+            {mayWrite && mayRefund && booking.status === 'cancelled' && dec(booking.advance.left).gt(0)
+              ? <button type="button" className="kit-button" onClick={() => setDialog('refund')}>{t('sales.booking.refund.later')}</button> : null}
+          </>
+        )}
+        badge={t(`sales.booking.status.${booking.status}`)}
+        status={<StatusBar label={t('sales.status.step')} steps={bookingSteps(booking.status)} current={booking.status} />}
+        linked={linked.length === 0 ? undefined : <RelatedRecords label={t('sales.related')} links={linked} />}
+        title={t('sales.booking.title', { number: booking.number ?? '' })}
+        fields={(
+          <>
+            <CountCards label={t('sales.counts')} cards={[
+              ...(total === null ? [] : [{ label: t('sales.booking.count.total'), value: formatMoney(total) }]),
+              { label: t('sales.booking.count.taken'), value: formatMoney(booking.advance.taken) },
+              { label: t('sales.booking.count.left'), value: formatMoney(booking.advance.left) },
+              // Once delivered the invoice says what is owed, so it is only worked out while the booking is live.
+              ...(total === null || !live ? [] : [{ label: t('sales.booking.count.due'), value: formatMoney(dec(total).minus(booking.advance.left).toFixed(2)) }]),
+            ]} />
+            <dl className="admin-facts" aria-label={t('sales.facts')}>
+              <dt>{t('sales.party')}</dt><dd>{booking.partyName}</dd>
+              <dt>{t('sales.date')}</dt><dd>{formatDate(booking.businessDate)}</dd>
+              <dt>{t('sales.booking.unit')}</dt><dd>{booking.serialNo} ({booking.name}, {booking.sku})</dd>
+              {booking.cancelReason === null ? null : <><dt>{t('sales.booking.cancelReason')}</dt><dd>{booking.cancelReason}</dd></>}
+            </dl>
+            {live ? <p>{t('sales.booking.held')}</p> : null}
+            {booking.unitCondition === 'damaged' ? <p>{t('sales.booking.damaged')}</p> : null}
+            {mayWrite && live && accounts === 'hidden' ? <p>{t('sales.booking.advance.account.hidden')}</p> : null}
+          </>
+        )}
+        tabsLabel={t('sales.facts')} tabs={[]} />
       {booking.status === 'delivered' ? <Checklist id={id} checklist={booking.checklist} mayWrite={mayWrite} /> : null}
 
       <CancelBooking id={id} number={booking.number ?? ''} left={booking.advance.left} open={dialog === 'cancel'} onOpenChange={(open) => setDialog(open ? 'cancel' : null)} />

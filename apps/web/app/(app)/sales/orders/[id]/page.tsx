@@ -6,7 +6,7 @@
 // (with a reason, before anything is delivered). sales:write does all of it; the server says whether it still may.
 import { formatDate, stateName } from '@radcore/lib-common';
 import {
-  cancelOrder, closeOrder, confirmOrder, deleteOrder, getOrder, listDeliveries, listInvoices, listOrders, requestOrderOverride,
+  cancelOrder, closeOrder, confirmOrder, deleteOrder, getOrder, listBookableOrders, listDeliveries, listInvoices, listOrders, requestOrderOverride,
 } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -60,6 +60,9 @@ export default function OrderPage() {
   const mayReadInvoices = permissions.includes('sales:read');
   const invoices = useApiList(listInvoices, { filter: { orderId: id } }, { enabled: mayReadInvoices });
 
+  const mayBook = permissions.includes('bookings:write') && q.data?.status === 'confirmed';
+  const bookable = useApiQuery(listBookableOrders, { filter: { orderId: id } }, { enabled: mayBook });
+
   const noRate = useNoteStop(order?.amounts.note ?? null);
   if (q.error !== null) return <Missing back={<p><Link href="/sales/orders">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (order === undefined) return <p>{t('loading')}</p>;
@@ -96,6 +99,8 @@ export default function OrderPage() {
             {start ? (
               <Link className={progress.invoice === 'to_invoice' ? 'kit-button' : 'kit-button kit-button-primary'} href={`/sales/deliveries/new?orderId=${id}`}>{t('sales.order.delivery')}</Link>
             ) : null}
+            {mayBook && (bookable.data?.items.length ?? 0) > 0
+              ? <Link className="kit-button" href={`/sales/bookings/new?orderId=${id}`}>{t('sales.booking.make')}</Link> : null}
             {sold && permissions.includes('invoices:write') ? (
               <CreateInvoice partyId={order.partyId} texts={order.texts} deliveryIds={live.filter((d) => d.status === 'posted').map((d) => d.id)} />
             ) : null}

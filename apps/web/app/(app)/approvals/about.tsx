@@ -27,6 +27,7 @@ function reason(key: string, w: Why, date: string | null): string {
     case 'periodUnlock':
       return w.code === 'reopen_year' && date !== null ? t('books.unlocks.kind.reopen_year', { year: financialYear(date).label }) : t('books.unlocks.kind.move_back');
     default:
+      if (w.code === 'no_credit') return w.amount === null ? t('approvals.why.no_credit') : t('approvals.why.no_credit.owing', { amount: formatMoney(w.amount) });
       return w.code === 'over_limit' && w.amount !== null ? t('approvals.why.over_limit', { amount: formatMoney(w.amount) }) : issueWords(w.code);
   }
 }
