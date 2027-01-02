@@ -25,6 +25,7 @@ export function Gstr3bTables({ r }: { r: Gstr3b }) {
     <>
       <ReturnTable rowHeader caption="gst.r3b.t31" cols={[box, ...TAX_COLS]}
         rows={(['a', 'b', 'c', 'd', 'e'] as const).map((k) => named(`gst.r3b.t31.${k}`, taxCells(r.t31[k])))} />
+      {Object.values(r.t31.a).some((m) => String(m).startsWith('-')) ? <p className="admin-notice">{t('gst.r3b.t31.negative')}</p> : null}
       <ReturnTable rowHeader caption="gst.r3b.t32" cols={[{ label: 'gst.r1.col.pos' }, { label: 'gst.r1.col.taxable', numeric: true },
         { label: 'gst.r1.col.igst', numeric: true }]}
         rows={r.t32.map((x) => ({ key: x.placeOfSupply, cells: [place(x.placeOfSupply), money(x.taxable), money(x.igst)] }))} />

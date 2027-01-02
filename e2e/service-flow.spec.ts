@@ -252,7 +252,7 @@ test.describe('paying into an account', () => {
   test('a bill is paid by UPI into an account, and is not offered to someone who can’t see the accounts', async ({ page, browser, baseURL }) => {
     await readyToBill(page, browser, baseURL!, `Upi ${R}`, 'Pays by UPI');
     const dialog = page.getByRole('dialog', { name: 'Create invoice' });
-    await page.route(/\/api\/money-accounts(\?|$)/, (route) => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'No', issues: [], requestId: '' } } }));
+    await page.route(/\/api\/money-accounts(\?|$)/, (route) => route.fulfill({ status: 403, json: { code: 'forbidden', message: 'No', issues: [], requestId: '' } }));
     await page.reload();
     await page.getByRole('button', { name: 'Create invoice' }).click();
     await expect(dialog.getByText('UPI can’t be offered here')).toBeVisible();

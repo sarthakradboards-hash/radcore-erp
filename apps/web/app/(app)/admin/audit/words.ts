@@ -95,7 +95,9 @@ const KEY_OF: Readonly<Record<string, string>> = {
   note_key: 'note_number',
 };
 export const repeats = (column: string, changed: object): boolean =>
-  column.endsWith('_key') && (KEY_OF[column] ?? column.slice(0, -4)) in changed;
+  column.endsWith('_key') ? (KEY_OF[column] ?? column.slice(0, -4)) in changed
+    // The opening row's generated copy of its place, kept for its unique index.
+    : column === 'unitless_location_id' && 'location_id' in changed;
 
 const AN_ID = /^(user:)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

@@ -59,7 +59,7 @@ it('words codes only where a column is known to hold them, and keeps every price
 
 it('leaves out a matching form only beside the column it is made from (RAD-277)', () => {
   expect([repeats('sku_key', { sku: 1 }), repeats('batch_key', { batch_no: 1 }), repeats('sku_key', {}), repeats('store_key', { name: 1 }),
-    repeats('sku', { sku: 1 })]).toEqual([true, true, false, false, false]);
+    repeats('sku', { sku: 1 }), repeats('unitless_location_id', { location_id: 1 })]).toEqual([true, true, false, false, false, true]);
 });
 
 it('says a stored month in words, and leaves other text alone (RAD-277)', () => {
