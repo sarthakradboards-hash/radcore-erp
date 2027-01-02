@@ -166,7 +166,9 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
       'MU-BIKE,MU-A,2,90000,S1,C1',
       'MU-PAD,MU-A,1,100,,',
       'MU-PAD,MU-B,1,100,S9,',
-      'MU-BIKE,MU-B,1,45000,S2,C1;C2'].join('\n'));
+      'MU-BIKE,MU-B,1,45000,S2,C1;C2',
+      // A serial given again on another row of the same item and place.
+      'MU-BIKE,MU-A,1,100,S1,C9'].join('\n'));
     expect((await run(importer, bad, false)).problems).toEqual([
       { row: 4, column: 'SKU', message: 'There’s no item with this SKU: import the items first' },
       { row: 5, column: 'Place', message: 'There’s no place with this code' },
@@ -177,22 +179,43 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
       { row: 9, column: 'Serials', message: 'This item has no serial numbers: leave it blank' },
       { row: 10, column: 'Chassis', message: 'Give a chassis number for each serial, in the same order' },
       { row: 10, column: 'Chassis', message: 'Chassis C1 is on the sheet twice' },
+      { row: 11, column: 'Serials', message: 'Serial S1 is on this item twice' },
     ]);
+    // Two rows at one value are fine: each names its own units.
+    expect((await run(importer, await upload([HEADER, 'MU-BIKE,MU-A,1,45000,A1,CA1', 'MU-BIKE,MU-A,1,45000,A2,CA2'].join('\n')), false)).problems).toEqual([]);
 
     // A clean sheet commits to a document waiting for approval: nothing in stock yet.
-    const sheet = await upload([HEADER, 'MU-PAD,MU-A,10,"1,500.00",,', 'MU-PAD,MU-B,4,600,,', 'MU-BIKE,MU-A,2,"90,000",S1;S2,CH-1;CH-2'].join('\n'));
+    const sheet = await upload([HEADER, 'MU-PAD,MU-A,10,"1,500.00",,', 'MU-PAD,MU-B,4,600,,', 'MU-BIKE,MU-A,2,"90,000",S1;S2,CH-1;CH-2',
+      // The same item and place again, bought at another price (D-105).
+      'MU-BIKE,MU-A,1,"30,000",S3,CH-3'].join('\n'));
     expect(await run(importer, sheet, false)).toMatchObject({ status: 'checked', problems: [] });
-    expect(await run(importer, sheet, true)).toMatchObject({ status: 'committed', rows: 3 });
+    expect(await run(importer, sheet, true)).toMatchObject({ status: 'committed', rows: 4 });
     const first = await latest();
+    // The database keeps an item without serials to one row a place, whoever writes it.
+    await expect(q(`insert into radcore.opening_balance_lines (opening_id, line_no, item_id, location_id, qty, value, units)
+      select $1, 99, $2, $3, 1, 1, '[]' from p`, [first.doc?.id, id('pad'), id('a')])).rejects.toThrow('ux_opening_balance_lines_place');
+    // Rows carrying units repeat, here in a transaction rolled back.
+    const two = await su().connect();
+    try {
+      await two.query('begin');
+      await two.query("set local app.principal = 'system:test'");
+      for (const lineNo of [98, 99]) {
+        await two.query(`insert into radcore.opening_balance_lines (opening_id, line_no, item_id, location_id, qty, value, units)
+          values ($1, $2, $3, $4, 1, 1, '[{"serialNo":"X","chassisNo":null}]')`, [first.doc?.id, lineNo, id('bike'), id('a')]);
+      }
+    } finally {
+      await two.query('rollback');
+      two.release();
+    }
     expect(first.doc?.status).toBe('draft');
     const header = await as(importer, (ctx) => openingBalanceById(ctx, { id: first.doc?.id ?? '' }));
-    expect(header).toMatchObject({ kind: 'stock', status: 'draft', number: null, businessDate: '2026-11-30', lines: 3, totals: { value: '92100.00' },
+    expect(header).toMatchObject({ kind: 'stock', status: 'draft', number: null, businessDate: '2026-11-30', lines: 4, totals: { value: '122100.00' },
       committedBy: { kind: 'user', id: importer.userId }, decidedBy: null, reason: null });
     const lines = await as(importer, (ctx) => openingBalanceLinesPage(ctx, { id: first.doc?.id ?? '', filter: {}, limit: 2 }));
     expect(lines.items.map((l) => [l.lineNo, l.sku, l.itemName, l.placeCode, l.qty, l.value])).toEqual([
       [1, 'MU-PAD', 'Made-up pad', 'MU-A', '10.000', '1500.00'], [2, 'MU-PAD', 'Made-up pad', 'MU-B', '4.000', '600.00']]);
     expect((await as(importer, (ctx) => openingBalanceLinesPage(ctx, { id: first.doc?.id ?? '', filter: {}, limit: 2, after: lines.next ?? undefined })))
-      .items.map((l) => l.units)).toEqual([[{ serialNo: 'S1', chassisNo: 'CH-1' }, { serialNo: 'S2', chassisNo: 'CH-2' }]]);
+      .items.map((l) => l.units)).toEqual([[{ serialNo: 'S1', chassisNo: 'CH-1' }, { serialNo: 'S2', chassisNo: 'CH-2' }], [{ serialNo: 'S3', chassisNo: 'CH-3' }]]);
     expect(await code(start(importer, await upload(HEADER), false))).toBe('opening_pending');
     // And the import can't be closed while it waits: it could never be decided after.
     expect(await close().done).toBe('opening_pending');
@@ -236,19 +259,20 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
       join radcore.stock_movement_batches mb on mb.movement_id = m.id join radcore.batches b on b.id = mb.batch_id
       where m.source_table = 'opening_balances' group by l.code, i.sku order by i.sku, l.code`);
     expect(positions).toEqual([
-      { place: 'MU-A', sku: 'MU-BIKE', qty: '2.000', value: '90000.00', batch: posted.doc?.number },
+      { place: 'MU-A', sku: 'MU-BIKE', qty: '3.000', value: '120000.00', batch: posted.doc?.number },
       { place: 'MU-A', sku: 'MU-PAD', qty: '10.000', value: '1500.00', batch: posted.doc?.number },
       { place: 'MU-B', sku: 'MU-PAD', qty: '4.000', value: '600.00', batch: posted.doc?.number }]);
-    const { rows: bikes } = await su().query<{ serial_no: string; chassis_no: string | null }>(
-      'select serial_no, chassis_no from radcore.units where item_id = $1 order by serial_no', [id('bike')]);
-    expect(bikes).toEqual([{ serial_no: 'S1', chassis_no: 'CH-1' }, { serial_no: 'S2', chassis_no: 'CH-2' }]);
+    const { rows: bikes } = await su().query<{ serial_no: string; chassis_no: string | null; cost: string }>(
+      'select serial_no, chassis_no, cost::text from radcore.units where item_id = $1 order by serial_no', [id('bike')]);
+    expect(bikes).toEqual([{ serial_no: 'S1', chassis_no: 'CH-1', cost: '45000.00' }, { serial_no: 'S2', chassis_no: 'CH-2', cost: '45000.00' },
+      { serial_no: 'S3', chassis_no: 'CH-3', cost: '30000.00' }]);
     const { rows: entry } = await su().query<{ kind: string; business_date: string; account: string; debit: string; credit: string }>(`select e.kind,
       e.business_date::text, a.system_key account, sum(l.debit)::text debit, sum(l.credit)::text credit from radcore.journal_entries e
       join radcore.journal_lines l on l.entry_id = e.id join radcore.accounts a on a.id = l.account_id
       where e.source_table = 'opening_balances' group by e.kind, e.business_date, a.system_key order by a.system_key`);
     expect(entry).toEqual([
-      { kind: 'opening', business_date: '2026-11-30', account: 'opening_equity', debit: '0.00', credit: '92100.00' },
-      { kind: 'opening', business_date: '2026-11-30', account: 'stock', debit: '92100.00', credit: '0.00' }]);
+      { kind: 'opening', business_date: '2026-11-30', account: 'opening_equity', debit: '0.00', credit: '122100.00' },
+      { kind: 'opening', business_date: '2026-11-30', account: 'stock', debit: '122100.00', credit: '0.00' }]);
     expect(await code(start(importer, await upload(HEADER), false))).toBe('opening_posted');
     // And the books check finds nothing wrong: Stock in Hand by item and place agrees with the stock (auditor-2 on #553).
     expect((await as(system, (ctx) => checkBooks(ctx, {}))).problems).toEqual([]);

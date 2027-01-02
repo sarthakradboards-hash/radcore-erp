@@ -3,7 +3,7 @@
 // sent to the supplier, so it prints their name, address, state and GSTIN in full, never phone or email, and logs a look
 // at the party (RAD-120's statutory rule). A draft has no number yet.
 import { getCompanyProfile, getPartyById } from '@radcore/lib-accounts';
-import { amountInWords, dec, formatDate, formatMoney } from '@radcore/lib-common';
+import { amountInWords, asQuantity, dec, formatDate, formatMoney } from '@radcore/lib-common';
 import { AppError, type Ctx, type PrintBlock, type PrintDef } from '@radcore/lib-platform';
 import { getReturnById } from '../services/returns.ts';
 import { needCost, plainOf } from '../services/shared.ts';
@@ -43,12 +43,12 @@ export const supplierReturnPrint: PrintDef<Awaited<ReturnType<typeof returnOf>>>
       { kind: 'table', columns: [{ label: '#', share: 0.6, onThermal: false }, { label: 'Item', share: 4 }, { label: 'Receipt', share: 2, onThermal: false },
         { label: 'Qty', share: 1.2, align: 'right' }, { label: 'Rate', share: 1.8, align: 'right' }, { label: 'Value', share: 2, align: 'right' }],
       rows: m.lines.map((l) => [String(l.lineNo), `${l.name} (${l.sku})${l.serials.length === 0 ? '' : `: ${l.serials.join(', ')}`}`,
-        l.receiptNumber ?? '', `${dec(l.qty).toString()} ${l.unit}`.trim(), formatMoney(l.rate), formatMoney(l.unbilledValue)]) },
+        l.receiptNumber ?? '', `${asQuantity(l.qty)} ${l.unit}`.trim(), formatMoney(l.rate), formatMoney(l.unbilledValue)]) },
       ...(d === null ? [{ kind: 'totals', rows: [{ label: 'Value of goods returned', value: formatMoney(m.unbilledValue), strong: true }] } as const,
         { kind: 'text', text: amountInWords(m.unbilledValue), small: true } as const] : [
         { kind: 'table', columns: [{ label: 'Bill', share: 2 }, { label: 'Qty', share: 1.2, align: 'right' }, { label: 'Rate', share: 1.8, align: 'right' },
           { label: 'GST', share: 1, align: 'right', onThermal: false }, { label: 'Taxable', share: 2, align: 'right' }],
-        rows: billed.map((b) => [b.billNumber, dec(b.qty).toString(), formatMoney(b.rate), b.gstRate === null ? '—' : `${dec(b.gstRate).toString()}%`,
+        rows: billed.map((b) => [b.billNumber, asQuantity(b.qty), formatMoney(b.rate), b.gstRate === null ? '—' : `${dec(b.gstRate).toString()}%`,
           formatMoney(b.taxable)]) } as const,
         { kind: 'totals', rows: [
           ...(dec(m.unbilledValue).isZero() ? [] : [{ label: 'Not billed, back to goods received', value: formatMoney(m.unbilledValue) }]),

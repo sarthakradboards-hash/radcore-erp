@@ -1,7 +1,7 @@
 'use client';
 // The sales report (D-094) over two dates, under reports:read: sales by product, salesperson, channel or store, and money
 // received by account. Cost and profit are cost(), masked without cost:read. Every figure is the server's.
-import { dateString, formatMoney, indiaDate } from '@radcore/lib-common';
+import { asQuantity, dateString, formatMoney, indiaDate } from '@radcore/lib-common';
 import { SALES_BY, salesByContract, salesByExport } from '@radcore/lib-sales/contract';
 import { useSearchParams } from 'next/navigation';
 import { z } from 'zod';
@@ -23,7 +23,7 @@ function Figures({ by, data }: { by: By; data: Report }) {
   const product = by === 'product';
   const paid = by === 'payment';
   const cells = (r: Report['totals'], qty: string | null) => [
-    ...(product ? [qty ?? ''] : []),
+    ...(product ? [qty === null ? '' : asQuantity(qty)] : []),
     formatMoney(r.amount),
     ...(paid ? [] : [<Value key="cost" x={r.cost} />, <Value key="profit" x={r.profit} />]),
   ];

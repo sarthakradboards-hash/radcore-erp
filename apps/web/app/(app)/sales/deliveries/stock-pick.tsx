@@ -6,12 +6,12 @@
 // for them. The server's own refusal (`mixed_condition`) is worded too, for a line written some other way.
 import { dec, quantityString, UNIT_CONDITIONS, type Issue } from '@radcore/lib-common';
 import { getOnHand } from '@radcore/lib-stock/contract';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useController, useFormContext, useWatch } from 'react-hook-form';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asWritten } from '../../admin/decimal.ts';
+import { asQuantity } from '../../admin/decimal.ts';
 import { useBoxError } from '../../../../components/ui/form/form.tsx';
 import { startTicked, countByBatch, fillPick, pickAfter, takeFrom, unlistedKeys } from './delivery-values.ts';
 import { StockElsewhere } from './stock-elsewhere.tsx';
@@ -105,6 +105,19 @@ function Units({ index, units, complete, tickedRef }: {
   );
 }
 
+/** Another place leaves none of the old one's batch numbers, which `fill` would take as typed, nor its ticked serials. A layout
+ * effect: before StockPick's own. */
+export function usePlaceReset(index: number, locationId: string) {
+  const { setValue, getValues } = useFormContext<PickForm>();
+  const place = useRef(locationId);
+  useLayoutEffect(() => {
+    if (place.current === locationId) return;
+    place.current = locationId;
+    setValue(`lines.${index}.pick`, pickAfter(getValues(`lines.${index}.pick`), {}));
+    setValue(`lines.${index}.serials`, []);
+  }, [locationId, index, setValue, getValues]);
+}
+
 /** One line's stock: the position, a quantity box for each batch with stock here, and the units of a serialised item. */
 /** `forDocument` names the document line the units are promised to (an order line), so they show as held for it; a counter bill has none.
  * `fill` writes the batch quantities in from the line's quantity (never for serialised items, whose units the person picks). */
@@ -180,11 +193,11 @@ export function StockPick({ index, itemId, forDocument, fill = false, onSplit }:
   return (
     <>
       {none ? <StockElsewhere itemId={itemId} locationId={locationId} place={stock.data.locationName} />
-        : <p>{t('sales.delivery.form.onHand', { n: asWritten(position) })}</p>}
-      {short === null ? null : <p role="status" className="auth-notice">{t('sales.delivery.form.short', { n: asWritten(short.toString()) })}</p>}
+        : <p>{t('sales.delivery.form.onHand', { n: asQuantity(position) })}</p>}
+      {short === null ? null : <p role="status" className="auth-notice">{t('sales.delivery.form.short', { n: asQuantity(short.toString()) })}</p>}
       {/* Held for another order, or not fit to sell: on hand, but not in the list below (D-064). */}
       {units === null || units.next !== null || q.trim() !== '' || dec(position).lte(units.items.length) ? null
-        : <p className="kit-field-hint">{t('sales.delivery.form.serials.unpickable', { n: asWritten(dec(position).minus(units.items.length).toString()) })}</p>}
+        : <p className="kit-field-hint">{t('sales.delivery.form.serials.unpickable', { n: asQuantity(dec(position).minus(units.items.length).toString()) })}</p>}
       {/* A serialised item's batch numbers follow the units ticked, so they aren't asked for (D-063). */}
       {(units !== null && unlisted.length === 0) || (batches.length === 0 && !needsUnknown && unlisted.length === 0) ? null : <fieldset>
         <legend>{t('sales.delivery.form.batches')}</legend>
@@ -195,7 +208,7 @@ export function StockPick({ index, itemId, forDocument, fill = false, onSplit }:
               : t('sales.delivery.form.batch.supplier', { no: b.batchNo, supplier: b.supplierName });
           return (
             <TextField key={batchKey(b.batchId)} name={`lines.${index}.pick.${batchKey(b.batchId)}`} inputMode="decimal" autoComplete="off"
-              label={t('sales.delivery.form.batch', { batch: name, n: asWritten(b.qty) })} />
+              label={t('sales.delivery.form.batch', { batch: name, n: asQuantity(b.qty) })} />
           );
         })}
         {needsUnknown ? (<TextField name={`lines.${index}.pick.unknown`} inputMode="decimal" autoComplete="off"

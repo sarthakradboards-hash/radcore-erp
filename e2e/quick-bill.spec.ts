@@ -613,6 +613,28 @@ test('a rate and quantity typed with spaces round them reach payment as typed wi
   await expect(page.locator('.bill-sold strong')).toHaveText('₹210.00');
 });
 
+test('goods keep their batch after the place is changed and changed back (D-082)', async ({ page, browser, baseURL }) => {
+  // The same batch in two places, by a transfer: its number is then the same in both, which is where the box was once left empty.
+  const other = `QB annexe ${u}`;
+  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  try {
+    const { id: toId } = await api<{ id: string }>(admin.request, 'post', '/stock/locations', { code: `QBA-${u}`, name: other, kind: 'store' });
+    const stock = await (await admin.request.get(`/api/stock/on-hand?input=${encodeURIComponent(JSON.stringify({ itemId: plainId, locationId: placeId, limit: 50 }))}`)).json() as
+      { batches: { batchId: string }[] };
+    await api(admin.request, 'post', '/stock/transfers', { fromId: placeId, toId, businessDate: indiaDate(new Date()), reason: 'E2E: a second place',
+      lines: [{ itemId: plainId, qty: '3', batches: [{ batchId: stock.batches[0]!.batchId, qty: '3' }], serials: [] }] });
+  } finally {
+    await admin.close();
+  }
+  await startBill(page, '100.00', '1');
+  const from = page.getByLabel('Goods leave from');
+  await from.selectOption({ label: other });
+  await expect(page.getByRole('group', { name: PLAIN }).getByText('On hand here: 3')).toBeVisible();
+  await from.selectOption({ label: PLACE });
+  await btn(page, 'Go to payment').click();
+  await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
+});
+
 test('paying more than the bill is said, and Validate is refused', async ({ page }) => {
   await startBill(page, '100.00', '1');
   await expect(fact(page, 'Total')).toHaveText('₹105.00');
