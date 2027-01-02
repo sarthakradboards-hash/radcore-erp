@@ -2,7 +2,7 @@
 // is picked from names alone by whoever makes sales; an order keeps it through a change that leaves it out, and its invoice
 // takes it.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { addParty, openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
+import { addParty, allocatePayment, openFinancialYear, recordPayment, reverseAllocation, setCreditTerms } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -112,13 +112,13 @@ describe.skipIf(!url || !superUrl)('commission on a scooter', { timeout: 30_000 
     await pool.end();
     await su.end();
   });
-  const owner = person(['agents:read', 'agents:write', 'invoices:cancel']);
+  const owner = person(['agents:read', 'agents:write', 'invoices:cancel', 'payments:write']);
   beforeAll(() => owners(su, owner));
   const run = <T>(fn: (ctx: Ctx) => Promise<T>) => runInTransaction(db, WRITE, owner, randomUUID(), fn);
   const blank = { gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null,
     city: null, pincode: null };
 
-  it('is worked out as the invoice posts, on the value before GST, and taken back when it is cancelled', async () => {
+  it('is worked out as the invoice posts, due once the customer pays, and taken back when it is cancelled', async () => {
     const serialNo = `SN${tag()}`;
     const { customerId, agentId, itemId, placeId } = await run(async (ctx) => {
       await openFinancialYear(ctx, DATE);
@@ -154,7 +154,17 @@ describe.skipIf(!url || !superUrl)('commission on a scooter', { timeout: 30_000 
       [`%${invoiceId}%`]);
     expect(JSON.stringify(logged.map((r) => [r.changed['rate'], r.changed['amount']]))).toContain('[redacted]');
     expect(JSON.stringify(logged.map((r) => [r.changed['rate'], r.changed['amount']]))).not.toMatch(/\d\.\d/);
+    // Due only once the invoice is paid in full, and no longer once the money is taken off it.
+    expect(await mine()).toMatchObject({ due: '0.00', rows: [{ customerPaid: false }] });
+    const { rows: [bank] } = await su.query<{ id: string }>("select id from radcore.accounts where system_key = 'bank'");
+    const total = moneyString().parse((await run((ctx) => getInvoiceById(ctx, { id: invoiceId }))).total);
+    const receipt = await run((ctx) => recordPayment(ctx, { kind: 'receipt', partyId: customerId, businessDate: DATE, amount: total, accountId: bank!.id }));
+    await run((ctx) => allocatePayment(ctx, { id: receipt.id, businessDate: DATE, lines: [{ documentTable: 'invoices', documentId: invoiceId, amount: total }] }));
+    expect(await mine()).toMatchObject({ due: '5.00', rows: [{ customerPaid: true }] });
+    const { rows: [applied] } = await su.query<{ id: string }>('select id from radcore.payment_allocations where payment_id = $1', [receipt.id]);
+    await run((ctx) => reverseAllocation(ctx, { id: applied!.id, businessDate: DATE, reason: 'Test' }));
+    expect(await mine()).toMatchObject({ due: '0.00' });
     await run((ctx) => cancelInvoiceNow(ctx, { id: invoiceId, businessDate: DATE, reason: 'Test' }));
-    expect(await mine()).toMatchObject({ total: '0.00', rows: [{ amount: '5.00' }, { amount: '-5.00' }] });
+    expect(await mine()).toMatchObject({ total: '0.00', rows: [{ amount: '5.00', customerPaid: null }, { amount: '-5.00', customerPaid: null }] });
   });
 });
