@@ -1,4 +1,4 @@
-// RAD-278 (ADR-014 §6): the Owner pays a month of fewer than min_batch (3) payslips by their own route, even one they
+// RAD-278 (ADR-014 §6): the Owner pays a month of one or two payslips (fewer than min_batch) by their own route, even one they
 // approved, never one they prepared. Nobody else uses it, and a larger month never qualifies through what is left of it.
 // In a database of its own: a month holds every active employee in it.
 import { createDatabase } from '@radcore/lib-platform/runtime';
@@ -12,7 +12,7 @@ const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
 describe.skipIf(!adminUrl)('the Owner paying a very small month', { timeout: 120_000 }, () => {
   let own: { pool: pg.Pool; su: pg.Pool; db: ReturnType<typeof createDatabase>; drop: () => Promise<void> };
   const su = { query: <R extends pg.QueryResultRow = pg.QueryResultRow>(sql: string, args?: unknown[]) => own.su.query<R>(sql, args) };
-  const { serve, person, employee, presentAll, confirmRules, cash, slipsOf, approve, books } = payrollWorld(() => own.db, su);
+  const { serve, person, employee, presentAll, confirmRules, cash, setting, slipsOf, approve, books } = payrollWorld(() => own.db, su);
   beforeAll(async () => {
     const made = await freshDatabase(adminUrl ?? '');
     const pool = new pg.Pool({ connectionString: made.appUrl, max: 3 });
@@ -74,7 +74,8 @@ describe.skipIf(!adminUrl)('the Owner paying a very small month', { timeout: 120
     await serve(accounts.principal, async (call) => expect([await may(call, own), code(await payIt(call, own))]).toEqual([false, 'batch_too_small']));
     await serve(other.principal, async (call) => expect((await payIt(call, own)).status).toBe(200));
 
-    // Three payslips, and still three when one is left to pay.
+    // Three payslips, however high min_batch is set, and still three when one is left to pay.
+    await setting('payroll.min_batch', '50');
     const big = await serve(admin.principal, (call) => prepare(call, '2025-09'));
     await serve(owner.principal, async (call) => {
       expect((await approve(call, big)).status).toBe(200);

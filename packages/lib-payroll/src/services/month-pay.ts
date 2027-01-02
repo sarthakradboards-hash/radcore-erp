@@ -16,6 +16,8 @@ import { monthSpec, rule } from './runs.ts';
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Month = typeof payrollMonths.$inferSelect;
+/** The Owner's own way never reaches past two payslips, however high min_batch is set. */
+const OWNER_MOST = 2;
 
 /** Records a batch, once `refuse` has said who may. */
 async function record(ctx: Ctx, { id, accountId, payslipIds }: In<typeof payMonth>, refuse: (m: Month) => Promise<void>): Promise<Out<typeof payMonth>> {
@@ -54,11 +56,11 @@ export const pay = (ctx: Ctx, input: In<typeof payMonth>): Promise<Out<typeof pa
   if (m.preparers.includes(me) || m.approvers.includes(me)) throw new AppError('same_person', 'The person who prepared or approved a month can’t pay it');
 });
 
-/** Why the Owner can't pay this month their own way (RAD-278, ADR-014 §6), if so: only a month of fewer than min_batch
- * payslips, which they may have approved but never prepared. `count` is every payslip of it, paid or not. */
+/** Why the Owner can't pay this month their own way (RAD-278, ADR-014 §6), if so: only a month of one or two
+ * payslips (and fewer than min_batch, which an admin may set lower), which they may have approved but never prepared. `count` is every payslip of it, paid or not. */
 async function ownerRefusal(ctx: Ctx, m: Month, count: number): Promise<'owner_small_month' | 'same_person' | null> {
   const me = principalId(ctx.principal);
-  if (count >= rule(m.rules, MIN_BATCH) || (await roleOf(ctx, me)) !== 'owner') return 'owner_small_month';
+  if (count > OWNER_MOST || count >= rule(m.rules, MIN_BATCH) || (await roleOf(ctx, me)) !== 'owner') return 'owner_small_month';
   return m.preparers.includes(me) ? 'same_person' : null;
 }
 
@@ -66,7 +68,7 @@ async function ownerRefusal(ctx: Ctx, m: Month, count: number): Promise<'owner_s
 export const payAsOwner = (ctx: Ctx, input: In<typeof payMonthAsOwner>): Promise<Out<typeof payMonthAsOwner>> => record(ctx, input, async (m) => {
   const no = await ownerRefusal(ctx, m, (await payrollTx(ctx).select({ id: payslips.id }).from(payslips).where(eq(payslips.monthId, m.id))).length);
   if (no === 'same_person') throw new AppError('same_person', 'The person who prepared a month can’t pay it');
-  if (no !== null) throw new AppError(no, `Only the Owner pays this way, and only a month of fewer than ${rule(m.rules, MIN_BATCH)} payslips`);
+  if (no !== null) throw new AppError(no, `Only the Owner pays this way, and only a month of ${OWNER_MOST} payslips at most, fewer than ${rule(m.rules, MIN_BATCH)}`);
 });
 
 const guard = (ctx: Ctx) => {

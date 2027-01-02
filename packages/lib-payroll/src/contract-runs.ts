@@ -90,7 +90,7 @@ export const payMonth = defineContract({
   errors: ['month_not_approved', 'same_person', 'batch_too_small', 'nothing_to_pay', 'not_money_account', ...POSTING],
 });
 
-/** The Owner records all that is left of a month of fewer than min_batch payslips, even one they approved (RAD-278). The Owner
+/** The Owner records all that is left of a month of one or two payslips (fewer than min_batch), even one they approved (RAD-278). The Owner
  * holds payroll:approve, not payroll:pay. */
 export const payMonthAsOwner = defineContract({
   method: 'POST', path: '/payroll/months/:id/owner-payment', auth: 'session', perm: 'payroll:approve', tx: write,

@@ -126,8 +126,8 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
     month's total less the batch would show them; paying all the rest is allowed. This covers paying named people, a
     `final` month and a very small month, and stays admin or owner only (Sarthak, 8 Dec, D-20 in decisions.md).
 - **Self-pay guards:** preparer, approver and payer are three people (`same_person`), with one exception (Sarthak,
-  2 Jan, RAD-278): the Owner may pay a month of fewer than `payroll.min_batch` payslips, even one they approved, but
-  never one they prepared. It has its own route under `payroll:approve`, since the Owner doesn't hold `payroll:pay`
+  2 Jan, RAD-278): the Owner may pay a month of one or two payslips (and fewer than `payroll.min_batch`), even one they
+  approved, but never one they prepared. It has its own route under `payroll:approve`, since the Owner doesn't hold `payroll:pay`
   and so gives no advances, pays no statutory dues and pays no larger month. Nobody gives themselves an
   advance (`own_advance`, RC-034).
 - **Advances:** given under `payroll:pay` (entry `salary_advance`), with an amount to recover each month, deducted in

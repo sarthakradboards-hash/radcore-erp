@@ -4,7 +4,7 @@ import { defineSetting, linkMaxDays, type SettingDef } from '@radcore/lib-platfo
 import { z } from 'zod';
 
 export const MIN_BATCH = defineSetting('payroll.min_batch', z.number().int().min(1).max(50), 3, {
-  label: 'Fewest payslips in a payment', description: 'Without pay-reading rights, a payment is recorded only with at least this many payslips, and never leaves fewer than this many unpaid, so a total doesn’t show one person’s pay. The Owner may also pay a month with fewer payslips than this, even one they approved.',
+  label: 'Fewest payslips in a payment', description: 'Without pay-reading rights, a payment is recorded only with at least this many payslips, and never leaves fewer than this many unpaid, so a total doesn’t show one person’s pay. The Owner may also pay a month of one or two payslips, when that is fewer than this, even one they approved.',
   input: { kind: 'integer' } });
 
 export const ENCASH_DIVISOR = defineSetting('payroll.encashment_divisor', z.number().int().min(26).max(31), 30, {
