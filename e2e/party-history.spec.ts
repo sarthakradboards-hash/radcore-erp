@@ -126,9 +126,6 @@ test('a merged record’s tables are named apart from the customer’s own (D-07
     headers: { 'idempotency-key': randomUUID(), origin } });
   expect(merged.status(), await merged.text()).toBe(200);
   await page.goto(`/admin/parties/${kept.id}`);
-  // On a wide screen the history is its own tab.
-  const tab = main(page).getByRole('tab', { name: 'History' });
-  if (await tab.isVisible()) await tab.click();
   await expect(main(page).getByRole('table', { name: 'Quotes of this party' })).toBeVisible();
   await expect(main(page).getByRole('table', { name: `Quotes of Twin ${R}, merged here` })).toBeVisible();
   await expectAccessible(page);
