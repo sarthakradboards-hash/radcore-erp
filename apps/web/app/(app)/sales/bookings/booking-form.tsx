@@ -64,9 +64,6 @@ function Enquiry({ quoteId }: { quoteId: string | null }) {
       .map((l) => ({ value: l.id, label: t('sales.booking.form.lead.listed', { name: name(l.name, l.phone.masked), stage: t(`crm.stage.${l.stage}`), date: formatDate(indiaDate(new Date(l.lastEnquiryAt))) }) })),
     ...(extra === undefined || listed ? [] : [{ value: extra.id, label: t('sales.booking.form.lead.option', { name: name(extra.name, typeof extra.phone === 'string' ? extra.phone : extra.phone.masked), stage: t(`crm.stage.${extra.stage}`) }) }]),
   ];
-  // A select can't show a value before its option is drawn: set it again once it is (the quote can load before the list).
-  const drawn = options.some((o) => o.value === chosen);
-  useEffect(() => { if (drawn) setValue('leadId', chosen); }, [drawn, chosen, setValue]);
   return (
     <>
       <SelectField name="leadId" label={t('sales.booking.form.lead')} hint={t('sales.booking.form.lead.hint')} placeholder={t('sales.booking.form.lead.none')} options={options} />

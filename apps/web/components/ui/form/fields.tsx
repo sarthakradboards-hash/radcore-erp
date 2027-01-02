@@ -1,6 +1,6 @@
 'use client';
 // Every field has a visible <label> tied to its control, and its hint and error are read with it (M1-43, from M1-41).
-import { useId, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
+import { useId, useLayoutEffect, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from 'react';
 import { isMasked } from '@radcore/lib-common';
 import { useFormContext, type FieldError, type RegisterOptions } from 'react-hook-form';
 import { t } from '../../../lib/i18n/index.ts';
@@ -73,6 +73,14 @@ export function SelectField({ name, label, hint, options, placeholder, required:
 }) {
   const { id, error, required: bySchema, control } = useField(name);
   const required = always === true || bySchema;
+  const { getValues } = useFormContext();
+  // A select drops a value it has no option for yet, and the form never gives it again: once the option is drawn (a list
+  // that arrived after the value), show it.
+  useLayoutEffect(() => {
+    const select = document.getElementById(id) as HTMLSelectElement | null;
+    const value: unknown = getValues(name);
+    if (select !== null && typeof value === 'string' && options.some((o) => o.value === value)) select.value = value;
+  });
   return (
     <Frame id={id} label={label} hint={hint} error={error} required={required}>
       <select id={id} aria-required={required || undefined} {...control} aria-invalid={error !== undefined} aria-describedby={described(id, hint, error)}>
