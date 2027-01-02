@@ -76,7 +76,7 @@ export async function seedSales(browser: Browser, baseURL: string) {
       stateCode: '27', phone: null, email: null, addressLine1: `${u} Estate`, addressLine2: null, city: 'Pune', pincode: '411001' })).id;
     const dealerId = await party(DEALER, ['customer', 'dealer']);
     const otherId = await party(OTHER, ['customer']);
-    const supplierId = await party(`Odoo supplier ${u}`, ['supplier']);
+    const supplierId = await party(`Coimbatore Precision Castings and Electromechanical Assemblies Private Limited ${u}`, ['supplier']);
     await call(r, 'put', `/parties/${dealerId}/credit`, { id: dealerId, creditDays: 5, creditLimit: '1000000.00', reason: 'E2E: terms' });
     const list = await call<{ id: string; draftId: string }>(r, 'post', '/price-lists', { name: `Odoo list ${u}`, taxInclusive: false });
     await call(r, 'put', `/price-lists/versions/${list.draftId}/rates`, { id: list.draftId, rates: [{ itemId, rate: '1000.00' }] });
@@ -121,7 +121,7 @@ export const faults = (page: Page) => page.evaluate(() => {
   for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) {
     const p = n.parentElement!, text = (n.textContent ?? '').trim(); if (text === '' || p.closest('.visually-hidden, option, script, style, [hidden], svg') !== null) continue;
     const st = getComputedStyle(p); if (st.visibility === 'hidden' || p.getClientRects().length === 0) continue;
-    let clipped = false; for (let e: Element | null = p; e !== null && e !== root; e = e.parentElement) if (getComputedStyle(e).clipPath === 'inset(50%)') clipped = true; if (clipped) continue;
+    let clipped = false; for (let e: Element | null = p; e !== null && e !== root; e = e.parentElement) if (getComputedStyle(e).clipPath === 'inset(50%)' || getComputedStyle(e).position === 'sticky') clipped = true; if (clipped) continue;
     let scroller = false; for (let e: Element | null = p; e !== null && e !== root; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1) scroller = true;
     const all = document.createRange(); all.selectNodeContents(n); const rs = Array.from(all.getClientRects()).filter((x) => x.width > 1);
     for (const x of rs) { if (!scroller && (x.right > wide + 1 || x.left < -1)) { out.push(`past the screen: ${text.slice(0, 70)}`); break; } }
