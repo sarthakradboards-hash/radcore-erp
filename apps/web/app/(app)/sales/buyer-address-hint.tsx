@@ -20,9 +20,12 @@ export function missingForInvoice(party: { gstin: string | null; addressLine1: u
 }
 
 export function BuyerAddressHint({ partyId, total, taxable }: { partyId: string; total: DecimalInput; taxable?: DecimalInput }) {
-  const mayWrite = useMe().permissions.includes('parties:write');
-  const read = useApiQuery(getB2cLimit, {}).data;
-  const party = useApiQuery(getParty, { id: partyId }).data;
+  const { permissions } = useMe();
+  const mayWrite = permissions.includes('parties:write');
+  // Asked only by who may read both, so the order's and booking's pages don't meet a refusal.
+  const may = permissions.includes('sales:read') && permissions.includes('parties:read');
+  const read = useApiQuery(getB2cLimit, {}, { enabled: may }).data;
+  const party = useApiQuery(getParty, { id: partyId }, { enabled: may }).data;
   const missing = read === undefined || party === undefined ? [] : missingForInvoice(party, { total, taxable }, read);
   if (missing.length === 0) return null;
   return (

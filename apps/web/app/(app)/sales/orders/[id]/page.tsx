@@ -22,6 +22,7 @@ import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { BuyerAddressHint } from '../../buyer-address-hint.tsx';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { orderWord } from '../../status-columns.tsx';
@@ -132,6 +133,8 @@ export default function OrderPage() {
           {order.status === 'draft' && order.override !== 'none' ? (
             <p className="admin-notice">{t(order.override === 'pending' ? 'sales.order.override.pending' : 'sales.order.override.approved')}</p>
           ) : null}
+          {(order.status === 'draft' || order.status === 'confirmed') && order.amounts.total !== null
+            ? <BuyerAddressHint partyId={order.partyId} total={order.amounts.total} taxable={order.amounts.taxable ?? undefined} /> : null}
           <dl className="admin-facts" aria-label={t('sales.facts')}>
             <dt>{t('sales.party')}</dt><dd>{order.partyName}</dd>
             <dt>{t('sales.date')}</dt><dd>{formatDate(order.businessDate)}</dd>

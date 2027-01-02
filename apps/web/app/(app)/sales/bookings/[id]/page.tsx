@@ -20,6 +20,7 @@ import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { BuyerAddressHint } from '../../buyer-address-hint.tsx';
 import { useMoneyAccounts } from '../../money-accounts.ts';
 import { CancelBooking, RefundHeld } from './cancel-dialogs.tsx';
 import { Checklist } from './checklist.tsx';
@@ -85,6 +86,7 @@ export default function BookingPage() {
               // Once delivered the invoice says what is owed, so it is only worked out while the booking is live.
               ...(total === null || !live ? [] : [{ label: t('sales.booking.count.due'), value: formatMoney(dec(total).minus(booking.advance.left).toFixed(2)) }]),
             ]} />
+            {live && total !== null ? <BuyerAddressHint partyId={booking.partyId} total={total} /> : null}
             <dl className="admin-facts" aria-label={t('sales.facts')}>
               <dt>{t('sales.party')}</dt><dd>{booking.partyName}</dd>
               <dt>{t('sales.date')}</dt><dd>{formatDate(booking.businessDate)}</dd>

@@ -82,6 +82,7 @@ export function ReturnPlaceField({ current, usual, label, placeholder }: {
     // A rejects place filled in for a vehicle since unticked goes with it, so good stock isn't sent there unasked.
     if (stale(filled.current, held, now)) {
       filled.current = null;
+      offered.current = null;
       resetField('locationId', { defaultValue: '' });
     } else if (held && rejects.ready && !rejects.failed && now !== '' && !rejects.options.some((o) => o.value === now)) {
       setValue('locationId', '', { shouldDirty: true });
