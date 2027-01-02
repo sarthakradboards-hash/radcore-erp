@@ -84,8 +84,8 @@ export default defineConfig({
   // self-checks stay Chromium-only; some check Chromium's own error texts.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', use: { ...devices['Desktop Firefox'] }, testMatch: inEngine(FIREFOX) },
-    { name: 'webkit', use: { ...devices['Desktop Safari'] }, testMatch: inEngine(WEBKIT) },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
   // Never reuse a server already on a port: it may be another checkout's code. A busy port fails the run instead.
   webServer: [
@@ -99,7 +99,7 @@ export default defineConfig({
     },
     {
       name: 'api',
-      command: 'node --env-file=.env apps/api/src/main.ts',
+      command: 'node --env-file=.env apps/api/src/main.ts 2>&1 | grep --line-buffered -A12 "failed (request"', stdout: 'pipe',
       cwd: '..',
       env: serverEnv,
       url: `http://127.0.0.1:${API_PORT}/health`,
