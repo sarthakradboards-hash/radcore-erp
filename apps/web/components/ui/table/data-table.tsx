@@ -71,6 +71,8 @@ type ListView<T> = {
 
 type Props<T, K extends string> = {
   caption: string;
+  /** The name saved views are kept under in the browser, where the caption holds a person's name. */
+  savedAs?: string | undefined;
   columns: readonly Column<T, K>[];
   rowKey: (row: T) => string;
   list: ListView<T>;
@@ -102,7 +104,7 @@ type Props<T, K extends string> = {
 };
 
 export function DataTable<T extends RowData, K extends string = string>(
-  { caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, inAll, main = false, filtersOn = false, instead, view, withTicked }: Props<T, K>,
+  { caption, savedAs = caption, columns, rowKey, list, sort, onSortChange, empty = t('kit.table.empty'), count = list.items.length, action, rowFilter = true, tools, inAll, main = false, filtersOn = false, instead, view, withTicked }: Props<T, K>,
 ) {
   const captionId = useId();
   const region = useRef<HTMLDivElement>(null);
@@ -199,7 +201,7 @@ export function DataTable<T extends RowData, K extends string = string>(
                 {groupable.map((c) => <option key={c.id} value={c.id}>{c.header}</option>)}
               </select>
             </div>
-            <Favourites name={caption} current={{ group: groupBy?.id ?? '', ...(view === undefined ? {} : { view: view.value, viewName: view.name }) }}
+            <Favourites name={savedAs} current={{ group: groupBy?.id ?? '', ...(view === undefined ? {} : { view: view.value, viewName: view.name }) }}
               label={(f: Favourite) => [f.viewName, columns.find((c) => c.id === f.group)?.header].filter(Boolean).join(' · ')}
               onApply={(f) => { setGroupId(f.group); setFolded(new Set()); if (f.view !== undefined) view?.apply(f.view); }} />
           </>
