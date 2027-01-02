@@ -25,18 +25,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: firefox-popups-a, browser: firefox, sweep: "dialogs", shard: "2/2", files: "", only: "^/(purchases|sales)/" }
-          - { name: firefox-popups-b, browser: firefox, sweep: "dialogs", shard: "2/2", files: "", only: "^/(?!accounts|admin|approvals|crm|dashboard|hr|purchases|sales)" }
-          - { name: firefox-lines-2, browser: firefox, sweep: "lines", shard: "2/2", files: "", only: "" }
-          - { name: firefox-settings, browser: firefox, sweep: "dialogs", shard: "1/1", files: "sweep.spec", only: "^/admin/settings$" }
-          - { name: webkit-users, browser: webkit, sweep: "dialogs", shard: "1/1", files: "sweep.spec", only: "^/admin/users$" }
-          - { name: webkit-rows-users, browser: webkit, sweep: "more", shard: "1/1", files: "sweep-more", only: "^/admin/users$" }
-          - { name: webkit-rows-sessions, browser: webkit, sweep: "more", shard: "1/1", files: "sweep-more", only: "^/admin/sessions$" }
-          - { name: webkit-probe, browser: webkit, sweep: "more", shard: "1/1", files: "o2703", only: "" }
-          - { name: chromium-probe, browser: chromium, sweep: "more", shard: "1/1", files: "o2703", only: "" }
-          - { name: chromium-changed, browser: chromium, sweep: "pages dialogs lines", shard: "1/1", files: "", only: "^/(accounts/agents|accounts/reports/profit|admin/items|admin/parties|approvals|purchases/shipments|sales/approvals|sales/deliveries/.id.$|sales/invoices|sales/orders|sales/quick-bill|stock/on-hand)" }
-          - { name: firefox-changed, browser: firefox, sweep: "pages dialogs lines", shard: "1/1", files: "", only: "^/(accounts/agents|accounts/reports/profit|admin/items|admin/parties|approvals|purchases/shipments|sales/approvals|sales/deliveries/.id.$|sales/invoices|sales/orders|sales/quick-bill|stock/on-hand)" }
-          - { name: webkit-changed, browser: webkit, sweep: "pages dialogs lines", shard: "1/1", files: "", only: "^/(accounts/agents|accounts/reports/profit|admin/items|admin/parties|approvals|purchases/shipments|sales/approvals|sales/deliveries/.id.$|sales/invoices|sales/orders|sales/quick-bill|stock/on-hand)" }
+          - { name: chromium-asked, browser: chromium, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "import-shipments unit-swap o2704", only: "^/(accounts/agents|purchases/shipments|sales/approvals|sales/deliveries/.id.$|sales/invoices/(new|.id)|sales/orders/(new|.id)|sales/quick-bill)" }
+          - { name: firefox-asked, browser: firefox, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "import-shipments unit-swap o2704", only: "^/(accounts/agents|purchases/shipments|sales/approvals|sales/deliveries/.id.$|sales/invoices/(new|.id)|sales/orders/(new|.id)|sales/quick-bill)" }
+          - { name: webkit-asked, browser: webkit, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "import-shipments unit-swap o2704", only: "^/(accounts/agents|purchases/shipments|sales/approvals|sales/deliveries/.id.$|sales/invoices/(new|.id)|sales/orders/(new|.id)|sales/quick-bill)" }
     timeout-minutes: 65
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
@@ -73,7 +64,7 @@ jobs:
         timeout-minutes: 5
       # The laptop has no room for it; said once, and a type slip doesn't stop the sweep.
       - name: The sweep's own types
-        if: matrix.name == 'chromium-probe'
+        if: matrix.name == 'chromium-asked'
         continue-on-error: true
         run: npx tsc -p e2e/tsconfig.json
         timeout-minutes: 10
@@ -97,6 +88,7 @@ jobs:
       - name: The apps run as the runtime login
         if: matrix.sweep != 'none'
         run: |
+          rc=0; if [ -n "$FIRST" ]; then npm run e2e -- $FIRST --workers=1 --retries=0 --project=${{ matrix.browser }} || rc=1; mv e2e/test-results journeys-traces || true; npm run e2e -- $FILES --workers=1 --retries=0 --project=${{ matrix.browser }} || rc=1; exit $rc; fi
           if [ -n "$FILES" ]; then npm run e2e -- $FILES --workers=1 --retries=0 --project=${{ matrix.browser }}; exit; fi
           npm run e2e -- flow-02 import-shipments unit-swap party-history flow-03 flow-04 flow-07 flow-09 purchase-flow sales-flow invoice-new crm-leads walk-in workshop-intake workshop-claims workshop-counter workshop-setup workshop-diagnosis service-flow flow-m7-online-order flow-m7-shopify-orders hr- vyapar- tasks-board flow-ops- technicians settlement-imports masters-journey approvals register-payment quick-bill --project=chromium --workers=2 --retries=1 > journeys.log 2>&1 || echo 'some journeys failed'
           cat journeys.log
@@ -107,6 +99,7 @@ jobs:
           SWEEP: ${{ matrix.sweep }}
           FILES: ${{ matrix.files }}
           SHARD: ${{ matrix.shard }}
+          FIRST: ${{ matrix.first }}
           SWEEP_ONLY: ${{ matrix.only }}
           E2E_DATABASE_URL: postgres://radcore_app@postgres:5432/radcore_e2e
           # Only the journeys' seeding writes as the superuser: their people and roles (RAD-58, e2e/people.ts).

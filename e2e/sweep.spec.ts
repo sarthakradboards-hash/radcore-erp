@@ -146,6 +146,7 @@ async function visits(): Promise<{ all: Visit[]; missing: string[] }> {
   add('/accounts/vyapar/compare/[date]', await one(`select to_char(max(business_date), 'YYYY-MM-DD') from radcore.reconciliation_days`));
   add('/purchases/shipments/[id]', await one('select id from radcore.import_shipments order by id desc limit 1'));
   add('/sales/deliveries/[id]', await one('select l.delivery_id from radcore.unit_swaps s join radcore.delivery_lines l on l.id = s.delivery_line_id order by s.applied_at desc nulls last limit 1'), 'a serial corrected');
+  for (const [t, table] of [['/sales/orders/[id]', 'sales_orders'], ['/sales/invoices/[id]', 'invoices']] as const) add(t, await one(`select id from radcore.${table} where agent_id is not null order by id desc limit 1`), 'with an agent');
   add('/admin/parties/[id]', await one('select id from radcore.parties where merged_into is not null limit 1'), 'merged');
   add('/admin/roles/[key]', 'sales'); add('/admin/roles/[key]', 'admin', 'admin');
   const open = await one(`select 'invoice/' || id from radcore.opening_invoices limit 1`) ?? await one(`select 'bill/' || id from radcore.opening_bills limit 1`);
@@ -521,6 +522,25 @@ test('roles', async ({ browser, baseURL, browserName }) => {
     }
     await context.close();
   }
+});
+
+/** The pages asked for by name, each opened at its width, light and dark. */
+test('asked', async ({ browser, baseURL, browserName }) => {
+  test.skip(!MODE.includes('asked')); test.setTimeout(40 * 60_000);
+  const put = writer(browserName); let looks = 0;
+  for (const v of plan) for (const width of [1280, 390, 360, 320]) {
+    const { context, page, heard } = await fresh(browser, baseURL!, v, 'admin', width);
+    try {
+      await page.goto(address(v)); await settle(page);
+      for (const dark of [false, true]) {
+        await paint(page, dark); await page.waitForTimeout(250); const at = `${width}${dark ? ' dark' : ''}`, f = [...await look(page), ...await axe(page)]; put(v, at, f); looks += 1;
+        if (browserName === 'chromium') await page.screenshot({ path: `${SHOTS}/asked${v.template.replace(/\W+/g, '-')}-${v.note.replace(/\W+/g, '-')}-${at.replace(' ', '-')}.png`, fullPage: true });
+      }
+      put(v, String(width), heard.filter((h) => !/Refused to apply a stylesheet|style-src/.test(h)).map((what) => ({ kind: 'heard', what })));
+    } catch (e) { put(v, String(width), [{ kind: 'THE SWEEP BROKE HERE', what: String(e) }]); }
+    await context.close();
+  }
+  console.log(`ASKED ${browserName}: ${plan.length} pages, ${looks} looks: ${plan.map((v) => `${v.template} ${v.note}`.trim()).join(', ')}`);
 });
 
 /** Is a fault there on a page opened at its width, or only after the window changed, and does it stay? */
