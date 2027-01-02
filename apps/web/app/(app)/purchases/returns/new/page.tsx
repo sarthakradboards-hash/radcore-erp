@@ -21,8 +21,9 @@ export default function NewSupplierReturnPage() {
   return (
     <MaySave by={createSupplierReturn}>
       <h1 id="new-return">{t('purchases.return.new.title')}</h1>
-      {from.error === null ? null : <ReadFailed message={t('purchases.pick.receiptFailed')} retry={() => { void from.refetch(); }} />}
-      {receiptId !== null && r === undefined && from.error === null ? <p>{t('loading')}</p> : (
+      {/* The form takes its starting values once, so it waits for the receipt asked for. */}
+      {receiptId !== null && r === undefined ? (from.error === null ? <p>{t('loading')}</p>
+        : <ReadFailed message={t('purchases.pick.receiptFailed')} retry={() => { void from.refetch(); }} />) : (
         <ReturnForm labelledBy="new-return"
           {...(r === undefined ? { initial: blankReturn() } : {
             initial: { ...blankReturn(), supplierId: r.supplierId, locationId: r.rejectsLocationId ?? '' },
