@@ -373,6 +373,12 @@ describe.skipIf(!url || !superUrl)('stock transfers, counts and adjustments', ()
     const unposted = await onHand(at.itemId, showroom);
     const asked = await run((ctx) => askCountApproval(ctx, { id }));
     expect(await code(decide(countApprovalSpec, staff, asked))).toBe('own_request');
+    // The approval's row shows what approving moves the stock's value by, and only to a reader of costs (RAD-278).
+    const amountFor = async (who: Principal) => {
+      const version = (await run((ctx) => countApprovalSpec.version(ctx, id, { forUpdate: false }), who))!;
+      return (await run((ctx) => countApprovalSpec.about!(ctx, [{ recordId: id, version }]), who)).get(id)?.amount;
+    };
+    expect([await amountFor(staff), await amountFor({ ...staff, permissions: KEYS.filter((k) => k !== 'cost:read') })]).toEqual(['-200.00', null]);
     await decide(countApprovalSpec, boss, asked);
     expect(drafted.lines.map((l) => [l.found, l.book, l.difference])).toEqual([['6.000', '7.000', '-1.000']]);
     expect(unposted).toEqual({ qty: '6', value: '1200.00' });

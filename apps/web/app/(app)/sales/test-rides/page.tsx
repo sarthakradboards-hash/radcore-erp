@@ -1,8 +1,8 @@
 'use client';
-// Test rides (RAD-127 on RAD-117's contracts): soonest first, a page at a time. A ride is a record on a demo unit for a lead;
+// Test rides (RAD-127 on RAD-117's contracts): those to come soonest first, then those past newest first, a page at a time. A ride is a record on a demo unit for a lead;
 // bookings:write schedules one and records how it went, once. What an outcome may be (before its time only "called off") and
 // whether it was recorded already are the server's to say; the screen words its refusal.
-import { formatMoment } from '@radcore/lib-common';
+import { formatDate, formatMoment, indiaDate } from '@radcore/lib-common';
 import { listTestRides, recordTestRide } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -42,15 +42,19 @@ function RecordOutcome({ ride, onClose }: { ride: RideRow; onClose: () => void }
 
 export default function TestRidesPage() {
   const mayWrite = useMe().permissions.includes('bookings:write');
-  const list = useApiList(listTestRides, { filter: {} });
+  const upcoming = useApiList(listTestRides, { filter: { when: 'upcoming' } });
+  const past = useApiList(listTestRides, { filter: { when: 'past' } });
   const [recording, setRecording] = useState<RideRow | null>(null);
   const columns: Column<RideRow>[] = [
     { id: 'when', header: t('sales.ride.col.when'), cell: (r) => formatMoment(r.scheduledAt) },
-    { id: 'lead', header: t('sales.ride.col.lead'), cell: (r) => r.leadName ?? t('sales.ride.lead.hidden') },
+    { id: 'lead', header: t('sales.ride.col.lead'), cell: (r) => r.leadName ?? (r.leadAt === null ? t('sales.ride.lead.hidden')
+      : t('sales.ride.form.lead.unnamed.dated', { date: formatDate(indiaDate(new Date(r.leadAt))) })) },
     { id: 'model', header: t('sales.ride.col.model'), cell: (r) => `${r.name} (${r.sku})` },
     { id: 'unit', header: t('sales.ride.col.unit'), cell: (r) => r.serialNo },
-    { id: 'outcome', header: t('sales.ride.col.outcome'), cell: (r) => (r.outcome === null ? t('sales.ride.outcome.none') : t(`sales.ride.outcome.${r.outcome}`)) },
-    { id: 'note', header: t('sales.ride.col.note'), cell: (r) => r.note ?? '' },
+    { id: 'outcome', header: t('sales.ride.col.outcome'), cell: (r) => (r.outcome !== null ? t(`sales.ride.outcome.${r.outcome}`)
+      : Date.parse(r.scheduledAt) < Date.now() ? t('sales.ride.outcome.overdue') : t('sales.ride.outcome.none')) },
+    // Not plain text, so the table never offers to group by it.
+    { id: 'note', header: t('sales.ride.col.note'), cell: (r) => <>{r.note}</> },
     ...(mayWrite ? [{ id: 'action', header: t('sales.ride.col.action'), cell: (r: RideRow) => (r.outcome === null ? (
       <button type="button" className="kit-button" aria-label={t('sales.ride.record.for', { unit: r.serialNo })} onClick={() => setRecording(r)}>
         {t('sales.ride.record')}
@@ -64,7 +68,8 @@ export default function TestRidesPage() {
       <div className="admin-toolbar">
         {mayWrite ? <Link className="kit-button kit-button-primary" href="/sales/test-rides/new">{t('sales.rides.new')}</Link> : null}
       </div>
-      <DataTable caption={t('sales.rides.title')} columns={columns} rowKey={(r) => r.id} list={list} empty={t('sales.rides.empty')} />
+      <DataTable caption={t('sales.rides.upcoming')} columns={columns} rowKey={(r) => r.id} list={upcoming} empty={t('sales.rides.upcoming.empty')} />
+      <DataTable caption={t('sales.rides.past')} columns={columns} rowKey={(r) => r.id} list={past} empty={t('sales.rides.past.empty')} />
       {recording === null ? null : <RecordOutcome ride={recording} onClose={() => setRecording(null)} />}
     </>
   );

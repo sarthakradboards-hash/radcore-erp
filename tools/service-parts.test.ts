@@ -8,7 +8,7 @@ import { moneyString, quantityString, unitPriceString } from '@radcore/lib-commo
 import { openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
 import { addInvoice, cancelInvoiceNow } from '@radcore/lib-sales';
 import { Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
-import { blockedOnParts, repairDone, jobDashboard, jobRegister, jobRevenue, cancelPartOrder, fitPart, jobById, jobSupply, orderPart, receivePart, resumeRepair, cancel as cancelJob, setJobParts, settings as serviceSettings } from '@radcore/lib-service';
+import { blockedOnParts, repairDone, jobDashboard, jobPartsPicker, jobRegister, jobRevenue, cancelPartOrder, fitPart, jobById, jobSupply, orderPart, receivePart, resumeRepair, cancel as cancelJob, setJobParts, settings as serviceSettings } from '@radcore/lib-service';
 import { addPlace, addTransfer, cancelTransferNow, requalifyTransfer, updatePlace } from '@radcore/lib-stock';
 import { billJobAgain, viewJobLink, viewJobReceipts, getJobDashboard, getJobRevenue, handBackRepaired, handBackUnrepaired, listJobRegister } from '@radcore/lib-service/contract';
 import { describe, expect, it } from 'vitest';
@@ -79,6 +79,9 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, tech, settings);
     expect(await code(run((ctx) => fitPart(ctx, { id, itemId: fitting, batches: [], serials: [] }), tech))).toBe('places_not_set');
     expect(await code(as((ctx) => fitPart(ctx, { id, itemId: any, batches: [], serials: [] })))).toBe('not_approved');
+    // The Parts tab reads each part's stock at the parts store, and nothing where no store is set (RAD-278).
+    const stockOf = async (s?: Settings) => (await run((ctx) => jobPartsPicker(ctx, { id }), tech, s)).parts.find((p) => p.itemId === fitting)?.stock;
+    expect([await stockOf(settings), await stockOf()]).toEqual(['5.000', null]);
     // The setting itself refuses a place of another kind, and accepts a bay.
     const bayCheck = serviceSettings.find((d) => d.key === 'service.bay')?.check;
     expect([await run(async (ctx) => await bayCheck?.(ctx, store)), await run(async (ctx) => await bayCheck?.(ctx, bay))]).toEqual(['Choose a place of kind Service bay', null]);

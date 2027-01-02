@@ -44,6 +44,13 @@ export function BillFile({ files = purchaseBillFiles, messages = PURCHASE_MESSAG
   const confirm = useApiMutation(files.confirmUpload);
   const [state, setState] = useState<{ busy: boolean; problem: string }>({ busy: false, problem: '' });
   const { invalid, error } = useBoxError('fileId');
+  // "Attach their bill" on the bill's page lands on this box (RAD-278); focusing it scrolls it into view. Looked at after the first
+  // draw, and after Next's own scrolling: a cached bill draws the form before the address reads #attach.
+  useEffect(() => {
+    if (window.location.hash !== '#attach') return;
+    const timer = setTimeout(() => document.getElementById(inputId)?.focus());
+    return () => clearTimeout(timer);
+  }, [inputId]);
   const add = async (file: File) => {
     setState({ busy: true, problem: '' });
     try {

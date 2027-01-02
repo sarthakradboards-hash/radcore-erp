@@ -17,6 +17,7 @@ import { DecidedContext, onScreen, useDecide, useFocusWhenGone } from '../../app
 import { issueWords } from '../issue-words.ts';
 import { CreditLines, DeliveryLines, InvoiceLines, OrderLines } from '../../approvals/lines.tsx';
 import { SALES_MESSAGES } from '../shared.tsx';
+import { PlaceName } from '../deliveries/shared.tsx';
 
 export const KINDS = [
   { key: 'order', perm: 'sales:override', approval: orderOverrideApproval, href: (id: string) => `/sales/orders/${id}`,
@@ -33,7 +34,7 @@ export const KINDS = [
 ] as const;
 export type Kind = (typeof KINDS)[number];
 export type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: { displayName: string | null };
-  about: { ref: string | null } | null };
+  about: { ref: string | null; why?: readonly { code: string }[] } | null };
 
 const CODES = ['own_request', 'approver_too_new', 'version_changed', 'not_pending', 'credit_not_posted', 'not_a_rejects_place'] as const;
 const SWAP = ['swap_not_invoiced', 'not_on_source', 'swap_unit_unavailable', 'chassis_required'] as const;
@@ -59,6 +60,7 @@ function CreditFigures({ id }: { id: string }) {
       <dt>{t('sales.approvals.credit.refund.label')}</dt>
       <dd>{refund === null ? t('sales.approvals.credit.refund.none')
         : account === undefined ? formatMoney(refund.amount) : t('sales.approvals.credit.refund', { amount: formatMoney(refund.amount), account })}</dd>
+      {note.locationId === null ? null : <><dt>{t('sales.credit.goodsBackTo')}</dt><dd><PlaceName id={note.locationId} /></dd></>}
       {note.late ? <><dt>{t('sales.approvals.credit.late')}</dt><dd>{t('sales.approvals.credit.late.yes')}</dd></> : null}
     </dl>
   );
@@ -71,7 +73,9 @@ type Version = {
 
 /** An override: its lines with what is wrong at each, then what is wrong with the whole. The issues are the version's (the
  * server sends each with its own code). A person who can't read the document gets every issue in the list instead. */
-function Override({ kind, id, version, changed, blocked }: { kind: 'order' | 'delivery' | 'invoice'; id: string; version: unknown; changed: boolean; blocked: boolean }) {
+function Override({ kind, id, version, changed, blocked, noCredit }: { kind: 'order' | 'delivery' | 'invoice'; id: string; version: unknown; changed: boolean; blocked: boolean;
+  /** The customer has none, so over the limit is said as that (K7). */
+  noCredit: boolean }) {
   const headingId = useId();
   const v = version as Version;
   const issues = v?.issues ?? [];
@@ -94,7 +98,7 @@ function Override({ kind, id, version, changed, blocked }: { kind: 'order' | 'de
       {blocked || (rest.length === 0 && issues.length > 0) ? null : (
         <section aria-labelledby={headingId}>
           <h3 id={headingId}>{t('sales.approvals.issues')}</h3>
-          {rest.length === 0 ? <p>{t('sales.approvals.issues.none')}</p> : <ul>{rest.map((i, n) => <li key={n}>{issueWords(i.code)}</li>)}</ul>}
+          {rest.length === 0 ? <p>{t('sales.approvals.issues.none')}</p> : <ul>{rest.map((i, n) => <li key={n}>{issueWords(i.code === 'over_limit' && noCredit ? 'no_credit' : i.code)}</li>)}</ul>}
         </section>
       )}
     </>
@@ -134,7 +138,7 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
       {a.changed ? <p role="alert" className="kit-form-alert">{t('sales.approvals.changed')}</p> : null}
       {a.blocked === null ? null : <p role="alert" className="kit-form-alert">{a.blocked}</p>}
       {credit ? <><p>{t('sales.approvals.credit.note')}</p><CreditFigures id={a.recordId} /><CreditLines id={a.recordId} /></>
-        : kind.key !== 'swap' ? <Override kind={kind.key as 'order' | 'delivery' | 'invoice'} id={a.recordId} version={a.version} changed={a.changed} blocked={a.blocked !== null} />
+        : kind.key !== 'swap' ? <Override kind={kind.key as 'order' | 'delivery' | 'invoice'} id={a.recordId} version={a.version} changed={a.changed} blocked={a.blocked !== null} noCredit={request.about?.why?.some((w) => w.code === 'no_credit') === true} />
         : swap == null ? null : (
           <dl className="admin-facts">
             <dt>{t('sales.approvals.swap.wrong')}</dt><dd>{swap.serialOut}</dd>
@@ -146,13 +150,13 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
         <div className="kit-actions">
           <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t('sales.approvals.reject')}</button>
           {a.changed || a.blocked !== null || unread ? null : (
-            <button type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t('sales.approvals.approve')}</button>
+            <button type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t(words === 'credit' ? 'sales.approvals.approve.post' : 'sales.approvals.approve')}</button>
           )}
         </div>
       )}
       <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={kind.key === 'swap' ? SWAP_MESSAGES : MESSAGES}
         title={t(`sales.approvals.approve.${words}.title`)}
-        body={t(`sales.approvals.approve.${words}.body`)} action={t('sales.approvals.approve')}
+        body={t(`sales.approvals.approve.${words}.body`)} action={t(words === 'credit' ? 'sales.approvals.approve.post' : 'sales.approvals.approve')}
         done={t('sales.approvals.approved')}
         onConfirm={async () => { await decide({ id: a.id, decision: 'approve', versionHash: a.versionHash }); say(t('sales.approvals.approved')); }} />
       <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={kind.key === 'swap' ? SWAP_MESSAGES : MESSAGES}

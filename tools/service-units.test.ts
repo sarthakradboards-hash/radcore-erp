@@ -3,7 +3,7 @@
 // replica role, which skips the sales tables' own rules; they aren't under test here. Each test makes its own rows.
 import { randomUUID } from 'node:crypto';
 import { maskOutput, piiPlan, sightOf } from '@radcore/lib-common';
-import { jobDevice, searchAll } from '@radcore/lib-service';
+import { jobDevice, searchAll, unitList, unitTrail } from '@radcore/lib-service';
 import { getServiceUnit, registerRider } from '@radcore/lib-service/contract';
 import { describe, expect, it } from 'vitest';
 import { coveredUntil, warrantyFor } from '../packages/lib-service/src/services/jobs.ts';
@@ -71,7 +71,7 @@ describe.skipIf(!url || !superUrl)('a unit’s page and its search', { timeout: 
       await sys('delete from radcore.delivery_lines using p where id = $1', [lineId]);
       await sys('delete from radcore.deliveries using p where id = $1', [deliveryId]);
     });
-    return { unitId, itemId, serialNo, chassisNo, party, name, owner, delivery, billed, drop };
+    return { unitId, itemId, serialNo, chassisNo, party, name, owner, delivery, deliveryId, billed, drop };
   }
 
   it('shows the buyer, invoice, sale date and warranty, as the desk works them out, through a cancel and a new bill', async () => {
@@ -108,6 +108,16 @@ describe.skipIf(!url || !superUrl)('a unit’s page and its search', { timeout: 
       select $1, 'at_counter', 'Test model', 'no power', 'warranty', $2, $3 from p returning id`, [`J-${tag()}`, sold.unitId, technician]);
     try {
       const [theirs, other] = [await job(`user:${(tech as { userId: string }).userId}`), await job(null)];
+      // An event's document is numbered only for who may read it (RAD-278).
+      await replica(async () => {
+        await sys(`insert into radcore.unit_events (unit_id, item_id, serial_no, kind, source_table, source_id, business_date)
+          select $1, $2, $3, 'released', 'deliveries', $4, '2026-04-01' from p`, [sold.unitId, sold.itemId, sold.serialNo, sold.deliveryId]);
+      });
+      const numbers = async (as = all) => (await run((ctx) => unitTrail(ctx, { id: sold.unitId }), as)).events.map((e) => e.number);
+      expect([await numbers(), await numbers(person(['stock:read']))]).toEqual([[sold.delivery], [null]]);
+      // The units list names them the same way, and to nobody who may not read the sale (RAD-278).
+      const named = async (as = all) => (await run((ctx) => unitList(ctx, { filter: { search: sold.serialNo, ownership: 'customer' }, limit: 5 }), as)).items.map((u) => u.customer);
+      expect([await named(), await named(person(['stock:read']))]).toEqual([[sold.name], [null]]);
       for (const as of [person(['stock:read']), person(['stock:read', 'sales:read'], ['sales:read'])]) {
         const page = await read(sold.unitId, as);
         expect(page).toMatchObject({ sale: { soldOn: '2026-04-02', hidden: true, customer: null, invoice: null, delivery: null }, jobs: null });
@@ -116,6 +126,7 @@ describe.skipIf(!url || !superUrl)('a unit’s page and its search', { timeout: 
       expect((await read(sold.unitId)).jobs?.map((j) => j.id).toSorted()).toEqual([theirs, other].toSorted());
       expect((await read(sold.unitId, tech)).jobs?.map((j) => j.id)).toEqual([theirs]);
     } finally {
+      await replica(async () => { await sys('delete from radcore.unit_events using p where unit_id = $1', [sold.unitId]); });
       await sys('delete from radcore.jobs using p where unit_id = $1', [sold.unitId]);
       await sold.drop();
     }

@@ -82,6 +82,8 @@ export function useAssign(jobId: string, status: string, primary = false, gone?:
   return {
     held: job.technicianId !== null,
     holder: job.technicianId === null ? t('tech.unassigned') : t('tech.assign.now', { name: holderName(q.data, job.technicianId) }),
+    /** The name alone, for a fact already labelled Technician. */
+    name: job.technicianId === null ? t('tech.unassigned') : holderName(q.data, job.technicianId),
     button: (
       <button type="button" className={primary ? 'kit-button kit-button-primary' : 'kit-button'} onClick={ask}>
         {t(job.technicianId === null ? 'tech.assign' : 'tech.change')}<span className="visually-hidden"> {job.number}</span>

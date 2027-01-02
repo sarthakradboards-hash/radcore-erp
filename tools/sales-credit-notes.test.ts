@@ -337,8 +337,12 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       const tooMuch = await failure(goodsBack(ctx, at, inv, '1', { refund: { amount: '407.01', accountId: cash } }));
       const { id } = await goodsBack(ctx, at, inv, '1', { refund: { amount: '407', accountId: cash } });
       const note = await approve(ctx, id, approver);
-      const [refund] = await rows<{ id: string; status: string }>(ctx, sql`select id, status from radcore.payments
+      const [refund] = await rows<{ id: string; status: string; number: string }>(ctx, sql`select id, status, number from radcore.payments
         where credit_table = 'credit_notes' and credit_id = ${id}`);
+      // The note names its refund to a reader of payments only (RAD-278).
+      const named = async (keys: string[]) => (await getCreditNoteById(await actingAs(ctx, { ...staff, permissions: keys }), { id })).refunds;
+      const refunds = [await named(KEYS.filter((k) => k !== 'payments:read')), await named([...KEYS, 'payments:read'])];
+      const own = [[], [{ id: refund?.id, number: refund?.number }]];
       const page = await journalPage(ctx, { limit: 100, filter: { from: DATE, to: DATE, kind: 'payment_out' } });
       const paidOut = (await journalEntryById(ctx, { id: page.items.find((e) => e.source.id === refund?.id)?.id ?? '' })).lines
         .map((l) => `${l.account.name} ${l.debit} ${l.credit}`);
@@ -352,11 +356,12 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
       const shown = await getCreditNoteById(ctx, { id: next.id });
       const readOnly = [shown.approval, shown.total, (await creditNoteApprovalSpec.version(ctx, next.id, { forUpdate: false }))?.amounts?.total];
       const received = (await inCash()).minus(had).toString();
-      return { received, unpaid, notMoney, tooMuch, note: [note.taxable, note.cgst, note.roundOff, note.total], entry: await entryOf(ctx, id, DATE), readOnly,
+      return { refunds, own, received, unpaid, notMoney, tooMuch, note: [note.taxable, note.cgst, note.roundOff, note.total], entry: await entryOf(ctx, id, DATE), readOnly,
         paid: (await paidOf(ctx, 'invoices', [inv.id])).get(inv.id)?.credited, refund: refund?.status, paidOut, balance: balance?.balance };
     });
     // The sales report by payment: 1,221.00 received, 407.00 of it refunded.
-    expect(out).toEqual({ received: '814', unpaid: 'exceeds_credit 0.00 is left to refund', notMoney: 'not_money_account', tooMuch: 'exceeds_credit', note: ['345.00', '31.05', '-0.10', '407.00'],
+    expect(out.refunds).toEqual(out.own);
+    expect(out).toEqual({ refunds: out.own, own: out.own, received: '814', unpaid: 'exceeds_credit 0.00 is left to refund', notMoney: 'not_money_account', tooMuch: 'exceeds_credit', note: ['345.00', '31.05', '-0.10', '407.00'],
       entry: ['Sales 345.00 0.00', 'Output CGST 31.05 0.00', 'Output SGST 31.05 0.00', 'Debtors 0.00 407.00', 'Round Off 0.00 0.10',
         'Stock in Hand 200.00 0.00', 'Cost of Goods Sold 0.00 200.00'], paid: '0.00', refund: 'posted',
       paidOut: ['Debtors 407.00 0.00', 'Cash 0.00 407.00'], balance: '0.00', readOnly: ['pending', '407.00', '407.00'] });

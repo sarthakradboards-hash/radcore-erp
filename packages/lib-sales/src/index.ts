@@ -60,7 +60,7 @@ export { b2cLimit, quoteFromLead } from './services/lead-quote.ts';
 export { emailQuoteNow, QUOTE_EMAIL, quoteEmailJob } from './services/quote-email.ts';
 export { acceptQuoteNow, addQuote, changeQuote, closeQuoteNow, dropQuote, getQuoteById, listQuotesPage, sendQuoteNow } from './services/quotes.ts';
 export {
-  addAdvance, addBooking, cancelBookingNow, getBookingById, listBookingsPage, refundBookingNow, saveChecklist,
+  addAdvance, addBooking, cancelBookingNow, getBookingById, listBookable, listBookingsPage, refundBookingNow, saveChecklist,
 } from './services/bookings.ts';
 export { listTestRidesPage, recordRide, scheduleRide } from './services/test-rides.ts';
 export { jobBillTotal } from './services/document-amounts.ts';

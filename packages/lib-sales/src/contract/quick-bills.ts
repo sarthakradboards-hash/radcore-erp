@@ -111,7 +111,7 @@ export const previewQuickBill = sessionContract('POST', '/sales/quick-bills/prev
     lines: z.array(z.object({ itemId: idString(), gstRate: z.string(), taxable: moneyString(), cgst: moneyString(), sgst: moneyString(),
       igst: moneyString(), lineTotal: moneyString() })),
     placeOfSupply: z.string(), taxable: moneyString(), cgst: moneyString(), sgst: moneyString(), igst: moneyString(), roundOff: z.string(),
-    total: moneyString(), paid: moneyString(), left: moneyString(), issues: z.array(z.string()),
+    total: moneyString(), paid: moneyString(), left: moneyString(), issues: z.array(z.string()), noCredit: z.boolean(),
   }),
   errors: [...new Set([...createOrder.errors, 'no_gst_rate', 'company_profile_incomplete', 'sent_needs_customer'])],
 });

@@ -112,6 +112,17 @@ describe.skipIf(!url || !superUrl)('a credit override holds for its figure', () 
     expect(Object.keys(shown.version as object).sort()).toEqual(['figures', 'issues']);
   });
 
+  it('says a customer with no credit has none, in the refusal and in the approvals row (K7)', async () => {
+    const a = await setup('0');
+    const orderId = await order(a, '2');
+    const refused = await run((ctx) => confirmOrderNow(ctx, { id: orderId }), a.maker).catch((e: unknown) => e);
+    expect((refused as { issues: { message: string }[] }).issues.map((i) => i.message)).toContain('This customer has no credit, and this sale would leave them owing');
+    await run((ctx) => askOrderOverride(ctx, { id: orderId }), a.maker);
+    const reader = { ...a.approver, permissions: ['sales:override', 'sales:read', 'receivables:read'] };
+    const row = (await run((ctx) => listPendingApprovals(ctx, orderOverride, { limit: 200 }), reader)).items.find((i) => i.recordId === orderId);
+    expect(row?.about?.why).toContainEqual({ code: 'no_credit', amount: '105.00' });
+  });
+
   it('lets an approved order through at the same figure, and a delivery at a smaller one', async () => {
     const a = await setup(LOW);
     const orderId = await order(a, '2');

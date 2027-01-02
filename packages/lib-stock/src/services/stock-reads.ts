@@ -7,9 +7,9 @@ import { type Ctx, cursorOf, found, pageRows } from '@radcore/lib-platform';
 import { and, asc, count, eq, inArray, isNotNull, isNull, like, lte, ne, or, sum as total, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
 import type { getStockUnit, listStockMovements, listStockOnHand, listStockUnits, stockValuationContract } from '../contract.ts';
-import { chassisKey, serialKey, unitsWrittenLike } from '../engine/units.ts';
+import { chassisKey, SELL_DAMAGED_UNITS, serialKey, unitsWrittenLike } from '../engine/units.ts';
 import { batchQuantities, netQty } from '../rules/on-hand.ts';
-import { prefix } from './on-hand.ts';
+import { ORDER_KINDS, prefix } from './on-hand.ts';
 
 const POSITION_KEY = z.object({ sku: z.string().max(200), code: z.string().max(80), itemId: z.uuid(), locationId: z.uuid() });
 const UNIT_KEY = z.object({ serialKey: z.string().max(80), id: z.uuid() });
@@ -138,7 +138,13 @@ const unitOut = (u: { id: string; serialNo: string; chassisNo: string | null; it
   cost: u.cost === null ? null : roundMoney(u.cost),
 });
 
-/** GET /stock/units: by serial, `search` a prefix of a serial or a chassis number. */
+/** What `free` narrows to. */
+const freeFor = (ctx: Ctx, use: 'booking' | 'ride') => and(eq(units.ownership, 'ours'), isNull(units.promisedTo),
+  ...(use === 'ride' ? [eq(units.condition, 'demo')]
+    : [inArray(units.condition, ctx.settings.get(SELL_DAMAGED_UNITS) ? ['new', 'used', 'damaged'] : ['new', 'used']),
+      eq(locations.active, true), inArray(locations.kind, ORDER_KINDS)]));
+
+/** GET /stock/units, each row's `customer` left null (lib-service names them, as the events' numbers): by serial, `search` a prefix of a serial or a chassis number. */
 export async function listUnitsPage(ctx: Ctx, input: In<typeof listStockUnits>): Promise<Out<typeof listStockUnits>> {
   const f = input.filter;
   const key = cursorOf(UNIT_KEY, input.after);
@@ -147,11 +153,12 @@ export async function listUnitsPage(ctx: Ctx, input: In<typeof listStockUnits>):
     f.itemId === undefined ? undefined : eq(units.itemId, f.itemId),
     f.locationId === undefined ? undefined : eq(units.locationId, f.locationId),
     f.ownership === undefined ? undefined : eq(units.ownership, f.ownership),
+    f.free === undefined ? undefined : freeFor(ctx, f.free),
     f.search === undefined ? undefined : or(like(units.serialKey, prefix(serialKey(f.search))), inArray(units.id, bare), like(units.chassisKey, prefix(chassisKey(f.search)))),
     after([units.serialKey, units.id], key && [key.serialKey, key.id], 'asc'),
   )).orderBy(asc(units.serialKey), asc(units.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (last) => ({ serialKey: last.serialKey, id: last.id }));
-  return { items: page.map(unitOut), next };
+  return { items: page.map((u) => ({ ...unitOut(u), customer: null })), next };
 }
 
 /** GET /stock/units/:id: the unit, and its events oldest first. */
@@ -163,7 +170,7 @@ export async function getUnitById(ctx: Ctx, { id }: In<typeof getStockUnit>): Pr
     .where(and(eq(unitEvents.unitId, id), ne(unitEvents.kind, 'revalued'))).orderBy(asc(unitEvents.postedAt), asc(unitEvents.id));
   return { ...unitOut(u), events: events.map((e) => ({ id: e.id, kind: eventKindOf.parse(e.kind), businessDate: e.businessDate,
     postedAt: e.postedAt.toISOString(), locationId: e.locationId, locationName: e.locationName,
-    condition: e.condition === null ? null : conditionOf.parse(e.condition), source: { table: e.sourceTable, id: e.sourceId } })) };
+    condition: e.condition === null ? null : conditionOf.parse(e.condition), source: { table: e.sourceTable, id: e.sourceId }, number: null })) };
 }
 
 const MOVEMENT_KEY = z.object({ id: z.uuid() });

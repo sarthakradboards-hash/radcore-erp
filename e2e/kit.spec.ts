@@ -116,6 +116,7 @@ test.describe('the form', () => {
 test('a select and a checkbox are labelled, work by keyboard, and send what was chosen (RAD-99)', async ({ page }) => {
   await open(page);
   const city = field(page, 'City');
+  // Its options arrived after the form did.
   await expect(city).toHaveValue('Pune');
   await city.selectOption('Surat');
   const gst = field(page, 'GST registered');

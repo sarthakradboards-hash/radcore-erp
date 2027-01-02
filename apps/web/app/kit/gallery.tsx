@@ -1,7 +1,7 @@
 'use client';
 // Fake saves stand in for the API: each answers the way a refusing route does, with the error envelope (ADR-001 §7a).
 import { moneyString, pii } from '@radcore/lib-common';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { z } from 'zod';
 import { Dialog } from '../../components/ui/dialog/dialog.tsx';
 import { Menu } from '../../components/ui/dialog/menu.tsx';
@@ -26,6 +26,9 @@ export function Gallery({ children }: { children: ReactNode }) {
   const [sent, setSent] = useState('');
   const [cancelling, setCancelling] = useState(false);
   const [signedOut, setSignedOut] = useState(false);
+  // The cities arrive after the form, as a fetched list does: the value it started with must still show.
+  const [cities, setCities] = useState<string[]>([]);
+  useEffect(() => { const timer = setTimeout(() => setCities(['Pune', 'Nagpur', 'Indore', 'Surat']), 150); return () => clearTimeout(timer); }, []);
 
   return (
     <main>
@@ -49,7 +52,7 @@ export function Gallery({ children }: { children: ReactNode }) {
         <MaskedField name="email" label="Email" hint="Shown to you; changed on the person's own page." />
         <TextField name="limit" label="Credit limit (₹)" inputMode="decimal" />
         <SelectField name="city" label="City" placeholder="Choose a city"
-          options={['Pune', 'Nagpur', 'Indore', 'Surat'].map((c) => ({ value: c, label: c }))} />
+          options={cities.map((c) => ({ value: c, label: c }))} />
         <CheckboxField name="gstRegistered" label="GST registered" hint="Tick if the party has a GSTIN." />
         <CheckboxesField name="deals" label="Deals in" options={['Retail', 'Wholesale', 'Online'].map((d) => ({ value: d, label: d }))} />
         <TextAreaField name="note" label="Note" />
