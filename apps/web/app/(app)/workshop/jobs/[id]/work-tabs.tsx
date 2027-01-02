@@ -15,6 +15,7 @@ import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextAreaField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
+import { asWritten } from '../../../admin/decimal.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
@@ -166,7 +167,7 @@ export function PartsTab({ id, status }: Tab) {
                 {offered.map((p) => (
                   <li key={p.itemId}>
                     {p.pictureUrl === null ? null : <Image src={p.pictureUrl} alt="" width={48} height={48} unoptimized />}
-                    {t('service.parts.catalogLine', { name: p.name, sku: p.sku })}{p.fits ? '' : ` ${t('service.parts.noFit')}`}{' '}
+                    {t('service.parts.catalogLine', { name: p.name, sku: p.sku })}{p.fits ? '' : ` ${t('service.parts.noFit')}`}{p.stock === null ? '' : ` · ${t('service.parts.stock', { n: asWritten(p.stock) })}`}{' '}
                     <label>{t('sales.line.qty')}{' '}
                       <input type="number" min={0} max={99} inputMode="numeric" aria-label={t('service.parts.qty', { name: p.name })}
                         value={draft[p.itemId] ?? String(picked.get(p.itemId) ?? 0)}

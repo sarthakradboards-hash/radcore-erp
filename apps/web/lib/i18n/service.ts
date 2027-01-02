@@ -98,6 +98,7 @@ export const service = {
   'service.parts.noFit': '(not listed for this model)',
   'service.parts.qty': 'Quantity of {name}',
   'service.parts.save': 'Save quantities',
+  'service.parts.stock': '{n} in the parts store',
   'service.diagnosis.note': 'Diagnosis',
   'service.diagnosis.hint': 'What is wrong and what it needs. Submitting moves the job to Estimate.',
   'service.diagnosis.submit': 'Submit diagnosis',
