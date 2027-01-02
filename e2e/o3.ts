@@ -100,7 +100,7 @@ export async function seedSales(browser: Browser, baseURL: string) {
       const draft = await call<{ id: string }>(r, 'post', '/sales/invoices', { partyId: dealerId, businessDate, notes: null, shipTo: null,
         lines: [{ deliveryLineId: done.lines[0]!.id, qty }] });
       if (!post) return { id: draft.id, number: '' };
-      return { id: draft.id, number: (await call<{ number: string }>(r, 'post', `/sales/invoices/${draft.id}/post`, { id: draft.id })).number };
+      return { id: draft.id, number: (await call<{ number: string }>(businessDate < today ? o : r, 'post', `/sales/invoices/${draft.id}/post`, { id: draft.id })).number };
     };
     const open = await invoice('2', today);
     const cancelled = await invoice('1', today);
@@ -121,6 +121,7 @@ export const faults = (page: Page) => page.evaluate(() => {
   for (let n = walk.nextNode(); n !== null; n = walk.nextNode()) {
     const p = n.parentElement!, text = (n.textContent ?? '').trim(); if (text === '' || p.closest('.visually-hidden, option, script, style, [hidden], svg') !== null) continue;
     const st = getComputedStyle(p); if (st.visibility === 'hidden' || p.getClientRects().length === 0) continue;
+    let clipped = false; for (let e: Element | null = p; e !== null && e !== root; e = e.parentElement) if (getComputedStyle(e).clipPath === 'inset(50%)') clipped = true; if (clipped) continue;
     let scroller = false; for (let e: Element | null = p; e !== null && e !== root; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowX) && e.scrollWidth > e.clientWidth + 1) scroller = true;
     const all = document.createRange(); all.selectNodeContents(n); const rs = Array.from(all.getClientRects()).filter((x) => x.width > 1);
     for (const x of rs) { if (!scroller && (x.right > wide + 1 || x.left < -1)) { out.push(`past the screen: ${text.slice(0, 70)}`); break; } }
@@ -128,7 +129,7 @@ export const faults = (page: Page) => page.evaluate(() => {
       if (new Set(parts.map((x) => Math.round(x.top / 4))).size > 1 && !m[0].includes('@')) out.push(`broken word: ${m[0]} (${Math.round(parts.reduce((a, x) => a + x.width, 0))}px in ${p.tagName.toLowerCase()} of ${Math.round(p.getBoundingClientRect().width)}px)`); }
     if (!scroller) for (const x of rs) boxes.push({ t: text, r: x, e: p });
   }
-  for (const e of root.querySelectorAll<HTMLElement>('*')) { if (e.closest('.visually-hidden, svg, select, textarea') !== null || e.scrollWidth <= e.clientWidth + 2 || e.clientWidth < 3) continue; const ox = getComputedStyle(e).overflowX; if (/hidden|clip/.test(ox)) out.push(`cut off: ${(e.textContent ?? '').trim().slice(0, 70)}`); else if (/auto|scroll/.test(ox)) out.push(`scrolls inside: ${e.className} by ${e.scrollWidth - e.clientWidth}px`); }
+  for (const e of root.querySelectorAll<HTMLElement>('*')) { if (e.closest('.visually-hidden, svg, select, textarea') !== null || e.scrollWidth <= e.clientWidth + 2 || e.clientWidth < 3) continue; const ox = getComputedStyle(e).overflowX; if (/hidden|clip/.test(ox) && e.clientWidth > 1) out.push(`cut off: ${(e.textContent ?? '').trim().slice(0, 70)}`); else if (/auto|scroll/.test(ox)) out.push(`scrolls inside: ${e.className} by ${e.scrollWidth - e.clientWidth}px`); }
   for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i]!, b = boxes[j]!; if (a.e === b.e) continue; const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top); if (w > 3 && h > 5) out.push(`over each other: ${a.t.slice(0, 40)} / ${b.t.slice(0, 40)}`); }
   return [...new Set(out)];
 });

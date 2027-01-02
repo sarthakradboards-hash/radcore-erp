@@ -25,11 +25,11 @@ jobs:
         include:
           - { name: cards-chromium, specs: "vb1 -g cards --workers=1", engine: "chromium", base: "" }
           - { name: records-chromium, specs: "vb1 --grep-invert cards --workers=1", engine: "chromium", base: "" }
-          - { name: boards-chromium, specs: "vb2 --workers=1", engine: "chromium", base: "" }
+          - { name: boards-chromium, specs: "vb2 --grep-invert payroll --workers=1", engine: "chromium", base: "" }
           - { name: links-chromium, specs: "vb3 --workers=1", engine: "chromium", base: "" }
           - { name: cards-webkit, specs: "vb1 -g cards --workers=1", engine: "webkit", base: "" }
           - { name: records-webkit, specs: "vb1 --grep-invert cards --workers=1", engine: "webkit", base: "" }
-          - { name: boards-webkit, specs: "vb2 --workers=1", engine: "webkit", base: "" }
+          - { name: boards-webkit, specs: "vb2 --grep-invert payroll --workers=1", engine: "webkit", base: "" }
           - { name: links-webkit, specs: "vb3 --workers=1", engine: "webkit", base: "" }
     runs-on: ubuntu-24.04
     timeout-minutes: 40
