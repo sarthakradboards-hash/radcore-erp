@@ -472,14 +472,14 @@ test.describe('approving a credit note', () => {
       await page.getByRole('row').filter({ hasText: asker }).getByRole('button', { name: /^Review: / }).click();
       await expect(page.getByRole('alert').filter({ hasText: 'so it can’t be approved from here' })).toBeVisible();
       await expect(btn(page, 'Reject')).toBeVisible();
-      await expect(btn(page, 'Approve')).toHaveCount(0);
+      await expect(btn(page, 'Approve and post')).toHaveCount(0);
 
       await changePerson(page, JSON.parse(readFileSync(stateFor('owner'), 'utf8')).cookies);
       await page.goto('/approvals');
       const row = page.getByRole('row').filter({ hasText: asker });
       await row.getByRole('button', { name: /^Review: / }).click();
-      await btn(page, 'Approve').click();
-      await dialog(page).getByRole('button', { name: 'Approve' }).click();
+      await btn(page, 'Approve and post').click();
+      await dialog(page).getByRole('button', { name: 'Approve and post' }).click();
       await expect(row).toHaveCount(0);
 
       // The posted note is a record page: its number in the crumb, and its invoice and journal entries linked (RAD-278).

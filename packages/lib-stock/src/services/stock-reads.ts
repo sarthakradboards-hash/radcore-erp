@@ -138,7 +138,7 @@ const unitOut = (u: { id: string; serialNo: string; chassisNo: string | null; it
   cost: u.cost === null ? null : roundMoney(u.cost),
 });
 
-/** GET /stock/units: by serial, `search` a prefix of a serial or a chassis number. */
+/** GET /stock/units, each row's `customer` left null (lib-service names them, as the events' numbers): by serial, `search` a prefix of a serial or a chassis number. */
 export async function listUnitsPage(ctx: Ctx, input: In<typeof listStockUnits>): Promise<Out<typeof listStockUnits>> {
   const f = input.filter;
   const key = cursorOf(UNIT_KEY, input.after);
@@ -151,7 +151,7 @@ export async function listUnitsPage(ctx: Ctx, input: In<typeof listStockUnits>):
     after([units.serialKey, units.id], key && [key.serialKey, key.id], 'asc'),
   )).orderBy(asc(units.serialKey), asc(units.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (last) => ({ serialKey: last.serialKey, id: last.id }));
-  return { items: page.map(unitOut), next };
+  return { items: page.map((u) => ({ ...unitOut(u), customer: null })), next };
 }
 
 /** GET /stock/units/:id: the unit, and its events oldest first. */
@@ -163,7 +163,7 @@ export async function getUnitById(ctx: Ctx, { id }: In<typeof getStockUnit>): Pr
     .where(and(eq(unitEvents.unitId, id), ne(unitEvents.kind, 'revalued'))).orderBy(asc(unitEvents.postedAt), asc(unitEvents.id));
   return { ...unitOut(u), events: events.map((e) => ({ id: e.id, kind: eventKindOf.parse(e.kind), businessDate: e.businessDate,
     postedAt: e.postedAt.toISOString(), locationId: e.locationId, locationName: e.locationName,
-    condition: e.condition === null ? null : conditionOf.parse(e.condition), source: { table: e.sourceTable, id: e.sourceId } })) };
+    condition: e.condition === null ? null : conditionOf.parse(e.condition), source: { table: e.sourceTable, id: e.sourceId }, number: null })) };
 }
 
 const MOVEMENT_KEY = z.object({ id: z.uuid() });
