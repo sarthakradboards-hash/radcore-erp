@@ -25,13 +25,14 @@ export async function leadConverted(ctx: Ctx, leadId: string, note: string, quot
   await tx.insert(leadActivities).values({ leadId, kind: 'stage', stage: 'converted', note });
 }
 
-/** Each lead's name, for a row that names one (a test ride, RAD-117): null for a lead the person may not open, as
- * leadOpens judges one. A name isn't a pii field; the phone, which is, isn't answered here. */
-export async function leadNames(ctx: Ctx, ids: readonly string[]): Promise<Map<string, string | null>> {
+/** Each lead's name and last enquiry, for a row that names one (a test ride, RAD-117): a lead the person may not open
+ * is left out, as leadOpens judges one. A name isn't a pii field; the phone, which is, isn't answered here. */
+export async function leadNames(ctx: Ctx, ids: readonly string[]): Promise<Map<string, { name: string | null; at: string }>> {
   if (ids.length === 0) return new Map();
-  const rows = await crmTx(ctx).select({ id: leads.id, name: leads.name, owner: leads.owner }).from(leads).where(inArray(leads.id, [...new Set(ids)]));
-  return new Map(rows.map((r) => [r.id,
-    ctx.can('leads:read', { owner: r.owner ?? '' }) || (r.owner === null && ctx.can('leads:unassigned')) ? r.name : null]));
+  const rows = await crmTx(ctx).select({ id: leads.id, name: leads.name, at: leads.lastEnquiryAt, owner: leads.owner }).from(leads)
+    .where(inArray(leads.id, [...new Set(ids)]));
+  const open = rows.filter((r) => ctx.can('leads:read', { owner: r.owner ?? '' }) || (r.owner === null && ctx.can('leads:unassigned')));
+  return new Map(open.map((r) => [r.id, { name: r.name, at: new Date(r.at).toISOString() }]));
 }
 
 /** A lead another record names (a test ride, RAD-117): one the person may read, else not_found, so no lead id is tied

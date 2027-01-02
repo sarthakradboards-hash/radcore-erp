@@ -8,13 +8,16 @@ export const TEST_RIDE_OUTCOMES = ['liked', 'not_interested', 'wants_another', '
 const outcome = z.enum(TEST_RIDE_OUTCOMES);
 const note = () => z.string().trim().min(1).max(2000);
 
-// The model's SKU and name, and the lead's name: null for a lead the reader may not open, under leads:read's own scope.
-const ride = z.object({ id: idString(), leadId: idString(), leadName: z.string().nullable(), itemId: idString(), sku: z.string(), name: z.string(),
+// The model's SKU and name, and the lead's name and last enquiry: both null for a lead the reader may not open, under
+// leads:read's own scope; `leadName` alone for one with no name.
+const ride = z.object({ id: idString(), leadId: idString(), leadName: z.string().nullable(), leadAt: momentString().nullable(), itemId: idString(), sku: z.string(), name: z.string(),
   serialNo: z.string(), scheduledAt: momentString(), doneAt: momentString().nullable(), outcome: outcome.nullable(), note: z.string().nullable() });
 
-/** Test rides, soonest first, a page at a time: a lead's, or a unit's, and the principal's own at `own` scope. */
+/** Test rides, soonest first, a page at a time: a lead's, or a unit's, and the principal's own at `own` scope. `when`
+ * narrows to those still to come, or to those whose time has passed, newest first. */
 export const listTestRides = sessionContract('GET', '/sales/test-rides', 'bookings:read', {
-  input: listInput(z.object({ leadId: idString().optional(), itemId: idString().optional(), serialNo: z.string().max(60).optional() })),
+  input: listInput(z.object({ leadId: idString().optional(), itemId: idString().optional(), serialNo: z.string().max(60).optional(),
+    when: z.enum(['upcoming', 'past']).optional() })),
   output: listOf(ride),
 });
 

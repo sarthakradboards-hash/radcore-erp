@@ -131,7 +131,7 @@ test.describe('sales: the enquiry, the ride, the quote and order, the booking', 
     await page.setViewportSize(size);
     await dialog(page).getByRole('button', { name: 'Close' }).first().click();
 
-    // A shop that has run for a while has many rides, and the list is oldest first: 20 old ones push the new ride far down the page.
+    // A shop that has run for a while has many rides: 20 old ones beside the new one, which leads the past ones.
     const leadId = run.leadPath.split('/').pop()!;
     for (let n = 1; n <= 20; n++) {
       await api(page.request, 'post', '/sales/test-rides', { leadId, itemId: run.itemId, serialNo: DEMO_UNIT, note: FILLER,
@@ -142,7 +142,8 @@ test.describe('sales: the enquiry, the ride, the quote and order, the booking', 
     await page.getByLabel('Lead', { exact: true }).selectOption((await page.locator('option', { hasText: BUYER }).getAttribute('value'))!);
     await page.getByRole('combobox', { name: 'Vehicle model' }).fill(ITEM);
     await page.getByRole('option', { name: ITEM }).first().click();
-    await page.getByLabel('See the demo units at').selectOption({ label: DEMO });
+    // The model's demo units in one list, each with its place.
+    await expect(page.getByRole('listitem').filter({ has: page.getByRole('button', { name: `Use ${DEMO_UNIT}` }) })).toContainText(`at ${DEMO}`);
     await page.getByRole('button', { name: `Use ${DEMO_UNIT}` }).click();
     // A ride that has already happened, in India time, so its outcome can be recorded now.
     const ago = new Date(Date.now() - 10 * 60_000 + 330 * 60_000).toISOString().slice(0, 16);
@@ -150,7 +151,7 @@ test.describe('sales: the enquiry, the ride, the quote and order, the booking', 
     await btn(page, 'Schedule the ride').click();
     await expect(page).toHaveURL(/\/sales\/test-rides$/);
     const row = page.getByRole('row').filter({ hasText: DEMO_UNIT }).filter({ hasNotText: FILLER });
-    // 50 to a page, oldest first: with many rides the new one is on a later page.
+    // Past rides are newest first, 50 to a page: if others are newer still, the new one is on a later page.
     const more = page.getByRole('button', { name: 'Show more' });
     await expect(async () => {
       if ((await row.count()) === 0 && (await more.count()) > 0) await more.click();

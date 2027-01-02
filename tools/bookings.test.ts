@@ -225,6 +225,19 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
   const stageOf = async (leadId: string) => (await su.query<{ stage: string; follow_up_on: string | null }>(
     'select stage, follow_up_on::text from radcore.leads where id = $1', [leadId])).rows[0];
 
+  it('lists rides to come soonest first, and past ones newest first (T2)', async () => {
+    const unitNo = `DEMO-${tag()}`;
+    const at = await setup({ serials: [unitNo], orders: 0 });
+    await run((ctx) => postUnitEvents(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+      changes: [{ kind: 'condition_changed', itemId: at.itemId, serialNo: unitNo, condition: 'demo' }] }));
+    const leadId = await leadOf(staff);
+    const ride = async (days: number) => (await run((ctx) => scheduleRide(ctx,
+      { leadId, itemId: at.itemId, serialNo: unitNo, scheduledAt: new Date(Date.now() + days * 86_400_000).toISOString() }))).id;
+    const [older, newer, sooner, later] = [await ride(-2), await ride(-1), await ride(1), await ride(2)];
+    const seen = async (when: 'upcoming' | 'past') => (await run((ctx) => listTestRidesPage(ctx, { filter: { itemId: at.itemId, when }, limit: 50 }))).items.map((r) => r.id);
+    expect([await seen('upcoming'), await seen('past')]).toEqual([[sooner, later], [newer, older]]);
+  });
+
   it('chases a booked customer quoted again, and stops once the quotation is declined or deleted (ADR-007 §12)', async () => {
     const serial = `Q-${tag()}`;
     const at = await setup({ serials: [serial] });
