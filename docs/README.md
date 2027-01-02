@@ -23,6 +23,7 @@ its Notes say so.
 |---|---|
 | [plan.md](plan.md) | The approved v2 plan: decisions N1 to N4, milestones M0 to M9, every ticket with its acceptance criteria, the open owner decisions (D-xx), and the coverage index from register item to ticket. Unchanged since approval, except that a personal email address was blanked (RAD-18). |
 | [decisions.md](decisions.md) | Every decision since the plan was approved (N5, D-19, D-20 and the rest): who decided, and where it is applied. |
+| [ca-questions.md](ca-questions.md) | Every question still open with the chartered accountant, in plain words, with what waits on each. |
 | [register.md](register.md) | All 222 v1 register items with wave, level, title and the v2 ticket that covers each. Built from the plan's coverage index and the fix plan's register. |
 | [architecture/](architecture/) | The package diagram and the ADRs (layers, data access, libraries, runtime, database). |
 | [source/00-RadCore-application-plan.md](source/00-RadCore-application-plan.md) | The RadCore application plan (PDF of 4 Nov 2026): the business, its roles, and the 12 user flows. |

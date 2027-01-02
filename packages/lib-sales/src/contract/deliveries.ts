@@ -61,6 +61,8 @@ export const getDelivery = sessionContract('GET', '/sales/deliveries/:id', 'sale
   output: piiRecord('deliveries', delivery.extend({ approvedBy: z.object({ id: idString(), number: z.string() }).nullable(), shipTo: shipToOut,
     // True while an invoice must be dated the day the goods left (the lag setting is 0).
     invoiceSameDay: z.boolean(), waitingApproval: z.boolean(),
+    // Serial corrections asked for on its lines (D-068), oldest first: the approved ones and those still waiting.
+    swaps: z.array(z.object({ id: idString(), serialOut: z.string(), serialIn: z.string(), askedBy: z.string(), waiting: z.boolean() })),
     // Why a draft's GST can't be worked out, as a draft order's `amounts.note` says it.
     gstNote: z.string().nullable() }),
     { seenWith: 'parties:contact' }),

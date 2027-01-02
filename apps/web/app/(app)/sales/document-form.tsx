@@ -16,6 +16,7 @@ import { useApiQuery, useApiSearch } from '../../../lib/api/query.ts';
 import { t } from '../../../lib/i18n/index.ts';
 import { asPrice } from '../admin/decimal.ts';
 import { customerMasters, itemMasters, useCustomerSearch } from '../masters-create.tsx';
+import { AgentField } from './agent-field.tsx';
 import { PickedField } from './picked-field.tsx';
 import { rateFor } from './quick-bill/quick-bill-values.ts';
 import { boxesOf, type SavedShip, type ShipBoxes, shipBoxes, shipChange, ShipFields } from './ship-to.tsx';
@@ -63,7 +64,7 @@ const base = {
   shipTo: shipBoxes.optional(),
 };
 /** A document as the form writes it; an order leaves out `validUntil` when it sends. */
-const documentSchema = z.object(base).transform(split);
+const documentSchema = z.object({ ...base, agentId: z.string().default('') }).transform(split);
 export type DocumentValues = z.output<typeof documentSchema>;
 export type DocumentInput = z.input<typeof documentSchema>;
 
@@ -178,10 +179,10 @@ function Lines() {
 /** The form. `initial` is what it starts from; `party` is the customer already chosen (an edit). `quote` adds the valid-until
  * date; an order says where its goods go instead (`shipTo`, its own on an edit), and sends it only when it was changed.
  * `fixed`: a confirmed order's customer and date are said, not asked (RAD-278, D-102). */
-export function DocumentForm({ labelledBy, initial, party, quote, shipTo, fixed = false, messages, submit, onSubmit }: {
-  labelledBy: string; initial: DocumentInput; party?: { id: string; name: string }; quote: boolean; shipTo?: SavedShip; fixed?: boolean;
+export function DocumentForm({ labelledBy, initial, party, agent, quote, shipTo, fixed = false, messages, submit, onSubmit }: {
+  labelledBy: string; initial: DocumentInput; party?: { id: string; name: string }; agent?: { id: string; name: string } | null; quote: boolean; shipTo?: SavedShip; fixed?: boolean;
   messages?: Partial<Record<string, string>>;
-  submit: string; onSubmit: (values: Omit<DocumentValues, 'shipTo'> & { shipTo?: ShipBoxes | null }) => Promise<unknown>;
+  submit: string; onSubmit: (values: Omit<DocumentValues, 'shipTo' | 'agentId'> & { shipTo?: ShipBoxes | null; agentId?: string | null }) => Promise<unknown>;
 }) {
   const saved = party === undefined ? undefined : { partyId: party.id, shipTo: shipTo ?? null };
   const filled = useRef(boxesOf(saved?.shipTo ?? null));
@@ -189,7 +190,9 @@ export function DocumentForm({ labelledBy, initial, party, quote, shipTo, fixed 
     <Form aria-labelledby={labelledBy} schema={documentSchema} saved={false} messages={{ ...SALES_MESSAGES, ...messages }}
       defaultValues={quote ? initial : { ...initial, shipTo: boxesOf(saved?.shipTo ?? null) }}
       mapIssues={(issues, v) => rowIssues(issues, v.lines)}
-      onSubmit={({ shipTo: boxes, ...v }) => onSubmit({ ...v, ...(boxes === undefined ? {} : shipChange(boxes, filled.current)) })}>
+      // A quotation names no agent; an order's empty box means none.
+      onSubmit={({ shipTo: boxes, agentId, ...v }) => onSubmit({ ...v, ...(quote ? {} : { agentId: agentId === '' ? null : agentId }),
+        ...(boxes === undefined ? {} : shipChange(boxes, filled.current)) })}>
       {fixed ? <p>{t('sales.order.fixed', { party: party?.name ?? '', date: formatDate(initial.businessDate) })}</p> : <>
         <PickedField name="partyId" label={t('sales.party')} hint={t('sales.party.hint')} initial={party ?? null}
           useSearch={useCustomerSearch} optionLabel={(p) => p.name} masters={customerMasters} />
@@ -197,6 +200,7 @@ export function DocumentForm({ labelledBy, initial, party, quote, shipTo, fixed 
       </>}
       {quote ? <TextField name="validUntil" label={t('sales.quote.validUntil')} type="date" /> : null}
       {quote ? null : <ShipFields saved={saved} filledRef={filled} />}
+      {quote ? null : <AgentField named={agent ?? null} />}
       <TextAreaField name="notes" label={t('sales.notes')} />
       <Lines />
       <SubmitButton>{submit}</SubmitButton>

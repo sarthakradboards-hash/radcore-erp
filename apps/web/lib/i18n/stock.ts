@@ -124,7 +124,7 @@ export const stock = {
   'stock.err.use_job': 'The service bay takes only the parts fitted to a job.',
   'stock.err.use_job_work': 'Goods go to or from a job worker on a job work challan, not a transfer.',
   'stock.approvals.title': 'Stock approvals',
-  'stock.approvals.intro': 'Counts and adjustments waiting for someone other than whoever made them, oldest first. Approving one posts it.',
+  'stock.approvals.intro': 'Counts and adjustments waiting for a second person, oldest first; the Owner may approve their own. Approving one posts it.',
   'stock.approvals.none': 'Your role doesn’t approve stock changes.',
   'stock.approvals.empty': 'Nothing is waiting.',
   'stock.approvals.kind.count': 'Counts',

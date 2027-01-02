@@ -12,6 +12,7 @@ import { dec, type In, type Out } from '@radcore/lib-common';
 import { AppError, type Ctx, principalId, today, wrongStatus } from '@radcore/lib-platform';
 import { eq } from 'drizzle-orm';
 import type { cancelInvoice } from '../contract.ts';
+import { undoCommission } from './commission.ts';
 import { hasCreditNotes, holdDeliveriesOf } from './delivered.ts';
 import { checkDate } from './document-rules.ts';
 import { invoiceOf } from './invoices.ts';
@@ -38,5 +39,6 @@ export async function cancelInvoiceNow(ctx: Ctx, { id, businessDate, reason }: I
   const mirror = await reverseEntry(ctx, { entryId: inv.postedEntryId, businessDate, reason });
   await tx.update(invoices).set({ status: 'cancelled', cancelledAt: new Date(), cancelledBy: principalId(ctx.principal), cancelReason: reason,
     cancelEntryId: mirror.id }).where(eq(invoices.id, id));
+  await undoCommission(ctx, { invoiceId: id }, businessDate);
   return {};
 }
