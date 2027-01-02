@@ -14,7 +14,7 @@ import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList, useApiMutation } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { OUTCOMES, RIDE_MESSAGES, type RideRow } from './shared.ts';
+import { rideWords, RIDE_MESSAGES, type RideRow } from './shared.ts';
 
 const shape = recordTestRide.input.shape;
 const outcomeSchema = z.object({
@@ -22,19 +22,22 @@ const outcomeSchema = z.object({
   note: z.string().trim().transform((s) => (s === '' ? undefined : s)).pipe(shape.note),
 });
 
-/** The dialog that records how a ride went. */
+const rideNamed = (r: RideRow) => ({ unit: r.serialNo, when: formatMoment(r.scheduledAt) });
+
+/** The dialog that records how a ride went, or calls off one still to come. */
 function RecordOutcome({ ride, onClose }: { ride: RideRow; onClose: () => void }) {
   const record = useApiMutation(recordTestRide, { invalidates: [listTestRides] });
+  const says = rideWords(ride.scheduledAt);
   return (
-    <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={t('sales.ride.record.title')} description={t('sales.ride.record.body')}
-      schema={outcomeSchema} defaultValues={{ outcome: '', note: '' }} messages={RIDE_MESSAGES} cancel={t('sales.cancel')}
-      action={t('sales.ride.record.save')} onSubmit={async (v) => {
+    <FormDialog onOpenChange={(open) => { if (!open) onClose(); }} title={t(says.title, rideNamed(ride))}
+      description={t('sales.ride.record.body')} schema={outcomeSchema} defaultValues={{ outcome: says.outcome, note: '' }} messages={RIDE_MESSAGES} cancel={t(says.keep)}
+      action={t(says.action)} onSubmit={async (v) => {
         await record.submit({ id: ride.id, outcome: v.outcome, ...(v.note === undefined ? {} : { note: v.note }) });
         onClose();
         later(t('sales.ride.recorded'));
       }}>
       <SelectField name="outcome" label={t('sales.ride.record.outcome')} placeholder={t('sales.ride.record.outcome.none')}
-        options={OUTCOMES.map((o) => ({ value: o, label: t(`sales.ride.outcome.${o}`) }))} />
+        options={says.options.map((o) => ({ value: o, label: t(`sales.ride.outcome.${o}`) }))} />
       <TextAreaField name="note" label={t('sales.ride.record.note')} />
     </FormDialog>
   );
@@ -56,8 +59,8 @@ export default function TestRidesPage() {
     // Not plain text, so the table never offers to group by it.
     { id: 'note', header: t('sales.ride.col.note'), cell: (r) => <>{r.note}</> },
     ...(mayWrite ? [{ id: 'action', header: t('sales.ride.col.action'), cell: (r: RideRow) => (r.outcome === null ? (
-      <button type="button" className="kit-button" aria-label={t('sales.ride.record.for', { unit: r.serialNo })} onClick={() => setRecording(r)}>
-        {t('sales.ride.record')}
+      <button type="button" className="kit-button" aria-label={t(rideWords(r.scheduledAt).coming ? 'sales.ride.callOff.for' : 'sales.ride.record.for', rideNamed(r))} onClick={() => setRecording(r)}>
+        {t(rideWords(r.scheduledAt).coming ? 'sales.ride.callOff' : 'sales.ride.record')}
       </button>
     ) : '') }] : []),
   ];

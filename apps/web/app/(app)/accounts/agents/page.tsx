@@ -66,8 +66,8 @@ function Agents({ agents, mayWrite }: { agents: readonly Agent[]; mayWrite: bool
         { header: t('books.agents.col.status'), cell: (r) => (r.active ? t('books.agents.on') : t('books.agents.off')) },
         mayWrite && { header: t('books.agents.col.actions'), cell: (r) => (
           <div className="kit-actions">
-            <button type="button" className="kit-button" onClick={() => setChanging(r)}>{t('books.agents.change', { name: r.name })}</button>
-            <button type="button" className="kit-button" onClick={() => setSwitching(r)}>{word(r)}</button>
+            <button type="button" className="kit-button" aria-label={t('books.agents.change', { name: r.name })} onClick={() => setChanging(r)}>{t('books.agents.change.short')}</button>
+            <button type="button" className="kit-button" aria-label={word(r)} onClick={() => setSwitching(r)}>{t(r.active ? 'books.agents.switchOff.short' : 'books.agents.switchOn.short')}</button>
           </div>
         ) },
       ]} />

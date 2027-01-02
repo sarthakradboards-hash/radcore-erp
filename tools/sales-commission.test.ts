@@ -245,7 +245,7 @@ describe.skipIf(!url || !superUrl)('commission and credit notes', { timeout: 30_
     expect(await stands()).toMatchObject({ due: '5.00', billed: '0.00', left: '5.00', laterMonth: null });
     const { id } = await make('C-1');
     expect(await stands()).toMatchObject({ due: '5.00', billed: '5.00', left: '0.00' });
-    expect(await run((ctx) => getBillById(ctx, { id }))).toMatchObject({ status: 'draft', supplierInvoiceNumber: 'C-1', statedTotal: '5.00' });
+    expect(await run((ctx) => getBillById(ctx, { id }))).toMatchObject({ status: 'draft', supplierInvoiceNumber: 'C-1', statedTotal: '0.00' });
     await expect(make('C-2')).rejects.toMatchObject({ code: 'nothing_to_bill' });
     // A draft thrown away frees its rows.
     await run((ctx) => dropBill(ctx, { id }));
@@ -280,8 +280,14 @@ describe.skipIf(!url || !superUrl)('commission and credit notes', { timeout: 30_
         const { id: expenseCategoryId } = await addExpenseCategory(ctx, { name: `Commission ${tag()}`, credit: 'allowed', blockedClause: null,
           accountIds: [account!.id] });
         await changeBill(ctx, { id: billId, supplierId: s.agentId, businessDate: DATE, supplierInvoiceNumber: number, supplierInvoiceDate: DATE,
-          supplierGstin: null, statedTotal: m('5'), fileId, notes: null, lines: [{ kind: 'charge', charge: 'other', description: 'Commission',
+          supplierGstin: null, statedTotal: m('0'), fileId, notes: null, lines: [{ kind: 'charge', charge: 'other', description: 'Commission',
             hsn: '9961', amount: m('5'), expenseCategoryId, expenseAccountId: account!.id, tdsSectionId: null }] });
+      });
+      // With its file and category but no total typed, it is refused (RAD-278); with the total, it posts.
+      await expect(run((ctx) => postBillNow(ctx, { id: billId }))).rejects.toMatchObject({ code: 'stated_total_needed' });
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true))
+        update radcore.purchase_bills set stated_total = 5 from p where id = $1`, [billId]);
+      await run(async (ctx) => {
         await postBillNow(ctx, { id: billId });
       });
     }

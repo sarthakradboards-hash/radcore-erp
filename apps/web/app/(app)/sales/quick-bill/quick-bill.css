@@ -184,3 +184,6 @@ form.kit-form:has(.bill) { max-inline-size: none; padding: 0; background: none; 
 .quick-n { position: absolute; inset-block-start: var(--space-1); inset-inline-end: var(--space-1); min-inline-size: 1.5rem; padding: 0 var(--space-1); border-radius: var(--radius-pill);
   background: var(--accent); color: var(--on-accent); font-size: var(--text-sm); font-weight: 700; text-align: center; }
 @media (max-width: 48rem) { .quick-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Past the tiles by keyboard: seen only while it has focus. */
+.quick-skip:not(:focus) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

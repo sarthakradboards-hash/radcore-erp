@@ -7,7 +7,7 @@ type Line = { itemId: string; qty: string; rate: string; discountPercent: string
  * order, with its item. */
 export type Named = 'live' | 'past';
 
-const same = (a: Line, b: Line) => a.itemId === b.itemId && dec(a.qty).eq(dec(b.qty)) && dec(a.rate).eq(dec(b.rate))
+export const same = (a: Line, b: Line) => a.itemId === b.itemId && dec(a.qty).eq(dec(b.qty)) && dec(a.rate).eq(dec(b.rate))
   && dec(a.discountPercent).eq(dec(b.discountPercent));
 
 /** For each new line, the old line's id it keeps (undefined: a new line); or the named old line the change would

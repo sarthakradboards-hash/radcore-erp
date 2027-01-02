@@ -97,9 +97,10 @@ export const bookings = {
   'sales.booking.refund.later': 'Pay back what is held',
   'sales.booking.refund.later.title': 'Pay back what is still held',
   'sales.booking.refund.later.body': 'The booking is cancelled; this pays back some or all of the advance that is still held for it.',
+  'sales.booking.refund.later.body.delivered': 'The invoice is paid; this pays back some or all of the advance left over.',
   'sales.booking.refund.later.date': 'Date paid',
   'sales.booking.err.forbidden': 'You may not pay back that much: it needs the refund permission for all or for part, and a session signed in with the second factor.',
-  'sales.booking.err.wrong_status': 'This can only be done to a booking that is still booked (to cancel it), or cancelled (to pay back what is held).',
+  'sales.booking.err.wrong_status': 'This can only be done to a booking that is still booked (to cancel it), or to pay back what is held from a cancelled booking, or a delivered one whose invoice is paid.',
   'sales.booking.err.exceeds_receipt': 'That is more than what is left of the advance.',
 
   'sales.booking.checklist.title': 'Delivery checklist',

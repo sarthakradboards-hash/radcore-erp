@@ -54,7 +54,7 @@ export default function PriceListsPage() {
     { id: 'draft', header: t('admin.prices.draft'), cell: (l) => t(l.draftId === null ? 'admin.prices.draft.none' : 'admin.prices.draft.open') },
     { id: 'status', header: t('admin.locations.col.status'), cell: (l) => t(l.active ? 'admin.locations.active' : 'admin.locations.inactive') },
     ...(mayWrite ? [{ id: 'actions', header: t('admin.users.col.actions'),
-      cell: (l: PriceList) => <Menu label={t('admin.prices.actionsFor', { name: l.name })} items={actions(l)} /> }] : []),
+      cell: (l: PriceList) => <Menu label={t('admin.users.col.actions')} name={t('admin.prices.actionsFor', { name: l.name })} items={actions(l)} /> }] : []),
   ];
   const target = acting?.kind === 'rename' || acting?.kind === 'toggle' ? acting.list : undefined;
 

@@ -48,7 +48,7 @@ export default function PersonAttendancePage() {
   return (
     <>
       <h1>{q.data?.name ?? t('hr.att.title')} · {monthText(month)}</h1>
-      <DataTable caption={t('hr.att.title')} columns={columns} rowKey={(d) => d.day} empty={t('hr.att.empty')} list={wholeList(q, (d) => d.days)} />
+      <DataTable pick={false} caption={t('hr.att.title')} columns={columns} rowKey={(d) => d.day} empty={t('hr.att.empty')} list={wholeList(q, (d) => d.days)} />
       <FormDialog key={fixing ?? ''} open={fixing !== null} onOpenChange={(o) => { if (!o) setFixing(null); }} title={t('hr.att.correct.title', { day: fixing === null ? '' : formatDate(fixing) })}
         schema={schema} defaultValues={{ status: q.data?.days.find((d) => d.day === fixing)?.status ?? 'present', late: q.data?.days.find((d) => d.day === fixing)?.late ?? false, reason: '' }} messages={HR_MESSAGES} cancel={t('admin.cancel')} action={t('hr.att.correct.action')}
         onSubmit={async (v) => {

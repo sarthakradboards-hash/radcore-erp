@@ -26,7 +26,7 @@ import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { AmountsNote, SALES_MESSAGES } from '../../shared.tsx';
 import { deliverySteps } from '../../status.ts';
-import { CreateInvoice } from '../../orders/create-invoice.tsx';
+import { CreateInvoice, useToInvoice } from '../../orders/create-invoice.tsx';
 import { CourierSection } from '../courier.tsx';
 import { Corrections, SwapSerial } from './swap-serial.tsx';
 import { DELIVERY_CANCEL_MESSAGES, DELIVERY_MESSAGES, DocumentLines, PlaceName } from '../shared.tsx';
@@ -61,6 +61,8 @@ export default function DeliveryPage() {
   const order = useApiQuery(getOrder, { id: delivery?.orderId ?? id },
     { enabled: delivery?.status === 'posted' && permissions.includes('invoices:write') && permissions.includes('sales:read') });
 
+  const due = useToInvoice(delivery?.partyId ?? '', order.data !== undefined && delivery?.status === 'posted' ? [id] : []);
+
   if (q.error !== null) return <Missing back={<p><Link href="/sales/deliveries">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (delivery === undefined) return <p>{t('loading')}</p>;
   const open = (which: Exclude<Dialogs, null>) => () => setDialog(which);
@@ -83,9 +85,7 @@ export default function DeliveryPage() {
               </>
             ) : null}
             {order.data === undefined || delivery.status !== 'posted' ? null
-              : <CreateInvoice partyId={delivery.partyId} texts={order.data.texts} deliveryIds={[id]}
-                  note={!delivery.invoiceSameDay ? undefined : delivery.businessDate === indiaDate(new Date()) ? t('sales.delivery.invoiceToday')
-                    : t(user.owner === true ? 'sales.delivery.invoiceDated' : 'sales.delivery.invoiceDated.ask', { date: formatDate(delivery.businessDate) })} />}
+              : <CreateInvoice partyId={delivery.partyId} texts={order.data.texts} deliveryIds={[id]} />}
             {order.error === null || order.data !== undefined || delivery.status !== 'posted' ? null : <p role="alert" className="kit-form-alert">{t('sales.delivery.noOrder')}</p>}
           </>
         )}
@@ -96,7 +96,12 @@ export default function DeliveryPage() {
           mayCancel && delivery.status === 'posted' ? { label: t('sales.delivery.cancel'), onSelect: open('cancel') } : null,
         ].filter((x) => x !== null)}
         badge={t(`sales.delivery.status.${delivery.status}` as MessageKey)}
-        status={<StatusBar label={t('sales.status.step')} steps={deliverySteps(delivery.status)} current={delivery.status} />}
+        status={(<>
+          {/* Under the title, not beside it, and only while there is something to invoice. */}
+          {due.length === 0 || !delivery.invoiceSameDay ? null : <p className="admin-notice">{delivery.businessDate === indiaDate(new Date()) ? t('sales.delivery.invoiceToday')
+            : t(user.owner === true ? 'sales.delivery.invoiceDated' : 'sales.delivery.invoiceDated.ask', { date: formatDate(delivery.businessDate) })}</p>}
+          <StatusBar label={t('sales.status.step')} steps={deliverySteps(delivery.status)} current={delivery.status} />
+        </>)}
         linked={(
           <>
             <RelatedRecords label={t('sales.related')} links={[
@@ -130,7 +135,7 @@ export default function DeliveryPage() {
           <>
             <DocumentLines caption={delivery.number === null ? t('sales.lines') : t('sales.lines.of', { number: delivery.number })} lines={delivery.lines} />
             <Corrections swaps={delivery.swaps} mayApprove={permissions.includes('stock:approve')} />
-            <CourierSection id={id} number={delivery.number} courier={delivery.courier} status={delivery.status} mayWrite={mayWrite} />
+            <CourierSection id={id} number={delivery.number} courier={delivery.courier} status={delivery.status} mayWrite={mayWrite} handedOver={delivery.handedOver} />
           </>
         ) }]} />
 

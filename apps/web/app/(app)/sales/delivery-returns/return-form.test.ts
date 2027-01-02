@@ -42,3 +42,9 @@ it('needs a delivery, a place and a line, and carries the serials coming back', 
   // One left unchosen is refused on its own box (D-059).
   expect(back([said[0]!, { serialNo: 'SN-2', condition: '' }]).error?.issues[0]?.path.join('.')).toBe('lines.0.conditions.1.condition');
 });
+
+it('starts the only serial of a one-line return ticked, and none beside another line', () => {
+  const source = { id: id(3), itemId: id(4), name: 'Scooter', sku: 'S-1', serials: ['SN-1'], qtyToInvoice: '1', stocked: true };
+  expect(returnLines({ lines: [source] } as never)[0]).toMatchObject({ qty: '1', serials: ['SN-1'], conditions: [{ serialNo: 'SN-1', condition: '' }] });
+  expect(returnLines({ lines: [source, { ...source, id: id(8) }] } as never).map((l) => l.serials)).toEqual([[], []]);
+});

@@ -39,7 +39,7 @@ export default function SettingsPage() {
         { header: t('admin.settings.col.changed'), cell: (s) => s.changed && s.changedAt !== null ? t('admin.settings.changedBy', { who: who(s.changedBy), when: formatMoment(s.changedAt) }) : t('admin.settings.neverChanged') },
         mayWrite && { header: t('admin.users.col.actions'), cell: (s) => (
           <>
-            <Menu label={t('admin.settings.actionsFor', { name: s.label })} items={[
+            <Menu label={t('admin.users.col.actions')} name={t('admin.settings.actionsFor', { name: s.label })} items={[
               { label: t('admin.settings.change'), onSelect: () => setEditing(s) },
               { label: t('admin.settings.reset'), onSelect: () => setResetting(s), disabled: !s.changed },
             ]} />

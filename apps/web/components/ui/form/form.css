@@ -31,6 +31,7 @@ div.kit-field[data-required] > label::after, .kit-field[data-required] > legend:
 /* A refusal under the button that asked, outside a form’s own grid, stands clear of it and of what follows. */
 .kit-button + .kit-form-alert { margin-block: var(--space-3); }
 .kit-form-alert {
+  white-space: pre-line;
   margin: 0;
   padding: var(--space-3);
   border: 1px solid var(--danger);
@@ -138,5 +139,7 @@ a.kit-button-primary { border-color: var(--accent); }
 .kit-check-row label { font-weight: 400; }
 /* The workshop desk's signature pad (RAD-180): a canvas the finger or pen draws on, so it must not scroll the page. */
 .signature-pad { border: 1px solid var(--border-field); border-radius: var(--radius-md); touch-action: none; max-inline-size: 100%; background: #fff; }
+/* A form with signature pads keeps its save button in the page: held at the foot it lay over "Accept signature", and nothing can be saved before that (RAD-278). */
+:root:has(.signature-pad) .kit-form-foot { position: static; }
 /* On a very short screen nothing is stuck over the form: the foot would leave no room to type in. */
 @media (max-height: 30rem) { .kit-form-foot, .kit-dialog .kit-form-controls > .kit-actions { position: static; } }

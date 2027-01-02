@@ -183,7 +183,7 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
         expect(((await b('GET', `/approvals/payroll-month${q({ filter: {}, limit: 200 })}`)).body['items'] as unknown[]).length).toBe(0);
         const pending = (await call('GET', `/approvals/payroll-month${q({ filter: {}, limit: 200 })}`)).body['items'] as { id: string; recordId: string; about: unknown }[];
         // What the month's waiting row says (RAD-272): its first day and the total net pay.
-        expect(pending.find((p) => p.recordId === month)?.about).toEqual({ name: null, ref: null, date: '2025-09-01', amount: '140000.00', why: [], note: null });
+        expect(pending.find((p) => p.recordId === month)?.about).toEqual({ name: null, ref: null, date: '2025-09-01', amount: '140000.00', why: [], note: '5 people' });
         const aid = pending.find((p) => p.recordId === month)?.id ?? '';
         const no = await b('POST', `/approvals/payroll-month/${aid}/decision`, { id: aid, decision: 'reject', reason: 'x' });
         expect([no.status, no.body['code']]).toEqual([422, 'pay_read_needed']);

@@ -87,6 +87,8 @@ test('a technician sees only their own jobs, rings until Got it, and gets no pri
   await expect(page.getByRole('row').filter({ hasText: otherJob.number })).toHaveCount(0);
   const alarm = page.getByRole('alert').filter({ hasText: 'New job' });
   await expect(alarm).toContainText(first.number);
+  // The alarm sits below the title, so it pushes nothing down.
+  expect((await alarm.boundingBox())!.y).toBeGreaterThan((await page.getByRole('heading', { level: 1 }).boundingBox())!.y);
   await alarm.getByRole('button', { name: `Got it for job ${first.number}` }).click();
   await expect(alarm.getByText(new RegExp(`Job ${first.number},`))).toHaveCount(0);
   expect((await get<{ jobs: { id: string }[] }>(who.api, '/jobs/alarm')).jobs.map((j) => j.id)).not.toContain(first.id);
@@ -132,6 +134,8 @@ test('the service head assigns from the board at 320px by keyboard, then changes
   const dialog = page.getByRole('dialog', { name: `Assign job ${waiting.number}` });
   await dialog.getByRole('button', { name: 'Assign technician' }).click();
   await expect(dialog.getByText('Choose a technician')).toBeVisible();
+  // Who is set up for the type is said at the picker.
+  await expect(dialog.getByText(/^Set up for this job’s product type: /)).toContainText(alice.name);
   await dialog.getByLabel('Give it to').selectOption({ label: alice.name });
   // A first assignment is not a move: no reason is asked.
   await expect(dialog.getByLabel('Reason')).toHaveCount(0);
@@ -163,6 +167,8 @@ test('the service head assigns from the board at 320px by keyboard, then changes
   await first.getByRole('button', { name: 'Assign technician' }).press('Enter');
   await expect(page.getByRole('status').filter({ hasText: 'Assigned.' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: `Job ${waitingToo.number}` })).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: 'Next: the diagnosis.' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Diagnosis' })).toHaveAttribute('aria-selected', 'true');
   await context.close();
 
   // A technician works the job but can't give it away.

@@ -4,7 +4,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { JobView } from './job-view.tsx';
 
 export const metadata = {
-  title: `${t('service.public.title')} · RadCore`,
+  title: `${t('service.public.title')} · Radboards`,
   robots: { index: false, follow: false },
   referrer: 'no-referrer',
 };

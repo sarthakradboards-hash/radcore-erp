@@ -49,8 +49,12 @@ test('a clock-in is late, the manager corrects it with a reason, and the history
   await signedIn(page, baseURL!, boss);
   await page.goto('/hr/attendance');
   await noSideways(page);
+  await expect(page.getByRole('table')).toBeVisible();
+  await expect(page.getByRole('checkbox')).toHaveCount(0); // nothing is done with ticked rows here
   await page.getByRole('link', { name: new RegExp(`E2E Worker ${R}`) }).click();
   await expect(page.getByRole('heading', { name: new RegExp(`E2E Worker ${R}`) })).toBeVisible();
+  await expect(page.getByRole('button', { name: `Correct ${shown}` })).toBeVisible();
+  await expect(page.getByRole('checkbox')).toHaveCount(0);
   await page.getByRole('button', { name: `Correct ${shown}` }).click();
   await expect(page.getByLabel('Status')).toHaveValue('half_day');
   await page.getByLabel('Status').selectOption('present');

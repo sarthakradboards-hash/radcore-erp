@@ -7,6 +7,7 @@
 .admin-toolbar > label > select { min-inline-size: 0; }
 .admin-choices { justify-content: flex-start; }
 .admin-choices [aria-pressed="true"] { background-color: var(--surface-selected); font-weight: 600; }
+.admin-toolbar .admin-filters { display: flex; flex-wrap: wrap; }
 .admin-filters { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); align-items: end; }
 /* Its button is always on a row of its own, so it takes no label's line above it (form.css, RAD-277). */
 .kit-filter:has(.admin-filters) .kit-form-foot > .kit-button { margin-block-start: 0; }
@@ -102,3 +103,8 @@
 .admin-fact-cards { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr)); align-items: start; }
 .admin-fact-cards h2 { margin: 0; }
 .admin-fact-cards .kit-form-foot { position: static; justify-content: flex-start; padding: 0; border: 0; background: none; }
+/* A role's Save and its count of unsaved changes stay in reach down 150 ticks (RAD-278). */
+.admin-save-foot { position: sticky; inset-block-end: 0; z-index: 4; padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom)); border-block-start: 1px solid var(--border-subtle); background: var(--surface-raised); }
+@media (max-height: 30rem) { .admin-save-foot { position: static; } }
+:root:has(.admin-save-foot) { scroll-padding-block-end: 8rem; }
+.admin-search { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }

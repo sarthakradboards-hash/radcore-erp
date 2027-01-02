@@ -5,7 +5,7 @@ import { dec, indiaDate, quantityString, type Issue } from '@radcore/lib-common'
 import { createDeliveryReturn, type getDelivery } from '@radcore/lib-sales/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
-import { conditionsOf, saidShape } from './condition-values.ts';
+import { conditionsOf, saidOf, saidShape } from './condition-values.ts';
 
 const shape = createDeliveryReturn.input.shape;
 const lineShape = shape.lines.element.shape;
@@ -65,9 +65,12 @@ export function returnIssues(issues: readonly Issue[], { lines }: ReturnInput): 
 }
 
 /** A delivery's goods as the form starts them: nothing coming back yet, and no service charges. */
-export const returnLines = (delivery: z.output<typeof getDelivery.output>): ReturnLineInput[] => delivery.lines.filter((l) => l.stocked).map((l) => ({
-  deliveryLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: '', pick: {}, serials: [], conditions: [], serialised: l.serials.length > 0 && dec(l.qtyToInvoice).gt(0),
-}));
+export const returnLines = (delivery: z.output<typeof getDelivery.output>): ReturnLineInput[] => delivery.lines.filter((l) => l.stocked).map((l, _, all) => {
+  const serialised = l.serials.length > 0 && dec(l.qtyToInvoice).gt(0);
+  // One line with one serial leaves nothing to choose, so it starts ticked; beside other lines it may not be coming back.
+  const serials = all.length === 1 && serialised && l.serials.length === 1 ? [...l.serials] : [];
+  return { deliveryLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: serials.length === 0 ? '' : '1', pick: {}, serials, conditions: saidOf(serials), serialised };
+});
 
 /** What a new return starts from: today, nothing chosen. */
 export const NEW_RETURN: ReturnInput = { deliveryId: '', locationId: '', businessDate: indiaDate(new Date()), reason: '', notes: '', lines: [] };

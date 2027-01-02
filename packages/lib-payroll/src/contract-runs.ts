@@ -20,7 +20,8 @@ export const listPayrollMonths = defineContract({
   method: 'GET', path: '/payroll/months', auth: 'session', perm: 'session:read', tx: read, input: z.object({}),
   output: z.object({ items: z.array(z.object({ id: idString(), month: monthString(), kind: z.enum(['regular', 'final']), who: z.string().nullable(), status: z.enum(['open', 'approved', 'paid']),
     count: z.number().int(), unpaidCount: z.number().int(), total: moneyString().nullable(), unpaidTotal: moneyString().nullable(),
-    waits: z.boolean() })) }), // an approval of it is asked and not yet decided
+    waits: z.boolean(), // an approval of it is asked and not yet decided
+    ownerMayPay: z.boolean() })) }), // the caller may pay it by payMonthAsOwner
 });
 
 /** What would stop the month's approval, said before it's prepared: the pay rules, and each statutory row that is missing or
@@ -87,6 +88,15 @@ export const payMonth = defineContract({
   input: z.object({ id: idString(), accountId: idString(), payslipIds: z.array(idString()).min(1).max(1000).optional() }),
   output: z.object({ id: idString(), count: z.number().int(), total: moneyString() }),
   errors: ['month_not_approved', 'same_person', 'batch_too_small', 'nothing_to_pay', 'not_money_account', ...POSTING],
+});
+
+/** The Owner records all that is left of a month of one or two payslips (fewer than min_batch), even one they approved (RAD-278). The Owner
+ * holds payroll:approve, not payroll:pay. */
+export const payMonthAsOwner = defineContract({
+  method: 'POST', path: '/payroll/months/:id/owner-payment', auth: 'session', perm: 'payroll:approve', tx: write,
+  input: z.object({ id: idString(), accountId: idString() }),
+  output: payMonth.output,
+  errors: [...payMonth.errors, 'owner_small_month'],
 });
 
 /** An advance, recovered from later months at `perMonth` until it's cleared. */
