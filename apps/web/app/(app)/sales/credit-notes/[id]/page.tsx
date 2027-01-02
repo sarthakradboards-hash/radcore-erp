@@ -38,7 +38,7 @@ function Lines({ c }: { c: CreditNote }) {
   const goods = c.kind === 'goods';
   return (
     <Table caption={c.number === null ? t('sales.lines') : t('sales.lines.of', { number: c.number })} rows={c.lines} rowKey={(l) => l.id} stack columns={[
-      { header: t('sales.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
+      { header: t('sales.line.item'), cell: (l) => <>{l.name} ({l.sku}){l.conditions.map((c) => <small key={c.serialNo}> {c.serialNo}: {t(`stock.adjustment.condition.${c.condition}`)}</small>)}</> },
       goods && { header: t('sales.credit.col.qty'), numeric: true, cell: (l) => l.qty === null ? '' : asWritten(l.qty) },
       { header: t('sales.credit.col.taxable'), numeric: true, cell: (l) => money(l.taxable) },
       { header: t('sales.amounts.cgst'), numeric: true, cell: (l) => money(l.cgst) },

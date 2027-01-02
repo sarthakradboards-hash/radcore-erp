@@ -26,6 +26,8 @@ import { DocumentLines, PlaceName, RETURN_CANCEL_MESSAGES, RETURN_MESSAGES } fro
 
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelDeliveryReturn.input.shape.reason });
 type Dialogs = 'post' | 'cancel' | 'delete' | null;
+// This window has no date box, so a refused date keeps the server's own sentence, which names the day that works.
+const POST_MESSAGES = Object.fromEntries(Object.entries(RETURN_MESSAGES).filter(([code]) => code !== 'date_before_source'));
 
 export default function DeliveryReturnPage() {
   const { id } = useParams<{ id: string }>();
@@ -57,6 +59,7 @@ export default function DeliveryReturnPage() {
         <dt>{t('sales.party')}</dt><dd>{ret.partyName}</dd>
         <dt>{t('sales.date')}</dt><dd>{formatDate(ret.businessDate)}</dd>
         <dt>{t('sales.return.place')}</dt><dd><PlaceName id={ret.locationId} /></dd>
+        <dt>{t('sales.reason')}</dt><dd>{ret.reason ?? '—'}</dd>
         <dt>{t('sales.notes')}</dt><dd>{ret.notes ?? t('sales.noNotes')}</dd>
       </dl>
       <DocumentLines caption={ret.number === null ? t('sales.lines') : t('sales.lines.of', { number: ret.number })} lines={ret.lines} />
@@ -73,7 +76,7 @@ export default function DeliveryReturnPage() {
         ) : null}
       </div>
 
-      <ConfirmDialog open={dialog === 'post'} onOpenChange={shut} messages={RETURN_MESSAGES} title={t('sales.return.post.title')}
+      <ConfirmDialog open={dialog === 'post'} onOpenChange={shut} messages={POST_MESSAGES} title={t('sales.return.post.title')}
         body={t('sales.return.post.body')} action={t('sales.return.post')} done=""
         onConfirm={async () => t('sales.return.posted', { number: (await post.submit({ id })).number })} />
 

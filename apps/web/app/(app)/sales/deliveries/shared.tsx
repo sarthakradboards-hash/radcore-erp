@@ -3,7 +3,7 @@
 // by its name, and the lines of a draft or posted document as a table. A delivery's lines name the batches and serials the
 // goods came from; what posting wrote (the cost it went out at, what it sold for, the GST) is empty on a draft.
 import { formatMoney, isMasked, type Masked } from '@radcore/lib-common';
-import type { getDelivery, listDeliveries, listDeliveryReturns } from '@radcore/lib-sales/contract';
+import type { getDelivery, getDeliveryReturn, listDeliveries, listDeliveryReturns } from '@radcore/lib-sales/contract';
 import { listLocationKinds, listLocations } from '@radcore/lib-stock/contract';
 import { useEffect } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
@@ -22,7 +22,9 @@ export type DeliveryRow = z.output<typeof listDeliveries.output>['items'][number
 type Delivery = z.output<typeof getDelivery.output>;
 export type ReturnRow = z.output<typeof listDeliveryReturns.output>['items'][number];
 /** What the table reads of a line: a delivery's and a return's lines share it (they differ only in the line they point to). */
-type Line = Pick<Delivery['lines'][number], 'id' | 'name' | 'sku' | 'qty' | 'batches' | 'serials' | 'taxable' | 'gst' | 'value'>;
+type Line = Pick<Delivery['lines'][number], 'id' | 'name' | 'sku' | 'qty' | 'batches' | 'serials' | 'taxable' | 'gst' | 'value'> &
+  { conditions?: Return['lines'][number]['conditions'] };
+type Return = z.output<typeof getDeliveryReturn.output>;
 
 /** A place by its name, from the location list (locations:read); a person who can't read it sees a plain word.
  * shortcut: only the first 200 places are searched, so a company with more shows "A place" for the rest; give the locations
@@ -92,7 +94,9 @@ export function DocumentLines({ caption, lines }: { caption: string; lines: read
       { header: t('sales.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
       { header: t('sales.line.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
       { header: t('sales.delivery.col.batches'), cell: (l) => batchesText(l) },
-      { header: t('sales.delivery.col.serials'), cell: (l) => l.serials.length === 0 ? t('sales.delivery.noSerials') : t('sales.delivery.serials', { n: String(l.serials.length) }) },
+      { header: t('sales.delivery.col.serials'), cell: (l) => l.serials.length === 0 ? t('sales.delivery.noSerials') : l.conditions?.length
+        ? l.conditions.map((c) => `${c.serialNo}: ${t(`stock.adjustment.condition.${c.condition}`)}`).join(', ')
+        : t('sales.delivery.serials', { n: String(l.serials.length) }) },
       { header: t('sales.delivery.col.taxable'), numeric: true, cell: (l) => <Money x={l.taxable} /> },
       { header: t('sales.delivery.col.gst'), numeric: true, cell: (l) => <Money x={l.gst} /> },
       { header: t('sales.delivery.col.value'), numeric: true, cell: (l) => <Money x={l.value} /> },

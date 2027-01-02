@@ -240,7 +240,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       const back = await run(async (ctx) => {
         const d = await getDeliveryById(ctx, { id: d2.deliveryId });
         const batchId = await batchOf(d2.itemId);
-        const { id } = await addDeliveryReturn(ctx, { deliveryId: d2.deliveryId, locationId: d.locationId, businessDate: DATE, notes: null,
+        const { id } = await addDeliveryReturn(ctx, { deliveryId: d2.deliveryId, locationId: d.locationId, businessDate: DATE, reason: 'Came back', notes: null,
           lines: [{ deliveryLineId: d2.deliveryLineId, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] });
         await postDeliveryReturnNow(ctx, { id });
         return { id, orderId: d.orderId };

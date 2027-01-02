@@ -347,7 +347,11 @@ export async function reverseStock(ctx: Ctx, p: { sourceTable: string; sourceId:
     const mirrorOut = mirrors.get(e.outMovementId ?? '') ?? '';
     const mirrorIn = mirrors.get(e.inMovementId ?? '') ?? '';
     if (kind === 'delivery_returned') undone.push({ ...unit, inMovementId: mirrorOut });
-    else if (kind === 'delivered') undone.push({ ...unit, outMovementId: mirrorIn, saleLineId: await lastSaleLine(ctx, e.itemId, e.serialNo) });
+    else if (kind === 'delivered') {
+      // A return that said the unit's state (D-059) gives back the one it had.
+      const before = e.condition === null ? undefined : await conditionBefore(ctx, e);
+      undone.push({ ...unit, outMovementId: mirrorIn, saleLineId: await lastSaleLine(ctx, e.itemId, e.serialNo), ...(before === undefined ? {} : { condition: before }) });
+    }
     // Back where it came from, out of where the move put it; a move that set its condition (into demo, F13) puts back
     // the one it had before.
     else if (kind === 'moved') {

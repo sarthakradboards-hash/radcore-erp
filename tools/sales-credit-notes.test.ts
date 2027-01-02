@@ -140,7 +140,8 @@ describe.skipIf(!url || !superUrl)('credit notes', () => {
   const goodsBack = (ctx: Ctx, at: At, inv: Inv, qty: string, more: { serials?: string[]; on?: string; refund?: { amount: string; accountId: string } } = {}) =>
     addCreditNote(ctx, { invoiceId: inv.id, kind: 'goods', businessDate: more.on ?? at.on, locationId: more.serials === undefined ? at.placeId : at.rejectsId, reason: 'Came back unused',
     refund: more.refund === undefined ? null : { amount: m(more.refund.amount), accountId: more.refund.accountId },
-    lines: [{ invoiceLineId: inv.lineId, qty: q(qty), batches: [{ batchId: at.batchId, qty: q(qty) }], serials: more.serials ?? [] }] });
+    lines: [{ invoiceLineId: inv.lineId, qty: q(qty), batches: [{ batchId: at.batchId, qty: q(qty) }], serials: more.serials ?? [],
+      conditions: (more.serials ?? []).map((serialNo) => ({ serialNo, condition: 'used' as const })) }] });
   const valueOff = (ctx: Ctx, at: At, inv: Inv, taxable: string, on = at.on) => addCreditNote(ctx, { invoiceId: inv.id, kind: 'value',
     businessDate: on, locationId: null, reason: 'Discount agreed', refund: null, lines: [{ invoiceLineId: inv.lineId, taxable: m(taxable) }] });
   /** Asks, then approves as `approver` in the same transaction; back as the maker after. Both under `settings`: the

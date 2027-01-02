@@ -171,7 +171,7 @@ describe.skipIf(!url || !superUrl)('invoice and delivery lines', () => {
     const at = await setup({ stock: '4' });
     const { deliveryId, deliveryLineId } = await delivered(at, '4', '3');
     const backId = await run(async (ctx) => {
-      const { id } = await addDeliveryReturn(ctx, { deliveryId, locationId: at.placeId, businessDate: DATE, notes: null,
+      const { id } = await addDeliveryReturn(ctx, { deliveryId, locationId: at.placeId, businessDate: DATE, reason: 'Came back', notes: null,
         lines: [{ deliveryLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] });
       await postDeliveryReturnNow(ctx, { id });
       return id;

@@ -220,6 +220,8 @@ export const deliveryReturns = radcoreTable('delivery_returns', {
   locationId: uuid().notNull().references(() => locations.id, { onDelete: 'restrict' }),
   businessDate: date({ mode: 'string' }).notNull(),
   notes: boundedText({ max: 500 }),
+  // Why the goods came back (D-059): asked for on every return, empty only on those from before it was.
+  reason: boundedText({ max: 500 }),
   // Record scope: its delivery's owner, copied when it's made (ADR-007 §1).
   owner: text().notNull(),
   ...postingColumns(() => journalEntries.id, { cancelled: 'cancelEntryId' }),

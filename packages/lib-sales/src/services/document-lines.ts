@@ -86,3 +86,18 @@ export async function numberedBatches<L extends { batches: readonly { batchId: s
   const numbers = await batchNumbers(ctx, [...new Set(lines.flatMap((l) => l.batches.flatMap((b) => (b.batchId === null ? [] : [b.batchId]))))]);
   return lines.map((l) => ({ ...l, batches: l.batches.map((b) => ({ ...b, batchNo: b.batchId === null ? null : numbers.get(b.batchId) ?? null })) }));
 }
+
+/** Each returned unit's state is said, once for each of the line's serials and for no other (D-059). */
+export function checkConditions(serials: readonly string[], conditions: Picks['conditions'], n: number): void {
+  const keys = (of: readonly string[]) => of.map(serialKey).toSorted().join('\n');
+  if (keys(serials) !== keys((conditions ?? []).map((c) => c.serialNo))) {
+    const message = 'Say what condition each returned unit is in';
+    throw new AppError('condition_required', message, [{ path: ['lines', n, 'conditions'], code: 'condition_required', message }]);
+  }
+}
+
+/** The units coming back, each in the state said of it. */
+export const unitsBack = (serials: readonly string[], conditions: Picks['conditions']) => serials.map((serialNo) => {
+  const said = conditions?.find((c) => serialKey(c.serialNo) === serialKey(serialNo));
+  return { serialNo, ...(said === undefined ? {} : { condition: said.condition }) };
+});

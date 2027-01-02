@@ -202,8 +202,9 @@ describe.skipIf(!url || !superUrl)('sales printouts', () => {
       const [line] = (await getDeliveryById(ctx, { id: at.deliveryId })).lines;
       // A serialised unit comes back only into a rejects place (D-036).
       const { id: rejectsId } = await addPlace(ctx, { code: `R${randomUUID().slice(0, 8).toUpperCase()}`, name: `Rejects ${randomUUID()}`, kind: 'rejected' });
-      const back = await addDeliveryReturn(ctx, { deliveryId: at.deliveryId, locationId: rejectsId, businessDate: DATE, notes: null,
-        lines: [{ deliveryLineId: at.deliveryLineId, qty: q('2'), batches: line!.batches.map((b) => ({ batchId: b.batchId, qty: q(b.qty) })), serials: at.serials }] });
+      const back = await addDeliveryReturn(ctx, { deliveryId: at.deliveryId, locationId: rejectsId, businessDate: DATE, reason: 'Came back', notes: null,
+        lines: [{ deliveryLineId: at.deliveryLineId, qty: q('2'), batches: line!.batches.map((b) => ({ batchId: b.batchId, qty: q(b.qty) })), serials: at.serials,
+          conditions: at.serials.map((serialNo) => ({ serialNo, condition: 'used' as const })) }] });
       await postDeliveryReturnNow(ctx, { id: back.id });
     });
     const reprint = JSON.stringify(invoicePrint.layout(await run((ctx) => invoicePrint.read(ctx, id)), 'a4'));
