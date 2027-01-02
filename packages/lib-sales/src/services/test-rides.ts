@@ -5,7 +5,7 @@ import { after, salesTx, testRides } from '@radcore/db/sales';
 import { leadNames, leadOpens } from '@radcore/lib-crm';
 import { AppError, type Ctx, cursorOf, found, insertOne, listScope, MOMENT_PAGE_KEY, pageRows } from '@radcore/lib-platform';
 import { unitFor } from '@radcore/lib-stock';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, lt } from 'drizzle-orm';
 import type { listTestRides, recordTestRide, scheduleTestRide, TEST_RIDE_OUTCOMES } from '../contract.ts';
 import { labelled } from './document-lines.ts';
 
@@ -21,16 +21,20 @@ const shown = <R extends { outcome: string | null; scheduledAt: string; doneAt: 
 export async function listTestRidesPage(ctx: Ctx, input: In<typeof listTestRides>): Promise<Out<typeof listTestRides>> {
   const key = cursorOf(MOMENT_PAGE_KEY, input.after);
   const f = input.filter;
+  const now = new Date().toISOString();
+  const [way, by] = f.when === 'past' ? ['desc' as const, desc] : ['asc' as const, asc];
   const rows = await salesTx(ctx).select(row).from(testRides).where(and(
+    f.when === undefined ? undefined : f.when === 'past' ? lt(testRides.scheduledAt, now) : gte(testRides.scheduledAt, now),
     f.leadId === undefined ? undefined : eq(testRides.leadId, f.leadId),
     f.itemId === undefined ? undefined : eq(testRides.itemId, f.itemId),
     f.serialNo === undefined ? undefined : eq(testRides.serialNo, f.serialNo),
     listScope(ctx, 'bookings:read', testRides.createdBy),
-    after([testRides.scheduledAt, testRides.id], key && [key.at, key.id], 'asc'),
-  )).orderBy(asc(testRides.scheduledAt), asc(testRides.id)).limit(input.limit + 1);
+    after([testRides.scheduledAt, testRides.id], key && [key.at, key.id], way),
+  )).orderBy(by(testRides.scheduledAt), by(testRides.id)).limit(input.limit + 1);
   const { page, next } = pageRows(rows, input.limit, (r) => ({ at: r.scheduledAt, id: r.id }));
   const leadsNamed = await leadNames(ctx, page.map((r) => r.leadId));
-  return { items: (await labelled(ctx, page)).map((r) => ({ ...shown(r), leadName: leadsNamed.get(r.leadId) ?? null })), next };
+  return { items: (await labelled(ctx, page)).map((r) => ({ ...shown(r), leadName: leadsNamed.get(r.leadId)?.name ?? null,
+    leadAt: leadsNamed.get(r.leadId)?.at ?? null })), next };
 }
 
 /** POST /sales/test-rides (bookings:write). */

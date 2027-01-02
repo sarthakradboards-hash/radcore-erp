@@ -144,7 +144,7 @@ export function overrideApproval(o: Readonly<{
   rejected?: ApprovalSpec<OverrideVersion>['rejected'];
 }>): ApprovalSpec<OverrideVersion> & { judged(ctx: Ctx, id: string): Promise<Judged | null> } {
   // What each version's row says, kept from working it out, so the list never runs checkSale twice (RAD-272).
-  const said = new WeakMap<OverrideVersion, { partyId: string; date: string; total: Money; over: Money }>();
+  const said = new WeakMap<OverrideVersion, { partyId: string; date: string; total: Money; over: Money; noCredit: boolean }>();
   const spec: ApprovalSpec<OverrideVersion> & { judged(ctx: Ctx, id: string): Promise<Judged | null> } = {
     kind: o.kind,
     table: o.table,
@@ -156,7 +156,8 @@ export function overrideApproval(o: Readonly<{
       const r = await checkSale(ctx, doc.sale);
       const version = { figures: doc.figures, issues: r.issues };
       said.set(version, { partyId: doc.sale.partyId, date: doc.sale.on, total: roundMoney(doc.total),
-        over: roundMoney(dec(r.credit.after).minus(dec(r.credit.limit ?? '0'))) });
+        over: roundMoney(dec(r.credit.after).minus(dec(r.credit.limit ?? '0'))),
+        noCredit: noCredit(r.credit.limit) });
       return version;
     },
     async about(ctx, rows) {
@@ -173,7 +174,8 @@ export function overrideApproval(o: Readonly<{
       return aboutEach(rows, readableIds(owned, (owner) => ctx.can('sales:read', { owner })), (version, id) => {
         const f = said.get(version);
         return f === undefined ? {} : { name: names.get(f.partyId) ?? null, ref: refs?.get(id) ?? null, date: f.date, amount: f.total,
-          why: [...new Set(version.issues.map((i) => i.code))].map((code) => ({ code, amount: code === 'over_limit' && mayOwe ? f.over : null })) };
+          why: [...new Set(version.issues.map((i) => i.code))].map((code) => ({ code: code === 'over_limit' && f.noCredit ? 'no_credit' : code,
+            amount: code === 'over_limit' && mayOwe ? f.over : null })) };
       });
     },
     /** What approving records on the document: the version's hash, and what the party would owe after it (RAD-135).
@@ -206,6 +208,10 @@ const ISSUE_WORDS: Readonly<Record<string, string>> = {
   over_discount: 'This line’s price is further below its list price than your discount limit allows',
 };
 
+/** No limit set, or one of 0: the customer has no credit, and any amount owed is over it (K7). */
+export const noCredit = (limit: string | null) => limit === null || dec(limit).eq(0);
+const NO_CREDIT = 'This customer has no credit, and this sale would leave them owing';
+
 /** The issues a person may be told of. A cost reason would let someone without cost:read find the cost by trying prices
  * (RAD-278, D-095), so it's left out: the refusal still says approval is needed. The approval's own version keeps it. */
 export function toldTo(ctx: Ctx, issues: readonly CheckIssue[]): readonly CheckIssue[] {
@@ -220,7 +226,7 @@ export function overridden(ctx: Ctx, d: { overrideVersion: string | null; overri
   if (r.issues.length === 0) return;
   if (d.overrideVersion === null || d.overrideVersion !== versionHash({ figures, issues: r.issues } satisfies OverrideVersion)) {
     throw new AppError('needs_override', `This ${what} needs an approved override before it’s ${done}`,
-      toldTo(ctx, r.issues).map((i) => ({ path: 'line' in i ? ['lines', i.line] : ['partyId'], code: i.code, message: say?.(i) ?? ISSUE_WORDS[i.code] ?? i.code })));
+      toldTo(ctx, r.issues).map((i) => ({ path: 'line' in i ? ['lines', i.line] : ['partyId'], code: i.code, message: say?.(i) ?? (i.code === 'over_limit' && noCredit(r.credit.limit) ? NO_CREDIT : ISSUE_WORDS[i.code]) ?? i.code })));
   }
   refuseGrown(d.overrideAfter, r, what);
 }

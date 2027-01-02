@@ -339,7 +339,7 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
       const after = await count();
       const bill = await quickBill(ctx, input([cash('362')], partyId));
       return { preview: [seen.total, seen.roundOff, seen.cgst, seen.igst, seen.left, seen.issues], posted: bill.total, written: after,
-        before, short: short.issues, shortKeys: Object.keys(short).toSorted(), walkIn: walkIn.issues };
+        before, short: short.issues, said: [seen.noCredit, short.noCredit, walkIn.noCredit], shortKeys: Object.keys(short).toSorted(), walkIn: walkIn.issues };
     });
     // 345.00 + 2.5% CGST (8.63) + 2.5% SGST (8.63) is 362.26, billed as 362.00.
     expect(out.preview).toEqual(['362.00', '-0.26', '8.63', '0.00', '0.00', []]);
@@ -348,9 +348,11 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
     expect([readOnly.total, readOnly.issues]).toEqual(['362.00', []]);
     // A named party with no credit paying short is over its limit, named, and no figure of it answered.
     expect(out.short).toEqual(['over_limit']);
+    // And said to have no credit (K7); the walk-in, never judged for credit, is not.
+    expect(out.said).toEqual([false, true, false]);
     // The Counter customer can't be given credit at all, so it's asked for the rest, or for the buyer, as the save asks.
     expect(out.walkIn).toEqual(['walk_in_pays_in_full']);
-    expect(out.shortKeys).toEqual(['cgst', 'igst', 'issues', 'left', 'lines', 'paid', 'placeOfSupply', 'roundOff', 'sgst', 'taxable', 'total']);
+    expect(out.shortKeys).toEqual(['cgst', 'igst', 'issues', 'left', 'lines', 'noCredit', 'paid', 'placeOfSupply', 'roundOff', 'sgst', 'taxable', 'total']);
   });
 
   // RAD-227: paying more than the bill used to fail the preview's own output (`left` below 0): it answers 0.00 and the code `overpaid`, and the

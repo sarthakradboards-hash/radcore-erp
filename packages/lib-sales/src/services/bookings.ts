@@ -15,15 +15,16 @@ import { backToInterested, holdLead, leadConverted } from '@radcore/lib-crm';
 import {
   AppError, type Ctx, cursorOf, defineSeries, found, holdSeries, listScope, nextNumber, pageRows, readyFile, rowOf, today, wrongStatus,
 } from '@radcore/lib-platform';
-import { checkPlace, postUnitEvents, releasePromises, SELL_DAMAGED_UNITS, unitFor } from '@radcore/lib-stock';
-import { and, desc, eq, isNull, or } from 'drizzle-orm';
+import { checkPlace, itemFlags, postUnitEvents, releasePromises, SELL_DAMAGED_UNITS, unitFor } from '@radcore/lib-stock';
+import { and, asc, desc, eq, exists, isNull, not, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
-  addBookingAdvance, BOOKING_STATUSES, cancelBooking, createBooking, getBooking, listBookings, refundBooking, saveBookingChecklist,
+  addBookingAdvance, BOOKING_STATUSES, cancelBooking, createBooking, getBooking, listBookableOrders, listBookings, refundBooking, saveBookingChecklist,
 } from '../contract.ts';
 import { BOOKINGS_TABLE as TABLE } from './booking-advance.ts';
 import { otherLiveBooking } from './booking-holds.ts';
 import { bookable } from './booking-rules.ts';
+import { netDelivered } from './delivered.ts';
 import { checkDate } from './document-rules.ts';
 import { labelled } from './document-lines.ts';
 import { partyName, partyNames } from './party-names.ts';
@@ -76,6 +77,33 @@ export async function listBookingsPage(ctx: Ctx, input: In<typeof listBookings>)
   return { items: (await labelled(ctx, page)).map((r) => ({ ...r, status: r.status as Status, partyName: names.get(r.partyId) ?? '' })), next };
 }
 
+/** GET /sales/bookable-orders (sales:read): the principal's own orders when that's their scope. */
+export async function listBookable(ctx: Ctx, input: In<typeof listBookableOrders>): Promise<Out<typeof listBookableOrders>> {
+  const tx = salesTx(ctx);
+  const f = input.filter;
+  const live = tx.select({ id: vehicleBookings.id }).from(vehicleBookings)
+    .where(and(eq(vehicleBookings.orderLineId, salesOrderLines.id), isNull(vehicleBookings.cancelledOn)));
+  const rows = await tx.select({ id: salesOrders.id, number: salesOrders.number, partyId: salesOrders.partyId, businessDate: salesOrders.businessDate,
+    quoteId: salesOrders.quoteId, lineId: salesOrderLines.id, itemId: salesOrderLines.itemId, qty: salesOrderLines.qty })
+    .from(salesOrderLines).innerJoin(salesOrders, eq(salesOrders.id, salesOrderLines.orderId))
+    .where(and(eq(salesOrders.status, 'confirmed'), eq(salesOrderLines.qty, '1'), not(exists(live)),
+      f.orderId === undefined ? undefined : eq(salesOrders.id, f.orderId),
+      await listFilterOf(ctx, { number: salesOrders.number, partyId: salesOrders.partyId, date: salesOrders.businessDate }, f),
+      listScope(ctx, 'sales:read', salesOrders.createdBy),
+    )).orderBy(desc(salesOrders.businessDate), desc(salesOrders.createdAt), asc(salesOrderLines.id));
+  const flags = await itemFlags(ctx, rows.map((r) => r.itemId));
+  const gone = await netDelivered(ctx, rows.map((r) => r.lineId));
+  // shortcut: every confirmed one-unit line is read, then cut to 200; page it in SQL if the open ones run to thousands.
+  const numbered = await labelled(ctx, rows.filter((r) => flags.get(r.itemId)?.serialised === true && !dec(gone.get(r.lineId) ?? '0').gt(0)).slice(0, 200));
+  const names = await partyNames(ctx, numbered.map((r) => r.partyId));
+  const orders = [...Map.groupBy(numbered, (r) => r.id).values()];
+  return { items: orders.map((lines) => {
+    const o = lines[0]!;
+    return { id: o.id, number: o.number, partyName: names.get(o.partyId) ?? '', businessDate: o.businessDate, quoteId: o.quoteId,
+      lines: lines.map((l) => ({ id: l.lineId, itemId: l.itemId, sku: l.sku, name: l.name })) };
+  }), next: null };
+}
+
 /** A delivered booking's checklist that isn't done (RC-208): any part unticked or missing. */
 const incomplete = or(eq(vehicleBookings.checklistInspected, false), eq(vehicleBookings.checklistBriefed, false),
   eq(vehicleBookings.checklistWarranty, false), isNull(vehicleBookings.checklistPhotoId), isNull(vehicleBookings.checklistNoteId));
@@ -87,12 +115,16 @@ const checklistOf = (c: { checklistInspected: boolean; checklistBriefed: boolean
 /** GET /sales/bookings/:id (bookings:read). */
 export async function getBookingById(ctx: Ctx, { id }: In<typeof getBooking>): Promise<Out<typeof getBooking>> {
   const b = await bookingOf(ctx, id, 'bookings:read');
-  const { taken, left } = await heldLeft(ctx, heldFor(id));
+  const { taken, left, receipts } = await heldLeft(ctx, heldFor(id));
+  const [order] = await salesTx(ctx).select({ number: salesOrders.number, total: salesOrders.total, owner: salesOrders.createdBy }).from(salesOrders)
+    .where(eq(salesOrders.id, b.orderId));
+  // The order's own figures are for who may see the order.
+  const mayOrder = ctx.can('sales:read', { owner: order!.owner });
   // The unit as it stands, so a damaged one booked under stock.sell_damaged_units shows as damaged.
   const { unit } = await unitFor(ctx, b.itemId, b.serialNo);
   const [labels] = await labelled(ctx, [{ itemId: b.itemId }]);
   return { ...b, sku: labels?.sku ?? '', name: labels?.name ?? '', partyName: await partyName(ctx, b.partyId), advance: { taken, left },
-    unitCondition: unit?.condition ?? null };
+    unitCondition: unit?.condition ?? null, unitId: unit?.id ?? null, order: mayOrder ? { number: order!.number, total: order!.total } : { number: null, total: null }, receipts: receipts.map((r) => ({ id: r.id })) };
 }
 
 /** PUT /sales/bookings/:id/checklist (bookings:write): a delivered booking's, saved whole; each file must be a ready
@@ -128,6 +160,10 @@ export async function addBooking(ctx: Ctx, input: In<typeof createBooking>): Pro
   // Again under the order's lock: a rewrite committed since the first read may have replaced the line (auditor-2 on #286).
   await found(tx.select({ id: salesOrderLines.id }).from(salesOrderLines).where(eq(salesOrderLines.id, input.orderLineId)), 'There is no such order line');
   if (order.status !== 'confirmed') throw new AppError('wrong_status', `This order is ${order.status}: only a confirmed order's line is booked`);
+  // A line that has gone to the customer is not booked again.
+  if (dec((await netDelivered(ctx, [input.orderLineId])).get(input.orderLineId) ?? '0').gt(0)) {
+    throw new AppError('wrong_status', 'This order line is delivered already');
+  }
   if (!dec(line.qty).eq(1)) {
     throw new AppError('booking_one_unit', 'A booking holds one vehicle: book a line of quantity 1',
       [{ path: ['orderLineId'], code: 'booking_one_unit', message: 'Split the line into lines of 1' }]);

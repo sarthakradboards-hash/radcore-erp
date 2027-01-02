@@ -13,7 +13,7 @@ import { AppError, type Ctx, found, holdSeries, principalId, versionHash } from 
 import { holdStock } from '@radcore/lib-stock';
 import { asc, eq, inArray } from 'drizzle-orm';
 import type { completeQuickBill, createQuickBill, holdQuickBill, previewQuickBill } from '../contract.ts';
-import type { ApprovedThrough } from './checks.ts';
+import { type ApprovedThrough, noCredit } from './checks.ts';
 import { addDelivery, DELIVERY_SERIES, postDeliveryNow, postDeliveryThrough, saveDeliveryCourier } from './deliveries.ts';
 import { B2C_DETAILS_BASIS, B2C_DETAILS_LIMIT, INVOICE_SERIES, postInvoiceNow, postInvoiceThrough } from './invoice-post.ts';
 import { needsBuyerDetails } from './invoice-rules.ts';
@@ -331,5 +331,7 @@ export async function previewBill(ctx: Ctx, input: In<typeof previewQuickBill>):
   const issues = short ? ['walk_in_pays_in_full', ...found.filter((c) => c !== 'over_limit' && c !== 'overdue')] : found;
   return { lines: a.lines.map((l, i) => ({ itemId: lines[i]?.itemId ?? '', gstRate: l.gstRate, taxable: l.taxable, cgst: l.cgst, sgst: l.sgst,
     igst: l.igst, lineTotal: l.lineTotal })), placeOfSupply: a.placeOfSupply, taxable: a.totals.taxable, cgst: a.totals.cgst, sgst: a.totals.sgst,
-    igst: a.totals.igst, roundOff: a.totals.roundOff, total: a.totals.total, paid, left: over ? roundMoney('0') : roundMoney(dec(a.totals.total).minus(paid)), issues: over ? [...issues, 'overpaid'] : issues };
+    igst: a.totals.igst, roundOff: a.totals.roundOff, total: a.totals.total, paid, left: over ? roundMoney('0') : roundMoney(dec(a.totals.total).minus(paid)), issues: over ? [...issues, 'overpaid'] : issues,
+    // Said in the credit words for a customer with none (K7); the codes are the same.
+    noCredit: issues.includes('over_limit') && noCredit((await getPartyById(ctx, { id: partyId })).creditLimit) };
 }

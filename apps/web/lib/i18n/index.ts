@@ -172,6 +172,8 @@ export const core = {
   'approvals.asked': 'Asked by {who}, {when}',
   'approvals.hidden': 'You don’t have the right to see these details.',
   'approvals.why.over_limit': 'Over the credit limit by {amount}',
+  'approvals.why.no_credit': 'The customer has no credit',
+  'approvals.why.no_credit.owing': 'No credit: the customer would owe {amount}',
   'approvals.why.refund': 'Counter refund of {amount}',
   'approvals.why.late': 'Past section 34’s limit',
   'approvals.fixed.purchaseOrder': 'At or above the limit of the person placing it',

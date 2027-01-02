@@ -55,10 +55,10 @@ export const chassisKey = (chassisNo: string): string => chassisNo.toUpperCase()
  * unit before it promises it (a booking, RAD-117). With `lock`, the unit's row is held FOR UPDATE, so what's judged
  * stays true until the promise is written (auditor-2 on #286). */
 export async function unitFor(ctx: Ctx, itemId: string, serialNo: string, o: { lock?: boolean } = {}): Promise<{ serialised: boolean; unit: {
-  ownership: string; condition: string; locationId: string | null; promisedTo: string | null;
+  id: string; ownership: string; condition: string; locationId: string | null; promisedTo: string | null;
   serialNo: string; batchId: string | null; chassisNo: string | null; needsChassis: boolean } | null }> {
   const [item] = await stockTx(ctx).select({ serialised: items.serialised, hasChassis: items.hasChassis }).from(items).where(eq(items.id, itemId)).limit(1);
-  const q = stockTx(ctx).select({ ownership: units.ownership, condition: units.condition, locationId: units.locationId,
+  const q = stockTx(ctx).select({ id: units.id, ownership: units.ownership, condition: units.condition, locationId: units.locationId,
     promisedTo: units.promisedTo, serialNo: units.serialNo, batchId: units.batchId, chassisNo: units.chassisNo }).from(units).where(and(eq(units.itemId, itemId), eq(units.serialKey, serialKey(serialNo)))).limit(1);
   const [unit] = o.lock === true ? await q.for('update') : await q;
   return { serialised: item?.serialised === true, unit: unit === undefined ? null : { ...unit, needsChassis: item?.hasChassis === true } };
