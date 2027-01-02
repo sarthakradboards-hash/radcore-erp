@@ -88,6 +88,7 @@ export const creditNotes = {
   'sales.credit.form.line.invoiced': 'Invoiced taxable value {amount}',
   'sales.credit.form.refund': 'Counter refund (optional)',
   'sales.credit.form.refund.hint': 'Pay part or all of the credit back over the counter as the note is posted.',
+  'sales.credit.form.refund.hint.fills': 'Pay part or all of the credit back over the counter as the note is posted. Choosing the account fills the amount.',
   'sales.credit.form.refund.hidden': 'A counter refund can’t be offered here: it needs permission to see the accounts it is paid from. The note is written without one.',
   'sales.credit.form.refund.amount': 'Refund amount',
   'sales.credit.form.refund.account': 'Pay it from',

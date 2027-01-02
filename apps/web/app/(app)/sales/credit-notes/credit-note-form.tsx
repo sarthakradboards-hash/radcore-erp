@@ -236,7 +236,7 @@ export function CreditNoteForm({ labelledBy, initial, against, refund = '', canc
       {accounts === null || accounts === 'hidden' || accounts.length === 0 ? null : (
         <fieldset>
           <legend>{t('sales.credit.form.refund')}</legend>
-          <p className="kit-field-hint">{t('sales.credit.form.refund.hint')}</p>
+          <p className="kit-field-hint">{t(refund === '' ? 'sales.credit.form.refund.hint' : 'sales.credit.form.refund.hint.fills')}</p>
           <TextField name="refund.amount" label={t('sales.credit.form.refund.amount')} inputMode="decimal" autoComplete="off" />
           <SelectField name="refund.accountId" label={t('sales.credit.form.refund.account')} placeholder={t('sales.credit.form.refund.account.none')} options={accounts} />
           {refund === '' ? null : <SuggestRefund amount={refund} />}

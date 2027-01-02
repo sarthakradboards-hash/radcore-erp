@@ -66,7 +66,8 @@ function Serials({ index, serials }: { index: number; serials: readonly string[]
                   const next = picked.includes(s) ? picked.filter((x) => x !== s) : [...picked, s];
                   field.onChange(next);
                   setValue(`lines.${index}.conditions`, saidOf(next, getValues(`lines.${index}.conditions`)));
-                  if (next.length > 0) setValue(`lines.${index}.qty`, String(next.length));
+                  // Nothing ticked is nothing coming back, so the line is left out again.
+                  setValue(`lines.${index}.qty`, next.length === 0 ? '' : String(next.length));
                 }} />
               <span>{s}</span>
             </label>

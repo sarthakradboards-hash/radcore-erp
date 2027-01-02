@@ -86,7 +86,9 @@ export default function CreditNotePage() {
 
   const account = note.refund === null || !Array.isArray(accounts) ? undefined : accounts.find((a) => a.value === note.refund!.accountId);
   // Money back for the whole note leaves no invoice to set it against: that isn't a failure (B4).
+  // A cancelled refund payment leaves the note unrefunded, which a reader of payments is told.
   const refunded = note.status === 'posted' && note.refund !== null && dec(note.refund.amount).eq(note.total)
+    && (!permissions.includes('payments:read') || note.refunds.length > 0)
     ? t(account?.cash ? 'sales.credit.apps.refunded.cash' : 'sales.credit.apps.refunded', { amount: formatMoney(note.refund.amount) }) : undefined;
 
   return (
