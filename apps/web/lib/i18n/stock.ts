@@ -295,6 +295,7 @@ export const stock = {
   'stock.units.intro': 'Each serialised unit: whose it is, where it is and its condition. Open one for its trail.',
   'stock.units.search': 'Serial or chassis number (the start of it)',
   'stock.units.empty': 'No unit matches.',
+  'stock.units.cost': 'Unit cost',
   'stock.units.serial': 'Serial number',
   'stock.units.chassis': 'Chassis number',
   'stock.units.noChassis': 'None recorded',

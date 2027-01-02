@@ -272,7 +272,7 @@ never locked: ledger rows reference it by key, and a lock on it would block them
 | Year-end checklist (§6) | CA-25's list, all ticked | CA-25 | `accounts.year_end_checklist` |
 | GST on bank charges (§12) | no credit from the statement alone | CA-38 | an expense with the bank's tax invoice |
 | A mid-year cut-over (§14) | the year's income and expense balances so far come in at step 4 | CA-26 | step 4's rows |
-| Opening stock value (§14) | the import's agreed value per item and location | CA-27 | the import file |
+| Opening stock value (§14) | the import's agreed value per item and location, and per price for an item with serial numbers | CA-27 | the import file |
 | Old invoices (§14) | unpaid ones one by one, a summary line per rate | CA-28 | step 5 |
 
 ### New hand-worked figures (ADR-006 §8's conventions; rates and limits are examples)
@@ -316,6 +316,8 @@ paid in cash. Category "Staff welfare", blocked under 17(5)(b).
   `gst:file`, `books:lock`, `books:unlock` and the five keys of §11 to §14 act on company rows, not owned records,
   so each is `allOnly`. Each
   ticket that adds one rewrites the role-scope CHECK whole, and the last migration sets the list.
+  `payments:approve`, `journal:approve`, `prices:approve` and `payroll:approve` decide another person's request, so an
+  own scope has no meaning for them: each is `allOnly` too (RAD-278).
 - **Manual journals (D-106, Sarthak, 1 Jan, RAD-278).** `POST /journal` keeps the journal in `manual_journals` until
   someone else holding `journal:approve` approves it (kind `manual-journal`), which posts it. The Owner's own posts at
   once. The Shopify and card payouts post their own journals directly, as before, and a reversal stays under
@@ -524,7 +526,9 @@ month, so each month's returns are filed from one system only.
   2. **items:** HSN (4 to 8 digits), GST rate, unit and prices; and, if the owner decides so (GL-059), serial numbers
      of units sold before the cut-over, as sold units;
   3. **opening stock:** quantity and agreed value per item and location (F1), with the serial numbers of the units in
-     stock, which come in with the movement that brings them (ADR-006 §5, RA007);
+     stock, which come in with the movement that brings them (ADR-006 §5, RA007). An item with serial numbers takes
+     one row for each price it was bought at, and each unit opens at its own row's value (D-105); an item without them
+     keeps one row per location;
   4. **account balances:** cash, each bank account, loans, capital, and the GST credit and cash brought forward by
      head (GL-057; see "GST brought forward" below);
   5. **open documents** (M5-17): each unpaid invoice and unpaid purchase bill, each party's money not yet

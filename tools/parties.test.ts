@@ -3,6 +3,7 @@
 // only through their own route, with parties:manage; personal fields masked without pii:read over the real routes,
 // and a look logged with it (RAD-40); and a party switched off, never deleted. Every name and GSTIN is the test's own.
 import { randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { addParty, changeParty, getPartyById, listPartiesPage, setCreditTerms } from '@radcore/lib-accounts';
 import { getParty, updateParty } from '@radcore/lib-accounts/contract';
 import { gstinCheckChar, maskOutput, moneyString, piiPlan, requestFor, sightOf } from '@radcore/lib-common';
@@ -38,9 +39,12 @@ it('marks parties:manage as needing the second factor, and parties:contact as al
   // leads:contact (RAD-106) is all-only for the same reason; leads:unassigned (RAD-109), money_accounts:read (RAD-116),
   // payments:read (RAD-116), tds:read (RAD-158), receipts:print (RAD-120), books:lock and books:unlock (RAD-157), bank:read and bank:reconcile (RAD-159), reports:read (RAD-160), migration:write (RAD-162) sales:counter_credit (RAD-115) and the three integrations keys (RAD-196)
   // have no scope to give, nor gst:returns (RAD-154), the whole company's returns, nor gst:file (RAD-156), its filings.
-  expect(PERMISSIONS.filter((p) => p.allOnly).map((p) => p.key)).toEqual(['integrations:read', 'integrations:retry', 'gst:returns', 'gst:file', 'parties:contact', 'suppliers:contact', 'money_accounts:read', 'payments:read', 'tds:read', 'receipts:print',
-    'books:lock', 'books:unlock', 'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'sales:counter_credit', 'invoices:extend_due', 'integrations:manage', 'online_orders:review', 'attendance:read', 'attendance:write', 'leave:approve',
-    'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'jobs:reports', 'warranty_claims:write', 'units:register', 'tasks:allocate']);
+  expect(PERMISSIONS.filter((p) => p.allOnly).map((p) => p.key)).toEqual(['integrations:read', 'integrations:retry', 'gst:returns', 'gst:file', 'parties:contact', 'suppliers:contact', 'money_accounts:read',
+    'payments:read', 'tds:read', 'payments:approve', 'receipts:print', 'journal:approve', 'books:lock', 'books:unlock',
+    'bank:read', 'bank:reconcile', 'reports:read', 'migration:write', 'migration:approve', 'prices:approve', 'sales:counter_credit',
+    'invoices:extend_due', 'integrations:manage', 'online_orders:review', 'payroll:approve', 'attendance:read', 'attendance:write', 'leave:approve',
+    'leads:contact', 'leads:unassigned', 'campaigns:read', 'campaigns:write', 'jobs:reports', 'warranty_claims:write', 'units:register',
+    'tasks:allocate']);
 });
 
 it.runIf(process.env['CI'] && !url)('has its test database in CI', () => {
@@ -263,6 +267,32 @@ describe.skipIf(!url)('parties', { timeout: 30_000 }, () => {
       expect([await grant('role_grants', 'own'), await grant('role_templates', 'own'), await grant('role_grants', 'all')])
         .toEqual(['ck_role_grants_scope', 'ck_role_templates_scope', 'ok']);
     } finally {
+      c.release();
+    }
+  });
+
+  // RAD-278: the migration that made the approve keys all-only meets an own-scope row and deletes it, never widens it.
+  it('drops an own-scope grant of an approve key when migrating, and keeps an all one', async () => {
+    const migration = await readFile(new URL('../packages/db/migrations/0232_approve_keys_all_only.sql', import.meta.url), 'utf8');
+    const deletes = migration.split('--> statement-breakpoint').filter((s) => s.includes('DELETE FROM'));
+    const c = await superPool.connect();
+    try {
+      await c.query('begin');
+      await c.query("set local app.principal = 'system:test'");
+      for (const table of ['role_grants', 'role_templates']) {
+        // As before the migration: nothing stops an own row yet. Rolled back with the rest.
+        await c.query(`alter table radcore.${table} drop constraint ck_${table}_scope`);
+        await c.query(`delete from radcore.${table} where role = 'technician' and permission in ('payments:approve', 'journal:approve')`);
+        await c.query(`insert into radcore.${table} (role, permission, scope) values ('technician', 'payments:approve', 'own'), ('technician', 'journal:approve', 'all')`);
+      }
+      for (const statement of deletes) await c.query(statement);
+      for (const table of ['role_grants', 'role_templates']) {
+        const { rows } = await c.query(`select permission from radcore.${table} where role = 'technician' and permission in ('payments:approve', 'journal:approve')`);
+        expect(rows).toEqual([{ permission: 'journal:approve' }]);
+      }
+      expect(deletes).toHaveLength(2);
+    } finally {
+      await c.query('rollback');
       c.release();
     }
   });
