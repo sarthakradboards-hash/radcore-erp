@@ -76,12 +76,12 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense', 
   await expect(bill(page, second)).toContainText('₹100.00');
   await page.getByRole('button', { name: 'Register payment', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Register payment' });
-  // The page isn't about one bill, so the dialog says which it starts on: the one due first.
-  await expect(dialog).toContainText(`Starts with bill ${first}`);
-  await expect(dialog.getByLabel('Amount', { exact: true })).toHaveValue('50.00');
+  // The page isn't about one bill: a box for each, the one due first filled in, and no total to type.
+  await expect(dialog.getByLabel(new RegExp(`^Pay ${first}`))).toHaveValue('50.00');
+  await expect(dialog.getByLabel('Amount', { exact: true })).toHaveCount(0);
   await page.screenshot({ path: 'e2e/pictures/to-pay-register-payment.png' });
-  await dialog.getByLabel('Amount', { exact: true }).fill('80.00');
   await dialog.getByLabel(new RegExp(`^Pay ${second}`)).fill('30.00');
+  await expect(dialog).toContainText('Payment: ₹80.00');
   const account = dialog.getByLabel('Money account');
   await account.selectOption({ label: (await account.locator('option', { hasText: /bank/i }).first().textContent())! });
   await dialog.getByRole('button', { name: 'Register payment' }).click();

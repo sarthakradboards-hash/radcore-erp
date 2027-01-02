@@ -1,7 +1,7 @@
 'use client';
 // The lines of what is being approved (RAD-277). Each kind reads the document through its own route, so what shows here is
 // exactly what this person may see on the document: its scope and its cost masking are the server's.
-import { formatMoney } from '@radcore/lib-common';
+import { formatMoney, formatRate } from '@radcore/lib-common';
 import { getPurchaseBill, getPurchaseOrder } from '@radcore/lib-purchasing/contract';
 import { getCreditNote, getDelivery, getInvoice, getOrder } from '@radcore/lib-sales/contract';
 import { getStockAdjustment, getStockCount } from '@radcore/lib-stock/contract';
@@ -11,7 +11,7 @@ import { Table } from '../../../components/ui/table/table.tsx';
 import { useApiQuery } from '../../../lib/api/query.ts';
 import { readFailure } from '../../../lib/api/read-failure.ts';
 import { t } from '../../../lib/i18n/index.ts';
-import { asPrice, asQuantity } from '../admin/decimal.ts';
+import { asQuantity } from '../admin/decimal.ts';
 import { showCost } from '../purchases/shared.tsx';
 import { Value, WrittenOff } from '../stock/shared.tsx';
 
@@ -35,7 +35,7 @@ type LineNotes = ReadonlyMap<number, readonly string[]>;
 type Priced = Named & { lineNo: number; qty: string; rate: string; discountPercent: string };
 const priced = (notes: LineNotes): Column<Priced>[] => [
   item(), qty(),
-  { header: t('sales.line.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
+  { header: t('sales.line.rate'), numeric: true, cell: (l) => formatRate(l.rate) },
   { header: t('sales.line.discount'), numeric: true, cell: (l) => asQuantity(l.discountPercent) },
   ...(notes.size === 0 ? [] : [{ header: t('approvals.lines.why'), cell: (l: Priced) => <div>{(notes.get(l.lineNo - 1) ?? []).map((n) => <div key={n}>{n}</div>)}</div> }]),
 ];
@@ -61,7 +61,7 @@ export function CreditLines({ id }: { id: string }) {
 export function PurchaseOrderLines({ id }: { id: string }) {
   const q = useApiQuery(getPurchaseOrder, { id });
   return <Lines q={q} rows={q.data?.lines} columns={[
-    item(), qty(), { header: t('purchases.line.rate'), numeric: true, cell: (l) => showCost(l.rate, asPrice) },
+    item(), qty(), { header: t('purchases.line.rate'), numeric: true, cell: (l) => showCost(l.rate, formatRate) },
     { header: t('sales.invoice.lineTotal'), numeric: true, cell: (l) => showCost(l.amounts.lineTotal) },
   ]} />;
 }
@@ -70,7 +70,7 @@ export function BillLines({ id }: { id: string }) {
   return <Lines q={q} rows={q.data?.lines} columns={[
     { header: t('sales.line.item'), cell: (l) => (l.kind === 'charge' ? l.description : `${l.name} (${l.sku})`) },
     { header: t('sales.line.qty'), numeric: true, cell: (l) => (l.kind === 'charge' ? '' : asQuantity(l.qty)) },
-    { header: t('purchases.line.rate'), numeric: true, cell: (l) => (l.kind === 'charge' ? '' : showCost(l.rate, asPrice)) },
+    { header: t('purchases.line.rate'), numeric: true, cell: (l) => (l.kind === 'charge' ? '' : showCost(l.rate, formatRate)) },
     { header: t('sales.invoice.lineTotal'), numeric: true, cell: (l) => showCost(l.amounts.lineTotal) },
   ]} />;
 }
