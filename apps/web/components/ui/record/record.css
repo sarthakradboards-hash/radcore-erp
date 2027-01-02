@@ -26,6 +26,8 @@
 .record-linked { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: var(--space-2); }
 /* A field among the linked records, such as a link to copy, takes the row so it can be read. */
 .record-linked > .record-full { flex-basis: 100%; }
+/* Many links wrap among themselves, beside the badges, and leave the count tiles on the first row. */
+.record-linked > .record-related:has(+ .record-counts) { flex: 1 1 12rem; min-inline-size: 0; }
 .record-full .kit-field > .kit-button { justify-self: start; }
 .record-sheet { display: grid; gap: var(--space-3); padding: var(--space-3); background: var(--surface-raised);
   border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); min-inline-size: 0; }
