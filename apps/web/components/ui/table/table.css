@@ -22,6 +22,10 @@
 @media (min-width: 48rem) and (max-width: 90rem) {
   .kit-table th, .kit-table td { padding-inline: var(--space-2); }
 }
+/* A phone: less space again, so a short table is not swiped for a few pixels (RAD-278). */
+@media (max-width: 30rem) {
+  .kit-table th, .kit-table td, .kit-table-scroll { padding-inline: var(--space-2); }
+}
 /* An amount, a date or a document number is read whole, at every width (RAD-277). */
 .kit-table td.kit-numeric, .kit-table td[data-col="date"], .kit-table td[data-col="number"] { white-space: nowrap; }
 .kit-table td[data-col="number"] .kit-wraps { white-space: normal; }

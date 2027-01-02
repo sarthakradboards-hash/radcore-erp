@@ -25,6 +25,7 @@ import { asPrice, asWritten } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { costWords, RETURN_MESSAGES, showCost } from '../../shared.tsx';
+import { dated } from '../../../../../components/ui/dated.tsx';
 
 type Dialogs = 'post' | 'delete' | 'cancel' | null;
 type Status = 'draft' | 'posted' | 'cancelled';
@@ -113,7 +114,7 @@ export default function SupplierReturnPage() {
           <ul>
             {r.applications.map((a) => (
               <li key={a.id}>
-                {named(a.documentTable, a.documentId, a.documentNumber)}: {t('purchases.return.appliedTo', { amount: costWords(a.amount), date: formatDate(a.businessDate) })}
+                {named(a.documentTable, a.documentId, a.documentNumber)}: {dated(t('purchases.return.appliedTo', { amount: costWords(a.amount), date: formatDate(a.businessDate) }))}
                 {a.reversed ? `, ${t('purchases.return.reversed')}` : ''}
               </li>
             ))}

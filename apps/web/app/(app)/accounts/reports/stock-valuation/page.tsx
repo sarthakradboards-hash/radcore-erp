@@ -15,6 +15,7 @@ import { asPrice, asWritten } from '../../../admin/decimal.ts';
 import { Value } from '../../../stock/shared.tsx';
 import { ExportButton } from '../export-button.tsx';
 import { DatesForm, ReportPage, useAskedDates } from '../report-frame.tsx';
+import { dated } from '../../../../../components/ui/dated.tsx';
 
 const asked = z.object({ asAt: dateString() });
 type Valuation = z.output<typeof stockValuationContract.output>;
@@ -44,7 +45,7 @@ function StockValuation() {
       <SearchBox label={t('stock.onHand.search')} action={t('reports.show')} onSearch={setSearch} />
       {whole === undefined ? null : <ExportButton contract={stockValuationExport} filter={filter} />}
       {whole === undefined ? null : (
-        <p>{t('reports.valuation.total', { date: formatDate(whole.asAt) })} <strong><Value x={whole.totals.value} /></strong></p>
+        <p>{dated(t('reports.valuation.total', { date: formatDate(whole.asAt) }))} <strong><Value x={whole.totals.value} /></strong></p>
       )}
       <DataTable caption={t('reports.valuation.caption')} columns={columns} rowKey={(r) => `${r.itemId}:${r.locationId}`} list={list}
         empty={t('reports.none')} />
