@@ -14,7 +14,7 @@ import { Missing } from '../../../../../components/ui/record/record.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { CreditNoteForm } from '../credit-note-form.tsx';
-import { creditLines, NEW_CREDIT, openingLines, returnAll } from '../credit-values.ts';
+import { creditLines, NEW_CREDIT, openingLines, returnAll, wholeRefund } from '../credit-values.ts';
 import { MayNotSave } from '../../../may-save.tsx';
 
 export default function NewCreditNotePage() {
@@ -32,8 +32,8 @@ export default function NewCreditNotePage() {
   const credited = useApiList(listCreditNotes, { filter: { invoiceId, status: 'posted' } }, { enabled: returning });
   const initial = opening.data !== undefined ? { ...NEW_CREDIT, invoiceId: openingId, lines: openingLines(opening.data) }
     : invoice.data === undefined ? NEW_CREDIT : !returning ? { ...NEW_CREDIT, invoiceId, lines: creditLines(invoice.data) }
-    // No refund box is drawn without the accounts, so no amount is filled there either.
-    : { ...returnAll(invoice.data, credited.items.length > 0 || credited.error !== null), ...(permissions.includes('money_accounts:read') ? {} : { refund: NEW_CREDIT.refund }) };
+    : returnAll(invoice.data);
+  const refund = returning && invoice.data !== undefined ? wholeRefund(invoice.data, credited.items.length > 0 || credited.error !== null) : '';
   // A reader would get the form and a 403 on saving, so they get the refusal instead (e2e-playwright on #298).
   if (!mayWrite) return <MayNotSave action={<p><Link href="/sales/credit-notes">{t('sales.back')}</Link></p>} />;
   // Only when nothing was read: a failed background refresh must not wipe a half-filled note.
@@ -42,7 +42,8 @@ export default function NewCreditNotePage() {
     <>
       <h1 id="new-credit">{t('sales.credit.new.title')}</h1>
       {((invoiceId !== '' || openingId !== '') && !from.isFetchedAfterMount) || (returning && !credited.isFetchedAfterMount) ? <p>{t('loading')}</p>
-        : initial.lines.length === 0 && openingId !== '' ? <p>{t('sales.credit.opening.nothing')}</p> : <CreditNoteForm labelledBy="new-credit" initial={initial} submit={t('sales.credit.save')}
+        : initial.lines.length === 0 && openingId !== '' ? <p>{t('sales.credit.opening.nothing')}</p> : <CreditNoteForm labelledBy="new-credit" initial={initial} refund={refund} submit={t('sales.credit.save')}
+        cancel={openingId !== '' ? `/accounts/vyapar/documents/invoice/${openingId}` : invoiceId !== '' ? `/sales/invoices/${invoiceId}` : undefined}
         against={opening.data === undefined ? undefined : t('sales.credit.opening.against', { number: opening.data.number, party: opening.data.partyName })}
         onSubmit={async (v) => {
           const { id } = await create.submit(v);

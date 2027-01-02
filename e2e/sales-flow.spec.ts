@@ -379,6 +379,16 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
       .filter((el) => el.getBoundingClientRect().height > (el.matches('.kit-badge') ? 32 : 52)).map((el) => el.textContent)), `at ${width} px`).toEqual([]);
   }
   await page.setViewportSize(wide);
+  // A paid invoice's return leaves the optional refund empty until an account is named, and Cancel goes back (RAD-278).
+  await inMore(page, 'Return goods');
+  const amount = page.getByLabel('Refund amount');
+  await expect(amount).toHaveValue('');
+  await page.getByLabel('Pay it from').selectOption({ index: 1 });
+  await expect(amount).not.toHaveValue('');
+  await page.getByLabel('Pay it from').selectOption({ index: 0 });
+  await expect(amount).toHaveValue('');
+  await page.getByRole('link', { name: 'Cancel', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${posted}$`));
   await inMore(page, 'Credit note');
   await expect(page.getByText(/^Against invoice /)).toBeVisible();
   await expect(page.getByRole('group', { name: /^Line 1\b/ })).toContainText(ITEM);
@@ -471,6 +481,16 @@ test.describe('approving a credit note', () => {
       await btn(page, 'Approve').click();
       await dialog(page).getByRole('button', { name: 'Approve' }).click();
       await expect(row).toHaveCount(0);
+
+      // The posted note is a record page: its number in the crumb, and its invoice and journal entries linked (RAD-278).
+      await page.goto(`/sales/credit-notes/${id}`);
+      const heading = page.getByRole('heading', { level: 1 });
+      await expect(heading).toContainText(/^Credit note /);
+      await expect(page.getByRole('navigation', { name: 'You are here' })).toContainText((await heading.innerText()).replace('Credit note ', ''));
+      await expect(linked(page).getByRole('link', { name: 'The invoice' })).toHaveAttribute('href', `/sales/invoices/${invoiced}`);
+      await expect(linked(page).getByRole('link', { name: 'Journal entries' })).toBeVisible();
+      await page.setViewportSize({ width: 320, height: 800 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     } finally {
       await blind.dispose();
       await admin.dispose();

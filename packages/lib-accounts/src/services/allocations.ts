@@ -145,3 +145,11 @@ export async function receiptsApplied(ctx: Ctx, documentTable: string, ids: read
     .where(inArray(paymentAllocations.reversesId, applied.map((a) => a.id)));
   return applied.filter((a) => !undone.some((u) => u.of === a.id)).map((a) => ({ paymentId: a.paymentId, number: a.number ?? '', businessDate: a.businessDate, amount: a.amount as Money }));
 }
+
+/** For a credit's owner (lib-sales for credit notes): the posted payments that refunded it. */
+export async function refundsOf(ctx: Ctx, creditTable: string, creditId: string): Promise<{ id: string; number: string }[]> {
+  const rows = await accountsTx(ctx).select({ id: payments.id, number: payments.number }).from(payments)
+    .where(and(eq(payments.creditTable, creditTable), eq(payments.creditId, creditId), eq(payments.status, 'posted')))
+    .orderBy(asc(payments.businessDate), asc(payments.number));
+  return rows.map((r) => ({ id: r.id, number: r.number ?? '' }));
+}

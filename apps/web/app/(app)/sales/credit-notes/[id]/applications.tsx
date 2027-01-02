@@ -45,10 +45,12 @@ function Reverse({ app, onClose }: { app: Application; onClose: () => void }) {
 }
 
 /** `opening`: the note credits an invoice from Vyapar, whose page needs reports:read. */
-export function Applications({ applications, opening, mayRead }: { applications: CreditNote['applications']; opening: boolean; mayRead: boolean }) {
+export function Applications({ applications, opening, mayRead, refunded }: {
+  applications: CreditNote['applications']; opening: boolean; mayRead: boolean; /** Said in place of "not applied". */ refunded?: string | undefined;
+}) {
   const mayReverse = useMe().permissions.includes('payments:write');
   const [reversing, setReversing] = useState<Application | null>(null);
-  if (applications.length === 0) return <p>{t('sales.credit.apps.none')}</p>;
+  if (applications.length === 0) return <p>{refunded ?? t('sales.credit.apps.none')}</p>;
   return (
     <>
       <Table caption={t('sales.credit.apps.title')} rows={applications} rowKey={(a) => a.id} stack columns={[

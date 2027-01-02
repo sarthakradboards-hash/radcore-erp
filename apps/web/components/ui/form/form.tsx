@@ -297,7 +297,7 @@ export function ActButton({ children, missing, read, primary = false, onClick }:
  * is still needed before there is anything to send: the button stays on and says it when pressed (RAD-277). */
 export function SubmitButton({ children, disabled = false, missing, cancel }: { children: ReactNode; disabled?: boolean; missing?: string | undefined;
   /** Where Cancel goes on a page that makes something new at another address than …/new. */
-  cancel?: string }) {
+  cancel?: string | undefined }) {
   const { formState: { isSubmitting } } = useFormContext();
   const [pressed, setPressed] = useState(false);
   if (pressed && missing === undefined) setPressed(false);

@@ -18,6 +18,7 @@ import { issueWords } from '../issue-words.ts';
 import { asPrice } from '../../admin/decimal.ts';
 import { CreditLines, DeliveryLines, InvoiceLines, OrderLines } from '../../approvals/lines.tsx';
 import { SALES_MESSAGES } from '../shared.tsx';
+import { PlaceName } from '../deliveries/shared.tsx';
 
 export const KINDS = [
   { key: 'order', perm: 'sales:override', approval: orderOverrideApproval, href: (id: string) => `/sales/orders/${id}`,
@@ -60,6 +61,7 @@ function CreditFigures({ id }: { id: string }) {
       <dt>{t('sales.approvals.credit.refund.label')}</dt>
       <dd>{refund === null ? t('sales.approvals.credit.refund.none')
         : account === undefined ? formatMoney(refund.amount) : t('sales.approvals.credit.refund', { amount: formatMoney(refund.amount), account })}</dd>
+      {note.locationId === null ? null : <><dt>{t('sales.credit.goodsBackTo')}</dt><dd><PlaceName id={note.locationId} /></dd></>}
       {note.late ? <><dt>{t('sales.approvals.credit.late')}</dt><dd>{t('sales.approvals.credit.late.yes')}</dd></> : null}
     </dl>
   );

@@ -5,7 +5,7 @@
 // decides, and approving posts it, applies it to its invoice and pays any refund) or deleted. A posted note is cancelled with
 // a date and a reason under credit_notes:cancel, refused while it is applied or refunded.
 import { getOpeningDocument } from '@radcore/lib-accounts/contract';
-import { dateString, formatDate, formatMoney, indiaDate, isMasked } from '@radcore/lib-common';
+import { dateString, dec, formatDate, formatMoney, indiaDate, isMasked } from '@radcore/lib-common';
 import { cancelCreditNote, deleteCreditNote, getCreditNote, listCreditNotes, requestCreditNoteApproval } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -13,7 +13,9 @@ import { useRouter } from '../../../../../components/ui/page-router.ts';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
+import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { Pii } from '../../../../../components/ui/masked.tsx';
@@ -24,6 +26,8 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PlaceName } from '../../deliveries/shared.tsx';
+import { useMoneyAccounts } from '../../money-accounts.ts';
+import { JournalButton } from '../../../payment-status.tsx';
 import { AmountsSummary } from '../../shared.tsx';
 import { creditSteps } from '../../status.ts';
 import { CREDIT_CANCEL_MESSAGES, CREDIT_MESSAGES, type CreditNote } from '../shared.tsx';
@@ -58,6 +62,8 @@ export default function CreditNotePage() {
   const mayWrite = permissions.includes('credit_notes:write');
   const mayCancel = permissions.includes('credit_notes:cancel');
   const q = useApiQuery(getCreditNote, { id });
+  useCrumb(q.data === undefined ? null : q.data.number ?? t('sales.draft'));
+  const accounts = useMoneyAccounts();
   const again = [getCreditNote, listCreditNotes];
   const send = useApiMutation(requestCreditNoteApproval, { invalidates: again });
   const cancel = useApiMutation(cancelCreditNote, { invalidates: again });
@@ -78,47 +84,64 @@ export default function CreditNotePage() {
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const worked = note.status !== 'draft';
 
+  const account = note.refund === null || !Array.isArray(accounts) ? undefined : accounts.find((a) => a.value === note.refund!.accountId);
+  // Money back for the whole note leaves no invoice to set it against: that isn't a failure (B4).
+  const refunded = note.status === 'posted' && note.refund !== null && dec(note.refund.amount).eq(note.total)
+    ? t(account?.cash ? 'sales.credit.apps.refunded.cash' : 'sales.credit.apps.refunded', { amount: formatMoney(note.refund.amount) }) : undefined;
+
   return (
     <>
-      <h1>{note.number === null ? t('sales.credit.title.draft') : t('sales.credit.title', { number: note.number })}</h1>
-      <StatusBar label={t('sales.status.step')} steps={creditSteps(note.status)} current={note.status} />
-      <RelatedRecords label={t('sales.related')}
-        links={note.invoiceId !== null ? [{ label: t('sales.credit.invoice'), href: `/sales/invoices/${note.invoiceId}` }]
-          : openingHref === null ? [] : [{ label: openingText, href: openingHref }]} />
-      <CountCards label={t('sales.counts')} cards={[
-        { label: t('sales.count.lines'), value: String(note.lines.length) },
-        { label: t('sales.amounts.total'), value: formatMoney(note.total) },
-      ]} />
-      <dl className="admin-facts" aria-label={t('sales.facts')}>
-        <dt>{t('sales.party')}</dt><dd>{note.partyName}</dd>
-        {openingId === null ? null : <><dt>{t('sales.credit.invoice')}</dt><dd>{openingText}</dd></>}
-        <dt>{t('sales.date')}</dt><dd>{formatDate(note.businessDate)}</dd>
-        <dt>{t('sales.credit.kind')}</dt><dd>{t(`sales.credit.kind.${note.kind}`)}</dd>
-        {note.locationId === null ? null : <><dt>{t('sales.credit.place')}</dt><dd><PlaceName id={note.locationId} /></dd></>}
-        <dt>{t('sales.credit.reason')}</dt><dd>{note.reason}</dd>
-        <dt>{t('sales.credit.refund')}</dt>
-        <dd>{note.refund === null ? t('sales.credit.refund.none') : t(worked ? 'sales.credit.refund.paid' : 'sales.credit.refund.amount', { amount: formatMoney(note.refund.amount) })}</dd>
-        {note.late ? <><dt>{t('sales.credit.late')}</dt><dd>{t('sales.credit.late.yes')}</dd></> : null}
-      </dl>
-      <Lines c={note} />
-      {worked ? (
-        <AmountsSummary number={note.number} amounts={{ placeOfSupply: null, taxable: note.taxable, cgst: note.cgst, sgst: note.sgst, igst: note.igst,
-          roundOff: note.roundOff, total: note.total, note: null }} />
-      ) : <p>{t('sales.invoice.notPosted')}</p>}
-      {worked ? <Applications applications={note.applications} opening={openingId !== null} mayRead={mayRead} /> : null}
-      {note.status === 'draft' ? <p>{t('sales.credit.draftNote')}</p> : null}
-      {note.status === 'draft' && note.approval === 'pending' ? <p className="admin-notice">{t('sales.credit.pending')}</p> : null}
-      <div className="kit-actions">
-        {mayWrite && note.status === 'draft' ? (
+      <FormView
+        actions={(
           <>
-            {note.approval === 'none' ? <button type="button" className="kit-button kit-button-primary" onClick={open('send')}>{t('sales.credit.send')}</button> : null}
-            {note.approval === 'pending' ? null : <button type="button" className="kit-button" onClick={open('delete')}>{t('sales.delete')}</button>}
+            {mayWrite && note.status === 'draft' && note.approval === 'none' ? <button type="button" className="kit-button kit-button-primary" onClick={open('send')}>{t('sales.credit.send')}</button> : null}
+            {mayCancel && note.status === 'posted' ? <button type="button" className="kit-button" onClick={open('cancel')}>{t('sales.credit.cancel')}</button> : null}
           </>
-        ) : null}
-        {mayCancel && note.status === 'posted' ? (
-          <button type="button" className="kit-button" onClick={open('cancel')}>{t('sales.credit.cancel')}</button>
-        ) : null}
-      </div>
+        )}
+        more={mayWrite && note.status === 'draft' && note.approval !== 'pending' ? [{ label: t('sales.delete'), onSelect: open('delete') }] : []}
+        status={<StatusBar label={t('sales.status.step')} steps={creditSteps(note.status)} current={note.status} />}
+        linked={(
+          <>
+            {worked ? <JournalButton table="credit_notes" id={id} /> : null}
+            <RelatedRecords label={t('sales.related')} links={[
+              ...(note.invoiceId !== null ? [{ label: t('sales.credit.invoice'), href: `/sales/invoices/${note.invoiceId}` }]
+                : openingHref === null ? [] : [{ label: openingText, href: openingHref }]),
+              ...note.refunds.map((r) => ({ href: `/accounts/payments/${r.id}`, label: account === undefined
+                ? t('sales.credit.related.refund', { number: r.number }) : t('sales.credit.related.refund.from', { number: r.number, account: account.label }) })),
+            ]} />
+            <CountCards label={t('sales.counts')} cards={[
+              { label: t('sales.count.lines'), value: String(note.lines.length) },
+              { label: t('sales.amounts.total'), value: formatMoney(note.total) },
+            ]} />
+          </>
+        )}
+        title={note.number === null ? t('sales.credit.title.draft') : t('sales.credit.title', { number: note.number })}
+        fields={(
+          <dl className="admin-facts" aria-label={t('sales.facts')}>
+            <dt>{t('sales.party')}</dt><dd>{note.partyName}</dd>
+            {openingId === null ? null : <><dt>{t('sales.credit.invoice')}</dt><dd>{openingText}</dd></>}
+            <dt>{t('sales.date')}</dt><dd>{formatDate(note.businessDate)}</dd>
+            <dt>{t('sales.credit.kind')}</dt><dd>{t(`sales.credit.kind.${note.kind}`)}</dd>
+            {note.locationId === null ? null : <><dt>{t('sales.credit.place')}</dt><dd><PlaceName id={note.locationId} /></dd></>}
+            <dt>{t('sales.credit.reason')}</dt><dd>{note.reason}</dd>
+            <dt>{t('sales.credit.refund')}</dt>
+            <dd>{note.refund === null ? t('sales.credit.refund.none') : t(worked ? 'sales.credit.refund.paid' : 'sales.credit.refund.amount', { amount: formatMoney(note.refund.amount) })}</dd>
+            {note.late ? <><dt>{t('sales.credit.late')}</dt><dd>{t('sales.credit.late.yes')}</dd></> : null}
+          </dl>
+        )}
+        tabsLabel={t('sales.lines')}
+        tabs={[{ key: 'lines', label: t('sales.lines'), content: (
+          <>
+            <Lines c={note} />
+            {worked ? (
+              <AmountsSummary number={note.number} amounts={{ placeOfSupply: null, taxable: note.taxable, cgst: note.cgst, sgst: note.sgst, igst: note.igst,
+                roundOff: note.roundOff, total: note.total, note: null }} />
+            ) : <p>{t('sales.invoice.notPosted')}</p>}
+            {worked ? <Applications applications={note.applications} opening={openingId !== null} mayRead={mayRead} refunded={refunded} /> : null}
+            {note.status === 'draft' ? <p>{t('sales.credit.draftNote')}</p> : null}
+            {note.status === 'draft' && note.approval === 'pending' ? <p className="admin-notice">{t('sales.credit.pending')}</p> : null}
+          </>
+        ) }]} />
 
       {/* A note has no edit page: an old draft with no conditions is made again (D-059). */}
       <ConfirmDialog open={dialog === 'send'} onOpenChange={shut} messages={{ ...CREDIT_MESSAGES, condition_required: t('sales.credit.send.condition') }} title={t('sales.credit.send.title')}

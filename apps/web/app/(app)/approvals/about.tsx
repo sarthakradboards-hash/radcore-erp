@@ -6,6 +6,7 @@ import type { approvalContracts } from '@radcore/lib-platform/contract';
 import type { z } from 'zod';
 import { t } from '../../../lib/i18n/index.ts';
 import { issueWords } from '../sales/issue-words.ts';
+import { GoodsBackTo } from '../sales/credit-notes/goods-back-to.tsx';
 import { monthText } from '../../../lib/month.ts';
 
 export type Row = z.output<ReturnType<typeof approvalContracts<string>>['listPending']['output']>['items'][number];
@@ -62,6 +63,7 @@ export function About({ kind, row }: { kind: string; row: Row }) {
       {line === '' ? null : <span>{line}</span>}
       {why.length === 0 ? null : <span>{why.join('; ')}</span>}
       {a.note === null ? null : <span>{a.note}</span>}
+      {kind === 'creditNote' ? <GoodsBackTo id={row.recordId} /> : null}
       {asked}
     </div>
   );
