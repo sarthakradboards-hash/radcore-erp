@@ -1,7 +1,7 @@
 // Import shipments (RAD-278, D-001 slice 3), re-exported by ../contract.ts. A shipment names posted goods receipts of
 // overseas orders and lists its costs in rupees; reading one shows them shared over the goods kept: freight by weight, the
 // rest by value. It posts nothing.
-import { cost, dateString, idString, listInput, listOf, moneyString, sessionContract } from '@radcore/lib-common';
+import { cost, dateString, idString, listInput, listOf, momentString, moneyString, sessionContract } from '@radcore/lib-common';
 import { z } from 'zod';
 
 export const SHIPMENT_COSTS = ['freight', 'duty', 'insurance', 'clearing', 'other'] as const;
@@ -19,6 +19,8 @@ const shipmentIn = z.object({
 
 const header = z.object({ id: idString(), businessDate: dateString(), reference: z.string() });
 const shipment = header.extend({
+  // What the edit screen sends back, so a save from an earlier read is refused (D-086).
+  version: momentString(),
   notes: z.string().nullable(),
   receipts: z.array(z.object({ id: idString(), number: z.string().nullable(), supplierName: z.string(), status: z.string() })),
   costs: z.array(costLine.extend({ amount: money() })),
@@ -51,5 +53,6 @@ export const deleteImportShipment = sessionContract('DELETE', '/purchasing/shipm
 });
 /** Rewritten whole. */
 export const updateImportShipment = sessionContract('PUT', '/purchasing/shipments/:id', 'bills:write', {
-  input: shipmentIn.extend({ id: idString() }), output: z.object({}), errors: [...ERRORS],
+  input: shipmentIn.extend({ id: idString(), version: momentString().optional() }), output: z.object({ version: momentString() }),
+  errors: [...ERRORS, 'version_changed'],
 });

@@ -26,13 +26,18 @@ export default function ShipmentPage() {
   const q = useApiQuery(getImportShipment, { id });
   const save = useApiMutation(updateImportShipment, { invalidates: [getImportShipment, listImportShipments] });
   const s = q.data;
-  const [saves, setSaves] = useState(0);
+  // The version the next save is made from, and the one the boxes were filled from. The boxes are filled again only by a
+  // read of our own save, so a re-read of someone else's, or a failed one, leaves them as typed (D-086).
+  const [version, setVersion] = useState<string>();
+  const [filled, setFilled] = useState<string>();
   const router = useRouter();
   const remove = useApiMutation(deleteImportShipment, { invalidates: [listImportShipments] });
   const [deleting, setDeleting] = useState(false);
   const back = <p><Link href="/purchases/shipments">{t('purchases.shipment.back')}</Link></p>;
   if (q.data === undefined && q.error !== null) return <Missing back={back} text={t('purchases.shipment.missing')} error={q.error} retry={q.refetch} />;
   if (s === undefined) return <p>{t('loading')}</p>;
+  if (version === undefined) setVersion(s.version);
+  else if (s.version === version && filled !== version) setFilled(version);
   const share = (v: Parameters<typeof showCost>[0] | null) => (v === null ? '—' : showCost(v));
   return (
     <>
@@ -63,12 +68,11 @@ export default function ShipmentPage() {
       {may ? (
         <>
           <h2 id="change-shipment" tabIndex={-1}>{t('purchases.shipment.change')}</h2>
-          {/* Keyed by saves, so a save shows what the server kept and a background re-read leaves the typing alone. */}
-          <ShipmentForm key={saves} labelledBy="change-shipment" initial={{
+          <ShipmentForm key={filled} labelledBy="change-shipment" initial={{
             businessDate: s.businessDate, reference: s.reference, notes: s.notes ?? '',
             receipts: s.receipts.map((r) => ({ receiptId: r.id, label: r.number ?? '' })),
             costs: s.costs.map((c) => ({ kind: c.kind, amount: typeof c.amount === 'string' ? c.amount : '', note: c.note ?? '' })),
-          }} onSubmit={async (v) => { await save.submit({ id, ...v }); setSaves((n) => n + 1); later(t('purchases.shipment.saved')); focusSoon('#change-shipment'); }} />
+          }} onSubmit={async (v) => { setVersion((await save.submit({ id, version, ...v })).version); later(t('purchases.shipment.saved')); focusSoon('#change-shipment'); }} />
           <p><button type="button" className="kit-button" onClick={() => setDeleting(true)}>{t('purchases.shipment.delete')}</button></p>
           <ConfirmDialog open={deleting} onOpenChange={setDeleting} messages={PURCHASE_MESSAGES} title={t('purchases.shipment.delete.title')}
             body={t('purchases.shipment.delete.body')} action={t('purchases.shipment.delete')} keep done={t('purchases.shipment.deleted')}

@@ -55,8 +55,8 @@ async function receivedFromAbroad(admin: APIRequestContext, owner: APIRequestCon
 }
 
 test('a shipment is saved, opened again, changed and deleted', async ({ page, browser, baseURL }) => {
-  await seedRole('e2e_import_keeper', 'E2E import stores', ['session:read', 'purchasing:read', 'inward:write', 'inward:qc']);
-  const keeper = await apiSignIn(baseURL!, (await seedPerson('e2e_import_keeper', { name: `E2E Import keeper ${u}` })).email);
+  await seedRole('import_keeper', 'E2E import stores', ['session:read', 'purchasing:read', 'inward:write', 'inward:qc']);
+  const keeper = await apiSignIn(baseURL!, (await seedPerson('import_keeper', { name: `E2E Import keeper ${u}` })).email);
   const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
   const owner = await browser.newContext({ storageState: stateFor('owner'), baseURL: baseURL! });
   let receipt: string;
