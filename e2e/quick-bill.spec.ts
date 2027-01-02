@@ -148,9 +148,6 @@ test('AC-01: a walk-in not yet in the system is billed and pays by UPI in under 
   await expect(fact(page, 'Total')).toHaveText('₹210.00');
   await expect(fact(page, 'Left unpaid')).toHaveText('₹0.00');
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
-  // The next bill starts where the next scan goes.
-  await btn(page, 'Start another bill').click();
-  await expect(search(page)).toBeFocused();
   // Click to send: the number typed with +91, a fresh link, and WhatsApp's own address with the message typed in (never opened here).
   const number = (await page.getByRole('heading', { name: /^Bill / }).innerText()).replace('Bill ', '');
   const wa = page.getByRole('region', { name: 'Send the invoice by WhatsApp' });
@@ -771,6 +768,9 @@ test('a whole bill by keyboard alone', async ({ page }) => {
   await press(btn(page, 'Validate'));
   await expect(page.getByRole('heading', { name: /^Bill / })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  // The next bill starts where the next scan goes.
+  await btn(page, 'Start another bill').click();
+  await expect(search(page)).toBeFocused();
 });
 
 // Signed out at first (the file's own person is the admin): the person made here is the one who signs in.
