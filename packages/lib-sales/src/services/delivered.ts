@@ -13,7 +13,7 @@ import {
 } from '@radcore/db/sales';
 import { vDeliveryLeft } from '@radcore/db/views';
 import { dec, roundMoney, roundQty, type Decimal, type Money, type Quantity } from '@radcore/lib-common';
-import { systemPartyId } from '@radcore/lib-accounts';
+import { entryDates, systemPartyId } from '@radcore/lib-accounts';
 import type { Ctx } from '@radcore/lib-platform';
 import { serialKey, unitsChangedAfter } from '@radcore/lib-stock';
 import { and, asc, eq, inArray, isNotNull, isNull, ne, sum } from 'drizzle-orm';
@@ -76,6 +76,21 @@ export type Returned = { qty: Quantity; value: Money; taxable: Money; gst: Money
   serials: ReadonlyMap<string, boolean> };
 /** A picked batch's key in `Returned.batches`: its id, or 'unknown' for "batch unknown". */
 export const pickedBatchKey = (id: string | null): string => id ?? 'unknown';
+
+/** The latest date an invoice or a delivery return of the caller's delivery lines was cancelled on (its cancellation
+ * entry's), or nothing: until then it still counts against what those lines delivered (ADR-007 §4). */
+export async function freedOn(ctx: Ctx, deliveryLineIds: readonly string[]): Promise<string | undefined> {
+  if (deliveryLineIds.length === 0) return undefined;
+  const ids = [...deliveryLineIds];
+  const invoiced = await salesTx(ctx).select({ entry: invoices.cancelEntryId }).from(invoiceLines)
+    .innerJoin(invoices, and(eq(invoices.id, invoiceLines.invoiceId), eq(invoices.status, 'cancelled')))
+    .where(inArray(invoiceLines.deliveryLineId, ids));
+  const returned = await salesTx(ctx).select({ entry: deliveryReturns.cancelEntryId }).from(deliveryReturnLines)
+    .innerJoin(deliveryReturns, and(eq(deliveryReturns.id, deliveryReturnLines.returnId), eq(deliveryReturns.status, 'cancelled')))
+    .where(inArray(deliveryReturnLines.deliveryLineId, ids));
+  const dates = await entryDates(ctx, [...invoiced, ...returned].flatMap((r) => (r.entry === null ? [] : [r.entry])));
+  return [...dates.values()].toSorted().at(-1);
+}
 
 /** What has gone from each of the caller's delivery lines, by the line's id: answered only for the batches and serials
  * the line itself was picked with, so nothing of the returns or invoices themselves leaves here. */
