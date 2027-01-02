@@ -15,6 +15,7 @@ import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { Table } from '../../../../../components/ui/table/table.tsx';
+import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { asQuantity } from '../../../admin/decimal.ts';
@@ -34,6 +35,7 @@ export default function StockCountPage() {
   const remove = useApiMutation(deleteStockCount, { invalidates: [listStockCounts, stockCountApproval.listPending] });
   const [dialog, setDialog] = useState<Dialogs>(null);
   const c = q.data;
+  useCrumb(c === undefined ? null : c.number ?? t('sales.draft'));
   if (q.error !== null) return <Missing back={<p><Link href="/stock/counts">{t('stock.count.back')}</Link></p>} text={t('stock.count.missing')} error={q.error} retry={q.refetch} />;
   if (c === undefined) return <p>{t('loading')}</p>;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };

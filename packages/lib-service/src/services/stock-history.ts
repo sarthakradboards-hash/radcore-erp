@@ -23,11 +23,13 @@ async function holder(ctx: Ctx, unitId: string): Promise<string | null> {
   return (await rowsOf(ctx, last))[0]?.customer ?? null;
 }
 
-/** GET /stock/units. shortcut: a few reads for each customer's unit on the page; read them together if the tab is slow. */
+/** GET /stock/units. shortcut: a few reads for each unit on the customers' tab; read them together if the tab is slow. */
 export async function unitList(ctx: Ctx, input: In<typeof listStockUnits>): Promise<Out<typeof listStockUnits>> {
   const page = await listUnitsPage(ctx, input);
+  // Only the customers' own tab shows them.
+  if (input.filter.ownership !== 'customer') return page;
   const items = [];
-  for (const u of page.items) items.push(u.ownership === 'customer' ? { ...u, customer: await holder(ctx, u.id) } : u);
+  for (const u of page.items) items.push({ ...u, customer: await holder(ctx, u.id) });
   return { ...page, items };
 }
 
