@@ -6,6 +6,7 @@ import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { formatMoney } from '@radcore/lib-common';
 import { answerEstimate, getEstimate, getJob, getJobSupply, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '@radcore/lib-service/contract';
 import { useEffect, useRef, useState } from 'react';
+import { useWatch } from 'react-hook-form';
 import { z } from 'zod';
 import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
@@ -22,7 +23,31 @@ const MESSAGES: Partial<Record<string, string>> = {
   wrong_status: t('estimate.err.wrong_status'), not_a_part: t('service.err.not_a_part'), empty_estimate: t('estimate.err.empty'),
   version_changed: t('estimate.err.version_changed'), not_a_charge: t('estimate.err.not_a_charge'),
 };
-type Row = { kind: 'part' | 'service'; itemId: string; count: number; rate: string; warranty: boolean; name: string };
+type Row = { kind: 'part' | 'service'; itemId: string; count: number; rate: string; warranty: boolean; name: string; noListRate?: boolean };
+type Gst = z.output<typeof getEstimate.output>['gst'];
+
+/** GST and the total with it, worked out by the server as the invoice window works it (W3). */
+function WithGst({ gst }: { gst: Gst }) {
+  return gst === null ? null : (
+    <>
+      <p className="record-total">{t('estimate.gst', { amount: formatMoney(gst.tax) })}</p>
+      <p className="record-total"><strong>{t('estimate.withGst', { total: formatMoney(gst.total) })}</strong></p>
+    </>
+  );
+}
+
+/** The same for the lines as typed, read a moment after the typing stops; nothing while a box isn't a number yet. */
+function TypedGst({ id, lines }: { id: string; lines: { kind: Row['kind']; itemId: string; count: number; rate: string }[] }) {
+  const now = JSON.stringify(lines);
+  const [settled, setSettled] = useState(now);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(now), 300);
+    return () => clearTimeout(timer);
+  }, [now]);
+  const ok = lines.length > 0 && putEstimate.input.shape.lines.safeParse(lines).success && settled === now;
+  const q = useApiQuery(getEstimate, { id, draft: ok ? lines : [] }, { enabled: ok });
+  return ok ? <WithGst gst={q.data?.gst ?? null} /> : null;
+}
 const errorText = (e: unknown) => MESSAGES[(e as { code?: string }).code ?? ''] ?? t('service.err.unknown');
 
 const answerSchema = z.object({ how: z.enum(['phone', 'in_person']), result: z.enum(['approved', 'declined']), reason: z.string().trim().max(500) })
@@ -95,6 +120,7 @@ function Editor({ id, version, start, warranty, charges, error, setError }: {
                 aria-describedby={bad[`${String(n)}.rate`] === undefined ? undefined : `rate-${String(n)}-error`}
                 onChange={(e) => set(n, { rate: e.target.value })} />
               {bad[`${String(n)}.rate`] === undefined ? null : <p id={`rate-${String(n)}-error`} className="kit-field-error">{bad[`${String(n)}.rate`]}</p>}
+              {r.noListRate === true && r.rate === '' ? <p className="kit-field-hint">{t('estimate.noListRate')}</p> : null}
             </div>
             <LineAmount line={{ qty: String(r.count), rate: rateOf(r) }} />
             <RemoveLine label={t('estimate.remove', { name: r.name })} onClick={() => { setBad({}); setRows(rows.filter((_, i) => i !== n)); }} />
@@ -102,13 +128,16 @@ function Editor({ id, version, start, warranty, charges, error, setError }: {
         ))}
       </ul>
       </InlineLines>
-      <label>{t('estimate.service.add')}{' '}
+      <TypedGst id={id} lines={body().lines} />
+      <div className="kit-field">
+        <label htmlFor="add-service">{t('estimate.service.add')}</label>
         <select id="add-service" value={charge} aria-invalid={bad['service'] !== undefined}
           aria-describedby={bad['service'] === undefined ? undefined : 'add-service-error'}
           onChange={(e) => { setCharge(e.target.value); clearService(); }}>
           <option value="" />
           {charges.map((c) => <option key={c.itemId} value={c.itemId}>{c.name}</option>)}
-        </select></label>{' '}
+        </select>
+      </div>
       <button type="button" className="kit-button"
         onClick={() => {
           const c = charges.find((x) => x.itemId === charge);
@@ -125,6 +154,7 @@ function Editor({ id, version, start, warranty, charges, error, setError }: {
           onClick={() => {
             // Said here: a save first would remount this editor and lose the server's refusal.
             if (rows.length === 0) { setError(t('estimate.err.empty')); return; }
+            if (!warranty && rows.every((r) => /^0*(\.0*)?$/.test(rateOf(r).trim()) && rateOf(r) !== '')) { setError(t('estimate.err.zero')); return; }
             void run(async () => { await save.submit(body()); await send.submit({ id }); }, t('estimate.sent'));
           }}>{t('estimate.send')}</button>
         <button type="button" className="kit-button" onClick={() => setAsking(true)}>{t('estimate.notWorth')}</button>
@@ -147,6 +177,11 @@ function NotWorthForm({ id, done }: { id: string; done: () => void }) {
   );
 }
 
+/** Asked only of a decline, where it is needed. */
+function DeclineReason() {
+  return useWatch({ name: 'result' }) === 'declined' ? <TextAreaField name="reason" label={t('estimate.answer.reason')} /> : null;
+}
+
 /** A sent estimate: revise it, or record the customer's answer to this version. */
 function Answer({ id, version }: { id: string; version: number }) {
   const revise = useApiMutation(reviseEstimate, { invalidates: refresh });
@@ -164,7 +199,7 @@ function Answer({ id, version }: { id: string; version: number }) {
         }}>
         <SelectField name="how" label={t('estimate.answer.how')} options={[{ value: 'phone', label: t('estimate.how.phone') }, { value: 'in_person', label: t('estimate.how.in_person') }]} />
         <SelectField name="result" label={t('estimate.answer.result')} options={[{ value: 'approved', label: t('estimate.result.approved') }, { value: 'declined', label: t('estimate.result.declined') }]} />
-        <TextAreaField name="reason" label={t('estimate.answer.reason')} />
+        <DeclineReason />
         <SubmitButton>{t('estimate.answer.submit')}</SubmitButton>
       </Form>
     </>
@@ -189,22 +224,22 @@ export function EstimateTab({ id, status }: { id: string; status: string }) {
     return q.error === null ? <p role="status">{t('loading')}</p>
       : <FailedNote error={q.error} retry={q.refetch} />;
   }
-  const rows: Row[] = data.lines.map((l) => ({ kind: l.kind, itemId: l.itemId, count: l.count, rate: l.rate, warranty: l.warranty, name: l.name }));
+  const rows: Row[] = data.lines.map((l) => ({ kind: l.kind, itemId: l.itemId, count: l.count, rate: l.noListRate ? '' : l.rate, warranty: l.warranty, name: l.name, noListRate: l.noListRate }));
   const editing = may && status === 'quote';
   return (
     <div ref={panel} tabIndex={-1}>
-      {editing ? <Editor key={`${String(data.version)}-${data.status ?? ''}`} id={id} version={data.version} start={rows} warranty={data.warranty} charges={data.charges} error={error} setError={setError} /> : (
+      {/* With nothing saved yet, a part picked since starts the editor afresh with it (W4). */}
+      {editing ? <Editor key={`${String(data.version ?? JSON.stringify(rows.map((r) => [r.itemId, r.count])))}-${data.status ?? ''}`} id={id} version={data.version} start={rows} warranty={data.warranty} charges={data.charges} error={error} setError={setError} /> : (
         <>
           {data.lines.length === 0 ? <p>{t('estimate.none')}</p> : (
             <ul>{data.lines.map((l, n) => <li key={n}>{t('estimate.line', { name: l.name, n: String(l.count), amount: formatMoney(l.amount) })}{l.warranty ? ` ${t('estimate.warranty.tag')}` : ''}</li>)}</ul>
           )}
-          {data.lines.length === 0 ? null : <p><strong>{t('estimate.total', { total: formatMoney(data.total) })}</strong></p>}
+          {data.lines.length === 0 ? null : <><p>{t('estimate.total', { total: formatMoney(data.total) })}</p><WithGst gst={data.gst} /></>}
           {data.status === null ? null : <p>{t(`estimate.status.${data.status}` as MessageKey, { n: String(data.version ?? '') })}</p>}
           {data.answer === null ? null : <p>{t(`estimate.answered.${data.answer.how}` as MessageKey)}{data.answer.reason === null ? '' : `: ${data.answer.reason}`}</p>}
           {may && status === 'approval' && data.version !== null ? <Answer id={id} version={data.version} /> : null}
         </>
       )}
-      {editing && data.lines.length > 0 ? <p><strong>{t('estimate.totalSaved', { total: formatMoney(data.total) })}</strong></p> : null}
     </div>
   );
 }

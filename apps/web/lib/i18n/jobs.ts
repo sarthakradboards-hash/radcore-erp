@@ -250,8 +250,6 @@ export const jobs = {
   'jobs.bill.body': 'The invoice comes to {total}, GST included. Take all of it now, or, for a customer with credit, leave it to Register payment on the invoice.',
   'jobs.bill.noTotal': 'The GST total couldn’t be worked out: an item on the estimate has no GST rate today. Enter the amount to take now, or leave it to Register payment on the invoice.',
   'jobs.bill.method': 'Payment now',
-  'jobs.bill.cash': 'Cash',
-  'jobs.bill.card': 'Card',
   'jobs.bill.later': 'Pay later',
   'jobs.bill.code': 'Card approval code',
   'jobs.bill.code.err': 'Enter the approval code from the card machine',

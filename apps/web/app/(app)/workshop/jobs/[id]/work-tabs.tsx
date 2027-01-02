@@ -6,7 +6,7 @@ import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { formatMoment } from '@radcore/lib-common';
 import { getJob } from '@radcore/lib-service/contract';
 import {
-  getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis,
+  getEstimate, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis,
 } from '@radcore/lib-service/contract';
 import Image from 'next/image';
 import { useRef, useState } from 'react';
@@ -122,7 +122,8 @@ export function PartsTab({ id, status }: Tab) {
   const editable = useEditable(status, ['diagnosis', 'quote']);
   const work = useApiQuery(getJobWork, { id });
   const picker = useApiQuery(listJobParts, { id }, { enabled: editable });
-  const save = useApiMutation(putJobParts, { invalidates: refresh });
+  // The estimate proposes the picked parts, so it is read again (W4).
+  const save = useApiMutation(putJobParts, { invalidates: [...refresh, getEstimate] });
   const [all, setAll] = useState(false);
   // What is typed in a count box stays here until it is committed (Enter or leaving the box), so typing isn't cut short by a save.
   const [draft, setDraft] = useState<Record<string, string>>({});

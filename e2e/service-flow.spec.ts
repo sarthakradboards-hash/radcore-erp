@@ -131,6 +131,9 @@ async function diagnose(page: Page) {
   await page.getByRole('tab', { name: 'Diagnosis' }).click();
   await page.getByRole('textbox', { name: 'Diagnosis', exact: true }).fill('Controller burnt');
   await page.getByRole('button', { name: 'Submit diagnosis' }).click();
+  // The estimate is what comes next, so its tab opens (W6); the diagnosis stays on its own.
+  await expect(page.getByRole('tab', { name: 'Estimate' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Diagnosis' }).click();
   await expect(page.getByText(/Diagnosed on/)).toBeVisible();
 }
 
@@ -189,6 +192,8 @@ async function readyToBill(page: Page, browser: Browser, baseURL: string, custom
   await expect(page.getByRole('heading', { name: 'Parts picked' }).locator('xpath=following-sibling::ul[1]')).toContainText('× 1');
   await diagnose(page);
   await approve(page, '300');
+  // The estimate says what the invoice will ask, GST and all (W3): the Create invoice window's amount below.
+  await expect(page.getByText('Total with GST ₹590.00')).toBeVisible();
 
   // The part is fitted from stock, then Repair done from the header.
   await page.getByRole('tab', { name: 'Parts' }).click();

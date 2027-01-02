@@ -110,6 +110,9 @@ test('a diagnosis with parts: checklist ticked, parts that fit, diagnosis submit
   await expect(page.getByText('Write the diagnosis')).toBeVisible();
   await page.getByRole('textbox', { name: 'Diagnosis', exact: true }).fill('Motor worn; needs the fitting part');
   await page.getByRole('button', { name: 'Submit diagnosis' }).click();
+  // The estimate is what comes next, so its tab opens (W6); the diagnosis stays on its own.
+  await expect(page.getByRole('tab', { name: 'Estimate' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Diagnosis' }).click();
   await expect(page.getByText(/Diagnosed on/)).toBeVisible();
   await expect(page.getByText('Motor worn; needs the fitting part')).toBeVisible();
   // The job moved on to Estimate: the diagnosis is done.
@@ -173,8 +176,7 @@ async function toEstimate(page: Page, issue: string) {
   await page.getByRole('tab', { name: 'Diagnosis' }).click();
   await page.getByRole('textbox', { name: 'Diagnosis', exact: true }).fill('Motor worn');
   await page.getByRole('button', { name: 'Submit diagnosis' }).click();
-  await expect(page.getByText(/Diagnosed on/)).toBeVisible();
-  await page.getByRole('tab', { name: 'Estimate' }).click();
+  await expect(page.getByRole('tab', { name: 'Estimate' })).toHaveAttribute('aria-selected', 'true');
 }
 
 test('an estimate is priced, sent, revised and approved by phone', async ({ page }) => {

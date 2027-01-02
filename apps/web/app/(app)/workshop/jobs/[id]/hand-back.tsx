@@ -20,6 +20,8 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { issueWords } from '../../../sales/issue-words.ts';
 import { QUICK_BILL_MESSAGES } from '../../../sales/quick-bill/shared.ts';
+import { useUpiAccounts } from '../../../sales/quick-bill/quick-bill-form.tsx';
+import { PAYMENT_METHODS } from '../../../sales/quick-bill/quick-bill-values.ts';
 import { MESSAGES } from './steps.tsx';
 import { InvoiceDate } from '../../../sales/invoice-date.tsx';
 
@@ -46,28 +48,39 @@ function refusal(e: unknown): unknown {
 /** Payment is for a bill with something to pay: not a warranty close, and no amount or code when it is left for later. */
 function PaymentFields({ warranty }: { warranty: boolean }) {
   const method = useWatch({ name: 'method' });
+  const accounts = useUpiAccounts();
   if (warranty) return null;
   return (
     <>
-      <SelectField name="method" label={t('jobs.bill.method')} options={[{ value: 'cash', label: t('jobs.bill.cash') }, { value: 'card', label: t('jobs.bill.card') },
+      <SelectField name="method" label={t('jobs.bill.method')} options={[...PAYMENT_METHODS.map((m) => ({ value: m, label: t(`sales.quick.payment.method.${m}`) })),
         { value: 'later', label: t('jobs.bill.later') }]} />
       {method === 'later' ? null : <TextField name="amount" label={t('sales.invoice.pay.amount')} inputMode="decimal" autoComplete="off" />}
       {method === 'card' ? <TextField name="approvalCode" label={t('jobs.bill.code')} autoComplete="off" /> : null}
+      {method === 'upi' || method === 'bank' ? (
+        <>
+          <SelectField name="accountId" label={t('sales.quick.payment.account')} placeholder={t('sales.quick.payment.account.none')} options={accounts === 'hidden' ? [] : accounts} />
+          <TextField name="reference" label={t(`sales.quick.payment.reference.${method as 'upi' | 'bank'}`)} autoComplete="off" />
+        </>
+      ) : null}
     </>
   );
 }
 
 const schema = z.object({
-  businessDate: dateString(), method: z.enum(['later', 'cash', 'card']), amount: z.string().trim(), approvalCode: z.string().trim(),
+  businessDate: dateString(), method: z.enum(['later', ...PAYMENT_METHODS]), amount: z.string().trim(), approvalCode: z.string().trim(),
+  accountId: z.string(), reference: z.string().trim(),
 }).superRefine((v, ctx) => {
   if (v.method === 'later') return;
   if (!moneyString().safeParse(v.amount).success) ctx.addIssue({ code: 'custom', path: ['amount'], message: t('books.pay.err.amount') });
+  if ((v.method === 'upi' || v.method === 'bank') && v.accountId === '') ctx.addIssue({ code: 'custom', path: ['accountId'], message: t('sales.quick.payment.account.none') });
   if (v.method === 'card' && v.approvalCode === '') ctx.addIssue({ code: 'custom', path: ['approvalCode'], message: t('jobs.bill.code.err') });
 });
 type Values = z.output<typeof schema>;
 
+// UPI and a bank transfer are both the contract's `bank` method, as at the counter.
 const paymentsOf = (v: Values) => (v.method === 'later' ? [] : [v.method === 'cash' ? { method: 'cash' as const, amount: v.amount }
-  : { method: 'card' as const, amount: v.amount, approvalCode: v.approvalCode }]);
+  : v.method === 'card' ? { method: 'card' as const, amount: v.amount, approvalCode: v.approvalCode }
+    : { method: 'bank' as const, amount: v.amount, accountId: v.accountId, ...(v.reference === '' ? {} : { reference: v.reference }) }]);
 
 /** The button that sends the refused bill for approval, with what is typed in the dialog (checked first, as Create invoice checks it). */
 function SendForApproval({ onSend }: { onSend: (v: Values) => Promise<void> }) {
@@ -154,7 +167,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
       {open === null ? null : (
         <FormDialog onOpenChange={() => setOpen(null)} title={name} {...(total === undefined ? {} : { description: total })}
           schema={schema} messages={BILL_MESSAGES} cancel={t('workshop.cancel')} action={name}
-          defaultValues={{ businessDate: indiaDate(new Date()), method: warranty ? 'later' : 'cash', amount: warranty ? '' : open.due ?? '', approvalCode: '' }}
+          defaultValues={{ businessDate: indiaDate(new Date()), method: warranty ? 'later' : 'cash', amount: warranty ? '' : open.due ?? '', approvalCode: '', accountId: '', reference: '' }}
           onSubmit={async (v) => {
             const done = await bill.submit({ id, businessDate: v.businessDate, payments: warranty ? [] : paymentsOf(v) }).catch((e: unknown) => {
               if (e instanceof ApiError && e.code === 'needs_override') setRefused(true);
