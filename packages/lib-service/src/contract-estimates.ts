@@ -26,7 +26,7 @@ export const getEstimate = sessionContract('GET', '/jobs/:id/estimate', 'estimat
     warranty: z.boolean(),
     version: z.number().int().nullable(),
     status: z.enum(['draft', 'sent', 'approved', 'declined']).nullable(),
-    /** `noListRate`: a part proposed from diagnosis that no price list holds, so its rate is to be typed. */
+    /** `noListRate`: no price list holds the item, so billing the job will need an approval (false under warranty). */
     lines: z.array(line.extend({ sku: z.string(), name: z.string(), amount: moneyString(), noListRate: z.boolean() })),
     /** Before GST. */
     total: moneyString(),

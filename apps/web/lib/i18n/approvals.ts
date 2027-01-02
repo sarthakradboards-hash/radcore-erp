@@ -41,6 +41,7 @@ export const approvals = {
   'sales.approvals.col.when': 'Sent',
   'sales.approvals.col.who': 'Sent by',
   'sales.approvals.open.doc': 'Open {doc}',
+  'sales.approvals.open.job': 'Open workshop bill, job {ref}',
   'sales.approvals.review': 'Review',
   'sales.approvals.review.for': 'Review {doc}, sent by {who}',
   'sales.approvals.heading': 'Sent by {who}, {when}',

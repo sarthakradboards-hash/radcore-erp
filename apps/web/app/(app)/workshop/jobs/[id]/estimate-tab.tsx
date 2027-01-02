@@ -5,6 +5,7 @@
 import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { formatMoney } from '@radcore/lib-common';
 import { answerEstimate, getEstimate, getJob, getJobSupply, getJobWork, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '@radcore/lib-service/contract';
+import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -37,6 +38,14 @@ function WithGst({ gst }: { gst: Gst }) {
   );
 }
 
+/** Said to staff before the bill asks for it (W11): the rule itself is the bill's. */
+function NoListNote({ lines }: { lines: readonly { noListRate: boolean }[] }) {
+  const may = useMe().permissions.includes('prices:write');
+  return lines.some((l) => l.noListRate) ? (
+    <p className="kit-field-hint">{t('estimate.needsApproval')} {may ? <Link href="/admin/price-lists">{t('estimate.priceLists')}</Link> : null}</p>
+  ) : null;
+}
+
 /** The same for the lines as typed, read a moment after the typing stops; nothing while a box isn't a number yet. */
 function TypedGst({ id, lines }: { id: string; lines: { kind: Row['kind']; itemId: string; count: number; rate: string }[] }) {
   const now = JSON.stringify(lines);
@@ -51,7 +60,7 @@ function TypedGst({ id, lines }: { id: string; lines: { kind: Row['kind']; itemI
   const [last, setLast] = useState<Gst>(null);
   if (q.data !== undefined && q.data.gst !== last) setLast(q.data.gst);
   // A read that failed shows nothing rather than an old total under new lines.
-  return valid && q.error === null ? <WithGst gst={last} /> : null;
+  return valid && q.error === null ? <><WithGst gst={last} /><NoListNote lines={q.data?.lines ?? []} /></> : null;
 }
 // The server's own words name the fitted part that was changed.
 const errorText = (e: unknown) => {
@@ -246,7 +255,7 @@ export function EstimateTab({ id, status }: { id: string; status: string }) {
     return q.error === null ? <p role="status">{t('loading')}</p>
       : <FailedNote error={q.error} retry={q.refetch} />;
   }
-  const rows: Row[] = data.lines.map((l) => ({ kind: l.kind, itemId: l.itemId, count: l.count, rate: l.noListRate ? '' : l.rate, warranty: l.warranty, name: l.name, noListRate: l.noListRate }));
+  const rows: Row[] = data.lines.map((l) => ({ kind: l.kind, itemId: l.itemId, count: l.count, rate: l.noListRate && /^0(\.0*)?$/.test(l.rate) ? '' : l.rate, warranty: l.warranty, name: l.name, noListRate: l.noListRate }));
   const editing = may && status === 'quote';
   return (
     <div ref={panel} tabIndex={-1}>
@@ -256,7 +265,7 @@ export function EstimateTab({ id, status }: { id: string; status: string }) {
           {data.lines.length === 0 ? <p>{t('estimate.none')}</p> : (
             <ul>{data.lines.map((l, n) => <li key={n}>{t('estimate.line', { name: l.name, n: String(l.count), amount: formatMoney(l.amount) })}{l.warranty ? ` ${t('estimate.warranty.tag')}` : ''}</li>)}</ul>
           )}
-          {data.lines.length === 0 ? null : <><p>{t('estimate.total', { total: formatMoney(data.total) })}</p><WithGst gst={data.gst} /></>}
+          {data.lines.length === 0 ? null : <><p>{t('estimate.total', { total: formatMoney(data.total) })}</p><WithGst gst={data.gst} /><NoListNote lines={data.lines} /></>}
           {data.status === null ? null : <p>{t(`estimate.status.${data.status}` as MessageKey, { n: String(data.version ?? '') })}</p>}
           {data.answer === null ? null : <p>{t(`estimate.answered.${data.answer.how}` as MessageKey)}{data.answer.reason === null ? '' : `: ${data.answer.reason}`}</p>}
           {may && status === 'approval' && data.version !== null ? <Answer id={id} version={data.version} /> : null}

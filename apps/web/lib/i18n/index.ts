@@ -184,6 +184,8 @@ export const core = {
   'approvals.ref.purchaseBill': 'supplier’s invoice {ref}',
   'approvals.ref.expenseCash': 'supplier’s invoice {ref}',
   'approvals.doc.overrideOrder': 'Sales order',
+  'approvals.doc.workshopBill': 'Workshop bill',
+  'approvals.ref.overrideOrder': 'job {ref}',
   'approvals.doc.overrideDelivery': 'Delivery',
   'approvals.doc.overrideInvoice': 'Invoice',
   'approvals.doc.unitSwap': 'Serial correction',

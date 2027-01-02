@@ -63,18 +63,20 @@ export async function jobEstimate(ctx: Ctx, { id, draft }: In<typeof getEstimate
   // With no estimate yet: the parts picked at diagnosis at the customer's list rate (a warranty job's at 0), to start from.
   const picked = estimate === undefined && draft === undefined ? await tx.select().from(jobParts).where(eq(jobParts.jobId, id)) : [];
   const warranty = job.warranty === 'warranty';
-  const starter = await Promise.all(picked.map(async (p) => {
-    const list = warranty ? '0' : (await salePrice(ctx, { itemId: p.itemId, partyId: job.partyId ?? undefined, on: today() })).rate;
-    return { kind: 'part' as const, itemId: p.itemId, quantity: p.quantity, warranty, rate: list ?? '0', noListRate: list === null };
-  }));
+  const listRate = async (itemId: string) => (await salePrice(ctx, { itemId, partyId: job.partyId ?? undefined, on: today() })).rate;
+  const starter = await Promise.all(picked.map(async (p) => ({
+    kind: 'part' as const, itemId: p.itemId, quantity: p.quantity, warranty, rate: warranty ? '0' : await listRate(p.itemId) ?? '0',
+  })));
   // The lines being typed, priced as if they were saved: nothing is stored.
   const typed = draft?.map((l) => ({ ...l, quantity: l.count, warranty }));
   const source = typed ?? (estimate === undefined ? starter : lines);
   const labels = await itemLabels(ctx, source.map((l) => l.itemId));
+  // Billing a line no price list holds needs an approval, so it is said here (W11). A warranty line costs nothing.
+  const unlisted = new Set(warranty ? [] : await Promise.all([...new Set(source.map((l) => l.itemId))].map(async (id) => (await listRate(id) === null ? id : null))));
   const out: Line[] = source.map((l) => ({
     kind: l.kind as Line['kind'], itemId: l.itemId, count: l.quantity, rate: l.rate as Line['rate'], warranty: l.warranty,
     sku: labels.get(l.itemId)?.sku ?? '', name: labels.get(l.itemId)?.name ?? '', amount: lineAmount(String(l.quantity), warranty ? '0' : l.rate),
-    noListRate: 'noListRate' in l && l.noListRate === true,
+    noListRate: unlisted.has(l.itemId),
   }));
   return {
     warranty: job.warranty === 'warranty',

@@ -432,6 +432,8 @@ test('the amount to pay when the device is ready is the bill’s, GST and all', 
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(page.getByText('Total ₹250.00 before GST')).toBeVisible();
   await expect(page.getByText('Total with GST ₹295.00')).toBeVisible();
+  // No price list holds the part: staff are told before billing asks (W11).
+  await expect(page.getByText('No list price: billing this job will need approval.')).toBeVisible();
   await page.getByLabel('How the answer came').selectOption('phone');
   await page.getByLabel('Answer', { exact: true }).selectOption('approved');
   const answered = page.waitForResponse((r) => r.url().endsWith('/estimate/answer') && r.request().method() === 'POST');

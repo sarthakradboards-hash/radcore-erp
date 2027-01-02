@@ -35,7 +35,7 @@ type LineNotes = ReadonlyMap<number, readonly string[]>;
 type Priced = Named & { lineNo: number; qty: string; rate: string; discountPercent: string };
 const priced = (notes: LineNotes): Column<Priced>[] => [
   item(), qty(),
-  { header: t('sales.line.rate'), numeric: true, cell: (l) => asPrice(l.rate) },
+  { header: t('sales.line.rate'), numeric: true, cell: (l) => formatMoney(l.rate) },
   { header: t('sales.line.discount'), numeric: true, cell: (l) => asQuantity(l.discountPercent) },
   ...(notes.size === 0 ? [] : [{ header: t('approvals.lines.why'), cell: (l: Priced) => <div>{(notes.get(l.lineNo - 1) ?? []).map((n) => <div key={n}>{n}</div>)}</div> }]),
 ];

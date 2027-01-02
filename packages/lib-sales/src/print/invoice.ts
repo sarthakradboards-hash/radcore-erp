@@ -45,7 +45,7 @@ export const invoicePrint: PrintDef<Issued> = {
       ...partyBlocks('Bill to', m.buyer),
       // A corrected GSTIN (ADR-010 §5): the invoice stands as issued, and says what GSTR-1 now reports.
       ...(m.amendedGstin === null ? [] : [{ kind: 'pairs', rows: [['Amended: buyer GSTIN', m.amendedGstin]] } as const]),
-      ...(m.shipTo === null ? [] : [{ kind: 'text', text: 'Ship to', bold: true } as const, { kind: 'text', text: m.shipTo.name } as const,
+      ...(m.shipTo === null || m.shipTo.name === m.issuer.legalName ? [] : [{ kind: 'text', text: 'Ship to', bold: true } as const, { kind: 'text', text: m.shipTo.name } as const,
         { kind: 'text', text: m.shipTo.address } as const, { kind: 'pairs', rows: [['State', stateLabel(m.shipTo.stateCode)]] } as const]),
       { kind: 'table', columns: [{ label: '#', share: 0.6, onThermal: false }, { label: 'Item', share: 4 }, { label: 'HSN', share: 1.7 },
         { label: 'Qty', share: 1.2, align: 'right' }, { label: 'Rate', share: 1.8, align: 'right', onThermal: false },

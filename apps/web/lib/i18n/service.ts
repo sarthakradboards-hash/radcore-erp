@@ -128,6 +128,8 @@ export const service = {
   'estimate.roundOff': 'Round off {amount}',
   'estimate.part.add': 'Add part: {name}',
   'estimate.noListRate': 'No list price: type the rate.',
+  'estimate.needsApproval': 'No list price: billing this job will need approval.',
+  'estimate.priceLists': 'Price lists',
   'estimate.err.zero': 'The estimate comes to nothing: give its lines a rate.',
   'estimate.err.not_a_charge': 'Pick a service from the list.',
   'estimate.save': 'Save prices',
