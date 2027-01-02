@@ -242,6 +242,11 @@ Other documents keep their dates, within the period lock.
   `credit_notes:cancel` cancels one (admin, owner and accounts); `deliveries:cancel` cancels a delivery
   or a return (admin, owner and stores).
 
+**A return says why, and what state each unit is in (D-059, RAD-278).** A delivery return has a reason, as a credit note
+does. On either, each serial coming back names its condition (`new`, `demo`, `used` or `damaged`), kept in the line's
+`picks` and recorded by its unit event; none is assumed (`condition_required`). Cancelling the document puts the
+condition before it back. Goods without serials have no condition of their own.
+
 **A returned vehicle is held for inspection (D-036, Sarthak, 1 Jan, RAD-278).** A delivery return or credit note with a
 serialised line brings its goods into a place of kind `rejected`, whole, since a document has one place. They go back on
 sale by a re-inspection (ADR-008 §9).
@@ -313,6 +318,12 @@ owes, `checkSale`'s own figure (Sarthak, 1 Jan, RAD-278).
   - **A party with no credit limit set gets no credit** (Sarthak, 20 Nov): any exposure above zero is over, as with
     a limit of 0. Credit is given by setting a limit (`parties:manage`). The quick bill (M3-11) counts only the
     part left unpaid.
+  - **An advance is enough to confirm an order** (D-006, RAD-278): a customer with no limit isn't over it when a plain order
+    is confirmed while their account is in credit, by any amount: net Debtors plus what's delivered and not billed is below
+    zero before the order. So the receipt is posted, dated by the order's date, and not used up elsewhere; what an online
+    store took counts too. Every other check, and the delivery's and invoice's own, stay as they are. A quick bill doesn't
+    get this, since its goods leave at once. Nor does the order when it's judged again for its deliveries, so an approval
+    given before the customer paid part still holds.
   - **Overdue:** a bill dated D is overdue after D plus the party's credit days. A party with none set takes the
     company's `accounts.default_credit_days`, which starts at 0, so a bill is due the day it's made (Sarthak,
     20 Nov).
@@ -342,6 +353,14 @@ owes, `checkSale`'s own figure (Sarthak, 1 Jan, RAD-278).
     document has no list, is `no_list_rate` and needs approval, as `cost_unknown` does: the strict default
     (18 Nov). `sales.default_price_list` starts unset, so until an admin sets it, a party with no list of its own
     needs approval for every priced line.
+  - **A quoted price is honoured** (D-075, RAD-278): a line from the order's quote is judged against the lower of its list
+    rates, before GST, on the order's date and on the quote's day, and that rate and its version are stored on the line.
+    - The quote's day is its date, or the day it was entered if later, so back-dating a quote gains nothing.
+    - The order must have been made (`created_at`) by the quote's valid-until date. A quote with none is valid until it's
+      declined or expired.
+    - A changed line keeps this only with the same item and customer, a rate after discount no lower than quoted and a
+      quantity no more than quoted, each quote line covering one order line.
+    - A discount too deep on the quote's day still asks, and so does a price below cost.
 - **One version for everyone.** An override approves the document's figures and the issues found. Nothing in them
   depends on who reads them, so the maker, the approver and whoever confirms or posts see the same issues. An
   edit, or a limit changed while a request waits, makes the request stale, and the maker asks again.
