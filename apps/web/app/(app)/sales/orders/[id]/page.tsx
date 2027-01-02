@@ -133,7 +133,9 @@ export default function OrderPage() {
           {order.status === 'draft' && order.override !== 'none' ? (
             <p className="admin-notice">{t(order.override === 'pending' ? 'sales.order.override.pending' : 'sales.order.override.approved')}</p>
           ) : null}
-          {(order.status === 'draft' || order.status === 'confirmed') && order.amounts.total !== null
+          {/* Until it is invoiced: an order closes as soon as everything is delivered, often before its invoice. */}
+          {(order.status === 'draft' || (order.status === 'confirmed' && progress.invoice !== 'invoiced') || (order.status === 'closed' && progress.invoice === 'to_invoice'))
+            && order.amounts.total !== null
             ? <BuyerAddressHint partyId={order.partyId} total={order.amounts.total} taxable={order.amounts.taxable ?? undefined} /> : null}
           <dl className="admin-facts" aria-label={t('sales.facts')}>
             <dt>{t('sales.party')}</dt><dd>{order.partyName}</dd>
