@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { linkPrincipal, revokeLink, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { runInTransaction } from '@radcore/lib-platform/runtime';
 import { answerEstimateNow, approveByLink, confirmPhotosByLink, cantFix, declineByLink, jobByLink, shareJobLink, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType } from '@radcore/lib-service';
-import { answerEstimate, getJobWork, listJobParts, startJobPhoto, startJobSignature, approveJobLink, viewJobLink } from '@radcore/lib-service/contract';
+import { answerEstimate, getEstimate, getJobWork, listJobParts, startJobPhoto, startJobSignature, approveJobLink, viewJobLink } from '@radcore/lib-service/contract';
 import { serviceItems } from '@radcore/lib-stock';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -153,6 +153,19 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const card = await as((ctx) => jobById(ctx, { id }));
     expect(card.status).toBe('repair');
     expect(await as((ctx) => jobEstimate(ctx, { id }))).toMatchObject({ status: 'approved', answer: { how: 'phone', reason: null } });
+  });
+
+  it('answers a total that rounds down, to staff and to the link, with its negative round-off', async () => {
+    const { id, fitting } = await quoteJob();
+    const staff = person(['jobs:read', 'jobs:share', 'estimates:read', 'estimates:write']);
+    const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, staff);
+    await as((ctx) => setEstimate(ctx, { id, lines: [{ kind: 'part', itemId: fitting, count: 1, rate: '245' as never }] }));
+    const gst = { tax: '44.10', roundOff: '-0.10', total: '289.00' };
+    expect((await as((ctx) => viaRoute(getEstimate, ctx, { id }))).gst).toEqual(gst);
+    await as((ctx) => sendEstimateNow(ctx, { id }));
+    const { id: linkId, token } = await as((ctx) => shareJobLink(ctx, { id }));
+    const holder: Principal = { kind: 'link', linkId, action: 'service.track', recordId: id, permissions: [] };
+    expect((await run((ctx) => viaRoute(viewJobLink, ctx, { token: token as never }), holder)).estimate?.gst).toEqual(gst);
   });
 
   it('shows a job and its sent estimate to the holder of its link, who may decline it', async () => {

@@ -259,6 +259,8 @@ test.describe('paying into an account', () => {
     await page.getByRole('button', { name: 'Create invoice' }).click();
     await dialog.getByLabel('Payment now').selectOption('upi');
     await dialog.getByLabel('Amount').fill('590.00');
+    // A single account is chosen already: cleared, the bill asks for one.
+    await dialog.getByLabel('Account').selectOption('');
     await dialog.getByRole('button', { name: 'Create invoice' }).click();
     await expect(dialog.getByText('Choose the account it is paid into')).toBeVisible();
     await dialog.getByLabel('Account').selectOption({ index: 1 });

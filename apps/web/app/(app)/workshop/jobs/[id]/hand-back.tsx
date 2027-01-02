@@ -49,10 +49,14 @@ function refusal(e: unknown): unknown {
 function PaymentFields({ warranty }: { warranty: boolean }) {
   const method = useWatch({ name: 'method' });
   const accounts = useMoneyAccounts();
+  const banks = accounts === 'hidden' || accounts === null ? [] : accounts.filter((a) => !a.cash);
+  // With one account to pay into, it is already chosen, as at the counter.
+  const only = banks.length === 1 && (method === 'upi' || method === 'bank') ? banks[0]!.value : null;
+  const { setValue } = useFormContext<Values>();
+  useEffect(() => { if (only !== null) setValue('accountId', only); }, [only, setValue]);
   if (warranty) return null;
   // Without the accounts there is nothing to pay UPI or a transfer into, so neither is offered.
   const methods = PAYMENT_METHODS.filter((m) => accounts !== 'hidden' || (m !== 'upi' && m !== 'bank'));
-  const banks = accounts === 'hidden' || accounts === null ? [] : accounts.filter((a) => !a.cash);
   return (
     <>
       <SelectField name="method" label={t('jobs.bill.method')} options={[...methods.map((m) => ({ value: m, label: t(`sales.quick.payment.method.${m}`) })),
