@@ -74,10 +74,12 @@ export function Bars({ caption, categoryHead, categories, series, narrow = false
   const right = narrow ? W / 2 - LEFT : RIGHT;
   const slot = (right - LEFT) / categories.length;
   const bar = Math.min(28, (slot * 0.7) / series.length);
+  // Up to six names have room to be drawn larger on a phone, where the whole picture is drawn small (RAD-278).
+  const look = thin ? ' dash-thin' : !narrow && categories.length <= 6 ? ' dash-few' : '';
   return (
     <>
       <Legend items={series} />
-      <svg className={thin ? 'dash-svg dash-thin' : 'dash-svg'} viewBox={`0 0 ${right + LEFT} ${H}`} aria-hidden="true" focusable="false">
+      <svg className={`dash-svg${look}`} viewBox={`0 0 ${right + LEFT} ${H}`} aria-hidden="true" focusable="false">
         <line className="dash-axis" x1={LEFT} x2={right} y1={zero} y2={zero} />
         {categories.map((c, i) => {
           const x0 = LEFT + slot * i + (slot - bar * series.length) / 2;

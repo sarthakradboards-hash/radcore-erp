@@ -27,3 +27,9 @@ it('gives each donut slice its share, worded in the table', () => {
   expect(html).toContain('<td>75.0%</td>');
   expect(html).toContain('<td>25.0%</td>');
 });
+
+it('marks a chart of few names to draw them larger on a phone, and no other', () => {
+  const draw = (names: number, narrow = false) => renderToStaticMarkup(<Bars narrow={narrow} caption="c" categoryHead="Month"
+    categories={Array.from({ length: names }, (_, i) => `M${i}`)} series={[{ name: 'Paid', tone: 1, values: [] }]} />);
+  expect([draw(6), draw(7), draw(4, true)].map((html) => html.includes('dash-few'))).toEqual([true, false, false]);
+});
