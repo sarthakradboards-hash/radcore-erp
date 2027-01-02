@@ -16,7 +16,7 @@ import {
   AppError, type Ctx, cursorOf, defineSeries, found, holdSeries, listScope, nextNumber, pageRows, readyFile, rowOf, today, wrongStatus,
 } from '@radcore/lib-platform';
 import { checkPlace, itemFlags, postUnitEvents, releasePromises, SELL_DAMAGED_UNITS, unitFor } from '@radcore/lib-stock';
-import { and, asc, desc, eq, isNull, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, isNull, not, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
   addBookingAdvance, BOOKING_STATUSES, cancelBooking, createBooking, getBooking, listBookableOrders, listBookings, refundBooking, saveBookingChecklist,
@@ -81,12 +81,12 @@ export async function listBookingsPage(ctx: Ctx, input: In<typeof listBookings>)
 export async function listBookable(ctx: Ctx, input: In<typeof listBookableOrders>): Promise<Out<typeof listBookableOrders>> {
   const tx = salesTx(ctx);
   const f = input.filter;
-  const live = tx.select({ one: sql`1` }).from(vehicleBookings)
+  const live = tx.select({ id: vehicleBookings.id }).from(vehicleBookings)
     .where(and(eq(vehicleBookings.orderLineId, salesOrderLines.id), isNull(vehicleBookings.cancelledOn)));
   const rows = await tx.select({ id: salesOrders.id, number: salesOrders.number, partyId: salesOrders.partyId, businessDate: salesOrders.businessDate,
     quoteId: salesOrders.quoteId, lineId: salesOrderLines.id, itemId: salesOrderLines.itemId, qty: salesOrderLines.qty })
     .from(salesOrderLines).innerJoin(salesOrders, eq(salesOrders.id, salesOrderLines.orderId))
-    .where(and(eq(salesOrders.status, 'confirmed'), eq(salesOrderLines.qty, '1'), notExists(live),
+    .where(and(eq(salesOrders.status, 'confirmed'), eq(salesOrderLines.qty, '1'), not(exists(live)),
       f.orderId === undefined ? undefined : eq(salesOrders.id, f.orderId),
       await listFilterOf(ctx, { number: salesOrders.number, partyId: salesOrders.partyId, date: salesOrders.businessDate }, f),
       listScope(ctx, 'sales:read', salesOrders.createdBy),

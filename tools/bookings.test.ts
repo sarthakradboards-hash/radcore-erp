@@ -231,9 +231,10 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     await run((ctx) => postUnitEvents(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
       changes: [{ kind: 'condition_changed', itemId: at.itemId, serialNo: unitNo, condition: 'demo' }] }));
     const leadId = await leadOf(staff);
-    const ride = async (days: number) => (await run((ctx) => scheduleRide(ctx,
-      { leadId, itemId: at.itemId, serialNo: unitNo, scheduledAt: new Date(Date.now() + days * 86_400_000).toISOString() }))).id;
-    const [older, newer, sooner, later] = [await ride(-2), await ride(-1), await ride(1), await ride(2)];
+    const ride = async (scheduledAt: string) => (await run((ctx) => scheduleRide(ctx,
+      { leadId, itemId: at.itemId, serialNo: unitNo, scheduledAt }))).id;
+    const [older, newer, sooner, later] = [await ride('2020-01-01T09:00:00Z'), await ride('2020-01-02T09:00:00Z'),
+      await ride('2099-01-01T09:00:00Z'), await ride('2099-01-02T09:00:00Z')];
     const seen = async (when: 'upcoming' | 'past') => (await run((ctx) => listTestRidesPage(ctx, { filter: { itemId: at.itemId, when }, limit: 50 }))).items.map((r) => r.id);
     expect([await seen('upcoming'), await seen('past')]).toEqual([[sooner, later], [newer, older]]);
   });
