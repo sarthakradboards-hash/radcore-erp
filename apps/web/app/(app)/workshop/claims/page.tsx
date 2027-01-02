@@ -19,6 +19,7 @@ import { useApiList, useApiMutation, useApiQuery, useApiSearch } from '../../../
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { BillFile } from '../../purchases/bills/bill-form.tsx';
 import { PickedField } from '../../sales/picked-field.tsx';
+import { dated } from '../../../../components/ui/dated.tsx';
 
 type Claim = z.output<typeof listWarrantyClaims.output>['items'][number];
 const useSuppliers = (query: string) => useApiSearch(findParties, query, { params: { filter: { buysFrom: true, active: true } } });
@@ -103,7 +104,7 @@ export default function WarrantyClaimsPage() {
           {claims.items.map((c) => (
             <li key={c.id}>
               <span className="kit-badge">{t(`claims.status.${c.status}` as MessageKey)}</span>{' '}
-              {t('claims.line', { supplier: c.supplier, date: formatDate(c.claimedOn), parts: c.lines.map((l) => `${l.count} × ${l.name} (${l.number ?? '—'})`).join(', ') })}
+              {dated(t('claims.line', { supplier: c.supplier, date: formatDate(c.claimedOn), parts: c.lines.map((l) => `${l.count} × ${l.name} (${l.number ?? '—'})`).join(', ') }))}
               {c.credit === null ? null : ` ${t('claims.credit.line', { number: c.credit.noteNumber, total: formatMoney(c.credit.total) })}`}{' '}
               {c.status !== 'open' ? null : booking === c.id ? <Credit claim={c} done={() => setBooking(null)} /> : (
                 <>

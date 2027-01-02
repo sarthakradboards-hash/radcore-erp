@@ -15,6 +15,7 @@ import { SignatureCanvas } from '../../counter/counter-form.tsx';
 import { photoMessage, photoType } from './photo-errors.ts';
 import { postToBucket } from '../../../../lib/files/post-to-bucket.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
+import { dated } from '../../../../components/ui/dated.tsx';
 import '../invoice/invoice.css';
 
 const STATUSES = ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready', 'handed_back', 'returned', 'cancelled'];
@@ -176,7 +177,7 @@ function Job({ v, token, reload }: { v: View; token: string; reload: () => void 
     <>
       <h1>{v.number === null ? t('service.public.title') : t('service.public.title.number', { number: v.number })}</h1>
       <p>{t(`service.public.status.${v.status === 'ready' && v.outcome === 'not_repaired' ? 'ready_not_repaired' : STATUSES.includes(v.status) ? v.status : 'other'}` as MessageKey)}</p>
-      <p>{t('service.public.device', { model: v.model, date: formatDate(v.receivedAt.slice(0, 10)) })}</p>
+      <p>{dated(t('service.public.device', { model: v.model, date: formatDate(v.receivedAt.slice(0, 10)) }))}</p>
       {v.amountDue === null ? null : <p><strong>{t('service.public.due', { amount: formatMoney(v.amountDue) })}</strong></p>}
       {e === null ? null : (
         <section>
@@ -223,7 +224,7 @@ function Receipts({ token }: { token: string }) {
   return (
     <section>
       <h2>{t('service.public.receipts')}</h2>
-      <ul>{list.map((r) => <li key={r.number}>{t('service.public.receipt.line', { number: r.number, date: formatDate(r.businessDate), amount: formatMoney(r.amount) })}</li>)}</ul>
+      <ul>{list.map((r) => <li key={r.number}>{dated(t('service.public.receipt.line', { number: r.number, date: formatDate(r.businessDate), amount: formatMoney(r.amount) }))}</li>)}</ul>
     </section>
   );
 }

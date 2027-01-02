@@ -38,7 +38,7 @@ export function FormView({ actions, more, badge, status, linked, title, fields, 
         {linked === undefined ? null : <div className="record-linked">{linked}</div>}
         <div className="record-fields">{fields}</div>
         {tabs.length === 0 ? null : <Tabs.Root value={picked} onValueChange={setPicked}>
-          <Tabs.List className="record-tabs" aria-label={tabsLabel}>
+          <Tabs.List className="record-tabs" aria-label={tabsLabel} onFocus={(e) => e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })}>
             {tabs.map((x) => <Tabs.Trigger key={x.key} value={x.key}>{x.label}</Tabs.Trigger>)}
           </Tabs.List>
           {tabs.map((x) => <Tabs.Content key={x.key} value={x.key} forceMount={x.keep}><TabTitle.Provider value={x.label}>{x.content}</TabTitle.Provider></Tabs.Content>)}

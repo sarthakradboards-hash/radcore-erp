@@ -137,7 +137,7 @@ test.describe('sales', () => {
     await btn(page, 'Confirm').click();
     await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     const alert = dialog(page).getByRole('alert').first();
-    await expect(alert).toContainText('needs someone else to approve an override');
+    await expect(alert).toContainText('needs an approved override');
     await expect(dialog(page)).toContainText(/credit limit/i);
     await expectAccessible(page);
     await dialog(page).getByRole('button', { name: 'Ask for an override' }).click();

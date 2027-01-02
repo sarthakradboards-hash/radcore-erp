@@ -58,6 +58,8 @@ div.kit-field[data-required] > label::after, .kit-field[data-required] > legend:
 .kit-field :where(input[type="date"], input[type="month"], input[type="time"], input[inputmode="decimal"], input[inputmode="numeric"]) { max-inline-size: 12rem; }
 .kit-field input[readonly] { background-color: var(--surface); }
 .kit-field [aria-invalid="true"] { border-color: var(--danger); border-width: 2px; }
+/* A box that filters the table under it stands clear of it (RAD-278). */
+.kit-field + .kit-table { margin-block-start: var(--space-3); }
 .kit-field-hint, .kit-field-error { margin: 0; font-size: var(--text-sm); }
 .kit-field-hint { color: var(--text-muted); overflow-wrap: anywhere; }
 .kit-field-error { color: var(--danger); }
@@ -80,6 +82,8 @@ a.kit-button-primary { border-color: var(--accent); }
 .kit-button-danger { background-color: var(--danger); color: var(--on-accent); border-color: var(--danger); }
 .kit-button:disabled, .kit-button[aria-disabled='true'] { cursor: progress; opacity: 0.7; }
 .kit-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
+/* The WhatsApp part ends in a button: the next row of buttons stands clear of it (RAD-278). */
+.wa-send + .kit-actions { margin-block-start: var(--space-3); }
 /* Buttons too wide to share a phone's line: one under another, each the full width, rather than ragged. */
 @media (max-width: 30rem) { .kit-actions-stack { flex-direction: column; margin-block-start: var(--space-2); } }
 

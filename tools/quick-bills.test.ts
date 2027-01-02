@@ -174,7 +174,7 @@ describe.skipIf(!url || !superUrl)('quick bill', { timeout: 60_000 }, () => {
     const cheap = await setup({ rate: '150' });
     const out = await atCounter(at, async (ctx) => [await failure(bill(ctx, at, '3', [cash('1000')])), await failure(bill(ctx, at, '3', [cash('1222')])),
       await bill(ctx, cheap, '1', [cash('158')]).then(() => 'ok', (e: unknown) => (e instanceof AppError ? `${e.code}: ${e.message}` : String(e)))]);
-    expect(out).toEqual(['walk_in_pays_in_full', 'overpaid', 'needs_override: This bill needs someone else’s approval for an override; hold it to ask for one']);
+    expect(out).toEqual(['walk_in_pays_in_full', 'overpaid', 'needs_override: This bill needs an approved override; hold it to ask for one']);
   });
 
   // D-105 (ADR-006 §4): a quick bill names its unit, so the below-cost check judges that unit's cost, not the average.
