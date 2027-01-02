@@ -228,8 +228,8 @@ export default function InvoicePage() {
         description={t('sales.invoice.cancel.body')} schema={cancelSchema} defaultValues={{ businessDate: indiaDate(new Date()), reason: '' }}
         messages={INVOICE_CANCEL_MESSAGES} keep cancel={t('kit.reason.keep')} action={t('sales.invoice.cancel')}
         onSubmit={async (v) => { await cancel.submit({ id, ...v }); setDialog(null); later(t('sales.invoice.cancelled')); }}>
-        <TextField name="businessDate" label={t('sales.invoice.cancel.date')} type="date" />
-        {invoice.deliveries.length === 0 ? null : <p className="kit-field-hint">{t('sales.invoice.cancel.again')}</p>}
+        <TextField name="businessDate" label={t('sales.invoice.cancel.date')} type="date"
+          hint={invoice.deliveries.length === 0 ? undefined : t('sales.invoice.cancel.again')} />
         <TextAreaField name="reason" label={t('sales.reason')} />
       </FormDialog>
     </>
