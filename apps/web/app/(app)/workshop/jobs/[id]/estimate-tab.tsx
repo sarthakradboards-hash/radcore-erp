@@ -10,7 +10,7 @@ import { z } from 'zod';
 import { Dialog } from '../../../../../components/ui/dialog/dialog.tsx';
 import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { InlineLines, LineAmount, RemoveLine } from '../../../../../components/ui/record/inline-lines.tsx';
-import { SelectField, TextAreaField } from '../../../../../components/ui/form/fields.tsx';
+import { plainAmount, SelectField, TextAreaField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
@@ -41,7 +41,9 @@ function Editor({ id, version, start, warranty, charges, error, setError }: {
   const [bad, setBad] = useState<Record<string, string>>({});
   const save = useApiMutation(putEstimate, { invalidates: refresh });
   const send = useApiMutation(sendEstimate, { invalidates: refresh });
-  const body = () => ({ id, lines: rows.map((l) => ({ kind: l.kind, itemId: l.itemId, count: l.count, rate: warranty ? '0' : l.rate })) });
+  // Read as every other amount box is: commas that group digits are taken out (RAD-278 D-093).
+  const rateOf = (r: Row) => (warranty ? '0' : plainAmount(r.rate));
+  const body = () => ({ id, lines: rows.map((l) => ({ kind: l.kind, itemId: l.itemId, count: l.count, rate: rateOf(l) })) });
   const set = (n: number, change: Partial<Row>) => setRows(rows.map((r, i) => (i === n ? { ...r, ...change } : r)));
   const clearService = () => setBad((b) => { const rest = { ...b }; delete rest['service']; return rest; });
   const run = async (go: () => Promise<unknown>, done: string) => {
@@ -75,7 +77,7 @@ function Editor({ id, version, start, warranty, charges, error, setError }: {
       {error === null ? null : <div role="alert" className="kit-form-alert">{error}</div>}
       <p className="kit-field-hint">{version === null ? t('estimate.draft.new') : t('estimate.draft.version', { n: String(version) })}</p>
       {warranty ? <p className="kit-field-hint">{t('estimate.warranty.note')}</p> : null}
-      <InlineLines lines={rows.map((r) => ({ qty: String(r.count), rate: warranty ? '0' : r.rate }))} heads={[t('sales.line.item'), t('sales.line.qty'), t('sales.line.rate')]}>
+      <InlineLines lines={rows.map((r) => ({ qty: String(r.count), rate: rateOf(r) }))} heads={[t('sales.line.item'), t('sales.line.qty'), t('sales.line.rate')]}>
       <ul className="record-list">
         {rows.map((r, n) => (
           <li key={n} className="record-line" data-cols="2">
@@ -94,7 +96,7 @@ function Editor({ id, version, start, warranty, charges, error, setError }: {
                 onChange={(e) => set(n, { rate: e.target.value })} />
               {bad[`${String(n)}.rate`] === undefined ? null : <p id={`rate-${String(n)}-error`} className="kit-field-error">{bad[`${String(n)}.rate`]}</p>}
             </div>
-            <LineAmount line={{ qty: String(r.count), rate: warranty ? '0' : r.rate }} />
+            <LineAmount line={{ qty: String(r.count), rate: rateOf(r) }} />
             <RemoveLine label={t('estimate.remove', { name: r.name })} onClick={() => { setBad({}); setRows(rows.filter((_, i) => i !== n)); }} />
           </li>
         ))}
