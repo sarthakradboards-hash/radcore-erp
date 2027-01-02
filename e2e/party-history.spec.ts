@@ -16,6 +16,7 @@ const today = indiaDate(new Date());
 const enc = (o: unknown) => encodeURIComponent(JSON.stringify(o));
 let partyId = '';
 let supplierId = '';
+let itemId = '';
 
 async function send<T>(api: APIRequestContext, path: string, data: unknown): Promise<T> {
   const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
@@ -35,6 +36,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
       barcode: null, serialised: false, hasChassis: false, purchasePrice: '100' });
     partyId = (await send<{ id: string }>(r, '/parties', { name: `History customer ${R}`, kinds: ['customer'], gstin: null, pan: null, composition: false,
       stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id;
+    itemId = item.id;
     const lines = [{ itemId: item.id, qty: '1', rate: '150', discountPercent: '0' }];
     await send(r, '/sales/quotes', { partyId, businessDate: today, validUntil: null, notes: null, lines });
     await send(r, '/sales/orders', { partyId, businessDate: today, notes: null, lines });
@@ -108,6 +110,28 @@ test('a quote and an order in the history say what the lists say', async ({ page
   await expect(rows(page, 'Quotes')).toContainText('Past its date');
   await main(page).getByRole('tab', { name: 'Orders' }).click();
   await expect(rows(page, 'Orders')).toContainText('Waiting for approval');
+});
+
+test('a merged record’s tables are named apart from the customer’s own (D-073)', async ({ page }) => {
+  const kept = await send<{ id: string }>(page.request, '/parties', { name: `Kept ${R}`, kinds: ['customer'], gstin: null, pan: null, composition: false,
+    stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
+  const twin = await send<{ id: string }>(page.request, '/parties', { name: `Twin ${R}`, kinds: ['customer'], gstin: null, pan: null, composition: false,
+    stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null });
+  // A table is drawn only for a list with rows.
+  for (const partyId of [kept.id, twin.id]) {
+    await send(page.request, '/sales/quotes', { partyId, businessDate: today, validUntil: null, notes: null, lines: [{ itemId, qty: '1', rate: '150', discountPercent: '0' }] });
+  }
+  const origin = `http://127.0.0.1:${process.env['E2E_WEB_PORT'] ?? 3100}`;
+  const merged = await page.request.put(`/api/parties/${twin.id}/merge`, { data: { id: twin.id, into: kept.id, reason: 'E2E: one customer' },
+    headers: { 'idempotency-key': randomUUID(), origin } });
+  expect(merged.status(), await merged.text()).toBe(200);
+  await page.goto(`/admin/parties/${kept.id}`);
+  // On a wide screen the history is its own tab.
+  const tab = main(page).getByRole('tab', { name: 'History' });
+  if (await tab.isVisible()) await tab.click();
+  await expect(main(page).getByRole('table', { name: 'Quotes of this party' })).toBeVisible();
+  await expect(main(page).getByRole('table', { name: `Quotes of Twin ${R}, merged here` })).toBeVisible();
+  await expectAccessible(page);
 });
 
 test('a supplier has its purchase history too', async ({ page }) => {

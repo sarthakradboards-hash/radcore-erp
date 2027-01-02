@@ -153,60 +153,63 @@ const supplierReturnColumns: Column<SupplierReturnRow>[] = [
 ];
 
 // Each tab's table has a caption of its own: saved favourites are kept under it, apart from the main list's.
-const captionOf = (list: MessageKey) => t('admin.parties.history.table', { list: t(list) });
+// A merged record's tables name it (`also`), so no two on the page share a name (D-073).
+const captionOf = (list: MessageKey, also: string | undefined) => (also === undefined ? t('admin.parties.history.table', { list: t(list) })
+  : t('admin.parties.history.tableAlso', { list: t(list), name: also }));
+type Of = { partyId: string; also?: string | undefined };
 
 // One component per list, so a list is read only while its tab is the open one (Radix leaves the others unmounted).
-function Quotes({ partyId }: { partyId: string }) {
+function Quotes({ partyId, also }: Of) {
   const list = useApiList(listQuotes, { filter: { partyId } });
-  return <DataTable caption={captionOf('sales.quotes.title')} columns={quoteColumns} rowKey={(r) => r.id} list={list} empty={t('sales.quotes.empty')} />;
+  return <DataTable caption={captionOf('sales.quotes.title', also)} columns={quoteColumns} rowKey={(r) => r.id} list={list} empty={t('sales.quotes.empty')} />;
 }
-function Orders({ partyId }: { partyId: string }) {
+function Orders({ partyId, also }: Of) {
   const list = useApiList(listOrders, { filter: { partyId } });
-  return <DataTable caption={captionOf('sales.orders.title')} columns={orderColumns} rowKey={(r) => r.id} list={list} empty={t('sales.orders.empty')} />;
+  return <DataTable caption={captionOf('sales.orders.title', also)} columns={orderColumns} rowKey={(r) => r.id} list={list} empty={t('sales.orders.empty')} />;
 }
-function Deliveries({ partyId }: { partyId: string }) {
+function Deliveries({ partyId, also }: Of) {
   const list = useApiList(listDeliveries, { filter: { partyId } });
-  return <DataTable caption={captionOf('sales.deliveries.title')} columns={deliveryColumns} rowKey={(r) => r.id} list={list} empty={t('sales.deliveries.empty')} />;
+  return <DataTable caption={captionOf('sales.deliveries.title', also)} columns={deliveryColumns} rowKey={(r) => r.id} list={list} empty={t('sales.deliveries.empty')} />;
 }
-function Returns({ partyId }: { partyId: string }) {
+function Returns({ partyId, also }: Of) {
   const list = useApiList(listDeliveryReturns, { filter: { partyId } });
-  return <DataTable caption={captionOf('sales.returns.title')} columns={returnColumns} rowKey={(r) => r.id} list={list} empty={t('sales.returns.empty')} />;
+  return <DataTable caption={captionOf('sales.returns.title', also)} columns={returnColumns} rowKey={(r) => r.id} list={list} empty={t('sales.returns.empty')} />;
 }
-function Invoices({ partyId }: { partyId: string }) {
+function Invoices({ partyId, also }: Of) {
   const list = useApiList(listInvoices, { filter: { partyId } });
-  return <DataTable caption={captionOf('sales.invoices.title')} columns={invoiceColumns} rowKey={(r) => r.id} list={list} empty={t('sales.invoices.empty')} />;
+  return <DataTable caption={captionOf('sales.invoices.title', also)} columns={invoiceColumns} rowKey={(r) => r.id} list={list} empty={t('sales.invoices.empty')} />;
 }
-function CreditNotes({ partyId }: { partyId: string }) {
+function CreditNotes({ partyId, also }: Of) {
   const list = useApiList(listCreditNotes, { filter: { partyId } });
-  return <DataTable caption={captionOf('sales.credits.title')} columns={creditColumns} rowKey={(r) => r.id} list={list} empty={t('sales.credits.empty')} />;
+  return <DataTable caption={captionOf('sales.credits.title', also)} columns={creditColumns} rowKey={(r) => r.id} list={list} empty={t('sales.credits.empty')} />;
 }
-function Bookings({ partyId }: { partyId: string }) {
+function Bookings({ partyId, also }: Of) {
   const list = useApiList(listBookings, { filter: { partyId } });
-  return <DataTable caption={captionOf('sales.bookings.title')} columns={bookingColumns} rowKey={(r) => r.id} list={list} empty={t('sales.bookings.empty')} />;
+  return <DataTable caption={captionOf('sales.bookings.title', also)} columns={bookingColumns} rowKey={(r) => r.id} list={list} empty={t('sales.bookings.empty')} />;
 }
-function Jobs({ partyId }: { partyId: string }) {
+function Jobs({ partyId, also }: Of) {
   const list = useApiList(listJobRegister, { filter: { partyId } });
-  return <DataTable caption={captionOf('jobs.register.title')} columns={jobColumns} rowKey={(r) => r.id} list={list} empty={t('admin.parties.history.noJobs')} />;
+  return <DataTable caption={captionOf('jobs.register.title', also)} columns={jobColumns} rowKey={(r) => r.id} list={list} empty={t('admin.parties.history.noJobs')} />;
 }
-function Payments({ partyId }: { partyId: string }) {
+function Payments({ partyId, also }: Of) {
   const list = useApiList(listPaymentsContract, { filter: { partyId } });
-  return <DataTable caption={captionOf('books.pay.list.title')} columns={paymentColumns} rowKey={(r) => r.id} list={list} empty={t('books.pay.list.empty')} />;
+  return <DataTable caption={captionOf('books.pay.list.title', also)} columns={paymentColumns} rowKey={(r) => r.id} list={list} empty={t('books.pay.list.empty')} />;
 }
-function PurchaseOrders({ partyId }: { partyId: string }) {
+function PurchaseOrders({ partyId, also }: Of) {
   const list = useApiList(listPurchaseOrders, { filter: { supplierId: partyId } });
-  return <DataTable caption={captionOf('purchases.orders.title')} columns={purchaseOrderColumns} rowKey={(r) => r.id} list={list} empty={t('purchases.orders.empty')} />;
+  return <DataTable caption={captionOf('purchases.orders.title', also)} columns={purchaseOrderColumns} rowKey={(r) => r.id} list={list} empty={t('purchases.orders.empty')} />;
 }
-function Receipts({ partyId }: { partyId: string }) {
+function Receipts({ partyId, also }: Of) {
   const list = useApiList(listGoodsReceipts, { filter: { supplierId: partyId } });
-  return <DataTable caption={captionOf('inward.title')} columns={receiptColumns} rowKey={(r) => r.id} list={list} empty={t('inward.empty')} />;
+  return <DataTable caption={captionOf('inward.title', also)} columns={receiptColumns} rowKey={(r) => r.id} list={list} empty={t('inward.empty')} />;
 }
-function Bills({ partyId }: { partyId: string }) {
+function Bills({ partyId, also }: Of) {
   const list = useApiList(listPurchaseBills, { filter: { supplierId: partyId } });
-  return <DataTable caption={captionOf('purchases.bills.title')} columns={billColumns} rowKey={(r) => r.id} list={list} empty={t('purchases.bills.empty')} />;
+  return <DataTable caption={captionOf('purchases.bills.title', also)} columns={billColumns} rowKey={(r) => r.id} list={list} empty={t('purchases.bills.empty')} />;
 }
-function SupplierReturns({ partyId }: { partyId: string }) {
+function SupplierReturns({ partyId, also }: Of) {
   const list = useApiList(listSupplierReturns, { filter: { supplierId: partyId } });
-  return <DataTable caption={captionOf('purchases.returns.title')} columns={supplierReturnColumns} rowKey={(r) => r.id} list={list} empty={t('purchases.returns.empty')} />;
+  return <DataTable caption={captionOf('purchases.returns.title', also)} columns={supplierReturnColumns} rowKey={(r) => r.id} list={list} empty={t('purchases.returns.empty')} />;
 }
 
 const TABS = [
@@ -226,7 +229,7 @@ const TABS = [
 ] as const;
 
 /** `bought`: the party is one bought from, so it has a purchase history too. */
-export function PartyHistory({ partyId, bought, heading }: { partyId: string; bought: boolean; heading?: string }) {
+export function PartyHistory({ partyId, bought, also }: Of & { bought: boolean }) {
   const { permissions } = useMe();
   const headingId = useId();
   const tabs = TABS.filter((tab) => permissions.includes(tab.perm) && (bought || !('bought' in tab)));
@@ -234,12 +237,12 @@ export function PartyHistory({ partyId, bought, heading }: { partyId: string; bo
   return (
     <section aria-labelledby={headingId}>
       {/* A merged record's history is named in sight (D-073). */}
-      <h2 id={headingId} className={heading === undefined ? 'visually-hidden' : undefined}>{heading ?? t('admin.parties.history')}</h2>
+      <h2 id={headingId} className={also === undefined ? 'visually-hidden' : undefined}>{also === undefined ? t('admin.parties.history') : t('admin.parties.also', { name: also })}</h2>
       <Tabs.Root defaultValue={tabs[0].key} className="admin-tabs">
         <Tabs.List aria-labelledby={headingId} className="record-tabs">
           {tabs.map((tab) => <Tabs.Trigger key={tab.key} value={tab.key}>{t(tab.label)}</Tabs.Trigger>)}
         </Tabs.List>
-        {tabs.map(({ key, List }) => <Tabs.Content key={key} value={key}><List partyId={partyId} /></Tabs.Content>)}
+        {tabs.map(({ key, List }) => <Tabs.Content key={key} value={key}><List partyId={partyId} also={also} /></Tabs.Content>)}
       </Tabs.Root>
     </section>
   );
