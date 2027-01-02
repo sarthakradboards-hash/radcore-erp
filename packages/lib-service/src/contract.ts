@@ -11,3 +11,4 @@ export * from './contract-track.ts';
 export * from './contract-search.ts';
 export * from './contract-claims.ts';
 export * from './contract-units.ts';
+export * from './contract-commission.ts';

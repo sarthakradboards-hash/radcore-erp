@@ -1611,6 +1611,13 @@
       "when": 1798854486914,
       "tag": "0232_approve_keys_all_only",
       "breakpoints": true
+    },
+    {
+      "idx": 230,
+      "version": "7",
+      "when": 1798859024930,
+      "tag": "0234_commission_bill",
+      "breakpoints": true
     }
   ]
 }
