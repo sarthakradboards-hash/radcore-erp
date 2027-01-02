@@ -18,8 +18,8 @@ import { ConfirmDialog } from '../../../admin/shared.tsx';
 
 export const MESSAGES: Partial<Record<string, string>> = { wrong_status: t('service.err.wrong_status'), was_repaired: t('steps.err.was_repaired'), parts_fitted: t('steps.err.parts_fitted'),
   not_found: t('steps.err.not_found'),
-  // What billing the fitted parts can still refuse if one is fitted after the page was read (the button is blocked while any is).
-  walk_in_pays_in_full: t('steps.err.pay'), parts_not_fitted: t('steps.err.pay'), places_not_set: t('supply.err.places_not_set'), period_locked: t('sales.err.period_locked'),
+  // What billing can still refuse after the page was read.
+  walk_in_pays_in_full: t('steps.err.pay'), parts_not_fitted: t('steps.err.parts_not_fitted'), places_not_set: t('supply.err.places_not_set'), period_locked: t('sales.err.period_locked'),
   year_not_open: t('sales.err.year_not_open'), month_filed: t('sales.err.month_filed'), company_profile_incomplete: t('sales.err.company_profile_incomplete'),
   no_gst_rate: t('sales.err.no_gst_rate'), not_enough_stock: t('sales.err.not_enough_stock') };
 const reasonSchema = z.object({ reason: cancelJob.input.shape.reason });
@@ -38,10 +38,14 @@ export function useJobSteps({ id, status, hidden, toHeading }: { id: string; sta
   const reopen = useApiMutation(reopenJob, refresh);
   const [ask, setAsk] = useState<Ask>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // Only a job at ready needs its outcome: a repaired one is handed back with its bill, which comes in its own part.
-  const work = useApiQuery(getJobWork, { id }, { enabled: status === 'ready' && has('jobs:hand_back') });
+  // Only a job at ready needs its outcome: a repaired one is handed back with its bill.
+  const work = useApiQuery(getJobWork, { id }, { enabled: status === 'ready' && (has('jobs:hand_back') || has('jobs:work')) });
   // A part fitted to the job is billed at hand-back, which takes payment on its own screen: until it lands, this one only hands back a job with nothing fitted.
-  const supply = useApiQuery(getJobSupply, { id }, { enabled: status === 'ready' && has('jobs:hand_back') });
+  const supply = useApiQuery(getJobSupply, { id }, { enabled: ['repair', 'ready'].includes(status) && (has('jobs:hand_back') || has('jobs:work')) });
+  // Parts of the approved estimate not yet fitted: Repair done waits for them, and a job already at ready goes back to repair.
+  const toFit = supply.data?.fit.filter((f) => !f.fitted).map((f) => f.name).join(', ') ?? '';
+  // A job not repaired may keep an old approved estimate (cancelled and reopened): nothing of it is to be fitted.
+  const stuck = status === 'ready' && work.data?.outcome === 'repaired' && toFit !== '';
   const fitted = supply.data?.fit.some((f) => f.fitted) === true;
   const shut = (said: string) => { setAsk(null); toHeading(); later(said); };
   const open = ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready'].includes(status);
@@ -57,20 +61,23 @@ export function useJobSteps({ id, status, hidden, toHeading }: { id: string; sta
   );
   // Repair done and handing back unrepaired are what comes next; the others turn a job round.
   const next = [
-    status === 'repair' && has('jobs:work') ? { key: 'done', label: t('steps.done'), go: () => { if (done.isPending) return; setProblem(null); done.submit({ id }).then(() => { toHeading(); later(t('steps.done.done')); },
-      (e: { code?: string }) => setProblem(MESSAGES[e.code ?? ''] ?? t('service.err.unknown'))); } } : null,
+    status === 'repair' && has('jobs:work') ? { key: 'done', label: t('steps.done'), go: () => { if (done.isPending || toFit !== '') return; setProblem(null); done.submit({ id }).then(() => { toHeading(); later(t('steps.done.done')); },
+      // The server's own words name what is short (a fitted part the estimate now wants more of).
+      (e: { code?: string; message?: string }) => setProblem((e.code === 'parts_not_fitted' ? e.message : MESSAGES[e.code ?? '']) ?? t('service.err.unknown'))); } } : null,
+    stuck && has('jobs:work') ? { key: 'back', label: t('steps.back'), go: () => setAsk('back') } : null,
     status === 'ready' && has('jobs:hand_back') && work.data?.outcome === 'not_repaired' && supply.data !== undefined && !fitted ? { key: 'return', label: t('steps.return'), go: () => setAsk('return') } : null,
   ].filter((b) => b !== null);
   const more = hidden ? [] : [
-    status === 'ready' && has('jobs:work') ? { label: t('steps.back'), onSelect: () => setAsk('back') } : null,
+    status === 'ready' && !stuck && has('jobs:work') ? { label: t('steps.back'), onSelect: () => setAsk('back') } : null,
     open && has('jobs:cancel') ? { label: t('steps.cancel'), onSelect: () => setAsk('cancel') } : null,
     (status === 'returned' || status === 'cancelled') && has('jobs:cancel') ? { label: t('steps.reopen'), onSelect: () => setAsk('reopen') } : null,
   ].filter((b) => b !== null);
   const blocked = status === 'ready' && has('jobs:hand_back') && work.data?.outcome === 'not_repaired' && fitted;
   const actions = hidden ? null : (
     <>
-      {next.map((b) => <button key={b.key} type="button" className="kit-button kit-button-primary" aria-disabled={b.key === 'done' && done.isPending} onClick={b.go}>{b.label}</button>)}
+      {next.map((b) => <button key={b.key} type="button" className="kit-button kit-button-primary" aria-disabled={b.key === 'done' && (done.isPending || toFit !== '')} onClick={b.go}>{b.label}</button>)}
       {blocked ? <p>{t('steps.return.fitted')}</p> : null}
+      {!(stuck || (status === 'repair' && toFit !== '')) ? null : <p>{t(status === 'repair' ? 'steps.toFit' : 'steps.toFit.ready', { names: toFit })}</p>}
       {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       {work.error === null || work.error === undefined ? null : <p role="alert" className="kit-form-alert">{t('steps.err.work')}</p>}
       {reasonDialog('back', (v) => back.submit({ id, ...v }))}

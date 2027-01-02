@@ -105,7 +105,7 @@ function Decline({ token, version, done, reload }: { token: string; version: num
   );
 }
 
-function Lines({ q, caption }: { q: { lines: NonNullable<View['quotation']>['lines']; total: string }; caption: string }) {
+function Lines({ q, caption }: { q: Pick<NonNullable<View['quotation']>, 'lines' | 'total' | 'gst'>; caption: string }) {
   return (
     <>
       <Table stack caption={caption} rows={q.lines} rowKey={(l) => String(l.lineNo)} columns={[
@@ -114,7 +114,14 @@ function Lines({ q, caption }: { q: { lines: NonNullable<View['quotation']>['lin
         { header: t('service.public.col.rate'), numeric: true, cell: (l) => formatRate(l.rate) },
         { header: t('service.public.col.amount'), numeric: true, cell: (l) => formatMoney(l.amount) },
       ]} />
-      <p><strong>{t('service.public.total', { total: formatMoney(q.total) })}</strong></p>
+      <p>{t('service.public.total', { total: formatMoney(q.total) })}</p>
+      {q.gst === null ? null : (
+        <>
+          <p>{t('service.public.gst', { amount: formatMoney(q.gst.tax) })}</p>
+          {/[1-9]/.test(q.gst.roundOff) ? <p>{t('service.public.roundOff', { amount: formatMoney(q.gst.roundOff) })}</p> : null}
+          <p><strong>{t('service.public.withGst', { total: formatMoney(q.gst.total) })}</strong></p>
+        </>
+      )}
     </>
   );
 }

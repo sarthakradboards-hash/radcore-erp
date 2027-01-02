@@ -8,7 +8,7 @@ import { moneyString, quantityString, unitPriceString } from '@radcore/lib-commo
 import { openFinancialYear, setCreditTerms } from '@radcore/lib-accounts';
 import { addInvoice, cancelInvoiceNow } from '@radcore/lib-sales';
 import { Settings, today, type Ctx, type Principal } from '@radcore/lib-platform';
-import { blockedOnParts, jobDashboard, jobRegister, jobRevenue, cancelPartOrder, fitPart, jobById, jobSupply, orderPart, receivePart, resumeRepair, cancel as cancelJob, setJobParts, settings as serviceSettings } from '@radcore/lib-service';
+import { blockedOnParts, repairDone, jobDashboard, jobRegister, jobRevenue, cancelPartOrder, fitPart, jobById, jobSupply, orderPart, receivePart, resumeRepair, cancel as cancelJob, setJobParts, settings as serviceSettings } from '@radcore/lib-service';
 import { addPlace, addTransfer, cancelTransferNow, requalifyTransfer, updatePlace } from '@radcore/lib-stock';
 import { billJobAgain, viewJobLink, viewJobReceipts, getJobDashboard, getJobRevenue, handBackRepaired, handBackUnrepaired, listJobRegister } from '@radcore/lib-service/contract';
 import { describe, expect, it } from 'vitest';
@@ -53,6 +53,12 @@ describe.skipIf(!url || !superUrl)('parts on order and fitted', { timeout: 60_00
     expect(await code(as((ctx) => resumeRepair(ctx, { id })))).toBe('wrong_status');
     // Another technician can't touch it.
     expect(await code(run((ctx) => orderPart(ctx, { id, itemId: fitting, count: 1, expectedOn: null }), person(['jobs:read', 'jobs:work'], ['jobs:read', 'jobs:work'])))).toBe('not_found');
+  });
+
+  it('refuses Repair done while a part of the approved estimate is not fitted', async () => {
+    const { id, tech } = await repairJob();
+    expect(await code(run((ctx) => repairDone(ctx, { id }), tech))).toBe('parts_not_fitted');
+    expect(await statusOf(id, tech)).toBe('repair');
   });
 
   it('sends an approval to parts while a part is still on order', async () => {
