@@ -27,3 +27,14 @@ it('gives each donut slice its share, worded in the table', () => {
   expect(html).toContain('<td>75.0%</td>');
   expect(html).toContain('<td>25.0%</td>');
 });
+
+it('leaves names out on a phone only where they would not fit, and none of a narrow chart', () => {
+  const shown = (names: string[], narrow = false) => {
+    const html = renderToStaticMarkup(<Bars narrow={narrow} caption="c" categoryHead="Month" categories={names} series={[{ name: 'Paid', tone: 1, values: [] }]} />);
+    return [...html.matchAll(/<text (?![^>]*data-crowded)[^>]*>([^<]*)</g)].map((m) => m[1]);
+  };
+  const six = ['Jan 33', 'Feb 33', 'Mar 33', 'Apr 33', 'May 33', 'Jun 33'];
+  expect(shown(six)).toEqual(six);
+  expect(shown([...six, 'Jul 33', 'Aug 33', 'Sep 33', 'Oct 33', 'Nov 33', 'Dec 33'])).toEqual(['Jan 33', 'Mar 33', 'May 33', 'Jul 33', 'Sep 33', 'Nov 33']);
+  expect(shown(['CGST', 'SGST', 'IGST', 'CESS'], true)).toHaveLength(4);
+});
