@@ -40,6 +40,16 @@ export function checkDate(date: string, today: string, source?: { date: string; 
   }
 }
 
+/** A document taking goods off Goods Delivered Not Invoiced is dated no earlier than `freed`, the day the invoice or
+ * return that had them was cancelled: before it they would be taken off twice (ADR-007 §4).
+ * shortcut: a line only part invoiced holds the part never invoiced to that day too. */
+export function checkFreed(date: string, freed: string | undefined): void {
+  if (freed !== undefined && date < freed) {
+    const message = `An invoice or return of these goods was cancelled on ${formatDate(freed)}. Use that date or a later one.`;
+    throw new AppError('date_before_source', message, [{ path: ['businessDate'], code: 'before_source', message }]);
+  }
+}
+
 /** A line's rate after its discount, per unit, before GST: what the price check compares with the item's cost (the
  * architect on RAD-111), to a rate's 6 places. */
 export const netRate = (rate: DecimalInput, discountPercent: DecimalInput): Rate =>

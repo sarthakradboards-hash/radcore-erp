@@ -16,8 +16,9 @@ import { datedPage, partyName } from './party-names.ts';
 import type {
   createDeliveryReturn, deleteDeliveryReturn, getDeliveryReturn, listDeliveryReturns, postDeliveryReturn, updateDeliveryReturn,
 } from '../contract.ts';
-import { orderDelivered, picksOf, returnedOf } from './delivered.ts';
-import { checkDate, shareOf } from './document-rules.ts';
+import { freedOn, orderDelivered, picksOf, returnedOf } from './delivered.ts';
+import { swapped } from './swapped.ts';
+import { checkDate, checkFreed, shareOf } from './document-rules.ts';
 import { atPath, checkStillOut, labelled, numberedBatches } from './document-lines.ts';
 
 type LineIn = In<typeof createDeliveryReturn>['lines'][number];
@@ -63,9 +64,9 @@ async function deliveryFor(ctx: Ctx, deliveryId: string, forUpdate = false) {
  * it went out at and what earlier returns took, for its share.
  */
 async function checkedLines(ctx: Ctx, deliveryId: string, lines: readonly LineIn[]) {
-  const sent = new Map((await salesTx(ctx).select({ id: deliveryLines.id, itemId: deliveryLines.itemId, qty: deliveryLines.qty,
-    picks: deliveryLines.picks, value: deliveryLines.value, taxable: deliveryLines.taxable, gst: deliveryLines.gst }).from(deliveryLines)
-    .where(eq(deliveryLines.deliveryId, deliveryId))).map((l) => [l.id, l]));
+  const sent = new Map((await swapped(ctx, await salesTx(ctx).select({ id: deliveryLines.id, itemId: deliveryLines.itemId,
+    qty: deliveryLines.qty, picks: deliveryLines.picks, value: deliveryLines.value, taxable: deliveryLines.taxable, gst: deliveryLines.gst })
+    .from(deliveryLines).where(eq(deliveryLines.deliveryId, deliveryId)))).map((l) => [l.id, l]));
   const back = await returnedOf(ctx, [...sent.values()]);
   const seen = new Set<string>();
   const rows = [];
@@ -123,6 +124,7 @@ async function drafted(ctx: Ctx, id: string | null, input: In<typeof createDeliv
   const d = await deliveryFor(ctx, input.deliveryId);
   checkDate(input.businessDate, today(), { date: d.businessDate, what: 'delivery' });
   const lines = await checkedLines(ctx, d.id, input.lines);
+  checkFreed(input.businessDate, await freedOn(ctx, lines.map((l) => l.deliveryLineId)));
   // A returned vehicle is held for inspection: with any serialised line, the place is a rejects one (D-036).
   await checkPlace(ctx, input.locationId, { rejects: lines.some((l) => l.picks.serials.length > 0) });
   await refuseUnstocked(ctx, lines); // a service line moves no stock, so it can't come back
@@ -181,6 +183,7 @@ export async function postDeliveryReturnNow(ctx: Ctx, { id }: In<typeof postDeli
     picks: deliveryReturnLines.picks }).from(deliveryReturnLines).where(eq(deliveryReturnLines.returnId, id)).orderBy(asc(deliveryReturnLines.lineNo));
   // What's still out is read again under the delivery's lock: another return may have posted since this was drafted.
   const lines = await checkedLines(ctx, d.id, drafted.map((l) => ({ deliveryLineId: l.deliveryLineId, qty: q(l.qty), ...picksOf(l.picks) })));
+  checkFreed(r.businessDate, await freedOn(ctx, lines.map((l) => l.deliveryLineId)));
   await checkPlace(ctx, r.locationId, { rejects: lines.some((l) => l.picks.serials.length > 0) });
   const shares = lines.map((l) => {
     const share = (total: string | null, took: string) => shareOf(total ?? '0', l.sent.qty, { qty: l.was.qty, share: took }, l.qty);

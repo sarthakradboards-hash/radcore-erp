@@ -168,7 +168,7 @@ describe.skipIf(!url)('maker-checker', () => {
       const shown = await call('GET', `/approvals/${KIND}/${id}`);
       expect([shown.status, await shown.json()]).toEqual([200, expect.objectContaining({ id, status: 'pending', requestedBy: maker, decidedBy: null,
         version: { amount: '2500.00', lines: [{ id: expect.any(String), qty: '2' }] }, versionHash, currentHash: versionHash,
-        changed: false })]);
+        changed: false, blocked: null })]);
     });
   });
 
@@ -346,6 +346,25 @@ describe.skipIf(!url)('maker-checker', () => {
     // The same request, for an approver whose role reaches every order: shown as usual.
     await serve(person(people.approver), async (call) => {
       expect((await call('GET', `/approvals/${KIND}/${id}`)).status).toBe(200);
+    });
+  });
+
+  // Approving is a key of its own: held over one's own records only, a wider edit or read key doesn't stand in for it.
+  it("keeps another person's request from an approver who approves only their own, and shows them their own", async () => {
+    const { id, orderId } = await requested('850.00');
+    const ownOnly = (userId: string): Principal => ({ kind: 'user', userId, permissions: [PERM, READ], ownScope: [PERM] });
+    const queue = async (call: Parameters<typeof decide>[0]) => ((await (await call('GET', `/approvals/${KIND}?input=${encodeURIComponent(JSON.stringify({ filter: {}, limit: 100 }))}`))
+      .json()) as { items: { id: string }[] }).items.map((i) => i.id);
+    await serve(ownOnly(people.second), async (call) => {
+      expect(await queue(call)).not.toContain(id);
+      expect(await codeOf(await call('GET', `/approvals/${KIND}/${id}`))).toEqual([404, 'not_found']);
+      expect(await codeOf(await decide(call, id, { decision: 'reject', reason: 'Not mine' }))).toEqual([404, 'not_found']);
+    });
+    // Whoever asked keeps it, though the record isn't theirs.
+    const asked = await runInTransaction(db, WRITE, person(people.second, [READ]), randomUUID(), (ctx) => requestApproval(ctx, spec, orderId));
+    await serve(ownOnly(people.second), async (call) => {
+      expect(await queue(call)).toContain(asked.id);
+      expect((await call('GET', `/approvals/${KIND}/${asked.id}`)).status).toBe(200);
     });
   });
 

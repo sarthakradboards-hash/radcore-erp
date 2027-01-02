@@ -23,14 +23,16 @@ export { closeHeldPayoutNow, importSettlementsNow, listHeldPayoutsNow, markSettl
 export { shopifyRefundJob, takeShopifyRefund } from './services/shopify-refunds.ts';
 export { findSalesDocuments } from './services/find.ts';
 export { salesStockNumbers } from './services/document-numbers.ts';
-export { franchiseBilledOn, unitBuyer } from './services/unit-buyer.ts';
+export { unitBuyer } from './services/unit-buyer.ts';
 export { deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts } from './services/document-counts.ts';
 export {
   addDelivery, askDeliveryOverride, changeDelivery, DELIVERY_SERIES, dropDelivery, getDeliveryById, listDeliveriesPage, listToInvoicePage,
   postDeliveryNow, saveDeliveryCourier,
 } from './services/deliveries.ts';
-export { listAgentsByName, saveAgentRate } from './services/agents.ts';
+export { commissionsOfMonth } from './services/commission.ts';
+export { agentNames, listAgentsByName, saveAgentRate } from './services/agents.ts';
 export { deliveryOverride } from './services/delivery-checks.ts';
+export { askUnitSwap, unitSwapSpec } from './services/unit-swaps.ts';
 export { addInvoice, changeInvoice, getInvoiceById, listInvoicesPage } from './services/invoices.ts';
 export { salesDashboard } from './services/sales-dashboard.ts';
 export { salesBy, salesExports } from './services/sales-report.ts';

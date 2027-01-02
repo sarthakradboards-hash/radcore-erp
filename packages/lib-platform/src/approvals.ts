@@ -54,6 +54,8 @@ export type ApprovalSpec<V extends ApprovalVersion = ApprovalVersion> = {
   about?(ctx: Ctx, rows: readonly { recordId: string; version: V }[]): Promise<ReadonlyMap<string, ApprovalAbout>>;
   /** Refuses a viewer or decider who can't see what's approved (RAD-232: a PO's amounts need `cost:read`); runs before the view and the decision. */
   guard?(ctx: Ctx): void;
+  /** The key that decides this kind, from its contracts: defineApproval sets it, never a module. */
+  readonly decides?: string;
   /** Two people even from the Owner (D-041): pay and closed books. */
   readonly alwaysTwo?: boolean;
   /** What this viewer is sent of a version, where part of it needs a permission of its own. The stored version and its
@@ -112,16 +114,29 @@ export async function withdrawPending(ctx: Ctx, spec: Pick<ApprovalSpec, 'kind'>
 
 type Status = 'pending' | 'approved' | 'rejected' | 'superseded';
 
-/** A record's version as a read asks for it: undefined where it can't be worked out now (no GST rate, say). Such a request
- * can't be approved, so a read leaves it out or says so, and never fails. */
-async function versionForRead<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string): Promise<V | null | undefined> {
+/**
+ * The principal as this request's decider: what version() may reach by an edit or read key, the deciding key must reach
+ * too, so one held over one's own records only queues, opens and rejects nobody else's. Whoever asked keeps theirs.
+ */
+function asDecider(ctx: Ctx, { decides }: Pick<ApprovalSpec, 'decides'>, requestedBy: string): Ctx {
+  if (decides === undefined || requestedBy === principalId(ctx.principal)) return ctx;
+  return { ...ctx, can: (key, record) => ctx.can(key, record) && (record === undefined || ctx.can(decides, record)),
+    see: (key, record) => { ctx.see(key, record); ctx.see(decides, record); } };
+}
+
+/** A record's version, or why it can't be worked out now (no GST rate, its delivery already invoiced, say). Such a request
+ * stays queued and can only be rejected; a read never fails on it. A spec raises these only after its scope check. */
+async function versionOrWhy<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string, forUpdate = false): Promise<V | null | AppError> {
   try {
-    return await spec.version(ctx, recordId, { forUpdate: false });
+    return await spec.version(ctx, recordId, { forUpdate });
   } catch (e) {
-    if (e instanceof AppError) return undefined;
+    if (e instanceof AppError) return e;
     throw e;
   }
 }
+
+/** What the queue and the request's page say of one that can't be worked out. */
+const blockedWords = (e: AppError) => (e.code === 'no_gst_rate' || e.code === 'company_profile_incomplete' ? `GST can’t be worked out: ${e.message}` : e.message);
 
 /** The oldest pending requests of a kind whose records are within the principal's scope (version() isn't null). */
 async function pendingInScope<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, limit?: number) {
@@ -130,10 +145,10 @@ async function pendingInScope<V extends ApprovalVersion>(ctx: Ctx, spec: Approva
     .from(approvals).where(and(eq(approvals.kind, spec.kind), isNull(approvals.decidedAt)))
     .orderBy(asc(approvals.createdAt), asc(approvals.id));
   const rows = await (limit === undefined ? q : q.limit(limit));
-  const inScope: ((typeof rows)[number] & { version: V })[] = [];
+  const inScope: ((typeof rows)[number] & { version: V | AppError })[] = [];
   for (const r of rows) {
-    const version = await versionForRead(ctx, spec, r.recordId);
-    if (version) inScope.push({ ...r, version });
+    const version = await versionOrWhy(asDecider(ctx, spec, r.requestedBy), spec, r.recordId);
+    if (version !== null) inScope.push({ ...r, version });
   }
   return inScope;
 }
@@ -144,9 +159,10 @@ export async function listPendingApprovals<V extends ApprovalVersion>(ctx: Ctx, 
   // outgrows a page (created_at's microseconds need the lists helpers' text key).
   const inScope = await pendingInScope(ctx, spec, limit);
   const principal = await principalsOf(ctx, inScope.map((r) => r.requestedBy));
-  const about = inScope.length === 0 ? undefined : await spec.about?.(ctx, inScope);
+  const worked = inScope.flatMap((r) => (r.version instanceof AppError ? [] : [{ ...r, version: r.version }]));
+  const about = worked.length === 0 ? undefined : await spec.about?.(ctx, worked);
   return { items: inScope.map((r) => ({ id: r.id, recordId: r.recordId, requestedBy: principal(r.requestedBy), requestedAt: r.requestedAt.toISOString(),
-    about: about?.get(r.recordId) ?? null })), next: null };
+    about: about?.get(r.recordId) ?? null, blocked: r.version instanceof AppError ? blockedWords(r.version) : null })), next: null };
 }
 
 /** How many requests the queue holds in the principal's scope: listPending's rows, all of them (RAD-194).
@@ -162,7 +178,7 @@ async function recordsWhere(ctx: Ctx, kind: string, which: SQL, recordIds: reado
 }
 
 /** Which of these records have a request still waiting for a decision. */
-export const awaitingApproval = <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordIds: readonly string[]) =>
+export const awaitingApproval = (ctx: Ctx, spec: Pick<ApprovalSpec, 'kind'>, recordIds: readonly string[]) =>
   recordsWhere(ctx, spec.kind, isNull(approvals.decidedAt), recordIds);
 
 /** Whether the record's waiting request can still be approved: once the record is edited it can't (version_changed), and
@@ -172,8 +188,8 @@ export async function awaitingAsIs<V extends ApprovalVersion>(ctx: Ctx, spec: Ap
   const [pending] = await platformTx(ctx).select({ hash: approvals.versionDigest }).from(approvals)
     .where(and(eq(approvals.kind, spec.kind), eq(approvals.recordId, recordId), isNull(approvals.decidedAt)));
   if (pending === undefined) return false;
-  const version = await versionForRead(ctx, spec, recordId);
-  return version !== undefined && (version === null || versionHash(version) === pending.hash);
+  const version = await versionOrWhy(ctx, spec, recordId);
+  return version === null || (!(version instanceof AppError) && versionHash(version) === pending.hash);
 }
 
 /** Why a record's latest request of this kind was turned down, and when: null where there is none, or the latest is waiting,
@@ -199,14 +215,16 @@ export async function showApproval<V extends ApprovalVersion>(ctx: Ctx, spec: Ap
     decidedBy: approvals.decidedBy, decidedAt: approvals.decidedAt, reason: approvals.reason })
     .from(approvals).where(and(eq(approvals.id, id), eq(approvals.kind, spec.kind)));
   if (request === undefined) throw notFound();
-  const version = await versionForRead(ctx, spec, request.recordId);
-  if (!version) throw notFound();
+  const read = await versionOrWhy(asDecider(ctx, spec, request.requestedBy), spec, request.recordId);
+  if (read === null) throw notFound();
+  const blocked = read instanceof AppError ? blockedWords(read) : null;
+  const version = read instanceof AppError ? null : read;
   const current = versionHash(version);
   const principal = await principalsOf(ctx, [request.requestedBy, request.decidedBy ?? '']);
   // The table's CHECK holds status to these four.
   return { ...request, status: request.status as Status, requestedBy: principal(request.requestedBy),
     decidedBy: request.decidedBy === null ? null : principal(request.decidedBy), requestedAt: request.requestedAt.toISOString(),
-    decidedAt: request.decidedAt?.toISOString() ?? null, version: spec.shown?.(ctx, version) ?? version, currentHash: current, changed: current !== request.versionHash };
+    decidedAt: request.decidedAt?.toISOString() ?? null, version: version === null ? null : spec.shown?.(ctx, version) ?? version, currentHash: current, changed: version !== null && current !== request.versionHash, blocked };
 }
 
 export type Decision =
@@ -224,13 +242,16 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
   spec.guard?.(ctx);
   const me = principalId(ctx.principal);
   const tx = platformTx(ctx);
-  const [found] = await tx.select({ recordId: approvals.recordId, decidedAt: approvals.decidedAt }).from(approvals)
+  const [found] = await tx.select({ recordId: approvals.recordId, decidedAt: approvals.decidedAt, requestedBy: approvals.requestedBy }).from(approvals)
     .where(and(eq(approvals.id, id), eq(approvals.kind, spec.kind)));
   if (found === undefined) throw notFound();
   // lockFirst (the period: ADR-006 §1), the record, then the request: requestApproval locks record and request in the
   // same order, so a request and a decision at once never deadlock (auditor).
   await spec.lockFirst?.(ctx, found.recordId);
-  const version = await spec.version(ctx, found.recordId, { forUpdate: true });
+  // Where it can't be worked out, the record is still locked, and the request can only be rejected.
+  const seen = asDecider(ctx, spec, found.requestedBy);
+  const version = await versionOrWhy(seen, spec, found.recordId, true);
+  if (version instanceof AppError && input.decision === 'approve') throw version;
   // A request closed with its record (a draft thrown away, withdrawPending) is not pending, not missing.
   if (version === null) throw found.decidedAt === null ? notFound() : notPending();
   // The request locked too, so two people deciding at once are taken one after the other: the second finds it decided.
@@ -250,7 +271,7 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
   if (account === undefined || account.createdAt >= request.requestedAt) {
     throw new AppError('approver_too_new', 'Your account was made after this request, so you can\'t decide it');
   }
-  if (input.decision === 'approve' && (versionHash(version) !== request.versionHash || input.versionHash !== request.versionHash)) {
+  if (input.decision === 'approve' && !(version instanceof AppError) && (versionHash(version) !== request.versionHash || input.versionHash !== request.versionHash)) {
     throw new AppError('version_changed', 'This changed since it was sent for approval. Ask for approval again');
   }
   const status = input.decision === 'approve' ? 'approved' : 'rejected';
@@ -259,8 +280,8 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
   if (input.decision === 'approve') await spec.approved(ctx, request.recordId);
   else await spec.rejected?.(ctx, request.recordId, input.reason);
   // A decision never changes what is approved (ADR-001 §8b), which is why the maker read can leave its writes out.
-  const after = await spec.version(ctx, request.recordId, { forUpdate: false });
-  if (after === null || versionHash(after) !== versionHash(version)) {
+  const after = version instanceof AppError ? null : await spec.version(seen, request.recordId, { forUpdate: false });
+  if (!(version instanceof AppError) && (after === null || versionHash(after) !== versionHash(version))) {
     throw new Error(`approval ${spec.kind}: its ${status}() changed what is approved`);
   }
   // Only while still pending, so of two decisions at once only one is recorded; the other rolls back with its module part.
@@ -304,7 +325,10 @@ type ApprovalContracts = ReturnType<typeof approvalContracts>;
 const KIND_PATH = /^\/approvals\/([a-z][a-z0-9-]*)$/;
 
 /** One kind's four routes (ADR-001 §8b); a route file spreads `...defineApproval(contracts, spec)`. */
-export function defineApproval<V extends ApprovalVersion>(contracts: ApprovalContracts, spec: ApprovalSpec<V>): readonly Route[] {
+export function defineApproval<V extends ApprovalVersion>(contracts: ApprovalContracts, module: ApprovalSpec<V>): readonly Route[] {
+  const { perm } = contracts.decide; // always a key (approvalContracts); the route type also allows a public null
+  if (perm === null) throw new TypeError(`approval ${module.kind}: its decision needs a permission`);
+  const spec: ApprovalSpec<V> = { ...module, decides: perm };
   const kind = KIND_PATH.exec(contracts.listPending.path)?.[1];
   if (kind !== spec.kind) throw new TypeError(`approval ${spec.kind}: its contracts are for ${String(kind)}`);
   return Object.freeze([

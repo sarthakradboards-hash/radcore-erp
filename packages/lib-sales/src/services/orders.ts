@@ -12,6 +12,7 @@ import {
   checkedTexts, resolvedTexts,
 } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { agentFor, agentNamed } from './agents.ts';
 import { datedPage, partyName } from './party-names.ts';
 import type {
   cancelOrder, closeOrder, confirmOrder, createOrder, deleteOrder, getOrder, listOrders, requestOrderOverride, updateOrder,
@@ -48,7 +49,7 @@ export async function partyShipTo(ctx: Ctx, partyId: string) {
 /** The order, locked when it's to be written, within the principal's scope for `permission` (else not_found), with
  * its quote's date: an order isn't dated before its quote (§4). The quote is read apart, so only the order is locked. */
 async function orderOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
-  const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesOrders.createdBy, overrideVersion: salesOrders.overrideVersion, source: salesOrders.source,
+  const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesOrders.createdBy, overrideVersion: salesOrders.overrideVersion, source: salesOrders.source, agentId: salesOrders.agentId,
     overrideAfter: salesOrders.overrideAfter, updatedAt: salesOrders.updatedAt,
     stored: { placeOfSupply: salesOrders.placeOfSupply, taxable: salesOrders.taxable, cgst: salesOrders.cgst, sgst: salesOrders.sgst,
       igst: salesOrders.igst, roundOff: salesOrders.roundOff, total: salesOrders.total },
@@ -133,9 +134,9 @@ export async function getOrderById(ctx: Ctx, { id }: In<typeof getOrder>): Promi
   // fits), or neither. A change clears an approved one.
   const pending = await awaitingAsIs(ctx, orderOverride, id);
   const override = pending ? 'pending' as const : row.overrideVersion !== null ? 'approved' as const : 'none' as const;
-  const { source, ship, updatedAt, ...rest } = row;
+  const { source, ship, updatedAt, agentId, ...rest } = row;
   const [read] = await withProgress(ctx, [rest]);
-  return { ...read!, version: updatedAt.toISOString(), shipTo: ship.stateCode === null ? null : { ...ship, stateCode: ship.stateCode }, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
+  return { ...read!, version: updatedAt.toISOString(), shipTo: ship.stateCode === null ? null : { ...ship, stateCode: ship.stateCode }, fromJob: source === 'job', partyName: await partyName(ctx, row.partyId), agent: await agentNamed(ctx, agentId), amounts: worked.amounts, override, texts: await orderTexts(ctx, id),
     lines: (await labelled(ctx, worked.lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, itemId: l.itemId, sku: l.sku, name: l.name, qty: l.qty,
       rate: l.rate, discountPercent: l.discountPercent, amounts: l.amounts, delivered: delivered.get(l.id) ?? '0',
       invoiced: invoiced.get(l.id) ?? '0' })) };
@@ -167,12 +168,14 @@ async function addOrderFor(ctx: Ctx, input: In<typeof createOrder>, counter?: { 
   const job = counter?.job;
   checkDate(input.businessDate, today());
   if (counter === undefined) await refuseCounterCustomer(ctx, input.partyId);
-  await sellingTo(ctx, input.partyId);
+  // A job's bill finishes the job (D-073).
+  await sellingTo(ctx, input.partyId, job !== undefined);
+  const agentId = await agentFor(ctx, input.agentId, null);
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
   const texts = checkedTexts(input.texts, lines.length);
   const tx = salesTx(ctx);
   const row = await insertOne(tx.insert(salesOrders).values({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes,
-    priceListId, ...(input.shipTo === undefined ? await partyShipTo(ctx, input.partyId) : shipColumns(input.shipTo)),
+    priceListId, agentId, ...(input.shipTo === undefined ? await partyShipTo(ctx, input.partyId) : shipColumns(input.shipTo)),
     ...(job === undefined ? {} : { source: 'job' }), handedOver: counter?.handedOver === true }).returning({ id: salesOrders.id }));
   await tx.insert(salesOrderLines).values(lines.map((l, i) => ({ ...l, orderId: row.id, warranty: job?.warranty[i] === true })));
   if (texts.length > 0) await tx.insert(salesOrderTexts).values(texts.map((t) => ({ ...t, orderId: row.id })));
@@ -230,13 +233,14 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOr
   // A draft or posted delivery fixes the order's lines: close the order short instead. A cancelled one doesn't.
   if (await hasDeliveries(ctx, id)) throw new AppError('order_delivered', 'This order has deliveries, so its lines are fixed');
   if (input.partyId !== now.partyId) await refuseCounterCustomer(ctx, input.partyId);
-  await sellingTo(ctx, input.partyId);
+  await sellingTo(ctx, input.partyId, input.partyId === now.partyId);
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
   const texts = await resolvedTexts(input.texts, () => orderTexts(ctx, id), lines.length);
   const tx = salesTx(ctx);
   // Left out, the order keeps its own ship-to, or takes the new party's when the party changed.
   const ship = input.shipTo !== undefined ? shipColumns(input.shipTo) : input.partyId !== now.partyId ? await partyShipTo(ctx, input.partyId) : {};
-  await tx.update(salesOrders).set({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, priceListId, ...ship })
+  const agentId = await agentFor(ctx, input.agentId, now.agentId);
+  await tx.update(salesOrders).set({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, priceListId, agentId, ...ship })
     .where(eq(salesOrders.id, id));
   await writeLines(ctx, id, lines);
   await tx.delete(salesOrderTexts).where(eq(salesOrderTexts.orderId, id));
@@ -297,7 +301,7 @@ async function confirmFor(ctx: Ctx, id: string, picks?: HeldPicks): Promise<Out<
   mayMove('order', now.status, 'confirmed');
   await refuseWhileHeld(ctx, id, 'confirm');
   checkDate(now.businessDate, today(), fromQuote(now));
-  await sellingTo(ctx, now.partyId);
+  await sellingTo(ctx, now.partyId, true);
   // ADR-006 §1's step 3: the party, after the order, so two sales to it take turns at the credit check (ADR-007 §9).
   await holdParty(ctx, now.partyId);
   // The checks run on the amounts it then stores: its credit check judges the total it's confirmed at.

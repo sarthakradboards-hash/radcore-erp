@@ -29,7 +29,7 @@ export function useDebounced<T>(value: T, ms: number): T {
 }
 
 /** What a total is a total of: the bill without what never changes it (the payments, who is typed for a balance, save or hold). */
-export const billKey = (values: object): string => JSON.stringify({ ...values, payments: undefined, buyer: undefined, mode: undefined, contactPhone: undefined, notes: undefined });
+export const billKey = (values: object): string => JSON.stringify({ ...values, payments: undefined, buyer: undefined, mode: undefined, contactPhone: undefined, notes: undefined, agentId: undefined });
 
 /** A payment added while the total was still being worked out takes what is left when it arrives, unless something was typed there.
  * `left` is null until then, and '' when nothing is left. Returns how to say which payment is waiting. */

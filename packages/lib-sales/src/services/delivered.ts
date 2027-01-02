@@ -5,7 +5,8 @@
 // whoever made it, as the answers are about the order or party, not a person: so this file reads past the record scope,
 // and is E7's one exemption (the architect on RAD-112, ADR-001 §6a). Its rules:
 // - each export answers only aggregates (Money, Quantity, boolean), keyed by ids, batches and serials its caller passed
-//   in, never another document's row, id or field: the return types below say so;
+//   in, never another document's row, id or field: the return types below say so (billOf alone answers an id, and
+//   freedOn the latest date one of their invoices or returns was cancelled);
 // - the caller has already applied ctx.see to the order, delivery or party it asks about.
 import {
   creditNoteLines, creditNotes, deliveries, deliveryCouriers, deliveryLines, deliveryReturnLines, deliveryReturns, invoiceLines, invoices, salesOrderLines,
@@ -13,17 +14,18 @@ import {
 } from '@radcore/db/sales';
 import { vDeliveryLeft } from '@radcore/db/views';
 import { dec, roundMoney, roundQty, type Decimal, type Money, type Quantity } from '@radcore/lib-common';
-import { systemPartyId } from '@radcore/lib-accounts';
+import { entryDates, systemPartyId } from '@radcore/lib-accounts';
 import type { Ctx } from '@radcore/lib-platform';
 import { serialKey, unitsChangedAfter } from '@radcore/lib-stock';
 import { and, asc, eq, inArray, isNotNull, isNull, ne, sum } from 'drizzle-orm';
 import { toRupee } from './invoice-rules.ts';
+import { swapped, type Picks } from './swapped.ts';
 
 const QTY_PLACES = 3; // a line's quantity column, numeric(18, 3)
 const asQty = (d: Decimal): Quantity => roundQty(d, QTY_PLACES);
 
 /** A line's picks as the draft holds them (contract/deliveries.ts's `picks`). */
-export type Picks = { batches: { batchId: string | null; qty: Quantity }[]; serials: string[] };
+export type { Picks };
 export const picksOf = (v: unknown): Picks => v as Picks;
 
 /** Which of the caller's orders have a posted delivery a courier still has, with no delivered date (D-058). */
@@ -76,6 +78,21 @@ export type Returned = { qty: Quantity; value: Money; taxable: Money; gst: Money
 /** A picked batch's key in `Returned.batches`: its id, or 'unknown' for "batch unknown". */
 export const pickedBatchKey = (id: string | null): string => id ?? 'unknown';
 
+/** The latest date an invoice or a delivery return of the caller's delivery lines was cancelled on (its cancellation
+ * entry's), or nothing: until then it still counts against what those lines delivered (ADR-007 §4). */
+export async function freedOn(ctx: Ctx, deliveryLineIds: readonly string[]): Promise<string | undefined> {
+  if (deliveryLineIds.length === 0) return undefined;
+  const ids = [...deliveryLineIds];
+  const invoiced = await salesTx(ctx).select({ entry: invoices.cancelEntryId }).from(invoiceLines)
+    .innerJoin(invoices, and(eq(invoices.id, invoiceLines.invoiceId), eq(invoices.status, 'cancelled')))
+    .where(inArray(invoiceLines.deliveryLineId, ids));
+  const returned = await salesTx(ctx).select({ entry: deliveryReturns.cancelEntryId }).from(deliveryReturnLines)
+    .innerJoin(deliveryReturns, and(eq(deliveryReturns.id, deliveryReturnLines.returnId), eq(deliveryReturns.status, 'cancelled')))
+    .where(inArray(deliveryReturnLines.deliveryLineId, ids));
+  const dates = await entryDates(ctx, [...invoiced, ...returned].flatMap((r) => (r.entry === null ? [] : [r.entry])));
+  return [...dates.values()].toSorted().at(-1);
+}
+
 /** What has gone from each of the caller's delivery lines, by the line's id: answered only for the batches and serials
  * the line itself was picked with, so nothing of the returns or invoices themselves leaves here. */
 export async function returnedOf(ctx: Ctx, lines: readonly { id: string; picks: unknown }[]): Promise<Map<string, Returned>> {
@@ -121,8 +138,8 @@ export async function returnedOf(ctx: Ctx, lines: readonly { id: string; picks: 
 export async function billableSerials(ctx: Ctx, deliveryLineIds: readonly string[], until: Date | null): Promise<Map<string, string[]>> {
   if (deliveryLineIds.length === 0) return new Map();
   const tx = salesTx(ctx);
-  const sent = await tx.select({ id: deliveryLines.id, picks: deliveryLines.picks }).from(deliveryLines)
-    .where(inArray(deliveryLines.id, [...deliveryLineIds]));
+  const sent = await swapped(ctx, await tx.select({ id: deliveryLines.id, picks: deliveryLines.picks }).from(deliveryLines)
+    .where(inArray(deliveryLines.id, [...deliveryLineIds])));
   const rows = await tx.select({ line: deliveryReturnLines.deliveryLineId, picks: deliveryReturnLines.picks, returnId: deliveryReturns.id }).from(deliveryReturnLines)
     .innerJoin(deliveryReturns, and(eq(deliveryReturns.id, deliveryReturnLines.returnId), eq(deliveryReturns.status, 'posted')))
     .where(inArray(deliveryReturnLines.deliveryLineId, [...deliveryLineIds]));
@@ -209,4 +226,11 @@ export async function invoicedOf(ctx: Ctx, orderLineIds: readonly string[]): Pro
     .innerJoin(deliveryLines, eq(deliveryLines.id, invoiceLines.deliveryLineId))
     .where(inArray(deliveryLines.orderLineId, [...orderLineIds])).groupBy(deliveryLines.orderLineId);
   return new Map(orderLineIds.map((id) => [id, asQty(dec(rows.find((r) => r.line === id)?.qty ?? '0'))]));
+}
+
+/** The posted invoice billing a delivery line, the first by date then id where two bill it. Its one caller, the serial swap (D-068), stores the id and answers with none of it. */
+export async function billOf(ctx: Ctx, deliveryLineId: string): Promise<string | undefined> {
+  return (await salesTx(ctx).select({ id: invoices.id }).from(invoiceLines)
+    .innerJoin(invoices, and(eq(invoices.id, invoiceLines.invoiceId), eq(invoices.status, 'posted')))
+    .where(eq(invoiceLines.deliveryLineId, deliveryLineId)).orderBy(asc(invoices.businessDate), asc(invoices.id)).limit(1))[0]?.id;
 }

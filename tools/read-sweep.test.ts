@@ -193,7 +193,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
     const batchOf = async (itemId: string) => (await su.query<{ id: string }>('select id from radcore.batches where item_id = $1 order by batch_no',
       [itemId])).rows[0]?.id ?? '';
     const b1 = await batchOf(base.plain);
-    add(['GET /parties/:id', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId', 'GET /to-pay/:id'],
+    add(['GET /parties/:id', 'GET /parties/:id/merged', 'GET /parties/:id/statement', 'GET /parties/:id/reminders', 'GET /parties/:id/tds', 'GET /sales/party-price-lists/:partyId', 'GET /to-pay/:id'],
       base.customer, base.supplier);
     add(['GET /items/:id'], base.plain, base.serial);
     // A ready picture on the plain item, so its reads make a view link through the app's file store (#508).
@@ -339,6 +339,13 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       await run((ctx) => cancelGoodsReceipt(ctx, { id: undone.id, businessDate: DATE, reason: 'Entered in error' }));
       const draft = await arriveOn('1');
       add(['GET /purchasing/receipts/:id'], posted.id, undone.id, draft.id);
+      // Saving one takes an overseas order's receipt; reading one shares over any receipt, so it is written here.
+      const shipmentId = randomUUID();
+      const asTest = "with p as (select set_config('app.principal', 'system:test', true))";
+      await su.query(`${asTest} insert into radcore.import_shipments (id, business_date, reference) select $1, $2, 'BL-SWEEP' from p`, [shipmentId, DATE]);
+      await su.query(`${asTest} insert into radcore.import_shipment_receipts (shipment_id, receipt_id) select $1, $2 from p`, [shipmentId, posted.id]);
+      await su.query(`${asTest} insert into radcore.import_shipment_costs (shipment_id, line_no, kind, amount) select $1, 1, 'duty', 50 from p`, [shipmentId]);
+      add(['GET /purchasing/shipments/:id'], shipmentId);
       // A draft bill on the PO line (a bill names its receipt line from RAD-138's posting PR).
       const bill = await run((ctx) => addBill(ctx, { supplierId: base.supplier, businessDate: DATE, supplierInvoiceNumber: `INV/${tag()}`,
         supplierInvoiceDate: DATE, supplierGstin, statedTotal: m('210'), fileId: null, notes: null,
@@ -449,6 +456,16 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       add(['GET /approvals/sales-order-override/:id'], asked.order.id);
       add(['GET /approvals/sales-delivery-override/:id'], asked.delivery.id);
       add(['GET /approvals/sales-invoice-override/:id'], invoice.id);
+
+      // A serial correction, waiting (D-068): written as rows, as only the version and the queue read it here.
+      const { rows: [swap] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.unit_swaps (delivery_line_id, invoice_id, serial_out, serial_in, reason)
+        select l.delivery_line_id, l.invoice_id, 'SWEEP-A', 'SWEEP-B', 'Sweep' from p, radcore.invoice_lines l
+        where l.delivery_line_id = $1 limit 1 returning id`, [d.deliveryLineId]);
+      const { rows: [swapAsked] } = await su.query<{ id: string }>(`with p as (select set_config('app.principal', 'system:test', true))
+        insert into radcore.approvals (kind, record_id, version_digest, requested_by) select 'unit-swap', $1, repeat('0', 64), 'system:test'
+        from p returning id`, [swap?.id]);
+      add(['GET /approvals/unit-swap/:id'], swapAsked?.id);
     });
 
     // A cash payment past the day's limit (10,000.00 by default) waits for approval.
@@ -667,6 +684,7 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
       'GET /reports/cash-book': { filter: { accountId: ids['GET /bank/accounts/:id/reconciliation']?.[0] ?? '', from: DATE, to: DATE }, limit: 50 },
       // Today's ageing: a past day is refused (ageing_in_past).
       'GET /reports/ageing': { filter: { side: 'receivable' }, limit: 50 },
+      'GET /agents/commissions': { month: DATE.slice(0, 7) },
       'GET /hr/attendance': { month: DATE.slice(0, 7) },
       'GET /hr/attendance/days': { employeeId: ids['GET /hr/employees/:id']?.[0] ?? '', month: DATE.slice(0, 7) },
       'GET /hr/applicants': { openingId: ids['opening']?.[0] ?? '' },
@@ -743,7 +761,8 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         const res = await fetch(`http://127.0.0.1:${server.port}${sent}`,
           { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } });
         if (res.status >= 500) broken.push(`GET ${path} as ${as.kind}: ${res.status}`);
-        return res.status === 200 ? ((await res.json()) as { items: { about: About }[] }).items.map((i) => i.about) : [];
+        // A request whose GST can't be worked out says why instead of what it's about (another file may hold one).
+        return res.status === 200 ? ((await res.json()) as { items: { about: About; blocked: string | null }[] }).items.filter((i) => i.blocked === null).map((i) => i.about) : [];
       };
       const without = (p: Principal & { kind: 'user' }, keys: readonly string[]) => ({ ...p, permissions: p.permissions.filter((k) => !keys.includes(k)) });
       const full = who.kind === 'user' ? { ...who, permissions: [...who.permissions, 'pay:read'] } : undefined;
@@ -758,10 +777,11 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         'cash-limit': ['name', 'date', 'amount'], 'supplier-payment': ['name', 'date', 'amount'], 'stock-count': ['name', 'date'],
         'stock-adjustment': ['name', 'date'], 'price-list': ['name'], 'period-unlock': ['date'], 'gst-filing-undo': ['date'],
         'opening-balances': ['date'], 'salary-change': ['name', 'date', 'amount'], 'bank-change': ['name', 'date'], 'manual-journal': ['date', 'amount', 'note'],
+        'unit-swap': ['ref', 'note'],
       };
       // Their own-scope key can be held over one's own records only; the rest are all-or-nothing.
       const SCOPED = ['sales-order-override', 'sales-delivery-override', 'sales-invoice-override', 'credit-note', 'purchase-order',
-        'purchase-bill', 'expense-cash', 'stock-count', 'stock-adjustment'];
+        'purchase-bill', 'expense-cash', 'stock-count', 'stock-adjustment', 'unit-swap'];
       const wrong: string[] = [];
       for (const path of lists) {
         const kind = path.slice('/approvals/'.length);
@@ -770,6 +790,21 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         if (all.length === 0 || all.some((a) => a === null || says.some((k) => a[k] === null))) wrong.push(`${kind}: ${JSON.stringify(all.slice(0, 3))}`);
         if ((await listed(without(full, READ), path)).some((a) => a !== null)) wrong.push(`${kind}: said without its read key`);
         if (SCOPED.includes(kind) && (await listed({ ...other, ownScope: READ }, path)).some((a) => a !== null)) wrong.push(`${kind}: said outside own scope`);
+        // Approving only their own records, whatever they may edit: nobody else's is queued, or theirs to reject.
+        const key = routes.find((x) => x.contract.path === path)?.contract.perm ?? '';
+        if (SCOPED.includes(kind)) {
+          const own = { ...other, ownScope: [key] };
+          if ((await listed(own, path)).length > 0) wrong.push(`${kind}: queued outside own approvals`);
+          reader = own;
+          const id = ids[`GET ${path}/:id`]?.[0] ?? '';
+          const opened = await fetch(`http://127.0.0.1:${server.port}/api${path}/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`,
+            { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } });
+          if (opened.status !== 404) wrong.push(`${kind}: opening outside own approvals answered ${opened.status}`);
+          const res = await fetch(`http://127.0.0.1:${server.port}/api${path}/${id}/decision`, { method: 'POST',
+            headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+            body: JSON.stringify({ id, decision: 'reject', reason: 'Sweep' }) });
+          if (res.status !== 404) wrong.push(`${kind}: rejecting outside own approvals answered ${res.status}`);
+        }
         if (kind.startsWith('purchase-') && (await listed(without(full, ['cost:read']), path)).some((a) => a?.['name'] === null || a?.['amount'] !== null)) {
           wrong.push(`${kind}: amount said without cost:read`);
         }

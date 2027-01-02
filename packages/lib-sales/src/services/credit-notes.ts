@@ -14,6 +14,7 @@ import { datedPage, partyName } from './party-names.ts';
 import type { createCreditNote, getCreditNote, listCreditNotes } from '../contract.ts';
 import { creditLine, refundRoom, type CreditFigures } from './credit-note-rules.ts';
 import { creditedOf, type Picks, picksOf, returnedOf } from './delivered.ts';
+import { swapped } from './swapped.ts';
 import { checkDate } from './document-rules.ts';
 import { atPath, checkStillOut, labelled } from './document-lines.ts';
 
@@ -60,8 +61,8 @@ export async function unpaidOf(ctx: Ctx, { table, id, total }: Pick<Source, 'tab
 
 /** Goods back come in batches and serials the invoice line's delivery took, that haven't come back yet. */
 async function checkPicks(ctx: Ctx, deliveryLineId: string, l: NoteLineIn, n: number): Promise<void> {
-  const [line] = await salesTx(ctx).select({ id: deliveryLines.id, picks: deliveryLines.picks }).from(deliveryLines)
-    .where(eq(deliveryLines.id, deliveryLineId));
+  const [line] = await swapped(ctx, await salesTx(ctx).select({ id: deliveryLines.id, picks: deliveryLines.picks }).from(deliveryLines)
+    .where(eq(deliveryLines.id, deliveryLineId)));
   if (line === undefined) throw new Error(`delivery line ${deliveryLineId} is missing`);
   checkStillOut(l, picksOf(line.picks), (await returnedOf(ctx, [line])).get(line.id), n, 'hasn’t come back', notOnSource);
 }

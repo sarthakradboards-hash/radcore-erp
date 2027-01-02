@@ -129,11 +129,11 @@ Every document's `business_date` (ADR-005 §6) must be:
 |---|---|
 | order | its quote's date |
 | delivery | its order's date |
-| delivery return | its delivery's date |
+| delivery return | its delivery's date, and the latest cancellation of an invoice or return of the same lines |
 | invoice | the date of every delivery it bills |
 | credit note | its invoice's date |
 | refund | the receipt or credit note it pays out |
-| a cancellation | the date of what it cancels (ADR-006 §6: the mirror is dated the cancellation's day) |
+| a cancellation | the date of what it cancels (ADR-006 §6: the mirror is dated the cancellation's day); a delivery's, also the latest cancellation of an invoice or return of its lines |
 
 A receipt has no source: an advance comes before the invoice.
 

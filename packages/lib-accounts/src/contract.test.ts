@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { piiPlan } from '@radcore/lib-common';
 import {
   createParty, getCompany, getJournal, getParty, findParties, listAccounts, listJournal, listParties, postJournal, reverseJournal, setAccount,
-  setCompany, setPartyCredit, updateParty,
+  setCompany, setPartyCredit, setPartyMerge, getPartyMerges, updateParty,
 } from './contract.ts';
 
 const profile = {
@@ -55,9 +55,9 @@ describe('the party contracts', () => {
   const ok = (input: unknown) => createParty.input.safeParse(input).success;
 
   it('read with parties:read, change with parties:write, and set credit only with parties:manage', () => {
-    expect([listParties, getParty, createParty, updateParty, setPartyCredit].map((c) => `${c.method} ${c.path} ${c.perm}`)).toEqual([
+    expect([listParties, getParty, createParty, updateParty, setPartyCredit, setPartyMerge, getPartyMerges].map((c) => `${c.method} ${c.path} ${c.perm}`)).toEqual([
       'GET /parties parties:read', 'GET /parties/:id parties:read', 'POST /parties parties:write', 'PATCH /parties/:id parties:write',
-      'PUT /parties/:id/credit parties:manage']);
+      'PUT /parties/:id/credit parties:manage', 'PUT /parties/:id/merge parties:manage', 'GET /parties/:id/merged parties:read']);
     expect(createParty.input.parse({ ...party, creditDays: 30, creditLimit: '1000.00' })).not.toHaveProperty('creditLimit');
     expect(setPartyCredit.input.safeParse({ id: '3f2b8c9e-1d4a-4f6b-9c2e-7a1b5d3e9f01', creditDays: 30, creditLimit: '1000.00' }).success)
       .toBe(false); // a reason is required

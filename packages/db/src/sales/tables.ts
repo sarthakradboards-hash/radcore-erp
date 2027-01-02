@@ -4,6 +4,7 @@ import { sql } from 'drizzle-orm';
 import { boolean, check, date, index, smallint, text, timestamp, type AnyPgColumn, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { journalEntries, parties } from '../accounts/tables.ts';
 import { leads } from '../crm/tables.ts';
+import { agents } from './tables-agents.ts';
 import { boundedText, createdMoment, frozenLine, frozenTotals, id, json, money, percent, postingColumns, qty, radcoreTable,
   textColumns, unitPrice } from '../columns.ts';
 import { items, locations } from '../stock/tables.ts';
@@ -107,6 +108,8 @@ export const salesOrders = radcoreTable('sales_orders', {
   shipToStateCode: text(),
   // What the customer paid in the online store before the order reached us (RC-138): its credit check takes it as paid now.
   paidOnline: money(),
+  // Who earns commission on it (D-055), if anyone.
+  agentId: uuid().references(() => agents.partyId, { onDelete: 'restrict' }),
   // 'job': the quick bill a service job's hand-back makes (ADR-011 §6); null for every other order. Only lib-service sets it.
   source: text(),
   // Its goods are handed over at the shop (a quick bill's, RAD-255): no ship-to, and its invoice is taxed at the shop however it's billed.
@@ -119,6 +122,7 @@ export const salesOrders = radcoreTable('sales_orders', {
   check('ck_sales_orders_ship_to', sql`${t.shipToStateCode} ~ '^[0-9]{2}$' or (${t.shipToStateCode} is null and ${t.shipToName} is null and ${t.shipToAddress} is null)`),
   index('ix_sales_orders_price_list').on(t.priceListId),
   index('ix_sales_orders_party').on(t.partyId),
+  index('ix_sales_orders_agent').on(t.agentId),
   index('ix_sales_orders_date').on(t.businessDate, t.createdAt, t.id),
   // lib-common's SALES_ORDER_STATUSES, written out (L1); tools/sales-lists.test.ts holds them equal.
   check('ck_sales_orders_status', sql`${t.status} in ('draft', 'confirmed', 'closed', 'cancelled')`),
@@ -261,6 +265,8 @@ export const invoices = radcoreTable('invoices', {
   notes: boundedText({ max: 500 }),
   // Record scope (ADR-007 §7, the architect on RAD-113): its deliveries' shared owner, else its maker; frozen at posting.
   owner: text().notNull(),
+  // Who earns commission on it (D-055), if anyone.
+  agentId: uuid().references(() => agents.partyId, { onDelete: 'restrict' }),
   // Its own due date (RAD-255), instead of the party's credit days after its date.
   dueDate: date({ mode: 'string' }),
   // Where the goods go, if not the buyer's address (Rule 46): its state decides the place of supply (CA-08).
@@ -319,6 +325,7 @@ export const invoices = radcoreTable('invoices', {
   index('ix_invoices_date').on(t.businessDate, t.createdAt, t.id),
   index('ix_invoices_owner').on(t.owner),
   index('ix_invoices_price_list').on(t.priceListId),
+  index('ix_invoices_agent').on(t.agentId),
 ]);
 
 /** An invoice's sections and notes (RAD-228): fixed once it posts, as its lines are (guard_document_line). */

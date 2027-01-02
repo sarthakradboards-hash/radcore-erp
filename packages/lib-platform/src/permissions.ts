@@ -58,7 +58,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'parties:write', module: 'Parties', label: 'Add and change parties' },
   { key: 'parties:contact', module: 'Parties', label: 'See customers’, dealers’ and franchisees’ contact details', allOnly: true, unmasks: true },
   { key: 'suppliers:contact', module: 'Parties', label: 'See suppliers’ contact details', allOnly: true, unmasks: true },
-  { key: 'parties:manage', module: 'Parties', label: 'Set a party’s credit days and credit limit', secondFactor: true },
+  { key: 'parties:manage', module: 'Parties', label: 'Set a party’s credit days and credit limit, and merge two records of one customer', secondFactor: true },
   { key: 'accounts:write', module: 'Journal', label: 'Change the chart of accounts: codes, and switching accounts off and on' },
   // The accounts a payment may name, for a screen's picker (RAD-116, the architect): no balance, so no second factor.
   { key: 'money_accounts:read', module: 'Payments', label: 'See the cash and bank accounts a payment may use', allOnly: true },
@@ -141,7 +141,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   // Purchasing (ADR-008 §13, RAD-136): ordinary catalogue keys, scoped by each document's maker, with no second factor,
   // since none moves money (D-19). Approving is someone else's, under its own key.
   { key: 'purchasing:read', module: 'Purchasing', label: 'See purchase orders, goods receipts, bills and supplier returns',
-    records: purchasing('purchaseOrders', 'goodsReceipts', 'purchaseBills', 'supplierReturns') },
+    records: purchasing('purchaseOrders', 'goodsReceipts', 'purchaseBills', 'supplierReturns', 'importShipments') },
   { key: 'purchasing:write', module: 'Purchasing', label: 'Draft, place, change, close short and cancel purchase orders',
     records: purchasing('purchaseOrders') },
   { key: 'purchasing:approve', module: 'Purchasing', label: 'Approve a purchase order above its placer’s limit, and set the limits' },
@@ -152,7 +152,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
     records: purchasing('goodsReceipts') },
   // Supplier bills (M4-03, RAD-138; ADR-008 §13): none needs the second factor, since a bill makes a payable and paying it
   // is M3-12's (D-19). Records by who entered each (created_by).
-  { key: 'bills:write', module: 'Purchasing', label: 'Enter, post and cancel supplier bills', records: purchasing('purchaseBills') },
+  { key: 'bills:write', module: 'Purchasing', label: 'Enter, post and cancel supplier bills', records: purchasing('purchaseBills', 'importShipments') },
   { key: 'bills:approve', module: 'Purchasing', label: 'Approve a supplier bill over the tolerance' },
   // Integrations (ADR-013 §11, RAD-197): all-only, no second factor, since none moves money by itself. A released online order
   // still passes the order's own checks.

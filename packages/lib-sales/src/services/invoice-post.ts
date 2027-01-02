@@ -16,6 +16,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { z } from 'zod';
 import type { deleteInvoice, postInvoice, requestInvoiceOverride } from '../contract.ts';
 import { applyAdvances, holdAdvances, sameBookings } from './booking-advance.ts';
+import { earnOnInvoice } from './commission.ts';
 import { checkSale, coveredBy, overridden, overrideApproval, type ApprovedThrough, type SaleCheck } from './checks.ts';
 import { billableSerials, notInvoicedLeft, rupeesOf } from './delivered.ts';
 import { checkDate, listRateBeforeTax, netRate, priceNotWorse, shareOf } from './document-rules.ts';
@@ -218,7 +219,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
   await sameBookings(ctx, id, advances);
   checkDate(inv.businessDate, today());
   await refuseBackdate(ctx, id, inv.businessDate, inv.overrideVersion);
-  await sellingTo(ctx, inv.partyId);
+  await sellingTo(ctx, inv.partyId, true);
   // The deliveries it bills, locked by id, and what's still to invoice on each read again under those locks.
   const w = await workedOut(ctx, inv, company, { forUpdate: true, permission: 'invoices:write' });
   // A draft with no ship-to is taxed on the billing state: refused when its orders go to different addresses (RAD-254), which migration 0197
@@ -272,6 +273,7 @@ async function postInvoiceFor(ctx: Ctx, id: string, through?: ApprovedThrough): 
     buyerCity: plain(p.city), buyerPincode: plain(p.pincode), buyerStateCode: p.stateCode, placeOfSupply: w.place.state,
     taxable: w.totals.taxable, cgst: w.totals.cgst, sgst: w.totals.sgst, igst: w.totals.igst, roundOff: w.totals.roundOff,
     total: w.totals.total }).where(eq(invoices.id, id));
+  await earnOnInvoice(ctx, inv, w.figures);
   await applyOnlinePayments(ctx, { id, businessDate: inv.businessDate, total: w.totals.total });
   await applyAdvances(ctx, { id, businessDate: inv.businessDate, total: w.totals.total }, advances);
   return { number, total: w.totals.total };

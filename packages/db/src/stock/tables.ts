@@ -45,6 +45,8 @@ export const items = radcoreTable('items', {
   purchasePrice: unitPrice(),
   // One unit's weight, to share a shipment's freight by (D-001). Null until someone says it.
   weightKg: qty({ line: true }),
+  // Below this on hand at sellable places, the item is short (D-033); null = not watched.
+  minQty: qty(),
 }, (t) => [
   uniqueIndex('ux_items_sku_key').on(t.skuKey),
   uniqueIndex('ux_items_barcode_key').on(t.barcodeKey),

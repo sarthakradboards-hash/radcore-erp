@@ -14,6 +14,7 @@ export { revaluesOf } from './services/revalues.ts';
 export { dearestCost, receivedUnits, revaluedUnits, shared } from './engine/unit-cost.ts';
 export { getUnitById, listMovements, listPositions, listUnitsPage, stockValuation } from './services/stock-reads.ts';
 export { stockDocumentNumbers } from './services/document-numbers.ts';
+export { listShortItems, shortItemCount } from './services/below-minimum.ts';
 export { stockReportExports } from './services/report-exports.ts';
 export { checkSheetItems, writeSheetItems, type SheetItem } from './services/item-import.ts';
 export {
