@@ -23,6 +23,7 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { useMoneyAccounts } from '../../money-accounts.ts';
 import { CancelBooking, RefundHeld } from './cancel-dialogs.tsx';
 import { Checklist } from './checklist.tsx';
+import { ChooseUnit } from './choose-unit.tsx';
 import { bookingSteps } from '../../status.ts';
 import { BOOKING_MESSAGES } from '../shared.ts';
 
@@ -40,7 +41,7 @@ export default function BookingPage() {
   const q = useApiQuery(getBooking, { id });
   const add = useApiMutation(addBookingAdvance, { invalidates: [getBooking, listBookings] });
   const accounts = useMoneyAccounts();
-  const [dialog, setDialog] = useState<'advance' | 'cancel' | 'refund' | null>(null);
+  const [dialog, setDialog] = useState<'advance' | 'cancel' | 'refund' | 'unit' | null>(null);
   const booking = q.data;
   useCrumb(booking === undefined ? null : booking.number ?? '');
 
@@ -49,6 +50,9 @@ export default function BookingPage() {
 
   const live = booking.status === 'booked';
   const total = booking.order.total;
+  // Its delivery was returned: no unit is held, and one can be chosen while the order is still open.
+  const unheld = live && !booking.unitHeld;
+  const mayChoose = mayWrite && unheld && booking.orderConfirmed;
   // What to open, each only for who may open it (bookings:read alone opens none of them).
   const linked = [
     ...(permissions.includes('sales:read') ? [{ label: booking.order.number === null ? t('sales.booking.order') : t('sales.order.title', { number: booking.order.number }), href: `/sales/orders/${booking.orderId}` }] : []),
@@ -61,7 +65,8 @@ export default function BookingPage() {
       <FormView
         actions={(
           <>
-            {mayWrite && live && accounts !== 'hidden' ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('advance')}>{t('sales.booking.advance.add')}</button> : null}
+            {mayChoose ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('unit')}>{t('sales.booking.unit.choose')}</button> : null}
+            {mayWrite && live && (!unheld || booking.orderConfirmed) && accounts !== 'hidden' ? <button type="button" className={unheld ? 'kit-button' : 'kit-button kit-button-primary'} onClick={() => setDialog('advance')}>{t('sales.booking.advance.add')}</button> : null}
             {mayWrite && live ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('sales.booking.cancel')}</button> : null}
             {mayWrite && mayRefund && booking.status === 'cancelled' && dec(booking.advance.left).gt(0)
               ? <button type="button" className="kit-button" onClick={() => setDialog('refund')}>{t('sales.booking.refund.later')}</button> : null}
@@ -86,7 +91,8 @@ export default function BookingPage() {
               <dt>{t('sales.booking.unit')}</dt><dd>{booking.serialNo} ({booking.name}, {booking.sku})</dd>
               {booking.cancelReason === null ? null : <><dt>{t('sales.booking.cancelReason')}</dt><dd>{booking.cancelReason}</dd></>}
             </dl>
-            {live ? <p>{t('sales.booking.held')}</p> : null}
+            {live && booking.unitHeld ? <p>{t('sales.booking.held')}</p> : null}
+            {unheld ? <p>{t(booking.orderConfirmed ? 'sales.booking.unheld' : 'sales.booking.unheld.closed', { serial: booking.serialNo })}</p> : null}
             {booking.unitCondition === 'damaged' ? <p>{t('sales.booking.damaged')}</p> : null}
             {mayWrite && live && accounts === 'hidden' ? <p>{t('sales.booking.advance.account.hidden')}</p> : null}
           </>
@@ -94,7 +100,8 @@ export default function BookingPage() {
         tabsLabel={t('sales.facts')} tabs={[]} />
       {booking.status === 'delivered' ? <Checklist id={id} checklist={booking.checklist} mayWrite={mayWrite} /> : null}
 
-      <CancelBooking id={id} number={booking.number ?? ''} left={booking.advance.left} open={dialog === 'cancel'} onOpenChange={(open) => setDialog(open ? 'cancel' : null)} />
+      {mayChoose ? <ChooseUnit id={id} itemId={booking.itemId} open={dialog === 'unit'} onOpenChange={(open) => setDialog(open ? 'unit' : null)} /> : null}
+      <CancelBooking id={id} number={booking.number ?? ''} left={booking.advance.left} unheld={unheld} open={dialog === 'cancel'} onOpenChange={(open) => setDialog(open ? 'cancel' : null)} />
       <RefundHeld id={id} left={booking.advance.left} open={dialog === 'refund'} onOpenChange={(open) => setDialog(open ? 'refund' : null)} />
 
       <Dialog open={dialog === 'advance'} onOpenChange={(open) => setDialog(open ? 'advance' : null)} title={t('sales.booking.advance.title')} description={t('sales.booking.advance.body')}>

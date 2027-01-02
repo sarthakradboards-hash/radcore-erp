@@ -70,8 +70,8 @@ const cancelShape = cancelBooking.input.shape;
 const cancelSchema = z.object({ businessDate: dateString(), reason: cancelShape.reason, ...refundFields }).superRefine(needsRefundParts);
 
 /** The dialog that cancels a booked booking. `left` is what the server says is left of the advance. */
-export function CancelBooking({ id, number, left, open, onOpenChange }: {
-  id: string; number: string; left: string; open: boolean; onOpenChange: (open: boolean) => void;
+export function CancelBooking({ id, number, left, unheld, open, onOpenChange }: {
+  id: string; number: string; left: string; /** No unit is held, so none is released. */ unheld: boolean; open: boolean; onOpenChange: (open: boolean) => void;
 }) {
   const accounts = useMoneyAccounts();
   const choices = useRefundChoices(left, accounts);
@@ -80,7 +80,7 @@ export function CancelBooking({ id, number, left, open, onOpenChange }: {
   const first: Choice = 'none';
   return (
     <FormDialog open={open} onOpenChange={onOpenChange} title={t('sales.booking.cancel.title', { number })}
-      description={t('sales.booking.cancel.body')} schema={cancelSchema}
+      description={t(unheld ? 'sales.booking.cancel.body.unheld' : 'sales.booking.cancel.body')} schema={cancelSchema}
       defaultValues={{ businessDate: indiaDate(new Date()), reason: '', choice: first, amount: '', accountId: '' }} messages={BOOKING_MESSAGES}
       keep cancel={t('kit.reason.keep')} action={t('sales.booking.cancel')} onSubmit={async (v) => {
         const refund = refundFor(v.choice, left, v.amount, v.accountId);
