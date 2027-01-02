@@ -9,9 +9,9 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { ApprovalQueue } from '../../approval-review.tsx';
 import { type Approval, who, Review } from './review.tsx';
 
-function Queue({ approval, caption }: { approval: Approval | typeof monthApproval; caption: string }) {
+function Queue({ approval, caption, whose = false }: { approval: Approval | typeof monthApproval; caption: string; whose?: boolean }) {
   return (
-    <ApprovalQueue approval={approval} p="hr.payApprovals" caption={caption} empty={t('hr.payApprovals.empty')} who={who}
+    <ApprovalQueue approval={approval} p="hr.payApprovals" {...(whose ? { doc: { id: 'about', header: t('hr.payApprovals.employee'), cell: (r) => r.about?.name ?? '—' } } : {})} caption={caption} empty={t('hr.payApprovals.empty')} who={who}
       label={(r, n) => t('hr.payApprovals.review.for', { n, who: who(r.requestedBy), when: formatMoment(r.requestedAt) })}>
       {(r) => <Review approval={approval} id={r.id} />}
     </ApprovalQueue>
@@ -31,8 +31,8 @@ export default function PayApprovalsPage() {
         <>
           {mayReadPay ? (
             <>
-              <Queue approval={salaryApproval} caption={t('hr.payApprovals.salaries')} />
-              <Queue approval={bankApproval} caption={t('hr.payApprovals.banks')} />
+              <Queue whose approval={salaryApproval} caption={t('hr.payApprovals.salaries')} />
+              <Queue whose approval={bankApproval} caption={t('hr.payApprovals.banks')} />
               <Queue approval={monthApproval} caption={t('hr.payApprovals.months')} />
             </>
           ) : <p className="admin-notice">{t('hr.err.pay_read_needed')}</p>}

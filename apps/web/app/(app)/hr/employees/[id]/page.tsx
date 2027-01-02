@@ -53,6 +53,7 @@ export default function EmployeePage() {
   const e = q.data;
   useCrumb(e?.name);
   const [editing, setEditing] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   if (!permissions.includes('employees:read')) return <PageState title={t('state.noAccess')} action={<HomeLink />}><p>{t('hr.cannot')}</p></PageState>;
   if (e === undefined && q.error !== null) {
     return <Missing back={<Link href="/hr/employees">{t('hr.employees.title')}</Link>} text={t('hr.profile.notFound')} error={q.error} retry={q.refetch} />;
@@ -80,6 +81,7 @@ export default function EmployeePage() {
   return (
     <>
       <PageHead title={`${e.name} (${e.code})`}
+        more={e.exit === null && permissions.includes('employees:write') ? [{ label: t('hr.exit.save'), onSelect: () => setLeaving(true) }] : []}
         actions={permissions.includes('employees:write') ? <button type="button" className="kit-button" onClick={() => setEditing(true)}>{t('hr.employees.edit')}</button> : null} />
       {editing ? <EmployeeForm employee={e} onClose={() => setEditing(false)} /> : null}
       <div className="admin-fact-cards">
@@ -93,11 +95,12 @@ export default function EmployeePage() {
                   {filled.map(([label, v]) => <Fragment key={label}><dt>{label}</dt><dd>{v}</dd></Fragment>)}
                 </dl>
               )}
+              {key === 'payroll' ? <p><a href="#pay-title">{t('hr.pay.way')}</a></p> : null}
             </section>
           );
         })}
         {!e.signIn && permissions.includes('users:write') && permissions.includes('roles:read') ? <SignIn id={e.id} /> : null}
-        <Leaving e={e} />
+        <Leaving e={e} recording={leaving} close={() => setLeaving(false)} />
       </div>
       <TimeOffSection id={e.id} name={e.name} />
       <PaySection id={e.id} name={e.name} />

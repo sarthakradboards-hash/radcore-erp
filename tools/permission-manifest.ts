@@ -1221,7 +1221,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'GET /agents/names': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales'],
   'GET /agents/commissions': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'PUT /agents/:partyId': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales'],
-  'GET /agents/bills': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'],
+  'GET /agents/bills': ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'],
   'POST /agents/:partyId/bill': ['lib-accounts', 'lib-crm', 'lib-gst', 'lib-integrations', 'lib-platform', 'lib-purchasing', 'lib-sales', 'lib-service', 'lib-stock'],
   'GET /approvals/unit-swap': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /approval-counts/unit-swap': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
