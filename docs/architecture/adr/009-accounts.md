@@ -316,6 +316,8 @@ paid in cash. Category "Staff welfare", blocked under 17(5)(b).
   `gst:file`, `books:lock`, `books:unlock` and the five keys of §11 to §14 act on company rows, not owned records,
   so each is `allOnly`. Each
   ticket that adds one rewrites the role-scope CHECK whole, and the last migration sets the list.
+  `payments:approve`, `journal:approve`, `prices:approve` and `payroll:approve` decide another person's request, so an
+  own scope has no meaning for them: each is `allOnly` too (RAD-278).
 - **Manual journals (D-106, Sarthak, 1 Jan, RAD-278).** `POST /journal` keeps the journal in `manual_journals` until
   someone else holding `journal:approve` approves it (kind `manual-journal`), which posts it. The Owner's own posts at
   once. The Shopify and card payouts post their own journals directly, as before, and a reversal stays under
