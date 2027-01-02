@@ -21,7 +21,7 @@ import { later } from '../../../../../components/ui/live-region.tsx';
 import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { asWritten } from '../../../admin/decimal.ts';
+import { asQuantity, asWritten } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { OverrideConfirm } from '../../override-confirm.tsx';
 import { AmountsNote, SALES_MESSAGES } from '../../shared.tsx';
@@ -67,10 +67,12 @@ function Lines({ i }: { i: Invoice }) {
   const num = (f: (l: Invoice['lines'][number]) => ReactNode) => (r: Row): ReactNode => ('line' in r ? f(r.line) : '');
   return (
     <Table caption={i.number === null ? t('sales.lines') : t('sales.lines.of', { number: i.number })} rows={rows} rowKey={(r) => ('line' in r ? r.line.id : `${r.kind}-${rows.indexOf(r)}`)} stack columns={[
-      { header: t('sales.line.item'), cell: (r) => ('line' in r ? <>{r.line.name} ({r.line.sku})</> : textCell(r)) },
+      // One element for the item and its units: a phone card's cell is a flex row, which would set them side by side.
+      { header: t('sales.line.item'), cell: (r) => ('line' in r
+        ? <div>{r.line.name} ({r.line.sku}){r.line.serialText === null ? null : <div className="record-note">{r.line.serialText}</div>}</div> : textCell(r)) },
       condition && { header: t('sales.invoice.col.condition'), cell: num((l) => l.unitCondition === null ? '' : t(`sales.invoice.condition.${l.unitCondition}`)) },
       { header: t('sales.invoice.hsn'), cell: num((l) => l.hsn ?? '') },
-      { header: t('sales.line.qty'), numeric: true, cell: num((l) => asWritten(l.qty)) },
+      { header: t('sales.line.qty'), numeric: true, cell: num((l) => asQuantity(l.qty)) },
       { header: t('sales.line.rate'), numeric: true, cell: num((l) => formatRate(l.rate)) },
       { header: t('sales.line.discount'), numeric: true, cell: num((l) => asWritten(l.discountPercent)) },
       { header: t('sales.invoice.taxable'), numeric: true, cell: num((l) => money(l.taxable)) },

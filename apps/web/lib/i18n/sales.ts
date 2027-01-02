@@ -141,7 +141,7 @@ export const sales = {
   'sales.order.confirm.body': 'The credit and price checks run now. It gets its number, and its lines are then changed only through the checks again.',
   'sales.order.confirmed': 'Order {number} confirmed',
   'sales.order.override': 'Ask for an override',
-  'sales.order.override.body': 'The checks found the issues above. Someone else who may approve overrides will see them and decide; confirm again once they approve.',
+  'sales.order.override.body': 'The checks found the issues above. A second person who may approve overrides decides, or you if you’re the Owner; confirm again once they approve.',
   'sales.order.overridden': 'An override was asked for',
   'sales.order.close': 'Close the order',
   'sales.order.close.title': 'Close this order',

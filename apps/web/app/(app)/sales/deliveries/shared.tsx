@@ -13,7 +13,7 @@ import { Pii } from '../../../../components/ui/masked.tsx';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asWritten } from '../../admin/decimal.ts';
+import { asQuantity } from '../../admin/decimal.ts';
 import { SALES_MESSAGES } from '../shared.tsx';
 import { ReadFailed } from '../../purchases/shared.tsx';
 
@@ -102,7 +102,7 @@ export function DocumentLines({ caption, lines }: { caption: string; lines: read
   return (
     <Table caption={caption} rows={lines} rowKey={(l) => l.id} stack columns={[
       { header: t('sales.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
-      { header: t('sales.line.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
+      { header: t('sales.line.qty'), numeric: true, cell: (l) => asQuantity(l.qty) },
       { header: t('sales.delivery.col.batches'), cell: (l) => batchesText(l) },
       { header: t('sales.delivery.col.serials'), cell: (l) => l.serials.length === 0 ? t('sales.delivery.noSerials') : l.conditions?.length
         ? l.conditions.map((c) => `${c.serialNo}: ${t(`stock.adjustment.condition.${c.condition}`)}`).join(', ')
@@ -122,6 +122,8 @@ export const DELIVERY_MESSAGES = { ...own(t('sales.delivery.err.date_before_sour
 export const COURIER_MESSAGES = own(t('sales.courier.err.date_before_source'));
 export const DELIVERY_CANCEL_MESSAGES = { ...own(t('sales.delivery.err.cancel_date')), serial_swapped: t('sales.delivery.err.serial_swapped') };
 // A return's own words for the two refusals that read as an invoice's in the shared ones (e2e-2 on #293).
-export const RETURN_MESSAGES = { ...own(t('sales.return.err.date_before_source')), not_a_rejects_place: t('sales.return.place.held'), over_quantity: t('sales.return.err.over_quantity'),
+// A return is refused for its delivery's date or a later cancellation's: the server's sentence names which, and the day.
+const RETURN_SALES = Object.fromEntries(Object.entries(SALES_MESSAGES).filter(([code]) => code !== 'date_before_source'));
+export const RETURN_MESSAGES = { ...RETURN_SALES, not_a_rejects_place: t('sales.return.place.held'), over_quantity: t('sales.return.err.over_quantity'),
   not_on_source: t('sales.return.err.not_on_source') };
 export const RETURN_CANCEL_MESSAGES = own(t('sales.return.err.cancel_date'));

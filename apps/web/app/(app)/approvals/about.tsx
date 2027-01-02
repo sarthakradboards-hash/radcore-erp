@@ -8,6 +8,7 @@ import { t } from '../../../lib/i18n/index.ts';
 import { issueWords } from '../sales/issue-words.ts';
 import { GoodsBackTo } from '../sales/credit-notes/goods-back-to.tsx';
 import { monthText } from '../../../lib/month.ts';
+import { dated } from '../../../components/ui/dated.tsx';
 
 export type Row = z.output<ReturnType<typeof approvalContracts<string>>['listPending']['output']>['items'][number];
 type Why = NonNullable<Row['about']>['why'][number];
@@ -52,7 +53,7 @@ export function about(kind: string, row: Row) {
 export function About({ kind, row }: { kind: string; row: Row }) {
   const a = row.about;
   const { doc, cash, line } = about(kind, row);
-  const asked = <span className="approvals-asked">{t('approvals.asked', { who: who(row), when: formatMoment(row.requestedAt) })}</span>;
+  const asked = <span className="approvals-asked">{dated(t('approvals.asked', { who: who(row), when: formatMoment(row.requestedAt) }))}</span>;
   if (a === null) {
     return <div className="approvals-what"><strong>{doc}</strong><span>{row.blocked ?? t('approvals.hidden')}</span>{asked}</div>;
   }

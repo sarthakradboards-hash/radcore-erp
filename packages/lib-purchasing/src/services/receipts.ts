@@ -7,7 +7,7 @@
 // and GRN turns → its number → its batches → the posting (the architect on RAD-141, ADR-008 §12). Cancelling mirrors it.
 import { after, goodsReceiptLines, goodsReceipts, purchaseOrderLines, purchaseOrders, purchasingTx } from '@radcore/db/purchasing';
 import { listFilterOf, holdPeriod, JOURNAL_SERIES, postEntry, reverseEntriesOf, type JournalLine } from '@radcore/lib-accounts';
-import { dec, formatDate, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
+import { asQuantity, dec, formatDate, roundMoney, type In, type Money, type Out, type Quantity } from '@radcore/lib-common';
 import {
   AppError, cursorOf, DATED_PAGE_KEY, defineSeries, holdSeries, insertOne, listScope, nextNumber, pageRows, principalId, rowOf, today, wrongStatus,
   type Ctx,
@@ -81,7 +81,7 @@ async function checkArrival(ctx: Ctx, a: Arrival, { order, lines }: Order, o: { 
     const ordered = lines.get(l.orderLineId);
     const left = dec(ordered?.qty ?? '0').minus(got.get(l.orderLineId) ?? dec('0'));
     if ((asked.get(l.orderLineId) ?? dec('0')).gt(left)) {
-      throw refuse('over_ordered', `Only ${left.toFixed()} of this line is still to come: extra goods need a line of their own`, ['lines', n, 'received']);
+      throw refuse('over_ordered', `Only ${asQuantity(left)} of this line is still to come: extra goods need a line of their own`, ['lines', n, 'received']);
     }
   }
 }
@@ -153,7 +153,7 @@ async function checkQc(ctx: Ctx, lines: readonly Line[], qc: readonly QcLine[]):
     const accepted = sumOf(q.batches.map((b) => b.accepted));
     const rejected = sumOf(q.batches.map((b) => b.rejected));
     if (!accepted.plus(rejected).eq(dec(line.received))) {
-      throw refuse('qc_mismatch', `Accepted and rejected add up to the ${dec(line.received).toFixed()} that came`, ['lines', n, 'batches']);
+      throw refuse('qc_mismatch', `Accepted and rejected add up to the ${asQuantity(line.received)} that came`, ['lines', n, 'batches']);
     }
     if (q.batches.some((b, i) => q.batches.findIndex((c) => sameBatch(c.batchNo, b.batchNo)) !== i)) {
       throw refuse('qc_mismatch', 'Name each batch once', ['lines', n, 'batches']);

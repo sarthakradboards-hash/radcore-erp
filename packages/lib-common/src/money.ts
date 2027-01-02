@@ -95,9 +95,13 @@ const numeric = (x: DecimalInput): `${number}` => {
   return s as `${number}`; // checked just above; Intl takes a numeric string as an exact decimal
 };
 
+const quantity = new Intl.NumberFormat('en-IN', { maximumFractionDigits: RATE_PLACES, signDisplay: 'negative' });
+
 // Stored decimals as a person reads them, empty places dropped (RAD-99, e2e on #199, #230 and #543).
 /** "5.000000" reads 5, "2.500000" reads 2.5. */
 export const asWritten = (x: DecimalInput): string => dec(x).toFixed();
+/** A quantity as a person reads it (D-028): "1,00,000", decimals only when there are any. Not for input boxes or exports. */
+export const asQuantity = (x: DecimalInput): string => quantity.format(numeric(x));
 /** Rupees and paise always ("85.50"), more places only when they hold something ("12.345"). */
 export function asPrice(x: DecimalInput): string {
   const d = dec(x);

@@ -1,6 +1,6 @@
 // What quotes and orders share (M3-08, RAD-112): their party (one we sell to), their lines (items that exist, in
 // quantities their units allow), their dates (ADR-007 §4).
-import { dec } from '@radcore/lib-common';
+import { asQuantity, dec } from '@radcore/lib-common';
 import { getPartyById, samePerson, SELLS_TO_KINDS, systemPartyId } from '@radcore/lib-accounts';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { batchNumbers, checkQuantity, itemLabels, serialKey } from '@radcore/lib-stock';
@@ -49,7 +49,7 @@ export function checkStillOut(l: { batches?: Picks['batches'] | undefined; seria
       .minus(dec(was?.batches.get(pickedBatchKey(batch.batchId)) ?? '0'));
     if (dec(batch.qty).gt(left)) {
       throw new AppError('over_quantity', `That’s more of a batch than went out in it and ${stillOut}`,
-        [{ path: ['lines', n, 'batches', b, 'qty'], code: 'over_quantity', message: `${left.toFixed()} of this batch still out` }]);
+        [{ path: ['lines', n, 'batches', b, 'qty'], code: 'over_quantity', message: `${asQuantity(left)} of this batch still out` }]);
     }
   }
   const took = new Set(picks.serials.map(serialKey));

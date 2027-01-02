@@ -127,7 +127,7 @@ async function billOf(ctx: Ctx, input: In<typeof createQuickBill>, job?: JobBill
   const confirmed = await confirmCounterOrder(ctx, order.id, picksOf(input)).catch((e: unknown) => {
     // The order check's refusal in the counter's words: a quick bill is held for its approval, never an order confirmed
     // later (e2e-playwright on #325).
-    if (e instanceof AppError && e.code === 'needs_override') throw new AppError('needs_override', `This bill needs someone else’s approval for an override; ${job === undefined ? 'hold it' : 'send it for approval'} to ask for one`, e.issues);
+    if (e instanceof AppError && e.code === 'needs_override') throw new AppError('needs_override', `This bill needs an approved override; ${job === undefined ? 'hold it' : 'send it for approval'} to ask for one`, e.issues);
     throw e;
   });
   const b = await deliverAndBill(ctx, { orderId: order.id, partyId, businessDate, locationId: input.locationId, lines: input.lines, job: job !== undefined,

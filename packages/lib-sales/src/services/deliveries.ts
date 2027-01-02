@@ -6,7 +6,7 @@
 // which has gone is closed. Only cancelling (M3-10, RAD-114) changes a posted one.
 import { after, deliveries, deliveryCouriers, deliveryLines, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { listFilterOf, holdParty, holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
-import { dec, type In, type Out, type Quantity, quantityString, roundMoney, roundQty } from '@radcore/lib-common';
+import { asQuantity, dec, type In, type Out, type Quantity, quantityString, roundMoney, roundQty } from '@radcore/lib-common';
 import {
   AppError, awaitingAsIs, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, pageRows, requestApproval, rowOf, today,
   withdrawPending, wrongStatus,
@@ -86,7 +86,7 @@ async function checkedLines(ctx: Ctx, orderId: string, lines: readonly LineIn[])
     const left = dec(line.qty).minus(dec(gone.get(line.id) ?? '0'));
     if (total.gt(left)) {
       throw new AppError('over_quantity', 'That’s more than is left of the order to deliver',
-        [{ path: ['lines', n, 'qty'], code: 'over_quantity', message: `${left.toFixed()} left to deliver` }]);
+        [{ path: ['lines', n, 'qty'], code: 'over_quantity', message: `${asQuantity(left)} left to deliver` }]);
     }
     rows.push({ lineNo: n + 1, orderLineId: line.id, itemId: line.itemId, qty: l.qty, picks: { batches: l.batches, serials: l.serials } });
   }

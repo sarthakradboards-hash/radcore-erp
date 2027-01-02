@@ -3,7 +3,7 @@
 // reason, and what was found, one item and batch a line, with the serials of a serialised item. The server works out the
 // book quantity and the difference, and adds up an item and batch listed twice (RC-123); the screen only sends what was
 // found. It's checked with the contract's own schema, so it refuses what the server would.
-import { indiaDate } from '@radcore/lib-common';
+import { indiaDate, indiaTimeToMoment, momentToIndiaTime } from '@radcore/lib-common';
 import { createStockCount, getItem, getOnHand, listItems } from '@radcore/lib-stock/contract';
 import { useEffect, useRef } from 'react';
 import { useFieldArray, useFormContext, useWatch } from 'react-hook-form';
@@ -18,13 +18,10 @@ import { serialsFromText, STOCK_MESSAGES, PlaceField } from '../shared.tsx';
 const shape = createStockCount.input.shape;
 const lineShape = shape.lines.element.shape;
 
-/** The moment a datetime box holds (the browser's own time), as the UTC moment the contract takes. */
-const localMoment = z.string().min(1, t('stock.count.countedAt.hint')).transform((s) => {
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? s : d.toISOString();
+/** The moment a datetime box holds, in India time whatever the browser's zone (RC-204), as the contract takes it. */
+export const localMoment = z.string().min(1, t('stock.count.countedAt.hint')).transform((s) => {
+  try { return indiaTimeToMoment(s); } catch { return s; } // not a date and time: the contract refuses it
 }).pipe(shape.countedAt);
-/** Now, as a datetime box shows it in the browser's own time. */
-const nowLocal = () => { const d = new Date(); d.setSeconds(0, 0); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
 const line = z.object({
   itemId: z.string().min(1, t('stock.line.pick')).pipe(lineShape.itemId),
@@ -43,10 +40,7 @@ export type CountInput = z.input<typeof countSchema>;
 export type CountValues = z.output<typeof countSchema>;
 
 const blankLine = { itemId: '', batchId: '', qty: '', serials: '' };
-export const newCount = (): CountInput => ({ locationId: '', countedAt: nowLocal(), businessDate: indiaDate(new Date()), reason: '', lines: [blankLine] });
-/** A stored moment as a datetime box shows it, in the browser's own time. */
-export const asLocal = (moment: string) => { const d = new Date(moment); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
-
+export const newCount = (): CountInput => ({ locationId: '', countedAt: momentToIndiaTime(new Date()), businessDate: indiaDate(new Date()), reason: '', lines: [blankLine] });
 const useItems = (query: string) => useApiSearch(listItems, query, { params: { filter: { active: true } } });
 
 function ItemBox({ index }: { index: number }) {

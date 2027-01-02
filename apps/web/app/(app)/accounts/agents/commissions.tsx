@@ -11,6 +11,7 @@ import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asWritten } from '../../admin/decimal.ts';
+import { CommissionBills } from './make-bill.tsx';
 
 export function Commissions() {
   const id = useId();
@@ -22,6 +23,7 @@ export function Commissions() {
   const ready = useReady();
   const list = useApiQuery(listCommissions, { month });
   return (
+    <>
     <section aria-labelledby={`${id}h`}>
       <h2 id={`${id}h`}>{t('books.agents.earned.title')}</h2>
       <p>{t('books.agents.earned.due')}</p>
@@ -50,5 +52,7 @@ export function Commissions() {
             ]} />
         ))}
     </section>
+    <CommissionBills month={month} />
+    </>
   );
 }

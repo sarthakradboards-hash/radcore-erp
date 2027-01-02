@@ -1,6 +1,6 @@
 // An order's credit and price checks (M3-07's checkSale, at 'confirm'; RC-061, RC-131) and their override (RAD-112).
 // Confirming an order with an issue (over its party's limit, a bill overdue, a line below cost or over its discount)
-// needs someone else to approve an override first (sales:override, through defineApproval, RAD-38). The approval
+// needs an approved override first (sales:override, through defineApproval, RAD-38). The approval
 // records the version it approved on the order; confirming takes it while the order and its issues still hash to it,
 // so a changed line, a payment or a new cost in between makes it stale.
 import { deliveries, priceListVersions, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';

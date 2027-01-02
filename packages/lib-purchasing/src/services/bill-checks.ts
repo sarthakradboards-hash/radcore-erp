@@ -28,7 +28,7 @@ export const BILL_SERIES = defineSeries('purchasing.bill', 'PB', { digits: 5, la
 export const BILL_TOLERANCE = defineSetting<string>('purchasing.bill_tolerance_pct', percentString(), '2', {
   label: 'Purchase bill tolerance',
   description: 'How far above its purchase order rate a bill’s line may be, in percent, and its charges as a share of its goods, '
-    + 'before someone else approves the bill.',
+    + 'before the bill needs approval.',
   input: { kind: 'percent' },
 });
 
