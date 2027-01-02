@@ -546,7 +546,11 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     }, { ...at.staff, role: 'owner' } as Principal); // past the supplier limit (D-050)
     expect(await code(pay('130000.01'))).toBe('allocation_exceeds_document');
     await pay('130000');
-    expect((await run((ctx) => getBillById(ctx, { id }), at.staff)).open).toBe('0.00');
+    const paid = await run((ctx) => getBillById(ctx, { id }), at.staff);
+    expect(paid.open).toBe('0.00');
+    // What the bill's page links to (RAD-278).
+    const linked = { id: expect.any(String) as unknown, number: expect.any(String) as unknown };
+    expect([paid.orders, paid.receipts, paid.payments]).toEqual([[linked], [linked], [linked]]);
   });
 
   // RAD-223: a debit note alone settles a bill: `reversed`, not `paid`, on the list and on the bill's own read.

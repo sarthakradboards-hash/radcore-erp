@@ -22,25 +22,10 @@ import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { useMoneyAccounts } from '../../../sales/money-accounts.ts';
 import { afterDelete, EXPENSE_MESSAGES, expenseTitle, namingLine } from '../expense-values.ts';
 import { LinesTable } from '../lines-table.tsx';
-import { assignQuietly } from '../../../../../components/ui/form/leave-guard.ts';
+import { DownloadButton } from '../../../../../lib/files/download-button.tsx';
 
 type Dialogs = 'post' | 'delete' | 'cancel' | null;
 const cancelSchema = z.object({ businessDate: dateString(), reason: reasonString() });
-
-/** The bill as it came: a short-lived link from the server, followed in this tab. A refusal is said, not lost. */
-function BillFile({ id }: { id: string }) {
-  const [problem, setProblem] = useState('');
-  return (
-    <>
-      <button type="button" className="kit-button" onClick={() => {
-        setProblem('');
-        callContract(expenseBillFiles.downloadLink, { id }, { idempotencyKey: crypto.randomUUID() }).then(({ url }) => assignQuietly(url))
-          .catch((e: unknown) => setProblem(e instanceof ApiError ? e.envelope.message : t('books.expense.file.failed')));
-      }}>{t('books.expense.file.download')}</button>
-      {problem === '' ? null : <span role="alert" className="kit-form-alert">{problem}</span>}
-    </>
-  );
-}
 
 export default function ExpensePage() {
   const { id } = useParams<{ id: string }>();
@@ -81,7 +66,7 @@ export default function ExpensePage() {
         <dt>{t('books.expense.col.total')}</dt><dd>{formatMoney(e.statedTotal)}</dd>
         {draft ? null : <><dt>{t('books.expense.tds')}</dt><dd>{formatMoney(e.tds)}</dd></>}
         <dt>{t('books.expense.recordedAt')}</dt><dd>{formatMoment(e.createdAt)}</dd>
-        <dt>{t('books.expense.file')}</dt><dd>{e.fileId === null ? t('books.expense.file.none') : <BillFile id={e.fileId} />}</dd>
+        <dt>{t('books.expense.file')}</dt><dd>{e.fileId === null ? t('books.expense.file.none') : <DownloadButton files={expenseBillFiles} label={t('books.expense.file.download')} failed={t('books.expense.file.failed')} id={e.fileId} />}</dd>
         {e.notes === null ? null : <><dt>{t('books.expense.notes')}</dt><dd>{e.notes}</dd></>}
         {e.cancelReason === null ? null : <><dt>{t('books.expense.cancelReason')}</dt><dd>{e.cancelReason}</dd></>}
       </dl>

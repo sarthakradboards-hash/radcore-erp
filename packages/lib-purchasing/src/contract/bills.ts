@@ -80,6 +80,7 @@ const header = z.object({
 });
 /** A list's row: `paymentStatus` is null for a draft or cancelled bill (RAD-223). */
 const listRow = header.extend({ paymentStatus: paymentStatus().nullable() });
+const ref = () => z.object({ id: idString(), number: z.string() });
 const bill = header.extend({
   /** As a list row's (RAD-223): null for a draft or cancelled bill. */
   paymentStatus: paymentStatus().nullable(),
@@ -92,6 +93,9 @@ const bill = header.extend({
   notes: z.string().nullable(), amounts, lines: z.array(lineOut), texts: z.array(textIn),
   /** The TDS held back at posting (0 for a draft); the bill owes its total less it (RAD-158). */
   tds: cost(moneyString()),
+  /** What the bill's page opens (RAD-278): its goods lines' purchase orders and receipts within the caller's
+   * purchasing:read scope, and the payments applied to it for one who reads payments. */
+  orders: z.array(ref()), receipts: z.array(ref()), payments: z.array(ref()),
   /** Whether the charges, as a share of the goods' value, are past the tolerance. */
   chargesOverTolerance: z.boolean(),
   cancelReason: z.string().nullable(),

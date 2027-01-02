@@ -254,6 +254,8 @@ const BUCKET = `http://127.0.0.1:${process.env['E2E_S3_PORT'] ?? 8333}/radcore-f
 /** Answers the three calls of attaching a supplier's bill in the browser, with a ready file row as the file the presign names. */
 async function answerAttach(page: Page): Promise<void> {
   const id = await readyBillFile();
+  // The file itself, for the bill's page to open (not intercepted: this request isn't the page's).
+  expect((await page.request.put(`${BUCKET}/purchase_bill/${id}`, { headers: { 'content-type': 'application/pdf' }, data: '%PDF-1.4 e2e' })).ok()).toBe(true);
   await page.route('**/api/files/purchase-bill', (route) => (route.request().method() === 'POST'
     ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id, url: BUCKET, fields: { key: `purchase_bill/${id}` } }) })
     : route.continue()));
@@ -354,7 +356,9 @@ test.describe('accounts, billing', () => {
     await expect(page.getByRole('heading', { level: 1, name: `Draft bill for invoice INV-${u}-1` })).toBeVisible();
     await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (now)', 'Posted']);
     await expect(fact(page, 'Supplier')).toHaveText(SUPPLIER.name);
-    await expect(fact(page, 'Supplier’s bill')).toHaveText('Attached');
+    const download = page.waitForEvent('download');
+    await fact(page, 'Supplier’s bill').getByRole('button', { name: 'Download their bill' }).click();
+    expect((await download).suggestedFilename()).toBe('bill.pdf');
     const match = page.getByRole('region', { name: 'Goods against their purchase orders and receipts' }).getByRole('row').nth(1);
     await expect(match).toContainText(ITEMS[0]!.name);
     await expect(match).toContainText(run.poNumber);

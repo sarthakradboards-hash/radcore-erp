@@ -139,7 +139,7 @@ export async function receiptsApplied(ctx: Ctx, documentTable: string, ids: read
   const applied = await tx.select({ id: paymentAllocations.id, paymentId: payments.id, number: payments.number, businessDate: payments.businessDate, amount: paymentAllocations.amount })
     .from(paymentAllocations).innerJoin(payments, eq(payments.id, paymentAllocations.paymentId))
     .where(and(eq(paymentAllocations.documentTable, documentTable), inArray(paymentAllocations.documentId, [...ids]), eq(paymentAllocations.direction, 'apply'),
-      eq(payments.kind, 'receipt'), eq(payments.status, 'posted')))
+      inArray(payments.kind, ['receipt', 'payment']), eq(payments.status, 'posted')))
     .orderBy(asc(payments.businessDate), asc(payments.number));
   const undone = applied.length === 0 ? [] : await tx.select({ of: paymentAllocations.reversesId }).from(paymentAllocations)
     .where(inArray(paymentAllocations.reversesId, applied.map((a) => a.id)));
