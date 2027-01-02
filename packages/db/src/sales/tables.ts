@@ -146,8 +146,8 @@ export const salesOrderLines = radcoreTable('sales_order_lines', {
   qty: qty({ line: true }).notNull(),
   rate: unitPrice().notNull(),
   discountPercent: percent().notNull().default('0'),
-  // The list's rate on the order's date and its version: set by the service, never from input (the architect on
-  // RAD-113, #256).
+  // The list's rate on the order's date, or on its quote's day where that is lower (D-075), and that rate's version: set
+  // by the service, never from input (the architect on RAD-113, #256).
   listRate: unitPrice(),
   listVersionId: uuid().references(() => priceListVersions.id, { onDelete: 'restrict' }),
   // A job's warranty line (ADR-011 §6): at rate 0, the discount, below-cost and no-list-rate checks skip it. Only lib-service sets it.
