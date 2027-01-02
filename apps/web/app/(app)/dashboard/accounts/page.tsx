@@ -146,7 +146,7 @@ function GstFigure({ month }: { month: Span }) {
           <p className="dash-kpi-value"><Opens href={`/accounts/gst/gstr3b?month=${month.label}`}>{formatMoney(sum(HEADS.map((h) => r.cash[h])))}</Opens></p>
           <p className="dash-kpi-note">{t('dash.gstCarried', { amount: formatMoney(sum(HEADS.map((h) => r.carried[h]))) })}</p>
           {noneFiled && dec(sum(HEADS.map((h) => r.carried[h]))).isZero()
-            ? <p className="dash-kpi-note">{t('dash.gstNoneFiled')} <Link href="/accounts/gst/gstr3b">{t('dash.gstOpen')}</Link></p> : null}
+            ? <p className="dash-kpi-note">{t('dash.gstNoneFiled')} <Link href="/accounts/gst/filings">{t('dash.gstOpen')}</Link></p> : null}
         </>
       )}
     </Card>
