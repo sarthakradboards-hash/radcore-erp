@@ -36,7 +36,7 @@ function facts(v: unknown): [string, string][] | null {
 
 export function Review({ approval, id }: { approval: Approval | typeof monthApproval; id: string }) {
   return (
-    <ApprovalReview approval={approval} id={id} refresh={[getPay, listPayrollMonths]} p="hr.payApprovals" who={who} messages={HR_MESSAGES} focus
+    <ApprovalReview approval={approval} id={id} refresh={[getPay, listPayrollMonths]} p="hr.payApprovals" ap={approval === monthApproval ? 'hr.payApprovals.month' : 'hr.payApprovals'} who={who} messages={HR_MESSAGES} focus
       mayApprove={(a) => facts(a.version) !== null}>
       {(a) => {
         const f = facts(a.version);

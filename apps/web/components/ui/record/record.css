@@ -32,6 +32,12 @@
 /* One row that scrolls inside itself, never widening the page or wrapping (RAD-277). */
 .record-tabs { display: flex; overflow-x: auto; overflow-y: hidden; contain: inline-size; gap: var(--space-2); border-block-end: 1px solid var(--border-subtle); }
 .record-tabs button:focus-visible { outline-offset: -2px; }
+/* A shadow at an edge the tabs run past (RAD-278): the sheet-coloured covers scroll with the tabs and hide it at each end. */
+.record-tabs { background:
+  linear-gradient(to right, var(--surface-raised) 40%, transparent) left / 2rem 100% no-repeat local,
+  linear-gradient(to left, var(--surface-raised) 40%, transparent) right / 2rem 100% no-repeat local,
+  linear-gradient(to right, color-mix(in srgb, var(--text) 22%, transparent), transparent) left / 1rem 100% no-repeat scroll,
+  linear-gradient(to left, color-mix(in srgb, var(--text) 22%, transparent), transparent) right / 1rem 100% no-repeat scroll; }
 .record-tabs button { flex: none; min-block-size: var(--tap); padding: 0 var(--space-3); border: 0; border-block-end: 3px solid transparent;
   background: none; color: var(--text); font: inherit; cursor: pointer; }
 .record-tabs button[data-state="active"] { border-block-end-color: var(--accent); font-weight: 700; }

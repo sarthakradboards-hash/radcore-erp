@@ -147,13 +147,13 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
         <div className="kit-actions">
           <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t('sales.approvals.reject')}</button>
           {a.changed || a.blocked !== null || unread ? null : (
-            <button type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t('sales.approvals.approve')}</button>
+            <button type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t(words === 'credit' ? 'sales.approvals.approve.post' : 'sales.approvals.approve')}</button>
           )}
         </div>
       )}
       <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={kind.key === 'swap' ? SWAP_MESSAGES : MESSAGES}
         title={t(`sales.approvals.approve.${words}.title`)}
-        body={t(`sales.approvals.approve.${words}.body`)} action={t('sales.approvals.approve')}
+        body={t(`sales.approvals.approve.${words}.body`)} action={t(words === 'credit' ? 'sales.approvals.approve.post' : 'sales.approvals.approve')}
         done={t('sales.approvals.approved')}
         onConfirm={async () => { await decide({ id: a.id, decision: 'approve', versionHash: a.versionHash }); say(t('sales.approvals.approved')); }} />
       <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={kind.key === 'swap' ? SWAP_MESSAGES : MESSAGES}

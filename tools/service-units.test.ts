@@ -3,7 +3,7 @@
 // replica role, which skips the sales tables' own rules; they aren't under test here. Each test makes its own rows.
 import { randomUUID } from 'node:crypto';
 import { maskOutput, piiPlan, sightOf } from '@radcore/lib-common';
-import { jobDevice, searchAll } from '@radcore/lib-service';
+import { jobDevice, searchAll, unitList } from '@radcore/lib-service';
 import { getServiceUnit, registerRider } from '@radcore/lib-service/contract';
 import { describe, expect, it } from 'vitest';
 import { coveredUntil, warrantyFor } from '../packages/lib-service/src/services/jobs.ts';
@@ -108,6 +108,9 @@ describe.skipIf(!url || !superUrl)('a unit’s page and its search', { timeout: 
       select $1, 'at_counter', 'Test model', 'no power', 'warranty', $2, $3 from p returning id`, [`J-${tag()}`, sold.unitId, technician]);
     try {
       const [theirs, other] = [await job(`user:${(tech as { userId: string }).userId}`), await job(null)];
+      // The units list names them the same way, and to nobody who may not read the sale (RAD-278).
+      const named = async (as = all) => (await run((ctx) => unitList(ctx, { filter: { search: sold.serialNo }, limit: 5 }), as)).items.map((u) => u.customer);
+      expect([await named(), await named(person(['stock:read']))]).toEqual([[sold.name], [null]]);
       for (const as of [person(['stock:read']), person(['stock:read', 'sales:read'], ['sales:read'])]) {
         const page = await read(sold.unitId, as);
         expect(page).toMatchObject({ sale: { soldOn: '2026-04-02', hidden: true, customer: null, invoice: null, delivery: null }, jobs: null });

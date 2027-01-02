@@ -67,8 +67,8 @@ test('a month is run, approved by someone else, and paid by a third person', asy
   await page.getByRole('table', { name: 'Payroll months waiting' }).getByRole('button', { name: new RegExp(`^Review change [0-9]+, by E2E Payroll Maker ${R}`) }).click();
   await expect(page.locator('dl[aria-label="The change"]').filter({ hasText: `E2E Payroll Two ${R}` })).toBeVisible();
   await noSideways(page);
-  await page.getByRole('button', { name: 'Approve', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Approve this change?' }).getByRole('button', { name: 'Approve' }).click();
+  await page.getByRole('button', { name: 'Approve and post', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Approve and post this payroll month?' }).getByRole('button', { name: 'Approve and post' }).click();
   await expect(page.getByText('Approved.', { exact: true })).toBeVisible();
 
   // A third person pays it from Cash, and the month is paid.

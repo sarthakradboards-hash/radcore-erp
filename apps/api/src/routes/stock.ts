@@ -7,11 +7,11 @@ import {
   addCount, askCountApproval, cancelCountNow, changeCount, countApprovalSpec, dropCount, getCountById, listCountsPage,
   addAdjustment, adjustmentApprovalSpec, askAdjustmentApproval, cancelAdjustmentNow, changeAdjustment, dropAdjustment, getAdjustmentById,
   listAdjustmentsPage, addChallan, cancelChallanNow, getChallanById, listChallansPage, addReceipt, cancelReceiptNow, getReceiptById, listReceiptsPage,
-  channelStockStatusNow, listChannelItemsNow, mapChannelItemNow, getUnitById, listPositions, listUnitsPage, stockReportExports, stockValuation, listShortItems,
+  channelStockStatusNow, listChannelItemsNow, mapChannelItemNow, listPositions, stockReportExports, stockValuation, listShortItems,
   openingApprovalSpec, openingBalanceAccountsPage, openingBalanceById, openingBalanceLinesPage, openingBalancesPage, vyaparOpeningBalances,
   vyaparOpeningStock,
 } from '@radcore/lib-stock';
-import { checkBooks, stockHistory } from '@radcore/lib-service';
+import { checkBooks, stockHistory, unitList, unitTrail } from '@radcore/lib-service';
 import {
   getChannelStockStatus, listChannelItems, mapChannelItem, addLocation, attachItemPicture, checkBooksContract, createItem, createItemCategory, getItem, getOnHand, listItemCategories, listItems, listLocationKinds,
   listLocations, listUnitsOfMeasure, removeItemPicture, renameItemCategory, setLocationKindLabel, updateItem, updateLocation,
@@ -47,9 +47,9 @@ export default [
   defineRoute(listStockOnHand, listPositions),
   defineRoute(listBelowMinimum, listShortItems),
   defineRoute(stockValuationContract, stockValuation),
-  defineRoute(listStockUnits, listUnitsPage),
+  defineRoute(listStockUnits, unitList),
   defineRoute(listStockMovements, stockHistory),
-  defineRoute(getStockUnit, getUnitById),
+  defineRoute(getStockUnit, unitTrail),
   // Transfers, counts and adjustments (M4-06, RAD-141; ADR-008 §9, §10).
   defineRoute(listStockTransfers, listTransfersPage),
   defineRoute(getStockTransfer, getTransferById),

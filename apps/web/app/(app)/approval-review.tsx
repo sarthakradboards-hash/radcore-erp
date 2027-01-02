@@ -52,7 +52,7 @@ export const DecidedContext = createContext<(said: string) => void>(() => {});
 export function ApprovalReview({ approval, id, refresh, p, ap = p, who, messages, link, h3, focus, mayApprove, hideActions, refused, children }: {
   approval: Approval; id: string; refresh: readonly Contract[];
   /** Where the screen's words are; `ap` for Approve's, when they differ. */
-  p: Prefix | 'admin.approvals'; ap?: Prefix | 'admin.approvals' | 'purchases.bill.approvals';
+  p: Prefix | 'admin.approvals'; ap?: Prefix | 'admin.approvals' | 'purchases.bill.approvals' | 'hr.payApprovals.month';
   who: (by: Request['requestedBy']) => string; messages: Partial<Record<string, string>>;
   link?: (recordId: string) => ReactNode; h3?: boolean;
   /** Focus goes to the heading when a re-read takes Approve away (e2e-playwright on #437, e2e-2 on #439). */
