@@ -80,7 +80,7 @@ test('a sale names its agent, and the scooter earns them commission', async ({ p
   await page.goto(`/sales/invoices/${invoice.id}/edit`);
   await expect(main.getByLabel('Agent', { exact: true }), 'the draft takes its order’s agent').toHaveValue(s.agentId);
   const { number } = await api<{ number: string }>(r, 'post', `/sales/invoices/${invoice.id}/post`, { id: invoice.id });
-  await page.goto(`/sales/invoices/${invoice.id}`); await expect(main.getByText(AGENT).first()).toBeVisible();
+  await page.goto(`/sales/invoices/${invoice.id}`); await main.getByRole('tab', { name: 'Other info' }).click(); await expect(main.getByText(AGENT).first()).toBeVisible();
   await page.goto('/accounts/agents');
   const table = main.getByRole('table', { name: new RegExp(AGENT) }), row = table.getByRole('row').filter({ hasText: number });
   await expect(row).toContainText('2.5%'); await expect(row).toContainText('1,125.00'); await expect(table).toContainText('1,125.00 in this month');
