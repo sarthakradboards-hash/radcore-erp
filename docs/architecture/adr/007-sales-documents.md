@@ -318,12 +318,8 @@ owes, `checkSale`'s own figure (Sarthak, 1 Jan, RAD-278).
   - **A party with no credit limit set gets no credit** (Sarthak, 20 Nov): any exposure above zero is over, as with
     a limit of 0. Credit is given by setting a limit (`parties:manage`). The quick bill (M3-11) counts only the
     part left unpaid.
-  - **An advance is enough to confirm an order** (D-006, RAD-278): a customer with no limit isn't over it when a plain order
-    is confirmed while their account is in credit, by any amount: net Debtors plus what's delivered and not billed is below
-    zero before the order. So the receipt is posted, dated by the order's date, and not used up elsewhere; what an online
-    store took counts too. Every other check, and the delivery's and invoice's own, stay as they are. A quick bill doesn't
-    get this, since its goods leave at once. Nor does the order when it's judged again for its deliveries, so an approval
-    given before the customer paid part still holds.
+  - **Paying an advance doesn't change that** (D-006, Sarthak, 2 Jan, RAD-278): such a customer's order still needs approval
+    for whatever the advance leaves owed.
   - **Overdue:** a bill dated D is overdue after D plus the party's credit days. A party with none set takes the
     company's `accounts.default_credit_days`, which starts at 0, so a bill is due the day it's made (Sarthak,
     20 Nov).
