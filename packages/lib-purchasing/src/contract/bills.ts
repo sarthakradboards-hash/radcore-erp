@@ -115,7 +115,7 @@ const DRAFT_ERRORS = ['cost_read_needed', 'date_in_future', 'supplier_date_after
 // What posting adds: the dates (ADR-008 §4), the file, the duplicate, the three-way match, the tax and stated total, the
 // approved version still holding, and the series.
 const POST_ERRORS = [...DRAFT_ERRORS, 'year_not_open', 'period_locked', 'month_filed', 'date_before_source', 'bill_file_required', 'goods_not_received',
-  'over_received', 'no_gst_rate', 'company_profile_incomplete', 'total_mismatch', 'rcm_bill_has_tax', 'nothing_to_revalue', 'account_inactive', 'version_changed', 'series_full', 'charge_needs_category', 'tds_overseas', 'no_tds_rate', 'tds_payee_mismatch'] as const;
+  'over_received', 'no_gst_rate', 'company_profile_incomplete', 'total_mismatch', 'stated_total_needed', 'rcm_bill_has_tax', 'nothing_to_revalue', 'account_inactive', 'version_changed', 'series_full', 'charge_needs_category', 'tds_overseas', 'no_tds_rate', 'tds_payee_mismatch'] as const;
 // The duplicate check is the database's: a partial unique index on (party, the invoice's financial year, its key) over
 // every bill that isn't cancelled, drafts too (ADR-008 §7), so a draft's save meets it as posting does.
 const BILL_DB_ERRORS = {
@@ -172,7 +172,7 @@ export const purchaseBillApproval = approvalContracts('purchase-bill', 'bills:ap
   ['cost_read_needed', 'wrong_status', 'year_not_open', 'period_locked', 'month_filed', 'date_before_source', 'not_a_supplier', 'gstin_mismatch', 'over_received',
     'receipt_not_posted', 'duplicate_bill', 'goods_not_received', 'bill_file_required', 'not_this_po_line', 'unknown_receipt_line',
     'nothing_to_revalue', 'account_inactive', 'not_in_category', 'category_inactive', 'tds_overseas', 'no_tds_rate', 'tds_payee_mismatch', 'unknown_section', 'overseas_services_only',
-    'no_gst_rate', 'company_profile_incomplete', 'total_mismatch', 'rcm_bill_has_tax', 'series_full'], BILL_DB_ERRORS, ['cost_read_needed']);
+    'no_gst_rate', 'company_profile_incomplete', 'total_mismatch', 'stated_total_needed', 'rcm_bill_has_tax', 'series_full'], BILL_DB_ERRORS, ['cost_read_needed']);
 /** Cancels a posted bill by a mirror entry dated `businessDate`, with the reason: only while nothing is applied to it
  * and no supplier return has debited it. */
 export const cancelPurchaseBill = sessionContract('POST', '/purchasing/bills/:id/cancel', 'bills:write', {

@@ -19,7 +19,7 @@ import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { MESSAGES } from '../../shared.tsx';
-import { byScreen, unopened } from '../by-screen.ts';
+import { byScreen, searched, unopened } from '../by-screen.ts';
 import { flip, withEdits, type GrantEdits } from '../grant-edits.ts';
 
 type Acting = 'rename' | 'reset' | 'delete' | 'save';
@@ -74,10 +74,7 @@ export default function RolePage() {
   };
   const named = { role: role.name };
   const screens = (g: { screens: readonly MessageKey[] }) => g.screens.map((s) => t(s)).join(', ');
-  // A screen's name finds its whole group; else the permissions that hold the words.
-  const words = search.trim().toLowerCase();
-  const groups = byScreen(m.permissions).map((g) => ({ ...g, listed: words === '' || screens(g).toLowerCase().includes(words) ? g.permissions
-    : g.permissions.filter((p) => p.label.toLowerCase().includes(words)) })).filter((g) => g.listed.length > 0);
+  const groups = searched(byScreen(m.permissions), search, screens);
 
   return (
     <>
@@ -120,7 +117,7 @@ export default function RolePage() {
           <legend>{g.screens.length > 0
             ? t('admin.roles.perms.screen', { screens: screens(g) })
             : t('admin.roles.perms.other', { module: g.module ?? '' })}</legend>
-          {mayChange && unopened(g, shown) ? <p className="kit-field-hint">{t('admin.roles.perms.unopened', { permission: g.permissions[0]?.label ?? '' })}</p> : null}
+          {mayChange && unopened(g, shown) !== undefined ? <p className="kit-field-hint">{t('admin.roles.perms.unopened', { permission: unopened(g, shown)?.label ?? '' })}</p> : null}
           {g.listed.map((p) => {
             const held = me.permissions.includes(p.key);
             const opens = g.screens.length > 0 && p.key === g.permissions[0]?.key;

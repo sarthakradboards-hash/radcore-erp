@@ -280,8 +280,14 @@ describe.skipIf(!url || !superUrl)('commission and credit notes', { timeout: 30_
         const { id: expenseCategoryId } = await addExpenseCategory(ctx, { name: `Commission ${tag()}`, credit: 'allowed', blockedClause: null,
           accountIds: [account!.id] });
         await changeBill(ctx, { id: billId, supplierId: s.agentId, businessDate: DATE, supplierInvoiceNumber: number, supplierInvoiceDate: DATE,
-          supplierGstin: null, statedTotal: m('5'), fileId, notes: null, lines: [{ kind: 'charge', charge: 'other', description: 'Commission',
+          supplierGstin: null, statedTotal: m('0'), fileId, notes: null, lines: [{ kind: 'charge', charge: 'other', description: 'Commission',
             hsn: '9961', amount: m('5'), expenseCategoryId, expenseAccountId: account!.id, tdsSectionId: null }] });
+      });
+      // With its file and category but no total typed, it is refused (RAD-278); with the total, it posts.
+      await expect(run((ctx) => postBillNow(ctx, { id: billId }))).rejects.toMatchObject({ code: 'stated_total_needed' });
+      await su.query(`with p as (select set_config('app.principal', 'system:test', true))
+        update radcore.purchase_bills set stated_total = 5 from p where id = $1`, [billId]);
+      await run(async (ctx) => {
         await postBillNow(ctx, { id: billId });
       });
     }
