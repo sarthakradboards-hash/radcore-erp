@@ -99,12 +99,12 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     const { id } = await draft(at, qty, serials);
     return { id, ...(await run((ctx) => postDeliveryNow(ctx, { id }))) };
   };
-  const takeBack = async (at: At, deliveryId: string, qty: string, serials: string[] = []) => {
+  const takeBack = async (at: At, deliveryId: string, qty: string, serials: string[] = [], on = DATE) => {
     const d = await run((ctx) => getDeliveryById(ctx, { id: deliveryId }));
     // A serialised unit comes back only into a rejects place (D-036).
     const locationId = serials.length === 0 ? at.placeId
       : (await run((ctx) => addPlace(ctx, { code: `L${tag()}`, name: `Rejects ${tag()}`, kind: 'rejected' }))).id;
-    const { id } = await run((ctx) => addDeliveryReturn(ctx, { deliveryId, locationId, businessDate: DATE, notes: null,
+    const { id } = await run((ctx) => addDeliveryReturn(ctx, { deliveryId, locationId, businessDate: on, notes: null,
       lines: [{ deliveryLineId: d.lines[0]?.id ?? '', qty: q(qty), batches: [{ batchId: at.batchId, qty: q(qty) }], serials }] }));
     return { id, locationId, ...(await run((ctx) => postDeliveryReturnNow(ctx, { id }))) };
   };
@@ -384,7 +384,8 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       } else {
         await run((ctx) => cancelInvoiceNow(ctx, { id: invoiceId, businessDate: today(), reason: 'Sale undone' }));
         refused = await failure(run((ctx) => cancelDeliveryNow(ctx, { id: sent.id, businessDate: today(), reason: 'Sale undone' })));
-        documents.push(['delivery_returns', (await takeBack(at, sent.id, '1', [b])).id]);
+        // Dated as the invoice's cancel, so the goods are never both billed and returned on an earlier day.
+        documents.push(['delivery_returns', (await takeBack(at, sent.id, '1', [b], today())).id]);
       }
       // A swapped delivery is not cancelled: it is taken back.
       expect(refused).toBe(undo === 'credit note' ? undefined : 'serial_swapped');
