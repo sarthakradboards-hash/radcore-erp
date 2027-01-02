@@ -23,6 +23,14 @@ export const listPayrollMonths = defineContract({
     waits: z.boolean() })) }), // an approval of it is asked and not yet decided
 });
 
+/** What would stop the month's approval, said before it's prepared: the pay rules, and each statutory row that is missing or
+ * unconfirmed. No one's pay. */
+export const payrollChecks = defineContract({
+  method: 'GET', path: '/payroll/checks', auth: 'session', perm: 'pay:write', tx: read, input: z.object({ month: monthString() }),
+  output: z.object({ rulesConfirmed: z.boolean(), missing: z.array(z.string()), noState: z.array(leftOut) }),
+  errors: ['pay_read_needed'],
+});
+
 /** One employee's pay for the month. */
 export const payslipRow = piiRecord('payslips', z.object({
   id: idString(), employeeId: idString(), code: z.string(), name: z.string(), paidDays: pay(z.string()),

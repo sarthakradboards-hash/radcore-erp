@@ -68,7 +68,7 @@ export default function EntryPage() {
         <dt>{t('books.journal.date')}</dt><dd>{formatDate(e.businessDate)}</dd>
         <dt>{t('books.journal.kind')}</dt><dd>{kindText(e.kind)}</dd>
         <dt>{t('books.journal.total')}</dt><dd>{formatMoney(e.total)}</dd>
-        <dt>{t('books.journal.who')}</dt><dd>{t('books.entry.postedAt', { who: postedBy(e.postedBy), when: formatMoment(e.postedAt) })}</dd>
+        <dt>{t('books.journal.who')}</dt><dd>{postedBy(e.postedBy)}, <span className="kit-whole">{formatMoment(e.postedAt)}</span></dd>
         <dt>{t('books.entry.reason')}</dt><dd>{e.reason ?? t('books.entry.noReason')}</dd>
         {e.reversedBy === null ? null : (
           <><dt>{t('books.journal.status')}</dt><dd><Link href={`/accounts/journal/${e.reversedBy}`}>{t('books.entry.reversedBy')}</Link></dd></>

@@ -139,7 +139,6 @@ export const books = {
   'books.entry.back': 'The journal',
   'books.entry.missing': 'This entry couldn’t be loaded. It may not exist.',
   'books.entry.facts': 'About this entry',
-  'books.entry.postedAt': '{who}, {when}',
   'books.entry.reason': 'Reason',
   'books.entry.noReason': 'None given (a document’s own entry)',
   'books.entry.reversedBy': 'Reversed: see its reversal',

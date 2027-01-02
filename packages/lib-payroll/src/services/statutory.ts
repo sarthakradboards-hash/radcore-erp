@@ -4,7 +4,7 @@
 // less EPS rounded), ESIC up to the next rupee (the ESIC Act's rule for both shares), PT and LWF are whole rupee amounts.
 import { esicRates, lwfRates, payrollTx, pfRates, ptSlabs, statutoryPayments } from '@radcore/db/payroll';
 import { AppError, type Ctx } from '@radcore/lib-platform';
-import { dec, Decimal, roundMoney } from '@radcore/lib-common';
+import { dec, Decimal, roundMoney, stateName } from '@radcore/lib-common';
 import { and, eq, isNull } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { addEsicRate, addLwfRate, addPfRate, addPtSlab, confirmStatutory, listStatutory } from '../contract-statutory.ts';
@@ -84,12 +84,12 @@ export function statutoryFor(rates: Rates, p: Person): { figures: Statutory; unc
   if (p.state === null) unchecked.push('work state');
   else {
     const slabs = inForce(rates.pt.filter((s) => s.state === p.state), p.end);
-    check(`professional tax of state ${p.state}`, slabs);
+    check(`professional tax of ${stateName(p.state) ?? p.state}`, slabs);
     // Dues are on wages paid: someone who earned nothing this month has none.
     const slab = slabs.find((s) => gross.gte(s.grossFrom) && (s.grossTo === null || gross.lte(s.grossTo)));
     if (slab !== undefined && gross.gt(0) && p.ptExempt !== true) f.pt = roundMoney(p.month.endsWith('-02') && slab.februaryAmount !== null ? slab.februaryAmount : slab.amount);
     const lwf = inForce(rates.lwf.filter((s) => s.state === p.state), p.end);
-    check(`LWF of state ${p.state}`, lwf);
+    check(`LWF of ${stateName(p.state) ?? p.state}`, lwf);
     const due = lwf.find((s) => s.months.split(',').includes(String(Number(p.month.slice(5)))));
     if (due !== undefined && gross.gt(0)) { f.lwfEmployee = roundMoney(due.employeeAmount); f.lwfEmployer = roundMoney(due.employerAmount); }
   }

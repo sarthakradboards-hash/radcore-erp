@@ -3,7 +3,7 @@
 // check is the database's unique index, over every bill not cancelled. A draft's tax is worked out on read, from its own
 // lines at the rates in force on the supplier's invoice date (RC-056), and how each line stands against its PO rate.
 // Posting, the three-way match against receipts and the approval join with M4-02's goods receipts (RAD-138 PR 3).
-import { after, purchaseBillLines, purchaseBillTexts, purchaseBills, purchaseOrderLines, purchasingTx, searchWords } from '@radcore/db/purchasing';
+import { after, goodsReceiptLines, purchaseBillLines, purchaseBillTexts, purchaseBills, purchaseOrderLines, purchasingTx, searchWords } from '@radcore/db/purchasing';
 import { vDocumentPaid } from '@radcore/db/views';
 import { categoryPairs, defaultTdsSection, listFilterOf, getPartyById, paidOf, paymentStatusOf, paymentStatusWhere, receiptsApplied } from '@radcore/lib-accounts';
 import { dec, roundMoney, type In, type Money, type Out } from '@radcore/lib-common';
@@ -132,6 +132,10 @@ export async function listBillsPage(ctx: Ctx, input: In<typeof listPurchaseBills
       input.filter.orderId === undefined ? undefined : exists(purchasingTx(ctx).select({ one: purchaseBillLines.id }).from(purchaseBillLines)
         .innerJoin(purchaseOrderLines, eq(purchaseOrderLines.id, purchaseBillLines.poLineId))
         .where(and(eq(purchaseBillLines.billId, purchaseBills.id), eq(purchaseOrderLines.orderId, input.filter.orderId)))),
+      // The bills with a line on one of this receipt's lines.
+      input.filter.receiptId === undefined ? undefined : exists(purchasingTx(ctx).select({ one: purchaseBillLines.id }).from(purchaseBillLines)
+        .innerJoin(goodsReceiptLines, eq(goodsReceiptLines.id, purchaseBillLines.receiptLineId))
+        .where(and(eq(purchaseBillLines.billId, purchaseBills.id), eq(goodsReceiptLines.receiptId, input.filter.receiptId)))),
       listScope(ctx, 'purchasing:read', purchaseBills.createdBy),
       after([purchaseBills.businessDate, purchaseBills.createdAt, purchaseBills.id], key && [key.date, key.at, key.id], 'desc'),
     )).orderBy(desc(purchaseBills.businessDate), desc(purchaseBills.createdAt), desc(purchaseBills.id)).limit(input.limit + 1);

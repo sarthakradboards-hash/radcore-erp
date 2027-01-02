@@ -47,7 +47,7 @@ export default function PayrollPaymentsPage() {
         : money.data !== undefined && money.data.items.length === 0 ? <p>{t('hr.pp.noAccounts')} <Link href="/accounts/chart">{t('hr.pp.noAccountsLink')}</Link></p> : null}
       <StatutoryDues />
       <FormDialog key={paying?.id ?? ''} open={paying !== null} onOpenChange={(o) => { if (!o) setPaying(null); }}
-        title={t('hr.pp.payFor', { month: monthText(paying?.month ?? '') })} description={t('hr.pp.confirm', { n: String(paying?.unpaidCount ?? 0), total: paying?.unpaidTotal == null ? '—' : formatMoney(paying.unpaidTotal) })}
+        title={t('hr.pp.payFor', { month: monthText(paying?.month ?? '') })} description={t(paying?.unpaidCount === 1 ? 'hr.pp.confirmOne' : 'hr.pp.confirm', { n: String(paying?.unpaidCount ?? 0), total: paying?.unpaidTotal == null ? '—' : formatMoney(paying.unpaidTotal) })}
         schema={schema} defaultValues={{ accountId: '' }} messages={HR_MESSAGES} cancel={t('admin.cancel')} action={t('hr.pp.pay')}
         onSubmit={async (v) => {
           await pay.submit({ id: paying?.id ?? '', accountId: v.accountId });

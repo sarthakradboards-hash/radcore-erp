@@ -1,7 +1,7 @@
 // lib-payroll's routes (RAD-213): salary history and bank details, each with its approval routes (RAD-38).
 import { defineApproval, defineRoute } from '@radcore/lib-platform';
-import { confirmPayslipEmail, payslipAddressOf, payslipEmailCountsOf, payslipEmailStatus, resendPayslipEmail, cancelOver, dues, payOver, paymentsPage, accountNumberOf, bankListOf, myPayslipList, payslipByLink, payslipLinks, revokePayslipLinkNow, sharePayslipLink, addEsic, addLwf, addPf, addPt, advance, confirmStatutory, statutory, bankSpec, monthOf, months, monthSpec, newBank, newSalary, pay, payOf, prepare, prepareLeaver, reopen, salarySpec } from '@radcore/lib-payroll';
-import { confirmPayslip, payslipAddress, payslipEmailCounts, payslipEmails, resendPayslip, cancelStatutoryPayment, listStatutoryDues, listStatutoryPayments, payStatutory, addEsicRate, bankList, listPayslipLinks, myPayslips, revokePayslipLink, sharePayslip, viewPayslipLink, addLwfRate, addPfRate, addPtSlab, bankApproval, confirmStatutory as confirmRow, listStatutory, getPay, getPayrollMonth, giveAdvance, listPayrollMonths, monthApproval, payMonth, prepareFinal, prepareMonth, proposeBank, proposeSalary, reopenMonth, salaryApproval, showAccount } from '@radcore/lib-payroll/contract';
+import { confirmPayslipEmail, payslipAddressOf, payslipEmailCountsOf, payslipEmailStatus, resendPayslipEmail, cancelOver, dues, payOver, paymentsPage, accountNumberOf, bankListOf, myPayslipList, payslipByLink, payslipLinks, revokePayslipLinkNow, sharePayslipLink, addEsic, addLwf, addPf, addPt, advance, confirmStatutory, statutory, bankSpec, checks, monthOf, months, monthSpec, newBank, newSalary, pay, payOf, prepare, prepareLeaver, reopen, salarySpec } from '@radcore/lib-payroll';
+import { confirmPayslip, payslipAddress, payslipEmailCounts, payslipEmails, resendPayslip, cancelStatutoryPayment, listStatutoryDues, listStatutoryPayments, payStatutory, addEsicRate, bankList, listPayslipLinks, myPayslips, revokePayslipLink, sharePayslip, viewPayslipLink, addLwfRate, addPfRate, addPtSlab, bankApproval, confirmStatutory as confirmRow, listStatutory, getPay, getPayrollMonth, giveAdvance, listPayrollMonths, monthApproval, payMonth, payrollChecks, prepareFinal, prepareMonth, proposeBank, proposeSalary, reopenMonth, salaryApproval, showAccount } from '@radcore/lib-payroll/contract';
 
 export default [
   defineRoute(getPay, payOf),
@@ -9,6 +9,7 @@ export default [
   defineRoute(proposeSalary, newSalary),
   defineRoute(proposeBank, newBank),
   defineRoute(listPayrollMonths, months),
+  defineRoute(payrollChecks, checks),
   defineRoute(getPayrollMonth, monthOf),
   defineRoute(prepareMonth, prepare),
   defineRoute(prepareFinal, prepareLeaver),

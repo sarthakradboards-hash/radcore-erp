@@ -21,6 +21,7 @@ import { wholeList } from '../../admin/workshop/shared.ts';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { failure, HR_MESSAGES } from '../shared.ts';
 import { BankList } from './bank-list.tsx';
+import { Gates } from './gates.tsx';
 import { PayslipEmails } from './payslip-emails.tsx';
 import { monthText } from '../../../../lib/month.ts';
 
@@ -101,6 +102,7 @@ export default function PayrollPage() {
     <>
       <h1>{t('hr.pr.title')}</h1>
       <p>{t('hr.pr.intro')} {may.includes('payroll:approve') ? <Link href="/hr/pay-approvals">{t('hr.pr.toApprove')}</Link> : null}</p>
+      <Gates month={month} />
       <form className="kit-form" onSubmit={(e) => { e.preventDefault(); void run(month, undefined); }}>
         <label>{t('hr.pr.month')} <input type="month" disabled={!ready} value={month} placeholder={t('hr.att.monthHint')} aria-invalid={missing !== null}
           onKeyUp={(e) => setHalf(e.currentTarget.validity.badInput)} onBlur={(e) => setHalf(e.currentTarget.validity.badInput)}
