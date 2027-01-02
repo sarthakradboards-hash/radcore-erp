@@ -1,7 +1,7 @@
 // What a delivery return's form holds and how it goes to the contract (RAD-125): the schema, its types, and what a new return
 // starts from. A return line names the batches the goods go back into (the ones they left with) with a quantity for each, and
 // for a serialised item the serials coming back.
-import { indiaDate, quantityString, type Issue } from '@radcore/lib-common';
+import { dec, indiaDate, quantityString, type Issue } from '@radcore/lib-common';
 import { createDeliveryReturn, type getDelivery } from '@radcore/lib-sales/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -66,7 +66,7 @@ export function returnIssues(issues: readonly Issue[], { lines }: ReturnInput): 
 
 /** A delivery's goods as the form starts them: nothing coming back yet, and no service charges. */
 export const returnLines = (delivery: z.output<typeof getDelivery.output>): ReturnLineInput[] => delivery.lines.filter((l) => l.stocked).map((l) => ({
-  deliveryLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: '', pick: {}, serials: [], conditions: [], serialised: l.serials.length > 0,
+  deliveryLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: '', pick: {}, serials: [], conditions: [], serialised: l.serials.length > 0 && dec(l.qtyToInvoice).gt(0),
 }));
 
 /** What a new return starts from: today, nothing chosen. */

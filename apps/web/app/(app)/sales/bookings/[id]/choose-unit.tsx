@@ -20,11 +20,18 @@ export function ChooseUnit({ id, itemId, open, onOpenChange }: { id: string; ite
   const { permissions } = useMe();
   return (
     <Dialog open={open} onOpenChange={onOpenChange} title={t('sales.booking.unit.choose')} description={t('sales.booking.unit.choose.body')}>
-      <Form schema={schema} saved={false} messages={BOOKING_MESSAGES} defaultValues={{ serialNo: '' }}
+      <Form schema={schema} saved={false} messages={{ ...BOOKING_MESSAGES, wrong_status: t('sales.booking.err.unit.wrong_status') }} defaultValues={{ serialNo: '' }}
         onSubmit={async (v) => {
           await choose.submit({ id, serialNo: v.serialNo });
           onOpenChange(false);
           later(t('sales.booking.unit.chosen', { serial: v.serialNo }));
+          // The button that opened this is gone with the choice, taking the keyboard with it: the page's heading takes it.
+          setTimeout(() => {
+            const heading = document.querySelector<HTMLElement>('#main h1');
+            if (heading === null) return;
+            heading.tabIndex = -1;
+            heading.focus();
+          }, 0);
         }}>
         <TextField name="serialNo" label={t('sales.booking.form.serial')} hint={t('sales.booking.form.serial.hint')} autoComplete="off" />
         {permissions.includes('stock:read') ? <Units itemId={itemId} /> : null}

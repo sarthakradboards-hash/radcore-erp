@@ -81,6 +81,8 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
   await page.goto(`/sales/delivery-returns/new?deliveryId=${deliveryId}`);
   const line = page.getByRole('group', { name: /^Line 1:/ });
   await expect(line).toContainText('1 still out');
+  // A vehicle line offers rejects places only, before its unit is ticked.
+  await expect(page.getByLabel('Return to').locator('option', { hasText: STORE })).toHaveCount(0);
   await expect(page.getByRole('group', { name: /^Line 2:/ })).toContainText('E2E left at home');
   await expect(page.getByText('E2E service charge')).toHaveCount(0);
   await line.getByRole('checkbox', { name: new RegExp(CHASSIS) }).check();

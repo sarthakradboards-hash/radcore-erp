@@ -72,6 +72,8 @@ export const bookings = {
 
   'sales.booking.cancel': 'Cancel the booking',
   'sales.booking.cancel.title': 'Cancel booking {number}',
+  'sales.booking.cancel.body.unheld': 'What is left of the advance stays the customer’s credit unless some of it is paid back now.',
+  'sales.booking.err.unit.wrong_status': 'This booking or its order has changed. Reload the page.',
   'sales.booking.cancel.body': 'The unit is released. What is left of the advance stays the customer’s credit unless some of it is paid back now.',
   'sales.booking.cancel.date': 'Cancellation date',
   'sales.booking.cancel.reason': 'Reason',

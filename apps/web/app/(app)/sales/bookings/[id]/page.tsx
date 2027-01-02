@@ -101,7 +101,7 @@ export default function BookingPage() {
       {booking.status === 'delivered' ? <Checklist id={id} checklist={booking.checklist} mayWrite={mayWrite} /> : null}
 
       {mayChoose ? <ChooseUnit id={id} itemId={booking.itemId} open={dialog === 'unit'} onOpenChange={(open) => setDialog(open ? 'unit' : null)} /> : null}
-      <CancelBooking id={id} number={booking.number ?? ''} left={booking.advance.left} open={dialog === 'cancel'} onOpenChange={(open) => setDialog(open ? 'cancel' : null)} />
+      <CancelBooking id={id} number={booking.number ?? ''} left={booking.advance.left} unheld={unheld} open={dialog === 'cancel'} onOpenChange={(open) => setDialog(open ? 'cancel' : null)} />
       <RefundHeld id={id} left={booking.advance.left} open={dialog === 'refund'} onOpenChange={(open) => setDialog(open ? 'refund' : null)} />
 
       <Dialog open={dialog === 'advance'} onOpenChange={(open) => setDialog(open ? 'advance' : null)} title={t('sales.booking.advance.title')} description={t('sales.booking.advance.body')}>
