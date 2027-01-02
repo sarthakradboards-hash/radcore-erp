@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import { useApiMutation, useApiQuery } from '../../lib/api/query.ts';
 import { t } from '../../lib/i18n/index.ts';
 import { useMe } from './session-provider.tsx';
+import './job-alarm.css';
 
 const ALARM_MS = 10_000;
 
@@ -36,7 +37,7 @@ export function JobAlarm() {
   }, [jobs.length]);
   if (!may || jobs.length === 0) return null;
   return (
-    <section className="admin-notice" role="alert" aria-label={t('tech.alarm.title')}>
+    <section className="admin-notice job-alarm" role="alert" aria-label={t('tech.alarm.title')}>
       <h2>{t('tech.alarm.title')}</h2>
       <ul>
         {jobs.map((j) => (

@@ -52,10 +52,10 @@ function QuickBillScreen({ prefilled, unreadable }: { prefilled: typeof NEW_QUIC
   const [round, setRound] = useState(0);
   const [heldNote, setHeldNote] = useState(false);
   const [step, setStep] = useState<Step>('items');
-  // Focus goes to the page heading after an action that ends a bill (saved, held, completed, or the next one begun), not on the first draw.
+  // Focus goes to the page heading when a bill is finished (saved or completed), not on the first draw; a new bill's is the search box's.
   const heading = useRef<HTMLHeadingElement>(null);
   const acted = useRef(false);
-  useEffect(() => { if (acted.current) heading.current?.focus(); acted.current = true; }, [done, round, heldNote]);
+  useEffect(() => { if (acted.current && done !== null) heading.current?.focus(); acted.current = true; }, [done]);
   const next = () => { setDone(null); setPhone(''); reset(); setHeldNote(false); setStep('items'); setRound((n) => n + 1); };
   const missing = QUICK_BILL_NEEDS.filter((k) => !permissions.includes(k));
   if (missing.length > 0) {

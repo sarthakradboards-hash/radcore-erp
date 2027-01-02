@@ -57,7 +57,7 @@ export async function commissionBill(ctx: Ctx, input: In<typeof draftCommissionB
   const supplier = await buyingFrom(ctx, input.partyId);
   const figure = moneyString().parse(amount);
   const { id } = await addBill(ctx, { supplierId: input.partyId, businessDate: today(), supplierInvoiceNumber: input.supplierInvoiceNumber,
-    supplierInvoiceDate: input.supplierInvoiceDate, supplierGstin: supplier.gstin, statedTotal: figure, fileId: null, notes: null,
+    supplierInvoiceDate: input.supplierInvoiceDate, supplierGstin: supplier.gstin, statedTotal: moneyString().parse('0'), fileId: null, notes: null,
     lines: [{ kind: 'charge', charge: 'other', description: `Commission on sales up to ${formatDate(upTo)}`, hsn: input.hsn, amount: figure }] });
   await holdCommission(ctx, { agentId: input.partyId, billId: id, upTo }, lines);
   return { id };

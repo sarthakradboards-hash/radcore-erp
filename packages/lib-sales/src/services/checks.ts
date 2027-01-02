@@ -144,7 +144,7 @@ export function overrideApproval(o: Readonly<{
   rejected?: ApprovalSpec<OverrideVersion>['rejected'];
 }>): ApprovalSpec<OverrideVersion> & { judged(ctx: Ctx, id: string): Promise<Judged | null> } {
   // What each version's row says, kept from working it out, so the list never runs checkSale twice (RAD-272).
-  const said = new WeakMap<OverrideVersion, { partyId: string; date: string; total: Money; over: Money; noCredit: boolean }>();
+  const said = new WeakMap<OverrideVersion, { partyId: string; date: string; total: Money; over: Money; noCredit: boolean; costs: (string | null)[] }>();
   const spec: ApprovalSpec<OverrideVersion> & { judged(ctx: Ctx, id: string): Promise<Judged | null> } = {
     kind: o.kind,
     table: o.table,
@@ -157,7 +157,7 @@ export function overrideApproval(o: Readonly<{
       const version = { figures: doc.figures, issues: r.issues };
       said.set(version, { partyId: doc.sale.partyId, date: doc.sale.on, total: roundMoney(doc.total),
         over: roundMoney(dec(r.credit.after).minus(dec(r.credit.limit ?? '0'))),
-        noCredit: noCredit(r.credit.limit) });
+        noCredit: noCredit(r.credit.limit), costs: r.lines.map((l) => (typeof l.cost === 'string' ? l.cost : null)) });
       return version;
     },
     async about(ctx, rows) {
@@ -173,9 +173,14 @@ export function overrideApproval(o: Readonly<{
       const mayOwe = ctx.can('receivables:read', { owner: '' });
       return aboutEach(rows, readableIds(owned, (owner) => ctx.can('sales:read', { owner })), (version, id) => {
         const f = said.get(version);
-        return f === undefined ? {} : { name: names.get(f.partyId) ?? null, ref: refs?.get(id) ?? null, date: f.date, amount: f.total,
-          why: [...new Set(version.issues.map((i) => i.code))].map((code) => ({ code: code === 'over_limit' && f.noCredit ? 'no_credit' : code,
-            amount: code === 'over_limit' && mayOwe ? f.over : null })) };
+        if (f === undefined) return {};
+        // Below cost says the cost, one entry for each different one, only to a reader who may see costs (cost:read).
+        const below = !ctx.can('cost:read') ? []
+          : version.issues.flatMap((i) => (i.code === 'below_cost' ? [f.costs[i.line] ?? null] : [])).flatMap((c) => (c === null ? [] : [roundMoney(c)]));
+        return { name: names.get(f.partyId) ?? null, ref: refs?.get(id) ?? null, date: f.date, amount: f.total,
+          why: [...new Set(version.issues.map((i) => i.code))].flatMap((code) => (code === 'below_cost' && below.length > 0
+            ? [...new Set(below)].map((amount) => ({ code: code as string, amount }))
+            : [{ code: code === 'over_limit' && f.noCredit ? 'no_credit' : code, amount: code === 'over_limit' && mayOwe ? f.over : null }])) };
       });
     },
     /** What approving records on the document: the version's hash, and what the party would owe after it (RAD-135).

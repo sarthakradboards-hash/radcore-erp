@@ -17,6 +17,7 @@ import { keepWhole } from '../../../../../components/ui/table/keep-whole.tsx';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { kindText } from '../../shared.tsx';
 import { documentHref } from '../document-href.ts';
+import { useCustomerPayment } from '../../../sales/invoices/register-payment.tsx';
 import { Reminders } from './reminders.tsx';
 
 const range = z.object({ from: dateString(), to: dateString() })
@@ -34,6 +35,7 @@ export default function PartyStatementPage() {
   const q = useApiQuery(getPartyStatement, { id: partyId, ...applied });
   const entriesId = useId();
   const billsId = useId();
+  const payment = useCustomerPayment(partyId, q);
   const back = <p><Link href="/accounts/collect">{t('books.collect.st.back')}</Link></p>;
   if (q.error !== null) return <Missing back={back} text={t('books.collect.st.missing')} error={q.error} retry={q.refetch} />;
   const s = q.data;
@@ -43,6 +45,8 @@ export default function PartyStatementPage() {
     <>
       <h1>{t('books.collect.st.title', { party: s.party.name })}</h1>
       <p>{t('books.collect.st.days', { n: String(s.party.creditDays) })}</p>
+      {payment.button === null ? null : <div className="kit-actions">{payment.button}</div>}
+      {payment.dialog}
       <dl className="admin-facts" aria-label={t('books.collect.st.owed')}>
         <dt>{t('books.collect.st.owes')}</dt><dd>{formatMoney(owed.outstanding)}</dd>
         <dt>{t('books.collect.st.overdue')}</dt><dd>{formatMoney(owed.overdue)}</dd>

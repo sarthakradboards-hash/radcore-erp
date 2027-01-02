@@ -32,9 +32,11 @@ function RejectsPlace() {
     placeholder={t('purchases.return.place.pick')} options={options} />;
 }
 
+type Picked = { id: string; number: string | null; orderNumber: string | null; businessDate: string };
+
 /** Adds a line for each line of a posted receipt with rejects, or with units now in the chosen rejects place (a vehicle
  * the customer gave back, D-036), ready to send all of them back. */
-function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
+function AddFromReceipt({ onAdd, from }: { onAdd: (l: ReturnLineInput) => void; from: Picked | undefined }) {
   const { control } = useFormContext<ReturnInput>();
   const supplierId = useWatch({ control, name: 'supplierId' });
   const onReturn = useWatch({ control, name: 'lines' }).map((l) => l.receiptLineId);
@@ -44,7 +46,7 @@ function AddFromReceipt({ onAdd }: { onAdd: (l: ReturnLineInput) => void }) {
   // Only to say that there is none: the picker searches the server for the one to add.
   const any = useApiList(listGoodsReceipts, { filter: { supplierId, status: 'posted' } }, { limit: 1, enabled: supplierId !== '' });
   const useReceipts = (query: string) => useApiSearch(listGoodsReceipts, query, { params: { filter: { supplierId, status: 'posted' } } });
-  const [picked, setPicked] = useState<{ id: string; number: string | null; orderNumber: string | null; businessDate: string } | null>(null);
+  const [picked, setPicked] = useState<Picked | null>(from ?? null);
   const read = useApiQuery(getGoodsReceipt, { id: picked?.id ?? '' }, { enabled: picked !== null });
   const receipt = read.data;
   // A receipt picked for the last supplier goes with them (auditor-3 on #406).
@@ -109,7 +111,7 @@ function Units({ index, options }: { index: number; options: readonly string[] }
   );
 }
 
-function Lines() {
+function Lines({ from }: { from: Picked | undefined }) {
   const { control } = useFormContext<ReturnInput>();
   const { fields, append, remove, replace } = useFieldArray({ control, name: 'lines' });
   // Another supplier's receipts can't be on this return, so changing the supplier empties its lines (auditor-3 on #404's form);
@@ -123,7 +125,7 @@ function Lines() {
   }, [supplierId, replace]);
   return (
     <>
-      <AddFromReceipt onAdd={(l) => append(l)} />
+      <AddFromReceipt onAdd={(l) => append(l)} from={from} />
       {fields.map((f, i) => (
         <fieldset key={f.id}>
           <legend>{t('purchases.return.line', { n: String(i + 1), label: f.label })}</legend>
@@ -139,8 +141,8 @@ function Lines() {
   );
 }
 
-export function ReturnForm({ labelledBy, initial, supplier, onSubmit }: {
-  labelledBy: string; initial: ReturnInput; supplier?: { id: string; name: string };
+export function ReturnForm({ labelledBy, initial, supplier, receipt, onSubmit }: {
+  labelledBy: string; initial: ReturnInput; supplier?: { id: string; name: string }; receipt?: Picked;
   onSubmit: (v: import('zod').output<typeof returnSchema>) => Promise<void>;
 }) {
   const { permissions } = useMe();
@@ -154,7 +156,7 @@ export function ReturnForm({ labelledBy, initial, supplier, onSubmit }: {
       <TextAreaField name="reason" label={t('purchases.return.reason')} hint={t('purchases.return.reason.hint')} />
       <TextAreaField name="notes" label={t('purchases.order.notes')} />
       {permissions.includes('cost:read') ? null : <p role="note" className="admin-notice">{t('purchases.return.billedNeedsCost')}</p>}
-      <Lines />
+      <Lines from={receipt} />
       <SubmitButton>{t('purchases.return.save')}</SubmitButton>
     </Form>
   );

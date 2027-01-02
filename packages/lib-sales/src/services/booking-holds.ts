@@ -6,11 +6,12 @@
 // E7's exemption (the architect on RAD-117, on delivered.ts's terms): these read past the principal's own bookings,
 // since someone delivering, changing an order or posting an invoice may hold no bookings key. Each is keyed by an order,
 // order lines, an invoice or a lead the calling service already has in scope, and answers only booleans, counts and ids: no booking row leaves here.
-import { deliveryLines, invoiceLines, salesOrderLines, salesOrders, salesTx, vehicleBookings } from '@radcore/db/sales';
+import { deliveryLines, invoiceLines, invoices, salesOrderLines, salesOrders, salesTx, vehicleBookings } from '@radcore/db/sales';
 import { dec } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { postUnitEvents, unitFor } from '@radcore/lib-stock';
 import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
+import { unpaidOf } from './credit-notes.ts';
 import { netDelivered } from './delivered.ts';
 import type { Named } from './kept-lines.ts';
 
@@ -33,6 +34,24 @@ export async function billedBookings(ctx: Ctx, invoiceId: string, deliveredOnly 
     .innerJoin(vehicleBookings, and(eq(vehicleBookings.orderLineId, deliveryLines.orderLineId), isNull(vehicleBookings.cancelledOn)))
     .where(and(eq(invoiceLines.invoiceId, invoiceId), deliveredOnly ? eq(vehicleBookings.status, 'delivered') : undefined))
     .orderBy(asc(vehicleBookings.id))).map((r) => r.id);
+}
+
+/** Why nothing of a booking's advance may be paid back, or null (RAD-278): a cancelled one may; a delivered one once
+ * posted invoices bill its line and none has money left to pay, as that is where the advance goes first. */
+export async function noRefund(ctx: Ctx, b: { status: string; orderLineId: string }): Promise<string | null> {
+  if (b.status === 'cancelled') return null;
+  if (b.status === 'booked') return 'This booking is still booked: cancel it to refund the advance';
+  const billing = await salesTx(ctx).select({ id: invoices.id, total: invoices.total }).from(invoiceLines)
+    .innerJoin(invoices, and(eq(invoices.id, invoiceLines.invoiceId), eq(invoices.status, 'posted')))
+    .innerJoin(deliveryLines, eq(deliveryLines.id, invoiceLines.deliveryLineId))
+    .where(eq(deliveryLines.orderLineId, b.orderLineId));
+  if (billing.length === 0) return 'This booking isn’t invoiced yet: its invoice takes the advance first';
+  for (const i of billing) {
+    if (dec(await unpaidOf(ctx, { table: 'invoices', id: i.id, total: i.total! })).gt(0)) {
+      return 'Its invoice still has money to pay: apply the advance to it first';
+    }
+  }
+  return null;
 }
 
 /** Whether a lead has a live booking besides `exceptId`, whoever made it: only then does it stay converted (RC-127).

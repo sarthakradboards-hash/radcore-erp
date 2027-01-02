@@ -24,3 +24,7 @@ export type BookingInput = z.input<typeof bookingSchema>;
 export type BookingValues = z.output<typeof bookingSchema>;
 
 export const NEW_BOOKING: BookingInput = { orderLineId: '', serialNo: '', leadId: '', amount: '', reference: '', accountId: '', businessDate: indiaDate(new Date()) };
+
+/** The unit filled in unasked: the only free one, and never a damaged one. */
+export const onlyUnit = (units: readonly { serialNo: string; condition: string }[], more: boolean) =>
+  (units.length === 1 && !more && units[0]!.condition !== 'damaged' ? units[0]!.serialNo : null);

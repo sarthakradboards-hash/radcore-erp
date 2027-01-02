@@ -95,6 +95,8 @@ test('the desk takes a device in and finds it in the queue', async ({ page }) =>
     await group.getByRole('button', { name: 'Accept signature' }).click();
     await expect(group.getByText('Signature accepted.')).toBeVisible();
   }
+  // The save button stays in the page, so it never lies over "Accept signature".
+  await expect(page.locator('.kit-form-foot')).toHaveCSS('position', 'static');
   // The photo and signatures are checked in the background: saving waits for them.
   await expect(async () => {
     await page.getByRole('button', { name: 'Save and number the job' }).click();

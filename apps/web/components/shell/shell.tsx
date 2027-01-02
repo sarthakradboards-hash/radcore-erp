@@ -82,7 +82,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <ProfileMenu />
         </div>
       </header>
-      <main id="main" tabIndex={-1}><Breadcrumb /><JobAlarm />{children}</main>
+      <main id="main" tabIndex={-1}><Breadcrumb />{children}<JobAlarm /></main>
     </div>
   );
 }

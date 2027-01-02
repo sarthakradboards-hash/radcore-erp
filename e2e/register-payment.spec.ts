@@ -162,6 +162,14 @@ test('one receipt against two invoices, with warnings for money that has not rea
   await expectAccessible(page);
 });
 
+test('a customer’s statement offers a box for each open bill, as a receipt', async ({ page }) => {
+  const invoice = await invoiceFor(setup, '1');
+  await page.goto(`/accounts/collect/${dealerId}`);
+  await open(page).click();
+  await expect(pay(page).getByLabel(new RegExp(`^Pay ${invoice.number}`))).toBeVisible();
+  await expect(pay(page)).toContainText(/Receipt: ₹/);
+});
+
 // auditor-3 on #719: a refresh that fails after a payment keeps the old amount due, so paying must not be offered on it.
 test('after a payment whose refresh failed, offers nothing until a read works; unreadable warnings are said', async ({ page, browser, baseURL, pageProblems }) => {
   test.setTimeout(120_000);

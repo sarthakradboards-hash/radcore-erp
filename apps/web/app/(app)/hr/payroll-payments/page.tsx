@@ -9,19 +9,15 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
-import { SelectField } from '../../../../components/ui/form/fields.tsx';
-import { later } from '../../../../components/ui/live-region.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
-import { HR_MESSAGES } from '../shared.ts';
+import { PayDialog } from '../pay-dialog.tsx';
 import { StatutoryDues } from './statutory-dues.tsx';
 import { monthText } from '../../../../lib/month.ts';
 
 type Month = z.output<typeof listPayrollMonths.output>['items'][number];
-const schema = z.object({ accountId: payMonth.input.shape.accountId.min(1, t('hr.pp.err.account')) });
 
 export default function PayrollPaymentsPage() {
   const may = useMe().permissions.includes('payroll:pay');
@@ -46,16 +42,7 @@ export default function PayrollPaymentsPage() {
       {money.error !== null ? <p role="alert" className="kit-form-alert">{t('hr.pp.accountsFailed')}</p>
         : money.data !== undefined && money.data.items.length === 0 ? <p>{t('hr.pp.noAccounts')} <Link href="/accounts/chart">{t('hr.pp.noAccountsLink')}</Link></p> : null}
       <StatutoryDues />
-      <FormDialog key={paying?.id ?? ''} open={paying !== null} onOpenChange={(o) => { if (!o) setPaying(null); }}
-        title={t('hr.pp.payFor', { month: monthText(paying?.month ?? '') })} description={t(paying?.unpaidCount === 1 ? 'hr.pp.confirmOne' : 'hr.pp.confirm', { n: String(paying?.unpaidCount ?? 0), total: paying?.unpaidTotal == null ? '—' : formatMoney(paying.unpaidTotal) })}
-        schema={schema} defaultValues={{ accountId: '' }} messages={HR_MESSAGES} cancel={t('admin.cancel')} action={t('hr.pp.pay')}
-        onSubmit={async (v) => {
-          await pay.submit({ id: paying?.id ?? '', accountId: v.accountId });
-          setPaying(null);
-          later(t('hr.pp.paid'));
-        }}>
-        <SelectField name="accountId" label={t('hr.pp.account')} placeholder={t('hr.pp.choose')} options={(money.data?.items ?? []).map((a) => ({ value: a.id, label: a.name }))} />
-      </FormDialog>
+      <PayDialog month={paying} accounts={money.data?.items ?? []} onClose={() => setPaying(null)} pay={pay.submit} />
     </>
   );
 }

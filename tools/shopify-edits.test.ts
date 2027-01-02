@@ -57,6 +57,18 @@ describe.skipIf(!url || !superUrl)('Shopify edits', { timeout: 60_000 }, () => {
     expect((await events(o.id)).map((e) => e.outcome)).toEqual(['held', 'applied', 'applied']);
   });
 
+  it('works the GST out again when an edit moves the delivery to another state', async () => {
+    const o = await taken();
+    const gst = async () => {
+      const a = (await orderNow(o.orderId)).amounts;
+      return [a.placeOfSupply, a.cgst, a.sgst, a.igst];
+    };
+    expect(await gst()).toEqual(['27', '180.00', '180.00', '0.00']);
+    await update(updated('orders-updated.address.json', o, (e) => { (e['shipping_address'] as { province_code: string }).province_code = 'GJ'; }));
+    expect((await row(o.id))?.status).toBe('taken');
+    expect(await gst()).toEqual(['24', '0.00', '0.00', '360.00']);
+  });
+
   it('keeps a person’s sections and notes through an edit that sends none (RAD-228)', async () => {
     const o = await taken();
     await sql(`insert into radcore.sales_order_texts (order_id, after_line, seq, kind, text) values ($1, 0, 0, 'section', 'Gift order'), ($1, 1, 0, 'note', 'Pack with care')`, [o.orderId]);

@@ -115,6 +115,18 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     expect((await run((ctx) => jobByLink(ctx), holder)).approvedStill).toBe('354.00');
     const done = await run((ctx) => viaRoute(handBackUnrepaired, ctx, { id, businessDate: ON(), payments: cash('354') }), counter, settings);
     expect((await sys('select total::text from radcore.invoices, p where id = $1', [done.invoice?.id])).rows).toEqual([{ total: '354.00' }]);
+    // Once billed, the tab and the link still name what was billed, not only the declined total.
+    expect((await run((ctx) => jobEstimate(ctx, { id }), head)).approvedStill).toBe('354.00');
+    expect((await run((ctx) => jobByLink(ctx), holder)).approvedStill).toBe('354.00');
+  });
+
+  it('names the approved amount beside a changed estimate that was never sent', async () => {
+    const { id, tech, head, fitting } = await readyToBill();
+    await run((ctx) => viaRoute(changeEstimate, ctx, { id, reason: 'Dearer part' }), tech);
+    await run((ctx) => setEstimate(ctx, { id, lines: [{ kind: 'part', itemId: fitting, count: 2, rate: '200' as never }] }), head);
+    await run((ctx) => notWorthRepairing(ctx, { id, reason: 'Beyond repair' }), head);
+    await run((ctx) => viaRoute(sendBackToRepair, ctx, { id, reason: 'Go on as agreed' }), tech);
+    expect((await run((ctx) => jobEstimate(ctx, { id }), head)).approvedStill).toBe('354.00');
   });
 
   it('says there is nothing to pay when a changed estimate is declined with nothing fitted', async () => {

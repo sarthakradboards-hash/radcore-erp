@@ -17,9 +17,9 @@ import { TextAreaField, TextField } from '../../../../../components/ui/form/fiel
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { ApiError } from '../../../../../lib/api-client.ts';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
-import { t } from '../../../../../lib/i18n/index.ts';
+import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { MESSAGES } from '../../shared.tsx';
-import { byScreen } from '../by-screen.ts';
+import { byScreen, searched, unopened } from '../by-screen.ts';
 import { flip, withEdits, type GrantEdits } from '../grant-edits.ts';
 
 type Acting = 'rename' | 'reset' | 'delete' | 'save';
@@ -42,6 +42,7 @@ export default function RolePage() {
   const router = useRouter();
   const [acting, setActing] = useState<Acting | null>(null);
   const [edits, setEdits] = useState<GrantEdits>(new Map());
+  const [search, setSearch] = useState('');
   const close = (open: boolean) => { if (!open) setActing(null); };
 
   const error = roles.error ?? matrix.error;
@@ -72,6 +73,8 @@ export default function RolePage() {
     throw e;
   };
   const named = { role: role.name };
+  const screens = (g: { screens: readonly MessageKey[] }) => g.screens.map((s) => t(s)).join(', ');
+  const groups = searched(byScreen(m.permissions), search, screens);
 
   return (
     <>
@@ -107,14 +110,17 @@ export default function RolePage() {
 
       <h2>{t('admin.roles.perms')}</h2>
       <p>{t('admin.roles.perms.hint')}</p>
-      {byScreen(m.permissions).map((g) => (
+      <label className="admin-search">{t('admin.roles.perms.search')} <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+      {groups.length === 0 ? <p role="status">{t('admin.roles.perms.noMatch')}</p> : null}
+      {groups.map((g) => (
         <fieldset key={g.permissions[0]?.key} className="admin-group">
           <legend>{g.screens.length > 0
-            ? t('admin.roles.perms.screen', { screens: g.screens.map((s) => t(s)).join(', ') })
+            ? t('admin.roles.perms.screen', { screens: screens(g) })
             : t('admin.roles.perms.other', { module: g.module ?? '' })}</legend>
-          {g.permissions.map((p, i) => {
+          {mayChange && unopened(g, shown) !== undefined ? <p className="kit-field-hint">{t('admin.roles.perms.unopened', { permission: unopened(g, shown)?.label ?? '' })}</p> : null}
+          {g.listed.map((p) => {
             const held = me.permissions.includes(p.key);
-            const opens = g.screens.length > 0 && i === 0;
+            const opens = g.screens.length > 0 && p.key === g.permissions[0]?.key;
             const hint = [opens ? t('admin.roles.perms.opens') : null, mayChange && !held ? t('admin.roles.perms.notHeld') : null]
               .filter((h) => h !== null).join('. ');
             const id = `grant-${p.key.replace(':', '-')}`;
@@ -133,7 +139,7 @@ export default function RolePage() {
         </fieldset>
       ))}
       {mayChange ? (
-        <>
+        <div className="admin-save-foot">
           <p role="status">{changes === 0 ? '' : t('admin.roles.perms.changed', { count: String(changes) })}</p>
           <div className="kit-actions admin-choices">
             <button type="button" className="kit-button kit-button-primary" disabled={changes === 0} onClick={() => setActing('save')}>
@@ -141,7 +147,7 @@ export default function RolePage() {
             </button>
             <button type="button" className="kit-button" disabled={changes === 0} onClick={() => setEdits(new Map())}>{t('admin.roles.perms.discard')}</button>
           </div>
-        </>
+        </div>
       ) : null}
 
       <FormDialog open={acting === 'rename'} onOpenChange={close} title={t('admin.roles.rename.title', named)}

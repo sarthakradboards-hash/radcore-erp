@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { estimateLines, estimates, jobParts, jobs, partWaits, serviceParts, serviceTx } from '@radcore/db/service';
 import { dec, lineAmount, percentString, quantityString, roundMoney, sum, unitPriceString, type In, type Out } from '@radcore/lib-common';
 import { AppError, type Ctx, readyFile, rekeyFiles, storeKeys, today } from '@radcore/lib-platform';
-import { jobBillTotal, salePrice } from '@radcore/lib-sales';
+import { jobBillTotal, jobInvoiced, salePrice } from '@radcore/lib-sales';
 import { itemLabels, serviceItems } from '@radcore/lib-stock';
 import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import type { answerEstimate, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '../contract.ts';
@@ -59,12 +59,15 @@ export async function amountDue(ctx: Ctx, job: { id: string; status: string; out
   return (await withGst(ctx, await approvedLines(ctx, job.id)))?.total ?? null;
 }
 
-/** After a changed estimate is declined, what the approved one still bills (only the fitted parts where the job goes back
- * unrepaired), so the declined total isn't read as the bill. Null otherwise, and where an HSN has no GST rate today. */
-export async function approvedStill(ctx: Ctx, job: { id: string; status: string; outcome: string | null }, latestStatus: string | undefined): Promise<string | null> {
-  if (latestStatus !== 'declined' || !['ready', 'repair', 'parts'].includes(job.status)) return null;
+/** Where a changed estimate was declined or never sent, what the approved one still bills (only the fitted parts where the job
+ * goes back unrepaired), or what the posted bill came to once billed, so the other total isn't read as the bill. Null
+ * otherwise, and where an HSN has no GST rate today. */
+export async function approvedStill(ctx: Ctx, job: { id: string; status: string; outcome: string | null; deliveryId: string | null }, latestStatus: string | undefined): Promise<string | null> {
+  const billedAlready = job.status === 'handed_back' || job.status === 'returned';
+  if ((latestStatus !== 'declined' && latestStatus !== 'draft') || !(billedAlready || ['ready', 'repair', 'parts'].includes(job.status))) return null;
   const lines = await approvedLines(ctx, job.id);
   if (lines.length === 0) return null;
+  if (billedAlready) return job.deliveryId === null ? '0.00' : jobInvoiced(ctx, job.deliveryId);
   const fitted = job.outcome === 'not_repaired' ? new Set((await fittedOf(ctx, job.id)).map((p) => p.itemId)) : null;
   const billed = fitted === null ? lines : lines.filter((l) => l.kind === 'part' && fitted.has(l.itemId));
   return billed.length === 0 ? '0.00' : (await withGst(ctx, billed))?.total ?? null;
