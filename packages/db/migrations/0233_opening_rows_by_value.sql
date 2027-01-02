@@ -1,0 +1,1 @@
+DROP INDEX "radcore"."ux_opening_balance_lines_place";

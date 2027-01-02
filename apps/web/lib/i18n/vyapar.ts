@@ -56,7 +56,7 @@ export const vyapar = {
   'books.vyapar.import.body': '{name} is checked once more, then every row is imported. If anything is wrong, none are. An import can’t be undone.',
   'books.vyapar.import.started': 'The import has started.',
   'books.vyapar.stock.title': 'Step 3: Opening stock',
-  'books.vyapar.stock.intro': 'The stock on hand the day before the cut-over, one row for each item at each place, once the items are imported. Importing it posts nothing: it makes an opening-balances document that waits for approval.',
+  'books.vyapar.stock.intro': 'The stock on hand the day before the cut-over, one row for each item at each place, once the items are imported. A vehicle or other item with serial numbers may take several rows at a place, one for each price. Importing it posts nothing: it makes an opening-balances document that waits for approval.',
   'books.vyapar.stock.cells': 'SKU, Place (the place’s code), Quantity and Value must be filled in. Value is the agreed value of the whole row in rupees, to the paise. A serialised item names a serial for each unit in Serials, with ; between them; an item with chassis numbers gives them in Chassis, in the same order. The rest may be blank.',
   'books.vyapar.stock.cutOver': 'The cut-over date is {date}, so the stock is dated the day before it.',
   'books.vyapar.balances.title': 'Step 4: Account balances',

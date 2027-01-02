@@ -147,7 +147,6 @@ export const openingBalanceLines = radcoreTable('opening_balance_lines', {
 }, (t) => [
   check('ck_opening_balance_lines_line_no', sql`${t.lineNo} > 0`),
   uniqueIndex('ux_opening_balance_lines_line').on(t.openingId, t.lineNo),
-  uniqueIndex('ux_opening_balance_lines_place').on(t.openingId, t.itemId, t.locationId),
   index('ix_opening_balance_lines_item').on(t.itemId),
   index('ix_opening_balance_lines_location').on(t.locationId),
 ]);

@@ -1,5 +1,5 @@
 // Step 3 of moving from Vyapar (M5-16, RAD-162; ADR-009 §14): the opening stock, from a sheet with one row per item and
-// place, once the items are committed and the cut-over date is set. A commit makes an opening-balances document dated
+// place (a serialised item may take a row for each value it was bought at: D-105), once the items are committed and the cut-over date is set. A commit makes an opening-balances document dated
 // the day before the cut-over and asks a second person to approve it (RC-038, GL-056); approving posts it, numbered OB:
 // each line comes in at its agreed value (CA-27), in a batch named by that number (ADR-006 §4a), a serialised item's
 // units with it (§5, RA007), then one opening entry, Dr Stock in Hand, Cr Opening Balance Equity. A rejection ends the
@@ -70,7 +70,7 @@ async function takenUnits(ctx: Ctx, lines: readonly Line[]) {
   return { serials: new Set(serials.map((s) => `${s.itemId} ${s.key}`)), chassis: new Set(chassisTaken.map((c) => c.key)) };
 }
 
-/** Each line's units against its item and the units there are, and an item at a place once: each a problem by column. */
+/** Each line's units against its item and the units there are, and an item without serials at a place once: each a problem by column. */
 async function unitProblems(ctx: Ctx, lines: readonly (Line & { qty: string })[]): Promise<RowError[]> {
   const taken = await takenUnits(ctx, lines);
   const spelled = await otherSpellings(ctx, lines.flatMap((l) => l.serials.map((serialNo) => ({ itemId: l.item.id, serialNo }))));
@@ -78,7 +78,8 @@ async function unitProblems(ctx: Ctx, lines: readonly (Line & { qty: string })[]
   return lines.flatMap(({ row, item, placeId, serials, chassis, qty }) => {
     const out: RowError[] = [];
     const place = `${item.id} ${placeId}`;
-    if (seen.places.has(place)) out.push({ row, column: 'Place', message: 'This item is at this place on another row: give it one row' });
+    // A serialised item repeats a place, one row per value: each unit opens at its own row's (D-105).
+    if (!item.serialised && seen.places.has(place)) out.push({ row, column: 'Place', message: 'This item is at this place on another row: give it one row' });
     seen.places.add(place);
     if (!item.serialised && serials.length > 0) out.push({ row, column: 'Serials', message: 'This item has no serial numbers: leave it blank' });
     if (item.serialised && !dec(qty).eq(serials.length)) {
