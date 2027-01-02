@@ -86,8 +86,9 @@ function OrderLine({ orderId }: { orderId: string | null }) {
   const opened = useApiQuery(listBookableOrders, { filter: { orderId: orderId ?? '' } }, { enabled: orderId !== null }).data?.items[0];
   const picked = chosen ?? opened ?? null;
   const lines = picked?.lines ?? [];
-  const only = lines.length === 1 ? lines[0]!.id : null;
-  useEffect(() => { if (only !== null) setValue('orderLineId', only); }, [only, setValue]);
+  // A single line is chosen already. Picking in the box chooses it there; this is for the order the page opened with.
+  const only = opened?.lines.length === 1 ? opened.lines[0]!.id : null;
+  useEffect(() => { if (only !== null) setValue('orderLineId', only, { shouldValidate: true }); }, [only, setValue]);
   // A unit chosen belongs to one line: changing the line leaves nothing of the old choice, or Save would book the old unit
   // while the screen shows the new line (auditor-3 on #308).
   const lineSeen = useRef(orderLineId);
@@ -101,7 +102,11 @@ function OrderLine({ orderId }: { orderId: string | null }) {
     <>
       <DocPicker label={t('sales.booking.form.order')} hint={t('sales.booking.form.order.hint')} value={picked}
         invalid={picked === null && noLine ? t('sales.booking.form.order.none') : undefined}
-        onChange={(o) => { setChosen(o); setValue('orderLineId', ''); setValue('serialNo', ''); }}
+        onChange={(o) => {
+          setChosen(o);
+          setValue('orderLineId', o.lines.length === 1 ? o.lines[0]!.id : '', { shouldValidate: o.lines.length === 1 });
+          setValue('serialNo', '');
+        }}
         useSearch={useBookable} optionLabel={(o) => t('sales.booking.form.order.option', { number: o.number ?? '', party: o.partyName })} />
       {picked === null ? null : (
         <SelectField name="orderLineId" label={t('sales.booking.form.line')} placeholder={t('sales.booking.form.line.none')}

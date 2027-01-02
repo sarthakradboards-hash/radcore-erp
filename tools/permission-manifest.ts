@@ -361,6 +361,7 @@ export const ROUTE_CHECKS: Readonly<Record<string, string>> = {
   'POST /sales/orders/:id/close': 'sales:write',
   'POST /sales/orders/:id/cancel': 'sales:write',
   // Vehicle bookings (RAD-117): the refund keys are checked in the service, by how much of what's left is refunded.
+  'GET /sales/bookable-orders': 'sales:read',
   'GET /sales/bookings': 'bookings:read',
   'GET /sales/bookings/:id': 'bookings:read',
   'POST /sales/bookings': 'bookings:write',
@@ -1189,6 +1190,7 @@ export const ROUTE_REACH: Readonly<Record<string, readonly string[]>> = {
   'POST /sales/orders/:id/confirm': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'POST /sales/orders/:id/close': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'POST /sales/orders/:id/cancel': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
+  'GET /sales/bookable-orders': ['lib-accounts', 'lib-gst', 'lib-platform', 'lib-sales', 'lib-stock'],
   'GET /sales/bookings': BOOKINGS,
   'GET /sales/bookings/:id': BOOKINGS,
   'POST /sales/bookings': BOOKINGS,

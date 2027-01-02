@@ -269,9 +269,29 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
       .map((u) => u.serialNo).toSorted();
     expect((await orders()).map((o) => o.lines.map((l) => l.id))).toEqual([[line.orderLineId]]);
     expect(await free()).toEqual([a, b].toSorted());
+    // Another seller, who sees only their own orders, is offered none of it.
+    expect((await run((ctx) => listBookable(ctx, { filter: { orderId: line.orderId }, limit: 50 }), person([], ['sales:read']))).items).toEqual([]);
     await book(line.orderLineId, a, '1000');
     expect(await orders()).toEqual([]);
     expect(await free()).toEqual([b]);
+  });
+
+  it('leaves a delivered line out, though the rest of its order is still to go, and refuses to book it', async () => {
+    const [a, b] = [`S-${tag()}`, `S-${tag()}`];
+    const at = await setup({ serials: [a, b], orders: 0 });
+    const orderId = await run(async (ctx) => {
+      const one = { itemId: at.itemId, qty: q('1'), rate: unitPriceString().parse('70000'), discountPercent: percentString({ max: '100' }).parse('0') };
+      const { id } = await addOrder(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [one, one] });
+      await confirmOrderNow(ctx, { id });
+      return id;
+    });
+    const [gone, open] = (await run((ctx) => getOrderById(ctx, { id: orderId }))).lines.map((l) => l.id);
+    await deliver(at, { orderId, orderLineId: gone! }, at.placeId, a);
+    const offered = await run((ctx) => listBookable(ctx, { filter: { orderId }, limit: 50 }));
+    expect(offered.items.flatMap((o) => o.lines.map((l) => l.id))).toEqual([open]);
+    expect(await failure(book(gone!, b, '1000'))).toBe('wrong_status');
+    await deliver(at, { orderId, orderLineId: open! }, at.placeId, b);
+    expect((await run((ctx) => listBookable(ctx, { filter: { orderId }, limit: 50 }))).items).toEqual([]);
   });
 
   it('books a unit on a line of 1, holds it for the line and takes the advance; refuses what isn’t bookable', async () => {

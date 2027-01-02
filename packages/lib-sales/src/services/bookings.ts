@@ -8,7 +8,7 @@
 //   approval counted as gone, so part refunds can't add up to all of it (the architect's two build rules). Then
 //   lib-accounts' route-less refundHeld, one refund per receipt, each within its own cap.
 // - Its delivery's side (the booking delivered, the hold ended) is in booking-holds.ts.
-import { after, salesOrderLines, salesOrders, salesTx, vehicleBookings, vOrderProgress } from '@radcore/db/sales';
+import { after, salesOrderLines, salesOrders, salesTx, vehicleBookings } from '@radcore/db/sales';
 import { listFilterOf, heldLeft, holdParty, holdPeriod, JOURNAL_SERIES, PAYMENT_SERIES, RECEIPT_SERIES, recordHeldReceipt, refundHeld } from '@radcore/lib-accounts';
 import { dec, type In, type Out, roundMoney } from '@radcore/lib-common';
 import { backToInterested, holdLead, leadConverted } from '@radcore/lib-crm';
@@ -16,7 +16,7 @@ import {
   AppError, type Ctx, cursorOf, defineSeries, found, holdSeries, listScope, nextNumber, pageRows, readyFile, rowOf, today, wrongStatus,
 } from '@radcore/lib-platform';
 import { checkPlace, itemFlags, postUnitEvents, releasePromises, SELL_DAMAGED_UNITS, unitFor } from '@radcore/lib-stock';
-import { and, asc, desc, eq, isNull, ne, notExists, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, notExists, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type {
   addBookingAdvance, BOOKING_STATUSES, cancelBooking, createBooking, getBooking, listBookableOrders, listBookings, refundBooking, saveBookingChecklist,
@@ -24,6 +24,7 @@ import type {
 import { BOOKINGS_TABLE as TABLE } from './booking-advance.ts';
 import { otherLiveBooking } from './booking-holds.ts';
 import { bookable } from './booking-rules.ts';
+import { netDelivered } from './delivered.ts';
 import { checkDate } from './document-rules.ts';
 import { labelled } from './document-lines.ts';
 import { partyName, partyNames } from './party-names.ts';
@@ -85,14 +86,15 @@ export async function listBookable(ctx: Ctx, input: In<typeof listBookableOrders
   const rows = await tx.select({ id: salesOrders.id, number: salesOrders.number, partyId: salesOrders.partyId, businessDate: salesOrders.businessDate,
     quoteId: salesOrders.quoteId, lineId: salesOrderLines.id, itemId: salesOrderLines.itemId, qty: salesOrderLines.qty })
     .from(salesOrderLines).innerJoin(salesOrders, eq(salesOrders.id, salesOrderLines.orderId))
-    .innerJoin(vOrderProgress, eq(vOrderProgress.orderId, salesOrders.id))
-    .where(and(eq(salesOrders.status, 'confirmed'), ne(vOrderProgress.delivered, 'full'), eq(salesOrderLines.qty, '1'), notExists(live),
+    .where(and(eq(salesOrders.status, 'confirmed'), eq(salesOrderLines.qty, '1'), notExists(live),
       f.orderId === undefined ? undefined : eq(salesOrders.id, f.orderId),
       await listFilterOf(ctx, { number: salesOrders.number, partyId: salesOrders.partyId, date: salesOrders.businessDate }, f),
       listScope(ctx, 'sales:read', salesOrders.createdBy),
-    )).orderBy(desc(salesOrders.businessDate), desc(salesOrders.createdAt), asc(salesOrderLines.id)).limit(200);
+    )).orderBy(desc(salesOrders.businessDate), desc(salesOrders.createdAt), asc(salesOrderLines.id));
   const flags = await itemFlags(ctx, rows.map((r) => r.itemId));
-  const numbered = await labelled(ctx, rows.filter((r) => flags.get(r.itemId)?.serialised === true));
+  const gone = await netDelivered(ctx, rows.map((r) => r.lineId));
+  // shortcut: every confirmed one-unit line is read, then cut to 200; page it in SQL if the open ones run to thousands.
+  const numbered = await labelled(ctx, rows.filter((r) => flags.get(r.itemId)?.serialised === true && !dec(gone.get(r.lineId) ?? '0').gt(0)).slice(0, 200));
   const names = await partyNames(ctx, numbered.map((r) => r.partyId));
   const orders = [...Map.groupBy(numbered, (r) => r.id).values()];
   return { items: orders.map((lines) => {
@@ -114,12 +116,15 @@ const checklistOf = (c: { checklistInspected: boolean; checklistBriefed: boolean
 export async function getBookingById(ctx: Ctx, { id }: In<typeof getBooking>): Promise<Out<typeof getBooking>> {
   const b = await bookingOf(ctx, id, 'bookings:read');
   const { taken, left, receipts } = await heldLeft(ctx, heldFor(id));
-  const [order] = await salesTx(ctx).select({ number: salesOrders.number, total: salesOrders.total }).from(salesOrders).where(eq(salesOrders.id, b.orderId));
+  const [order] = await salesTx(ctx).select({ number: salesOrders.number, total: salesOrders.total, owner: salesOrders.createdBy }).from(salesOrders)
+    .where(eq(salesOrders.id, b.orderId));
+  // The order's own figures are for who may see the order.
+  const mayOrder = ctx.can('sales:read', { owner: order!.owner });
   // The unit as it stands, so a damaged one booked under stock.sell_damaged_units shows as damaged.
   const { unit } = await unitFor(ctx, b.itemId, b.serialNo);
   const [labels] = await labelled(ctx, [{ itemId: b.itemId }]);
   return { ...b, sku: labels?.sku ?? '', name: labels?.name ?? '', partyName: await partyName(ctx, b.partyId), advance: { taken, left },
-    unitCondition: unit?.condition ?? null, unitId: unit?.id ?? null, order: order!, receipts: receipts.map((r) => ({ id: r.id })) };
+    unitCondition: unit?.condition ?? null, unitId: unit?.id ?? null, order: mayOrder ? { number: order!.number, total: order!.total } : { number: null, total: null }, receipts: receipts.map((r) => ({ id: r.id })) };
 }
 
 /** PUT /sales/bookings/:id/checklist (bookings:write): a delivered booking's, saved whole; each file must be a ready
@@ -155,6 +160,10 @@ export async function addBooking(ctx: Ctx, input: In<typeof createBooking>): Pro
   // Again under the order's lock: a rewrite committed since the first read may have replaced the line (auditor-2 on #286).
   await found(tx.select({ id: salesOrderLines.id }).from(salesOrderLines).where(eq(salesOrderLines.id, input.orderLineId)), 'There is no such order line');
   if (order.status !== 'confirmed') throw new AppError('wrong_status', `This order is ${order.status}: only a confirmed order's line is booked`);
+  // A line that has gone to the customer is not booked again.
+  if (dec((await netDelivered(ctx, [input.orderLineId])).get(input.orderLineId) ?? '0').gt(0)) {
+    throw new AppError('wrong_status', 'This order line is delivered already');
+  }
   if (!dec(line.qty).eq(1)) {
     throw new AppError('booking_one_unit', 'A booking holds one vehicle: book a line of quantity 1',
       [{ path: ['orderLineId'], code: 'booking_one_unit', message: 'Split the line into lines of 1' }]);
