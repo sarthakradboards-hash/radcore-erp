@@ -25,9 +25,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: chromium-agent, browser: chromium, sweep: "more", shard: "1/1", files: "o2704" }
-          - { name: firefox-agent, browser: firefox, sweep: "more", shard: "1/1", files: "o2704" }
-          - { name: webkit-agent, browser: webkit, sweep: "more", shard: "1/1", files: "o2704" }
+          - { name: chromium-last, browser: chromium, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "o2704 o2705", only: "^/(accounts/agents|admin/parties/.id.)$" }
+          - { name: firefox-last, browser: firefox, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "o2704 o2705", only: "^/(accounts/agents|admin/parties/.id.)$" }
+          - { name: webkit-last, browser: webkit, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "o2704 o2705", only: "^/(accounts/agents|admin/parties/.id.)$" }
+          - { name: firefox-popups-b, browser: firefox, sweep: "dialogs", shard: "2/2", files: "", first: "", only: "^/(?!accounts|admin|approvals|crm|dashboard|hr|purchases|sales)" }
+          - { name: chromium-roles-1, browser: chromium, sweep: "roles", shard: "1/3", files: "sweep.spec", first: "", only: "" }
+          - { name: chromium-roles-2, browser: chromium, sweep: "roles", shard: "2/3", files: "sweep.spec", first: "", only: "" }
+          - { name: chromium-roles-3, browser: chromium, sweep: "roles", shard: "3/3", files: "sweep.spec", first: "", only: "" }
     timeout-minutes: 65
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
@@ -64,7 +68,7 @@ jobs:
         timeout-minutes: 5
       # The laptop has no room for it; said once, and a type slip doesn't stop the sweep.
       - name: The sweep's own types
-        if: matrix.name == 'chromium-asked'
+        if: matrix.name == 'chromium-last'
         continue-on-error: true
         run: npx tsc -p e2e/tsconfig.json
         timeout-minutes: 10

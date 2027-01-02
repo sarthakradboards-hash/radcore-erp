@@ -86,4 +86,28 @@ test('a sale names its agent, and the scooter earns them commission', async ({ p
   await expect(row).toContainText('2.5%'); await expect(row).toContainText('1,125.00'); await expect(table).toContainText('1,125.00 in this month');
   await expectAccessible(page);
   console.log(`O2704 ${test.info().project.name} commission row => ${JSON.stringify(await row.innerText())}`);
+  // Due once the customer has paid (#1281): not before, and in full.
+  await expect(row).toContainText('Not yet'); await expect(table).toContainText('₹0.00 of it due');
+  const money = (await api<{ items: { id: string; cash: boolean }[] }>(r, 'get', `/money-accounts?input=${enc({})}`)).items.find((m) => !m.cash)!.id;
+  const pay = async (amount: string) => {
+    const p = await api<{ id: string }>(r, 'post', '/payments', { kind: 'receipt', partyId: s.partyId, businessDate: today, amount, accountId: money, reference: `E2E UTR ${u}` });
+    await api(r, 'post', `/payments/${p.id}/allocations`, { id: p.id, businessDate: today, lines: [{ documentTable: 'invoices', documentId: invoice.id, amount }] }); await page.reload();
+  };
+  await pay('47249.00'); await expect(row, 'a rupee short is not paid').toContainText('Not yet'); await expect(table).toContainText('₹0.00 of it due');
+  await pay('1.00'); await expect(row).toContainText('Yes'); await expect(table).toContainText('₹1,125.00 of it due');
+  // A second scooter, its invoice cancelled: what it earned is taken back.
+  const so = (await api<{ id: string }>(r, 'post', '/sales/orders', { partyId: s.partyId, businessDate: today, notes: null, agentId: s.agentId, lines: [{ itemId: s.itemId, qty: '1', rate: '45000.00', discountPercent: '0' }] })).id;
+  await api(r, 'post', `/sales/orders/${so}/confirm`, { id: so });
+  const of = await api<{ lines: { id: string }[] }>(r, 'get', `/sales/orders/${so}?input=${enc({ id: so })}`);
+  const dc = (await api<{ id: string }>(r, 'post', '/sales/deliveries', { orderId: so, locationId: s.locationId, businessDate: today, notes: null, lines: [{ orderLineId: of.lines[0]!.id, qty: '1', batches: [{ batchId: s.batchId, qty: '1' }], serials: [RIGHT] }] })).id;
+  await api(r, 'post', `/sales/deliveries/${dc}/post`, { id: dc });
+  const went = await api<{ lines: { id: string }[] }>(r, 'get', `/sales/deliveries/${dc}?input=${enc({ id: dc })}`);
+  const two = (await api<{ id: string }>(r, 'post', '/sales/invoices', { partyId: s.partyId, businessDate: today, notes: null, shipTo: null, lines: [{ deliveryLineId: went.lines[0]!.id, qty: '1' }] })).id;
+  const second = (await api<{ number: string }>(r, 'post', `/sales/invoices/${two}/post`, { id: two })).number;
+  await page.reload(); await expect(table).toContainText('₹2,250.00 in this month, ₹1,125.00 of it due');
+  await api(r, 'post', `/sales/invoices/${two}/cancel`, { id: two, businessDate: today, reason: 'E2E: raised twice' });
+  await page.reload(); await expect(table).toContainText('₹1,125.00 in this month, ₹1,125.00 of it due');
+  const gone = table.getByRole('row').filter({ hasText: second }); await expect(gone).toHaveCount(2); await expect(gone.nth(1)).toContainText('—');
+  console.log(`O2704 ${test.info().project.name} table => ${JSON.stringify(await table.innerText())}`);
+  await expectAccessible(page);
 });

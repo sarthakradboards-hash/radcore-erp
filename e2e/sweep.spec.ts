@@ -105,6 +105,10 @@ async function fillGaps(browser: Browser, baseURL: string) {
       await sql("insert into radcore.reconciliation_days (business_date, status, run_id, compared_at) values ('2026-05-31', 'compared', gen_random_uuid(), now()) on conflict do nothing");
       await sql(`insert into radcore.reconciliation_runs (business_date, figure, name, issue, vyapar, radcore, needs_reason) values ('2026-05-31', 'sales.taxable', '', null, 1200, 1200, false), ('2026-05-31', 'document.sales', 'INV-7', 'amount', 1000, 900, true)`);
     });
+    await make('merged customer', async () => {
+      const two = []; for (const name of ['E2E kept customer', 'E2E same customer, entered twice']) two.push((await call<{ id: string }>(r, 'post', '/parties', { name, kinds: ['customer'], gstin: null, pan: null, composition: false, stateCode: '27', phone: null, email: null, addressLine1: null, addressLine2: null, city: null, pincode: null })).id);
+      await sql('update radcore.parties set merged_into = $2, active = false where id = $1', [two[1], two[0]]);
+    });
     await make('import shipment', async () => {
       const [gr] = await sql("select r.id from radcore.goods_receipts r where r.status = 'posted' and not exists (select 1 from radcore.import_shipment_receipts s where s.receipt_id = r.id) order by r.id desc limit 1");
       const [sh] = await sql("insert into radcore.import_shipments (business_date, reference, notes) values (current_date, 'E2E-BOL-SHANGHAI-NHAVASHEVA-2026-0001', 'E2E: one container of frames') returning id");
@@ -147,6 +151,7 @@ async function visits(): Promise<{ all: Visit[]; missing: string[] }> {
   add('/purchases/shipments/[id]', await one('select id from radcore.import_shipments order by id desc limit 1'));
   add('/sales/deliveries/[id]', await one('select l.delivery_id from radcore.unit_swaps s join radcore.delivery_lines l on l.id = s.delivery_line_id order by s.applied_at desc nulls last limit 1'), 'a serial corrected');
   for (const [t, table] of [['/sales/orders/[id]', 'sales_orders'], ['/sales/invoices/[id]', 'invoices']] as const) add(t, await one(`select id from radcore.${table} where agent_id is not null order by id desc limit 1`), 'with an agent');
+  add('/admin/parties/[id]', await one('select merged_into from radcore.parties where merged_into is not null limit 1'), 'kept after a merge');
   add('/admin/parties/[id]', await one('select id from radcore.parties where merged_into is not null limit 1'), 'merged');
   add('/admin/roles/[key]', 'sales'); add('/admin/roles/[key]', 'admin', 'admin');
   const open = await one(`select 'invoice/' || id from radcore.opening_invoices limit 1`) ?? await one(`select 'bill/' || id from radcore.opening_bills limit 1`);
@@ -349,6 +354,7 @@ async function fresh(browser: Browser, baseURL: string, v: Visit, role: string, 
   const context = await browser.newContext({ baseURL, viewport: { width, height: 800 }, storageState: OUTSIDE.includes(v.template) ? { cookies: [], origins: [] } : people[role]! });
   // A look must not write: anything but a read is cut before it leaves (signing in and one-time links aside).
   await context.route('**/api/**', (r) => (r.request().method() === 'GET' || READS.test(new URL(r.request().url()).pathname) || /\/(links?|public|invites?|password-resets?)\b/.test(new URL(r.request().url()).pathname) || OUTSIDE.includes(v.template) ? r.fallback() : r.abort('aborted')));
+  await context.addInitScript(() => { window.print = () => undefined; }); // Firefox waits on its print window for good
   context.setDefaultNavigationTimeout(30_000); context.setDefaultTimeout(20_000);
   const page = await context.newPage();
   const stuck = setTimeout(() => { console.log(`STUCK ${v.template} ${v.note} ${width}: closed after 3 minutes`); void context.close().catch(() => undefined); }, MODE === 'pages' ? 180_000 : 1_500_000);
