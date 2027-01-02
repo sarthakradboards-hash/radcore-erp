@@ -1,5 +1,5 @@
 {
-  "id": "8a3f2272-607c-4c26-82e1-04aadb20e6b4",
+  "id": "04bc92bd-c549-465a-b7f2-7d62cbdf215d",
   "prevId": "c4067427-7f1e-40c9-9da0-561bffe86973",
   "version": "7",
   "dialect": "postgresql",
@@ -9334,12 +9334,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "owner": {
           "name": "owner",
           "type": "text",
@@ -9589,10 +9583,6 @@
         "ck_delivery_returns_notes": {
           "name": "ck_delivery_returns_notes",
           "value": "char_length(\"radcore\".\"delivery_returns\".\"notes\") <= 500"
-        },
-        "ck_delivery_returns_reason": {
-          "name": "ck_delivery_returns_reason",
-          "value": "char_length(\"radcore\".\"delivery_returns\".\"reason\") <= 500"
         },
         "ck_delivery_returns_cancel_reason": {
           "name": "ck_delivery_returns_cancel_reason",
@@ -21003,6 +20993,16 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
+        },
+        "unitless_location_id": {
+          "name": "unitless_location_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "case when jsonb_array_length(units) = 0 then location_id end",
+            "type": "stored"
+          }
         }
       },
       "indexes": {
@@ -21043,7 +21043,7 @@
               "nulls": "last"
             },
             {
-              "expression": "location_id",
+              "expression": "unitless_location_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
