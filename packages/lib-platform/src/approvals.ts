@@ -54,6 +54,8 @@ export type ApprovalSpec<V extends ApprovalVersion = ApprovalVersion> = {
   about?(ctx: Ctx, rows: readonly { recordId: string; version: V }[]): Promise<ReadonlyMap<string, ApprovalAbout>>;
   /** Refuses a viewer or decider who can't see what's approved (RAD-232: a PO's amounts need `cost:read`); runs before the view and the decision. */
   guard?(ctx: Ctx): void;
+  /** The key that decides this kind, from its contracts: defineApproval sets it, never a module. */
+  readonly decides?: string;
   /** Two people even from the Owner (D-041): pay and closed books. */
   readonly alwaysTwo?: boolean;
   /** What this viewer is sent of a version, where part of it needs a permission of its own. The stored version and its
@@ -112,6 +114,16 @@ export async function withdrawPending(ctx: Ctx, spec: Pick<ApprovalSpec, 'kind'>
 
 type Status = 'pending' | 'approved' | 'rejected' | 'superseded';
 
+/**
+ * The principal as this request's decider: what version() may reach by an edit or read key, the deciding key must reach
+ * too, so one held over one's own records only queues, opens and rejects nobody else's. Whoever asked keeps theirs.
+ */
+function asDecider(ctx: Ctx, { decides }: Pick<ApprovalSpec, 'decides'>, requestedBy: string): Ctx {
+  if (decides === undefined || requestedBy === principalId(ctx.principal)) return ctx;
+  return { ...ctx, can: (key, record) => ctx.can(key, record) && (record === undefined || ctx.can(decides, record)),
+    see: (key, record) => { ctx.see(key, record); ctx.see(decides, record); } };
+}
+
 /** A record's version, or why it can't be worked out now (no GST rate, its delivery already invoiced, say). Such a request
  * stays queued and can only be rejected; a read never fails on it. A spec raises these only after its scope check. */
 async function versionOrWhy<V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordId: string, forUpdate = false): Promise<V | null | AppError> {
@@ -135,7 +147,7 @@ async function pendingInScope<V extends ApprovalVersion>(ctx: Ctx, spec: Approva
   const rows = await (limit === undefined ? q : q.limit(limit));
   const inScope: ((typeof rows)[number] & { version: V | AppError })[] = [];
   for (const r of rows) {
-    const version = await versionOrWhy(ctx, spec, r.recordId);
+    const version = await versionOrWhy(asDecider(ctx, spec, r.requestedBy), spec, r.recordId);
     if (version !== null) inScope.push({ ...r, version });
   }
   return inScope;
@@ -203,7 +215,7 @@ export async function showApproval<V extends ApprovalVersion>(ctx: Ctx, spec: Ap
     decidedBy: approvals.decidedBy, decidedAt: approvals.decidedAt, reason: approvals.reason })
     .from(approvals).where(and(eq(approvals.id, id), eq(approvals.kind, spec.kind)));
   if (request === undefined) throw notFound();
-  const read = await versionOrWhy(ctx, spec, request.recordId);
+  const read = await versionOrWhy(asDecider(ctx, spec, request.requestedBy), spec, request.recordId);
   if (read === null) throw notFound();
   const blocked = read instanceof AppError ? blockedWords(read) : null;
   const version = read instanceof AppError ? null : read;
@@ -230,14 +242,15 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
   spec.guard?.(ctx);
   const me = principalId(ctx.principal);
   const tx = platformTx(ctx);
-  const [found] = await tx.select({ recordId: approvals.recordId, decidedAt: approvals.decidedAt }).from(approvals)
+  const [found] = await tx.select({ recordId: approvals.recordId, decidedAt: approvals.decidedAt, requestedBy: approvals.requestedBy }).from(approvals)
     .where(and(eq(approvals.id, id), eq(approvals.kind, spec.kind)));
   if (found === undefined) throw notFound();
   // lockFirst (the period: ADR-006 §1), the record, then the request: requestApproval locks record and request in the
   // same order, so a request and a decision at once never deadlock (auditor).
   await spec.lockFirst?.(ctx, found.recordId);
   // Where it can't be worked out, the record is still locked, and the request can only be rejected.
-  const version = await versionOrWhy(ctx, spec, found.recordId, true);
+  const seen = asDecider(ctx, spec, found.requestedBy);
+  const version = await versionOrWhy(seen, spec, found.recordId, true);
   if (version instanceof AppError && input.decision === 'approve') throw version;
   // A request closed with its record (a draft thrown away, withdrawPending) is not pending, not missing.
   if (version === null) throw found.decidedAt === null ? notFound() : notPending();
@@ -267,7 +280,7 @@ export async function decideApproval<V extends ApprovalVersion>(ctx: Ctx, spec: 
   if (input.decision === 'approve') await spec.approved(ctx, request.recordId);
   else await spec.rejected?.(ctx, request.recordId, input.reason);
   // A decision never changes what is approved (ADR-001 §8b), which is why the maker read can leave its writes out.
-  const after = version instanceof AppError ? null : await spec.version(ctx, request.recordId, { forUpdate: false });
+  const after = version instanceof AppError ? null : await spec.version(seen, request.recordId, { forUpdate: false });
   if (!(version instanceof AppError) && (after === null || versionHash(after) !== versionHash(version))) {
     throw new Error(`approval ${spec.kind}: its ${status}() changed what is approved`);
   }
@@ -312,7 +325,8 @@ type ApprovalContracts = ReturnType<typeof approvalContracts>;
 const KIND_PATH = /^\/approvals\/([a-z][a-z0-9-]*)$/;
 
 /** One kind's four routes (ADR-001 §8b); a route file spreads `...defineApproval(contracts, spec)`. */
-export function defineApproval<V extends ApprovalVersion>(contracts: ApprovalContracts, spec: ApprovalSpec<V>): readonly Route[] {
+export function defineApproval<V extends ApprovalVersion>(contracts: ApprovalContracts, module: ApprovalSpec<V>): readonly Route[] {
+  const spec: ApprovalSpec<V> = { ...module, decides: contracts.decide.perm };
   const kind = KIND_PATH.exec(contracts.listPending.path)?.[1];
   if (kind !== spec.kind) throw new TypeError(`approval ${spec.kind}: its contracts are for ${String(kind)}`);
   return Object.freeze([

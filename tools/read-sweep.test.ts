@@ -782,6 +782,21 @@ describe.skipIf(!url || !superUrl)('the read sweep', { timeout: 240_000 }, () =>
         if (all.length === 0 || all.some((a) => a === null || says.some((k) => a[k] === null))) wrong.push(`${kind}: ${JSON.stringify(all.slice(0, 3))}`);
         if ((await listed(without(full, READ), path)).some((a) => a !== null)) wrong.push(`${kind}: said without its read key`);
         if (SCOPED.includes(kind) && (await listed({ ...other, ownScope: READ }, path)).some((a) => a !== null)) wrong.push(`${kind}: said outside own scope`);
+        // Approving only their own records, whatever they may edit: nobody else's is queued, or theirs to reject.
+        const key = routes.find((x) => x.contract.path === path)?.contract.perm ?? '';
+        if (SCOPED.includes(kind)) {
+          const own = { ...other, ownScope: [key] };
+          if ((await listed(own, path)).length > 0) wrong.push(`${kind}: queued outside own approvals`);
+          reader = own;
+          const id = ids[`GET ${path}/:id`]?.[0] ?? '';
+          const opened = await fetch(`http://127.0.0.1:${server.port}/api${path}/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`,
+            { headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin' } });
+          if (opened.status !== 404) wrong.push(`${kind}: opening outside own approvals answered ${opened.status}`);
+          const res = await fetch(`http://127.0.0.1:${server.port}/api${path}/${id}/decision`, { method: 'POST',
+            headers: { origin: cfg.publicOrigin, 'sec-fetch-site': 'same-origin', 'content-type': 'application/json', 'idempotency-key': randomUUID() },
+            body: JSON.stringify({ id, decision: 'reject', reason: 'Sweep' }) });
+          if (res.status !== 404) wrong.push(`${kind}: rejecting outside own approvals answered ${res.status}`);
+        }
         if (kind.startsWith('purchase-') && (await listed(without(full, ['cost:read']), path)).some((a) => a?.['name'] === null || a?.['amount'] !== null)) {
           wrong.push(`${kind}: amount said without cost:read`);
         }
