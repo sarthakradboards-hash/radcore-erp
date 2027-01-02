@@ -440,7 +440,7 @@ test('the second bill starts with only what is left; a quantity typed too high i
   await btn(page, 'Confirm').click();
   await dialog(page).getByRole('button', { name: 'Confirm' }).click();
   await expect(dialog(page)).toHaveCount(0);
-  await expect(page.getByText(/waiting for approval/).first()).toBeVisible();
+  await expect(page.getByText('This bill is waiting for a second person’s approval')).toBeVisible();
   await expect(btn(page, 'Confirm')).toHaveCount(0);
   await expectAccessible(page);
 

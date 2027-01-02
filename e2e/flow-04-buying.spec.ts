@@ -384,7 +384,7 @@ test.describe('accounts, billing', () => {
     await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Past the tolerance, so it’s waiting for approval').first()).toBeAttached();
-    await expect(page.getByText('This bill is waiting for approval')).toBeVisible();
+    await expect(page.getByText('This bill is waiting for a second person’s approval')).toBeVisible();
     await expect(btn(page, 'Confirm')).toHaveCount(0);
     await expectAccessible(page);
   });

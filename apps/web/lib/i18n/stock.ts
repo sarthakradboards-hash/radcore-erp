@@ -53,7 +53,7 @@ export const stock = {
   'stock.delete.title': 'Delete this draft?',
   'stock.delete.body': 'Nothing was posted, so only the draft is lost. A request for its approval is closed too.',
   'stock.send.title': 'Send it for approval?',
-  'stock.send.body': 'Someone other than you, holding the approval key, decides. Nothing posts until then.',
+  'stock.send.body': 'A second person holding the approval key decides; the Owner may approve their own. Nothing posts until then.',
   'stock.serials.hint': 'One serial per line.',
   'stock.serials.inHint': 'One unit per line: its serial, then a comma and its chassis number where the item keeps one.',
 
