@@ -237,7 +237,7 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOr
   if (input.partyId !== now.partyId) await refuseCounterCustomer(ctx, input.partyId);
   await sellingTo(ctx, input.partyId, input.partyId === now.partyId);
   const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines),
-    now.quoteId === null ? undefined : { id: now.quoteId, madeOn: indiaDate(now.createdAt) });
+    now.quoteId === null ? undefined : { id: now.quoteId, madeOn: indiaDate(new Date(now.createdAt)) });
   const texts = await resolvedTexts(input.texts, () => orderTexts(ctx, id), lines.length);
   const tx = salesTx(ctx);
   // Left out, the order keeps its own ship-to, or takes the new party's when the party changed.

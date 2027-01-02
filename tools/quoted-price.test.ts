@@ -1,9 +1,13 @@
 // RAD-278 (D-075): a line from a quote still valid is judged against the lower of the list price on the order's date and on the
 // quote's day, so a later price rise asks for no approval. A quote's day is its date, or the day it was entered if later.
+import { randomUUID } from 'node:crypto';
 import { percentString, unitPriceString } from '@radcore/lib-common';
-import { AppError } from '@radcore/lib-platform';
+import { AppError, loadConfig } from '@radcore/lib-platform';
 import { acceptQuoteNow, addQuote, changeOrder, changeQuote, confirmOrderNow, sendQuoteNow } from '@radcore/lib-sales';
+import { testSettings } from '@radcore/test-helpers';
 import { describe, expect, it } from 'vitest';
+import { createApp, listen } from '../apps/api/src/app.ts';
+import salesRoutes from '../apps/api/src/routes/sales.ts';
 import { url, superUrl, DATE, HIGH, q, approvalWorld } from './approval-world.ts';
 
 // The list: 50.00 from DATE (the quote's day), changed on RAISED; the order is dated ORDERED.
@@ -11,7 +15,7 @@ const RAISED = '2026-11-20';
 const ORDERED = '2026-11-25';
 
 describe.skipIf(!url || !superUrl)('a quoted price is honoured', () => {
-  const { su, run, setup } = approvalWorld('quoted-price');
+  const { db, su, run, setup } = approvalWorld('quoted-price');
   type At = Awaited<ReturnType<typeof setup>>;
   /** As the superuser with triggers off: what no one can write, a version in force from a past day and an earlier entry day. */
   const rewrite = async (statements: [string, unknown[]][]) => {
@@ -38,6 +42,9 @@ describe.skipIf(!url || !superUrl)('a quoted price is honoured', () => {
       const { rows: [v] } = await c.query<{ id: string }>('insert into radcore.price_list_versions (price_list_id, tax_inclusive) values ($1, false) returning id',
         [list]);
       await c.query('insert into radcore.price_list_rates (version_id, item_id, rate) values ($1, $2, $3)', [v?.id, at.itemId, rate]);
+      // One version is in force at a time: the old one gives way, as approving does.
+      await c.query("update radcore.price_list_versions set status = 'superseded', superseded_from = $2 where price_list_id = $1 and status = 'approved'",
+        [list, RAISED]);
       await c.query("update radcore.price_list_versions set status = 'approved', in_force_from = $2 where id = $1", [v?.id, RAISED]);
       await c.query('commit');
     } finally {
@@ -102,6 +109,23 @@ describe.skipIf(!url || !superUrl)('a quoted price is honoured', () => {
       await change(a, id, lines.map(([qty, rate]) => line(a, qty, rate)));
       expect(await confirm(a, id)).toBe(said);
     }
+  });
+
+  it('changes an order made from a quote through the API', async () => {
+    const a = await setup(HIGH);
+    const id = await ordered(a);
+    const config = loadConfig(testSettings(), 'api');
+    const app = createApp(config, { info: () => undefined, error: () => undefined }, { db, authenticate: async () => a.maker, routes: salesRoutes });
+    const server = await listen(app, 0, '127.0.0.1');
+    try {
+      const res = await fetch(`http://127.0.0.1:${server.port}/sales/orders/${id}`, { method: 'PUT',
+        body: JSON.stringify({ partyId: a.partyId, businessDate: ORDERED, notes: null, lines: [line(a, '1')] }),
+        headers: { 'content-type': 'application/json', origin: config.publicOrigin, 'sec-fetch-site': 'same-origin', 'idempotency-key': randomUUID() } });
+      expect([res.status, await res.json()]).toEqual([200, {}]);
+    } finally {
+      await server.stop();
+    }
+    expect(await confirm(a, id)).toBe('ok');
   });
 
   it('judges every line on the order\'s date once the customer changes', async () => {
