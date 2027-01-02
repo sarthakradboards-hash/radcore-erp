@@ -272,7 +272,7 @@ never locked: ledger rows reference it by key, and a lock on it would block them
 | Year-end checklist (§6) | CA-25's list, all ticked | CA-25 | `accounts.year_end_checklist` |
 | GST on bank charges (§12) | no credit from the statement alone | CA-38 | an expense with the bank's tax invoice |
 | A mid-year cut-over (§14) | the year's income and expense balances so far come in at step 4 | CA-26 | step 4's rows |
-| Opening stock value (§14) | the import's agreed value per item and location | CA-27 | the import file |
+| Opening stock value (§14) | the import's agreed value per item and location; per row for a serialised item, one row per price (D-105) | CA-27 | the import file |
 | Old invoices (§14) | unpaid ones one by one, a summary line per rate | CA-28 | step 5 |
 
 ### New hand-worked figures (ADR-006 §8's conventions; rates and limits are examples)

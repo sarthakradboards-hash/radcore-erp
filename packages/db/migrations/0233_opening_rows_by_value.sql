@@ -1,2 +1,0 @@
-DROP INDEX "radcore"."ux_opening_balance_lines_place";--> statement-breakpoint
-CREATE UNIQUE INDEX "ux_opening_balance_lines_place" ON "radcore"."opening_balance_lines" USING btree ("opening_id","item_id","location_id") WHERE jsonb_array_length("radcore"."opening_balance_lines"."units") = 0;

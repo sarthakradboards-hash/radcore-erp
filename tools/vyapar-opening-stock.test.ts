@@ -194,6 +194,19 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
     // The database keeps an item without serials to one row a place, whoever writes it.
     await expect(q(`insert into radcore.opening_balance_lines (opening_id, line_no, item_id, location_id, qty, value, units)
       select $1, 99, $2, $3, 1, 1, '[]' from p`, [first.doc?.id, id('pad'), id('a')])).rejects.toThrow('ux_opening_balance_lines_place');
+    // Rows carrying units repeat, here in a transaction rolled back.
+    const two = await su().connect();
+    try {
+      await two.query('begin');
+      await two.query("set local app.principal = 'system:test'");
+      for (const lineNo of [98, 99]) {
+        await two.query(`insert into radcore.opening_balance_lines (opening_id, line_no, item_id, location_id, qty, value, units)
+          values ($1, $2, $3, $4, 1, 1, '[{"serialNo":"X","chassisNo":null}]')`, [first.doc?.id, lineNo, id('bike'), id('a')]);
+      }
+    } finally {
+      await two.query('rollback');
+      two.release();
+    }
     expect(first.doc?.status).toBe('draft');
     const header = await as(importer, (ctx) => openingBalanceById(ctx, { id: first.doc?.id ?? '' }));
     expect(header).toMatchObject({ kind: 'stock', status: 'draft', number: null, businessDate: '2026-11-30', lines: 4, totals: { value: '122100.00' },
