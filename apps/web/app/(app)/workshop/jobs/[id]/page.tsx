@@ -105,7 +105,7 @@ export default function JobCardPage() {
   const hidden = q.data !== undefined && ((mark?.kind === 'billed' && q.data.status === 'ready') || (q.data.status === 'ready' && isHeld(mark, work.data)));
   const steps = useJobSteps({ id, status: q.data?.status ?? '', hidden, toHeading });
   const track = useTrackingLink(id);
-  const counts = useTypedCounts();
+  const counts = useTypedCounts(q.data?.status ?? '');
   // With no step or bill next, giving the job to somebody is the main thing to do.
   const assignIsMain = q.data?.status !== 'repair' && q.data?.status !== 'ready';
   const assign = useAssign(id, q.data?.status ?? '', assignIsMain, toHeading);

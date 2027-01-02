@@ -122,9 +122,9 @@ export function ChecklistTab({ id, status }: Tab) {
 
 /** What is typed in the count boxes, until Save (or Enter). Held by the page, since a tab is dropped when another opens,
  * and leaving the page with unsaved counts asks first. */
-export function useTypedCounts() {
+export function useTypedCounts(status: string) {
   const [draft, setDraft] = useState<Record<string, string>>({});
-  const guard = useLeaveGuard(Object.keys(draft).length > 0, () => draft, true);
+  const guard = useLeaveGuard(useEditable(status, ['diagnosis', 'quote']) && Object.keys(draft).length > 0, () => draft, true);
   return { draft, type: (itemId: string, typed: string) => { guard.acted(); setDraft((d) => ({ ...d, [itemId]: typed })); }, setDraft };
 }
 
