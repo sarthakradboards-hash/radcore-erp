@@ -27,7 +27,7 @@ export const listPayrollMonths = defineContract({
  * unconfirmed. No one's pay. */
 export const payrollChecks = defineContract({
   method: 'GET', path: '/payroll/checks', auth: 'session', perm: 'pay:write', tx: read, input: z.object({ month: monthString() }),
-  output: z.object({ rulesConfirmed: z.boolean(), missing: z.array(z.string()) }),
+  output: z.object({ rulesConfirmed: z.boolean(), missing: z.array(z.string()), noState: z.array(leftOut) }),
   errors: ['pay_read_needed'],
 });
 

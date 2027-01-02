@@ -7,6 +7,8 @@ import { apiSession, changePerson, lastMonth, seedBooksOpen, seedPaidEmployee, s
 import { monthText } from '../apps/web/lib/month.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
+// 422: a refusal this file stands in for (a payment too small to record).
+test.use({ expectedStatuses: [422] });
 
 const MONTH = lastMonth();
 const SAID = monthText(MONTH); // as the screens say it
@@ -77,6 +79,12 @@ test('a month is run, approved by someone else, and paid by a third person', asy
   await page.goto('/hr/payroll-payments');
   await page.getByRole('button', { name: `Pay what’s left for ${SAID}` }).click();
   await page.getByLabel('Pay from').selectOption({ label: 'Cash' });
+  // A refused small payment says who can record it. Stood in for: this payer may see pay, so the server wouldn't refuse them.
+  const payments = '**/api/payroll/months/*/payments';
+  await page.route(payments, (route) => route.fulfill({ status: 422, json: { code: 'batch_too_small', message: 'no', issues: [], requestId: '' } }));
+  await page.getByRole('dialog').getByRole('button', { name: 'Pay what’s left' }).click();
+  await expect(page.getByRole('dialog')).toContainText('Someone who may both pay payroll and see pay can record a smaller one');
+  await page.unroute(payments);
   await page.getByRole('dialog').getByRole('button', { name: 'Pay what’s left' }).click();
   await expect(page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(`${SAID}.*Paid`) })).toBeVisible();
   await noSideways(page);
@@ -103,6 +111,25 @@ test('a month nobody can be paid for is not made, and a payslip of nothing says 
   await expect(page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(monthText('2025-05')) })).toContainText('Waiting for someone else to approve it');
   await noSideways(page);
   await seedPayrollReset('2025-05');
+});
+
+test('both gates on approval are said before Prepare, each with its page', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await signedIn(page, baseURL!, maker);
+  // Stood in for: switching the shared rules and rates off would stop the other specs' approvals. tools/payroll-run reads the real answer.
+  let open = true;
+  await page.route(/\/api\/payroll\/checks(\?|$)/, (route) => route.fulfill({ json: open
+    ? { rulesConfirmed: false, missing: ['PF rates'], noState: [{ employeeId: payer.id, name: 'E2E No State' }] }
+    : { rulesConfirmed: true, missing: [], noState: [] } }));
+  await page.goto('/hr/payroll');
+  await expect(page.getByRole('status').filter({ hasText: 'pay rules haven’t been confirmed' }).getByRole('link', { name: 'Open settings' })).toHaveAttribute('href', '/admin/settings');
+  await expect(page.getByRole('status').filter({ hasText: 'Missing or not confirmed: PF rates' }).getByRole('link', { name: 'Open the rates' })).toHaveAttribute('href', '/hr/statutory');
+  await expect(page.getByRole('status').filter({ hasText: 'No work state' }).getByRole('link', { name: 'E2E No State' })).toHaveAttribute('href', /\/hr\/employees\//);
+  await noSideways(page);
+  open = false;
+  await page.reload();
+  await expect(page.getByRole('table', { name: 'Payroll months' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /can’t be approved|can be approved/ })).toHaveCount(0);
 });
 
 test('the rates page lists PF, ESIC, professional tax and LWF, each with a Confirm until a person confirms it', async ({ page, baseURL }) => {

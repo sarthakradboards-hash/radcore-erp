@@ -54,7 +54,7 @@ describe('PT and LWF', () => {
     expect(who('2025-07', '20000.00').figures.lwfEmployee).toBe('0.00');
   });
   it('a state with no rows, a missing state or an unconfirmed row stops an approval; a confirmed row of 0 is a state with neither', () => {
-    expect(who('2025-10', '20000.00', { state: '24' }).unchecked).toEqual(['professional tax of state 24', 'LWF of state 24']);
+    expect(who('2025-10', '20000.00', { state: '24' }).unchecked).toEqual(['professional tax of Gujarat', 'LWF of Gujarat']);
     const none = { ...rates, pt: [...rates.pt, { ...row, id: 'n1', state: '24', effectiveFrom: '2000-04-01', grossFrom: '0.00', grossTo: null, amount: '0.00', februaryAmount: null }],
       lwf: [...rates.lwf, { ...row, id: 'n2', state: '24', effectiveFrom: '2000-04-01', employeeAmount: '0.00', employerAmount: '0.00', months: '12' }] };
     expect(statutoryFor(none, { month: '2025-12', end: '2025-12-28', state: '24', joinedOn: null, basic: '20000.00', hra: '0.00', otherAllowances: '0.00', salary: [] }))
@@ -63,7 +63,7 @@ describe('PT and LWF', () => {
     expect(who('2025-12', '0.00').figures).toMatchObject({ pt: '0.00', lwfEmployee: '0.00', lwfEmployer: '0.00' });
     expect(who('2025-10', '20000.00', { ptExempt: true }).figures.pt).toBe('0.00');
     expect(who('2025-10', '20000.00', { state: null }).unchecked).toEqual(['work state']);
-    expect(who('2025-10', '20000.00', { state: '07' }).unchecked).toEqual(['professional tax of state 07', 'LWF of state 07']);
+    expect(who('2025-10', '20000.00', { state: '07' }).unchecked).toEqual(['professional tax of Delhi', 'LWF of Delhi']);
     expect(statutoryFor({ ...rates, pf: [{ ...pf('2014-09-01', '15000.00'), confirmed: false }] }, { month: '2025-10', end: '2025-10-28', state: '27', joinedOn: null, basic: '1.00',
       hra: '0.00', otherAllowances: '0.00', salary: [] }).unchecked).toEqual(['PF rates']);
   });

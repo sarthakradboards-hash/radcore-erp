@@ -202,7 +202,7 @@ export const hr = {
   'hr.pr.prepared': 'The month is prepared and sent for approval.',
   'hr.pr.nobody': 'Nobody to pay for {month}, so no month was made.', 'hr.pr.noSalaryOne': '1 person has no salary', 'hr.pr.noSalary': '{n} people have no salary',
   'hr.pr.waits': 'Waiting for someone else to approve it', 'hr.pr.zero.noDays': 'No paid days in {month}: check attendance and leave', 'hr.pr.zero.taken': 'Deductions take all of it',
-  'hr.pr.gate.rules': 'The pay rules haven’t been confirmed, so no month can be approved. An admin sets them as checked.', 'hr.pr.gate.rulesLink': 'Open settings', 'hr.pr.gate.rates': 'This month can’t be approved yet. Missing or not confirmed: {rows}.', 'hr.pr.gate.ratesLink': 'Open the rates', 'hr.pr.gate.state': 'This month can’t be approved yet: someone it pays has no work state.', 'hr.pr.gate.stateLink': 'Open employees', 'hr.pr.months': 'Payroll months',
+  'hr.pr.gate.rules': 'The pay rules haven’t been confirmed, so no month can be approved. An admin sets Pay rules checked to Yes in settings.', 'hr.pr.gate.rulesLink': 'Open settings', 'hr.pr.gate.rates': 'This month can’t be approved yet. Missing or not confirmed: {rows}.', 'hr.pr.gate.ratesLink': 'Open the rates', 'hr.pr.gate.state': 'This month can’t be approved yet. No work state', 'hr.pr.months': 'Payroll months',
   'hr.pr.none': 'No month has been prepared.', 'hr.pr.noAccess': 'Your role isn’t allowed to see the payroll months. Ask an admin if you need to.',
   'hr.pr.col.month': 'Month',
   'hr.pr.col.status': 'State',

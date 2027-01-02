@@ -47,7 +47,7 @@ type Month = typeof payrollMonths.$inferSelect;
 type Given = { employeeId: string; tds: string; adjustment: string; reason?: string | undefined };
 
 /** Every eligible person's payslip for the month, from the register, leave and salary, keeping each one's entered TDS and adjustment unless given. */
-async function work(ctx: Ctx, row: Month, kept: ReadonlyMap<string, Slip>, given: ReadonlyMap<string, Given>) {
+async function work(ctx: Ctx, row: Month, kept: ReadonlyMap<string, Slip>, given: ReadonlyMap<string, Given>, checking = false) {
   const tx = payrollTx(ctx);
   const { end } = period(`${row.month}-01`);
   const rules = row.rules;
@@ -81,6 +81,7 @@ async function work(ctx: Ctx, row: Month, kept: ReadonlyMap<string, Slip>, given
   const who = await namesOf(ctx, ids);
   const unchecked = new Set<string>();
   const without: { employeeId: string; name: string }[] = [];
+  const noState: { employeeId: string; name: string }[] = [];
   const values: (typeof payslips.$inferInsert)[] = [];
   let left = dec('0');
   for (const w of worked) {
@@ -99,18 +100,19 @@ async function work(ctx: Ctx, row: Month, kept: ReadonlyMap<string, Slip>, given
     const st = statutoryFor(rates, { month: row.month, end, state: who.get(w.employeeId)?.workState ?? null, joinedOn: who.get(w.employeeId)?.joinedOn ?? null,
       epsMember: who.get(w.employeeId)?.epsMember ?? true, ptExempt: who.get(w.employeeId)?.ptExempt ?? false, adjustment, ...e, salary });
     for (const u of st.unchecked) unchecked.add(u);
+    if ((who.get(w.employeeId)?.workState ?? null) === null) noState.push({ employeeId: w.employeeId, name: `${w.code} ${w.name}` });
     const taken = sum([st.figures.pfEmployee, st.figures.esicEmployee, st.figures.pt, st.figures.lwfEmployee]);
     // Leave paid out at the last basic: no statutory wage, so it is added after the deductions are worked.
     const encashment = final === undefined ? '0' : roundMoney(dec(salary.findLast((r) => r.fromDate <= final.through)?.basic ?? '0')
       .times(await encashableHalves(ctx, w.employeeId, final.through)).div(2).div(rule(rules, ENCASH_DIVISOR)));
     const available = sum([e.basic, e.hra, e.otherAllowances, adjustment, encashment]).minus(tds).minus(taken);
-    if (available.lt(0)) throw new AppError('pay_short', `${w.code}’s deductions are more than their pay`);
+    if (available.lt(0) && !checking) throw new AppError('pay_short', `${w.code}’s deductions are more than their pay`);
     const advance = roundMoney(dec(recovery.get(w.employeeId) ?? '0').lt(available) ? dec(recovery.get(w.employeeId) ?? '0') : available);
     if (final !== undefined) left = left.plus(dec(recovery.get(w.employeeId) ?? '0').minus(advance));
     values.push({ monthId: row.id, employeeId: w.employeeId, paidHalves: w.halves.reduce((n, h) => n + h.halves, 0), ...e, adjustment, encashment,
       adjustmentReason: reason, tds, advanceRecovered: advance, ...st.figures, net: roundMoney(available.minus(advance)) });
   }
-  return { values, without, unchecked: [...unchecked], advanceLeft: roundMoney(left), overpaidDays: days(overpaid) };
+  return { values, without, noState, unchecked: [...unchecked], advanceLeft: roundMoney(left), overpaidDays: days(overpaid) };
 }
 
 /** POST /payroll/months: works the month out again, keeping each person's entered TDS and adjustment unless given. */
@@ -122,13 +124,16 @@ export async function prepare(ctx: Ctx, { month, inputs = [] }: In<typeof prepar
   return { id, count, without };
 }
 
-/** GET /payroll/checks: the month worked out as approval will check it, for what is missing only. */
+/** GET /payroll/checks: the month worked out for what approval will find missing only, so pay that falls short doesn't stop it.
+ * An approved or paid month has nothing left to approve. */
 export async function checks(ctx: Ctx, { month }: In<typeof payrollChecks>): Promise<Out<typeof payrollChecks>> {
   if (!ctx.can('pay:read')) throw new AppError('pay_read_needed', 'You need pay-reading rights to prepare a payroll month');
   const [row] = await payrollTx(ctx).select().from(payrollMonths).where(and(eq(payrollMonths.month, month), isNull(payrollMonths.employeeId)));
+  const rulesConfirmed = ctx.settings.get(RULES_CONFIRMED);
+  if (row !== undefined && row.status !== 'open') return { rulesConfirmed, missing: [], noState: [] };
   const draft = row ?? ({ id: randomUUID(), month, employeeId: null, through: null, rules: rulesNow(ctx) } as Month);
-  const { unchecked } = await work(ctx, draft, new Map(), new Map());
-  return { rulesConfirmed: ctx.settings.get(RULES_CONFIRMED), missing: unchecked.toSorted() };
+  const { unchecked, noState } = await work(ctx, draft, new Map(), new Map(), true);
+  return { rulesConfirmed, missing: unchecked.filter((u) => u !== 'work state').toSorted(), noState };
 }
 
 /** POST /payroll/finals: the leaver's own `final` month, paid to their last day, once that day has passed. */

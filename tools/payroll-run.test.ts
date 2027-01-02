@@ -134,6 +134,21 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
     await setting('hr.rules_confirmed', 'false');
     await zeroRates(false);
     const month = await serve(maker.principal, async (call) => (await call('POST', '/payroll/months', { month: '2025-09' })).body['id'] as string);
+    // The gates' read: someone with no work state is named; a month not yet prepared is answered, even where dues exceed pay.
+    await serve(maker.principal, async (call) => {
+      const checks = (m: string) => call('GET', `/payroll/checks${q({ month: m })}`);
+      const [one] = (await su.query<{ id: string }>(`select employee_id as id from radcore.salary_history order by employee_id limit 1`)).rows;
+      await asSystem('update radcore.employees set work_state = null from p where id = $1', [one!.id]);
+      expect(((await checks('2025-09')).body['noState'] as { employeeId: string }[]).map((w) => w.employeeId)).toContain(one!.id);
+      await asSystem(`update radcore.employees set work_state = '07' from p where id = $1`, [one!.id]);
+      await asSystem(`update radcore.lwf_rates set employee_amount = 99999, months = '9' from p where state = '07'`);
+      expect((await checks('2025-09')).status).toBe(200);
+      await asSystem(`update radcore.lwf_rates set employee_amount = 0, months = '12' from p where state = '07'`);
+    });
+    await serve({ ...maker.principal, permissions: maker.principal.permissions.filter((k) => k !== 'pay:read') }, async (b) => {
+      const no = await b('GET', `/payroll/checks${q({ month: '2025-09' })}`);
+      expect([no.status, no.body['code']]).toEqual([422, 'pay_read_needed']);
+    });
     // Unconfirmed rules stop an approval; confirmed, it posts 5 × 28,000.
     await serve(owner.principal, async (call) => {
       // Both gates are said before anyone tries to approve.
@@ -145,8 +160,12 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
       const open = await approve(call, month);
       expect([open.status, open.body['code']]).toEqual([422, 'statutory_unchecked']);
       await confirmRules();
-      expect(await checks()).toEqual({ rulesConfirmed: true, missing: [] });
+      expect(await checks()).toEqual({ rulesConfirmed: true, missing: [], noState: [] });
       expect((await approve(call, month)).status).toBe(200);
+      // An approved month has nothing left to approve, whatever the rates say now.
+      await zeroRates(false);
+      expect(await checks()).toMatchObject({ missing: [] });
+      await zeroRates(true);
       expect(await linesOf(month)).toEqual([{ key: 'salaries', debit: '140000.00', credit: '0.00' }, { key: 'salaries_payable', debit: '0.00', credit: '140000.00' }]);
       const re = await call('POST', `/payroll/months/${month}/reopen`, { id: month, reason: 'A figure was wrong' });
       expect(re.status, JSON.stringify(re.body)).toBe(200);
