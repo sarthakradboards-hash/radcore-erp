@@ -12,7 +12,7 @@ import { Form, SubmitButton } from '../../../../components/ui/form/form.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { readFailure } from '../../../../lib/api/read-failure.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asWritten } from '../../admin/decimal.ts';
+import { asQuantity } from '../../admin/decimal.ts';
 import { anyRejected, qcSchema, type QcInput, type QcValues } from './qc-values.ts';
 import { RECEIPT_MESSAGES, usePlaceChoices } from './shared.tsx';
 
@@ -95,7 +95,7 @@ function Lines() {
       {lines.map((l, i) => (
         <fieldset key={l.lineId}>
           <legend>{t('inward.qc.line', { n: String(i + 1), item: l.label })}</legend>
-          <p>{t('inward.qc.received', { qty: asWritten(l.received) })}</p>
+          <p>{t('inward.qc.received', { qty: asQuantity(l.received) })}</p>
           <Batches index={i} />
           <TextAreaField name={`lines.${i}.rejectReason`} label={t('inward.qc.reason')} hint={t('inward.qc.reason.hint')} />
           <Units index={i} itemId={l.itemId} />

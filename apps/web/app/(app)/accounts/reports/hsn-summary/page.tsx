@@ -6,7 +6,7 @@ import { hsnSummaryContract, hsnSummaryExport } from '@radcore/lib-gst/contract'
 import { z } from 'zod';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { asWritten } from '../../../admin/decimal.ts';
+import { asQuantity, asWritten } from '../../../admin/decimal.ts';
 import { ExportButton } from '../export-button.tsx';
 import { DatesForm, Loaded, ReportPage, ReportTable, useAskedDates } from '../report-frame.tsx';
 
@@ -32,7 +32,7 @@ function HsnSummary() {
           <ExportButton contract={hsnSummaryExport} filter={dates} />
           <ReportTable caption={t('reports.hsn.title')} cols={cols}
             rows={r.rows.map((x) => ({ key: `${x.part}:${x.hsn}:${x.uqc}:${x.rate}`,
-              cells: [x.hsn, t(`reports.hsn.${x.part}`), x.uqc, `${asWritten(x.rate)}%`, asWritten(x.qty), ...taxCells(x)] }))}
+              cells: [x.hsn, t(`reports.hsn.${x.part}`), x.uqc, `${asWritten(x.rate)}%`, asQuantity(x.qty), ...taxCells(x)] }))}
             foot={[t('reports.total'), '', '', '', '', ...taxCells(r.totals)]} />
         </>
       )}</Loaded>

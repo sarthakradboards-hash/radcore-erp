@@ -11,7 +11,7 @@ import { Pii } from '../../../../../components/ui/masked.tsx';
 import { DataTable, type Column } from '../../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { asPrice, asWritten } from '../../../admin/decimal.ts';
+import { asPrice, asQuantity } from '../../../admin/decimal.ts';
 import { Value } from '../../../stock/shared.tsx';
 import { ExportButton } from '../export-button.tsx';
 import { DatesForm, ReportPage, useAskedDates } from '../report-frame.tsx';
@@ -35,7 +35,7 @@ function StockValuation() {
   const columns: Column<Row>[] = [
     { id: 'item', header: t('stock.line.item'), cell: (r) => `${r.name} (${r.sku})` },
     { id: 'place', header: t('stock.place'), cell: (r) => r.locationName },
-    { id: 'qty', header: t('stock.onHand.qty'), numeric: true, cell: (r) => `${asWritten(r.qty)} ${r.unit}` },
+    { id: 'qty', header: t('stock.onHand.qty'), numeric: true, cell: (r) => `${asQuantity(r.qty)} ${r.unit}` },
     { id: 'rate', header: t('reports.valuation.rate'), numeric: true, cell: (r) => rate(r.rate) },
     { id: 'value', header: t('stock.line.value'), numeric: true, cell: (r) => <Value x={r.value} /> },
   ];

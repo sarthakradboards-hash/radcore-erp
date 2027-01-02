@@ -21,7 +21,7 @@ import { CountCards, Missing, RelatedRecords, StatusBar } from '../../../../../c
 import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { asWritten } from '../../../admin/decimal.ts';
+import { asQuantity } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { PlaceName } from '../../deliveries/shared.tsx';
 import { AmountsSummary } from '../../shared.tsx';
@@ -40,7 +40,7 @@ function Lines({ c }: { c: CreditNote }) {
     <Table caption={c.number === null ? t('sales.lines') : t('sales.lines.of', { number: c.number })} rows={c.lines} rowKey={(l) => l.id} stack columns={[
       { header: t('sales.line.item'), cell: (l) => <span>{l.name} ({l.sku}){l.conditions.length === 0 ? null
         : <small> {l.conditions.map((c) => `${c.serialNo}: ${t(`stock.adjustment.condition.${c.condition}`)}`).join(', ')}</small>}</span> },
-      goods && { header: t('sales.credit.col.qty'), numeric: true, cell: (l) => l.qty === null ? '' : asWritten(l.qty) },
+      goods && { header: t('sales.credit.col.qty'), numeric: true, cell: (l) => l.qty === null ? '' : asQuantity(l.qty) },
       { header: t('sales.credit.col.taxable'), numeric: true, cell: (l) => money(l.taxable) },
       { header: t('sales.amounts.cgst'), numeric: true, cell: (l) => money(l.cgst) },
       { header: t('sales.amounts.sgst'), numeric: true, cell: (l) => money(l.sgst) },

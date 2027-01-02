@@ -4,7 +4,7 @@
 // costs: masked without cost:read, and then Approve isn't offered (the server refuses cost_hidden). Its lines can't
 // change after the import, so what's shown is what's approved. Approving posts it; rejecting, with a reason, ends it.
 import { HomeLink, PageState } from '../../../../../../components/ui/page-state.tsx';
-import { asWritten, dec, formatDate, formatMoment, formatMoney } from '@radcore/lib-common';
+import { asQuantity, dec, formatDate, formatMoment, formatMoney } from '@radcore/lib-common';
 import {
   getOpeningBalance, listOpeningBalanceAccounts, listOpeningBalanceLines, listOpeningBalances, openingBalancesApproval,
 } from '@radcore/lib-stock/contract';
@@ -31,7 +31,7 @@ const columns: Column<Line>[] = [
   { id: 'line', header: t('books.opening.line.n'), numeric: true, cell: (l) => String(l.lineNo) },
   { id: 'item', header: t('books.opening.line.item'), cell: (l) => t('books.opening.line.named', { code: l.sku, name: l.itemName }) },
   { id: 'place', header: t('books.opening.line.place'), cell: (l) => t('books.opening.line.named', { code: l.placeCode, name: l.placeName }) },
-  { id: 'qty', header: t('books.opening.line.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
+  { id: 'qty', header: t('books.opening.line.qty'), numeric: true, cell: (l) => asQuantity(l.qty) },
   { id: 'value', header: t('books.opening.line.value'), numeric: true, cell: (l) => <Value x={l.value} /> },
   { id: 'units', header: t('books.opening.line.units'), cell: (l) => unitsText(l.units) },
 ];

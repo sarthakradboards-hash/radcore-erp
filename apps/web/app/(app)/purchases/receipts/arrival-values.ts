@@ -5,7 +5,7 @@ import { dec, indiaDate, quantityString } from '@radcore/lib-common';
 import { createGoodsReceipt } from '@radcore/lib-purchasing/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asWritten } from '../../admin/decimal.ts';
+import { asQuantity } from '../../admin/decimal.ts';
 
 const shape = createGoodsReceipt.input.shape;
 const lineShape = shape.lines.element.shape;
@@ -42,5 +42,5 @@ export const NEW_ARRIVAL: ArrivalInput = {
 /** The hint under a line's quantity: what its order line asked for and has had so far. Empty when the order couldn't be read. */
 export const orderLineInfo = (order: { lines: readonly { id: string; qty: string; received: string }[] } | undefined, orderLineId: string): string => {
   const l = order?.lines.find((x) => x.id === orderLineId);
-  return l === undefined ? '' : t('inward.form.line.left', { ordered: asWritten(l.qty), received: asWritten(l.received) });
+  return l === undefined ? '' : t('inward.form.line.left', { ordered: asQuantity(l.qty), received: asQuantity(l.received) });
 };

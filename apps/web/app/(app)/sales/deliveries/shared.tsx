@@ -13,7 +13,7 @@ import { Pii } from '../../../../components/ui/masked.tsx';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asWritten } from '../../admin/decimal.ts';
+import { asQuantity } from '../../admin/decimal.ts';
 import { SALES_MESSAGES } from '../shared.tsx';
 import { ReadFailed } from '../../purchases/shared.tsx';
 
@@ -92,7 +92,7 @@ export function DocumentLines({ caption, lines }: { caption: string; lines: read
   return (
     <Table caption={caption} rows={lines} rowKey={(l) => l.id} stack columns={[
       { header: t('sales.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
-      { header: t('sales.line.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
+      { header: t('sales.line.qty'), numeric: true, cell: (l) => asQuantity(l.qty) },
       { header: t('sales.delivery.col.batches'), cell: (l) => batchesText(l) },
       { header: t('sales.delivery.col.serials'), cell: (l) => l.serials.length === 0 ? t('sales.delivery.noSerials') : l.conditions?.length
         ? l.conditions.map((c) => `${c.serialNo}: ${t(`stock.adjustment.condition.${c.condition}`)}`).join(', ')

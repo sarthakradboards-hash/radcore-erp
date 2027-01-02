@@ -8,7 +8,7 @@ import { FREE_ITEM, type getPurchaseBill } from '@radcore/lib-purchasing/contrac
 import type { z } from 'zod';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asWritten } from '../../admin/decimal.ts';
+import { asQuantity, asWritten } from '../../admin/decimal.ts';
 import { showCost, showCosts } from '../shared.tsx';
 import { textCell } from '../../sales/text-rows.tsx';
 
@@ -47,7 +47,7 @@ export function MatchView({ bill }: { bill: Bill }) {
         { header: t('purchases.bill.col.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('purchases.bill.col.po'), cell: (l) => l.poNumber },
         { header: t('purchases.bill.col.received'), cell: (l) => l.receiptLineId === null ? t('purchases.bill.notReceived') : t('purchases.bill.received') },
-        { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
+        { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asQuantity(l.qty)} {l.unit}</> },
         { header: t('purchases.bill.col.poRate'), numeric: true, cell: (l) => showCost(l.poRate, formatRate) },
         { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => showCost(l.rate, formatRate) },
         { header: t('purchases.bill.col.over'), numeric: true, cell: (l) => l.overPoRate === FREE_ITEM ? t('purchases.bill.freeItem') : percent(l.overPoRate) },
@@ -73,7 +73,7 @@ export function MatchView({ bill }: { bill: Bill }) {
         <Table caption={t('purchases.bill.jobWork')} rows={jobWork} rowKey={(l) => l.id} stack columns={[
           { header: t('purchases.bill.jobWork.made'), cell: (l) => <>{l.name} ({l.sku})</> },
           { header: t('purchases.bill.jobWork.receipt'), cell: (l) => l.receiptNumber ?? '' },
-          { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asWritten(l.qty)} {l.unit}</> },
+          { header: t('purchases.bill.col.qty'), numeric: true, cell: (l) => <>{asQuantity(l.qty)} {l.unit}</> },
           { header: t('purchases.bill.jobWork.chargeRate'), numeric: true, cell: (l) => l.chargeRate === null ? '' : formatRate(l.chargeRate) },
           { header: t('purchases.bill.col.rate'), numeric: true, cell: (l) => showCost(l.rate, formatRate) },
           { header: t('purchases.bill.jobWork.over'), numeric: true, cell: (l) => l.overChargeRate === FREE_ITEM ? t('purchases.bill.freeItem') : percent(l.overChargeRate) },

@@ -3,7 +3,7 @@
 // else "Hidden". A draft has no number yet, so it doesn't print. An overseas supplier's order prints in its currency
 // only (D-001): no rupee figure, no rate of exchange, no GST.
 import { getCompanyProfile, getPartyById } from '@radcore/lib-accounts';
-import { amountInWords, dec, formatDate, formatMoney } from '@radcore/lib-common';
+import { amountInWords, asQuantity, dec, formatDate, formatMoney } from '@radcore/lib-common';
 import { AppError, type Ctx, type PrintBlock, type PrintDef, rowsWithTexts } from '@radcore/lib-platform';
 import { getOrderById } from '../services/orders.ts';
 import { needCost, plainOf } from '../services/shared.ts';
@@ -65,11 +65,11 @@ export const purchaseOrderPrint: PrintDef<Awaited<ReturnType<typeof orderOf>>> =
         paper === 'thermal80'
           ? { kind: 'table', columns: [{ label: 'Item', share: 1 }, { label: 'Amount', share: 1, align: 'right' }],
             rows: rowsWithTexts(m.lines, m.texts, (l) => [
-              `${l.name} (${l.sku})\n${`${dec(l.qty).toString()} ${l.unit}`.trim()} × ${inCurrency(currency, l.foreignRate ?? '0')}`,
+              `${l.name} (${l.sku})\n${`${asQuantity(l.qty)} ${l.unit}`.trim()} × ${inCurrency(currency, l.foreignRate ?? '0')}`,
               inCurrency(currency, amount(l))]) }
           : { kind: 'table', columns: [{ label: '#', share: 0.6 }, { label: 'Item', share: 4 }, { label: 'Qty', share: 1.2, align: 'right' },
             { label: 'Rate', share: 1.8, align: 'right' }, { label: 'Amount', share: 2, align: 'right' }],
-          rows: rowsWithTexts(m.lines, m.texts, (l) => [String(l.lineNo), `${l.name} (${l.sku})`, `${dec(l.qty).toString()} ${l.unit}`.trim(),
+          rows: rowsWithTexts(m.lines, m.texts, (l) => [String(l.lineNo), `${l.name} (${l.sku})`, `${asQuantity(l.qty)} ${l.unit}`.trim(),
             inCurrency(currency, l.foreignRate ?? '0'), inCurrency(currency, amount(l))]) },
         { kind: 'totals', rows: [{ label: 'Total', value: inCurrency(currency, total), strong: true }] },
         ...foot];
@@ -79,7 +79,7 @@ export const purchaseOrderPrint: PrintDef<Awaited<ReturnType<typeof orderOf>>> =
       ...toSupplier(m.supplier),
       { kind: 'table', columns: [{ label: '#', share: 0.6, onThermal: false }, { label: 'Item', share: 4 }, { label: 'Qty', share: 1.2, align: 'right' },
         { label: 'Rate', share: 1.8, align: 'right' }, { label: 'GST', share: 1, align: 'right', onThermal: false }, { label: 'Amount', share: 2, align: 'right' }],
-      rows: rowsWithTexts(m.lines, m.texts, (l) => [String(l.lineNo), `${l.name} (${l.sku})`, `${dec(l.qty).toString()} ${l.unit}`.trim(), rupees(l.rate),
+      rows: rowsWithTexts(m.lines, m.texts, (l) => [String(l.lineNo), `${l.name} (${l.sku})`, `${asQuantity(l.qty)} ${l.unit}`.trim(), rupees(l.rate),
         l.amounts.gstRate === null ? '—' : `${dec(l.amounts.gstRate).toString()}%`, rupees(l.amounts.lineTotal)]) },
       { kind: 'totals', rows: [{ label: 'Taxable value', value: rupees(a.taxable) }, ...taxes, { label: 'Total', value: rupees(a.total), strong: true }] },
       ...(a.total === null ? [] : [{ kind: 'text', text: amountInWords(a.total), small: true } as const]),

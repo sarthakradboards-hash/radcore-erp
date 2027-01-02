@@ -12,7 +12,7 @@ import { ActButton, Form, SubmitButton, useBoxError } from '../../../../componen
 import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocPicker } from '../picked-field.tsx';
-import { asWritten } from '../../admin/decimal.ts';
+import { asQuantity } from '../../admin/decimal.ts';
 import { RETURN_MESSAGES, ReturnPlaceField, usePlaces } from '../deliveries/shared.tsx';
 import { Conditions } from './conditions.tsx';
 import { saidOf } from './condition-values.ts';
@@ -92,7 +92,7 @@ function Picks({ index, deliveryId, deliveryLineId }: { index: number; deliveryI
             label={t('sales.return.form.batch', {
               batch: b.batchNo !== null ? t('sales.return.form.batch.no', { no: b.batchNo })
                 : b.batchId === null ? t('sales.return.form.batch.unknown') : t('sales.return.form.batch.n', { n: String(n + 1) }),
-              left: asWritten(b.qty),
+              left: asQuantity(b.qty),
             })} />
         ))}
       </fieldset>

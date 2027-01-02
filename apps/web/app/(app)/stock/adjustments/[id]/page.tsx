@@ -17,7 +17,7 @@ import { Missing, StatusBar } from '../../../../../components/ui/record/record.t
 import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { asWritten } from '../../../admin/decimal.ts';
+import { asQuantity } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { CancelDocDialog, docSteps, STOCK_MESSAGES, Value } from '../../shared.tsx';
 
@@ -51,8 +51,8 @@ export default function StockAdjustmentPage() {
       <Table caption={t('stock.lines')} rows={a.lines} rowKey={(l) => l.id} stack columns={[
         { header: t('stock.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('stock.adjustment.direction'), cell: (l) => t(l.direction === 'in' ? 'stock.adjustment.direction.in' : 'stock.adjustment.direction.out') },
-        { header: t('stock.adjustment.qty'), numeric: true, cell: (l) => asWritten(l.qty) },
-        { header: t('stock.line.batch'), cell: (l) => l.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asWritten(b.qty)})`).join(', ') },
+        { header: t('stock.adjustment.qty'), numeric: true, cell: (l) => asQuantity(l.qty) },
+        { header: t('stock.line.batch'), cell: (l) => l.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asQuantity(b.qty)})`).join(', ') },
         { header: t('stock.line.serials'), cell: (l) => l.serials.map((s) => (s.chassisNo === null ? s.serialNo : `${s.serialNo} / ${s.chassisNo}`)).join(', ') },
         { header: t('stock.adjustment.condition'), cell: (l) => l.condition === null ? '' : t(`stock.adjustment.condition.${l.condition}`) },
         { header: t('stock.line.value'), numeric: true, cell: (l) => <Value x={l.value} /> },

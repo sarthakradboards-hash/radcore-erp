@@ -23,7 +23,7 @@ import { useMoneyAccounts } from '../money-accounts.ts';
 import { Conditions } from '../delivery-returns/conditions.tsx';
 import { saidOf } from '../delivery-returns/condition-values.ts';
 import { CREDIT_MESSAGES, OPENING_CREDIT_MESSAGES } from './shared.tsx';
-import { asWritten } from '../../admin/decimal.ts';
+import { asQuantity } from '../../admin/decimal.ts';
 import { batchKey, creditLines, creditSchema, lineIssues, openingCreditSchema, type CreditInput, type CreditLineInput, type CreditValues } from './credit-values.ts';
 
 const usePostedInvoices = (query: string) => useApiSearch(listInvoices, query, { params: { filter: { status: 'posted' } } });
@@ -111,7 +111,7 @@ function GoodsBack({ index, invoiceId, invoiceLineId }: { index: number; invoice
         <p className="kit-field-hint">{t('sales.credit.form.batches.hint')}</p>
         {goods.batches.map((b) => (
           <TextField key={batchKey(b.batchId)} name={`lines.${index}.pick.${batchKey(b.batchId)}`} inputMode="decimal" autoComplete="off"
-            label={t('sales.credit.form.batch', { batch: labelOf(b.batchId), left: asWritten(b.qty) })} />
+            label={t('sales.credit.form.batch', { batch: labelOf(b.batchId), left: asQuantity(b.qty) })} />
         ))}
       </fieldset>
     </>

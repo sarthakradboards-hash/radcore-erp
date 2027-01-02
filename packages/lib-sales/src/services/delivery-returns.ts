@@ -6,7 +6,7 @@
 // number (DR) last. Its share of the line's selling value leaves the party's delivered-not-invoiced with it.
 import { after, deliveries, deliveryLines, deliveryReturnLines, deliveryReturns, salesOrders, salesTx } from '@radcore/db/sales';
 import { listFilterOf, holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
-import { dec, type In, type Out, quantityString, roundMoney, roundRate } from '@radcore/lib-common';
+import { asQuantity, dec, type In, type Out, quantityString, roundMoney, roundRate } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, rowOf, today, wrongStatus,
 } from '@radcore/lib-platform';
@@ -82,7 +82,7 @@ async function checkedLines(ctx: Ctx, deliveryId: string, lines: readonly LineIn
     const out = dec(line.qty).minus(dec(was.qty));
     if (dec(l.qty).gt(out)) {
       throw new AppError('over_quantity', 'That’s more than is still out on this delivery',
-        [{ path: ['lines', n, 'qty'], code: 'over_quantity', message: `${out.toFixed()} still out` }]);
+        [{ path: ['lines', n, 'qty'], code: 'over_quantity', message: `${asQuantity(out)} still out` }]);
     }
     checkStillOut(l, picksOf(line.picks), was, n, 'is still out', notOnSource);
     checkConditions(l.serials, l.conditions, n);

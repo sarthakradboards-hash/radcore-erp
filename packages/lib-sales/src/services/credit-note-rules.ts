@@ -2,7 +2,7 @@
 // against what's left of its invoice line, and whether its date is past section 34's limit for cutting output tax.
 // The services call these with what they read; they're pure, and their unit tests reach every branch, so Stryker can
 // judge them (RAD-96).
-import { dec, isRealDate, roundMoney, type DecimalInput, type Money } from '@radcore/lib-common';
+import { asQuantity, dec, isRealDate, roundMoney, type DecimalInput, type Money } from '@radcore/lib-common';
 import { AppError } from '@radcore/lib-platform';
 import type { LineTax } from './invoice-rules.ts';
 
@@ -15,7 +15,7 @@ export type CreditFigures = LineTax & { cost: Money };
 
 const over = (index: number, field: string, left: DecimalInput): never => {
   throw new AppError('exceeds_invoice', 'A credit note can’t exceed what’s left of its invoice',
-    [{ path: ['lines', index, field], code: 'exceeds_invoice', message: `Only ${dec(left).toFixed()} is left on the invoice line` }]);
+    [{ path: ['lines', index, field], code: 'exceeds_invoice', message: `Only ${field === 'qty' ? asQuantity(left) : dec(left).toFixed()} is left on the invoice line` }]);
 };
 
 const withTotal = (f: Omit<CreditFigures, 'lineTotal'>): CreditFigures =>
