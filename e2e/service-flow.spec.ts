@@ -85,6 +85,7 @@ async function newJob(page: Page, customer: string, issue: string, warranty: boo
   const box = page.getByRole('combobox', { name: 'Customer' });
   await box.fill(customer);
   await page.getByRole('option', { name: `Create “${customer}”` }).click();
+  await page.getByRole('button', { name: 'Add customer' }).click();
   await expect(box).toHaveValue(customer);
   const unit = page.getByRole('combobox', { name: 'Unit (model)' });
   await unit.fill(`E2E controller ${R}`);

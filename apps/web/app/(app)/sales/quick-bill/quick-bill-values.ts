@@ -166,10 +166,10 @@ export const approvalIssues = (codes: readonly string[]): string[] => codes.filt
 /** Whether the choice between saving and holding is drawn, and whether hold is its default. It is drawn when a check needs an approval
  * (the preview's approval issues), after a needs_override refusal, and for the Counter customer when the payments leave a balance (or a
  * save was refused for one) and the person may leave one (sales:counter_credit). Someone who may not is not offered a hold that could not
- * hold a balance. Hold is the default after a refusal a hold answers. When it is not drawn the mode is "save", so a hold chosen earlier
+ * hold a balance. Hold is the default when a check needs an approval, and after a refusal a hold answers. When it is not drawn the mode is "save", so a hold chosen earlier
  * doesn't linger. */
 export function holdChoiceState(o: { issues: number; refused: Refusal; counter: boolean; mayCredit: boolean; leftOver: boolean }): { shown: boolean; holdByDefault: boolean } {
   const balance = o.counter && o.mayCredit && (o.leftOver || o.refused === 'walk_in');
   const shown = o.issues > 0 || o.refused === 'override' || balance;
-  return { shown, holdByDefault: shown && (o.refused === 'override' || (o.refused === 'walk_in' && o.mayCredit)) };
+  return { shown, holdByDefault: shown && (o.issues > 0 || o.refused === 'override' || (o.refused === 'walk_in' && o.mayCredit)) };
 }
