@@ -209,7 +209,7 @@ const ISSUE_WORDS: Readonly<Record<string, string>> = {
 };
 
 /** No limit set, or one of 0: the customer has no credit, and any amount owed is over it (K7). */
-const noCredit = (limit: string | null) => limit === null || dec(limit).eq(0);
+export const noCredit = (limit: string | null) => limit === null || dec(limit).eq(0);
 const NO_CREDIT = 'This customer has no credit, and this sale would leave them owing';
 
 /** The issues a person may be told of. A cost reason would let someone without cost:read find the cost by trying prices
