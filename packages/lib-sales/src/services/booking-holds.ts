@@ -113,16 +113,19 @@ export async function bookingsReturned(ctx: Ctx, bookings: readonly LiveBooking[
   }
 }
 
-/** A cancelled return's booked lines: each booking is delivered again, unless a unit has been chosen for it since, as
+/** A cancelled return's booked lines: each booking is delivered again with the unit going back out, unless a unit has been chosen for it since, as
  * releasing that here would lock it out of ADR-006's order. Answers nothing, or refuses. */
-export async function bookingsGoneAgain(ctx: Ctx, bookings: readonly LiveBooking[]): Promise<void> {
+export async function bookingsGoneAgain(ctx: Ctx, bookings: readonly LiveBooking[], out: readonly { orderLineId: string; serials: readonly string[] }[]): Promise<void> {
   for (const b of bookings.filter((x) => !x.delivered)) {
     const [row] = await salesTx(ctx).select({ serialNo: vehicleBookings.serialNo }).from(vehicleBookings).where(eq(vehicleBookings.id, b.id));
     const { unit } = await unitFor(ctx, b.itemId, row?.serialNo ?? '');
     if (unit?.promisedTo === b.orderLineId) {
       throw new AppError('booking_live', 'A unit is held for this booking since the return: cancel the booking first');
     }
-    await salesTx(ctx).update(vehicleBookings).set({ status: 'delivered' }).where(eq(vehicleBookings.id, b.id));
+    // Not the one it names now, which a later delivery and return may have left there.
+    const serialNo = out.find((l) => l.orderLineId === b.orderLineId)?.serials[0];
+    await salesTx(ctx).update(vehicleBookings).set({ status: 'delivered', ...(serialNo === undefined ? {} : { serialNo }) })
+      .where(eq(vehicleBookings.id, b.id));
   }
 }
 

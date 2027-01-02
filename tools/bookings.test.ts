@@ -413,6 +413,17 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'], now: new Date(`${DATE}T06:00:00Z`) }); });
     afterAll(() => { vi.useRealTimers(); });
 
+    /** A posted return of one unit of a delivery into `rejects`. */
+    const takeBack = async (at: { itemId: string; placeId: string }, deliveryId: string, rejects: string, serial: string) => {
+      const batchId = await batchOf(at.itemId, at.placeId);
+      return run(async (ctx) => {
+        const { lines } = await getDeliveryById(ctx, { id: deliveryId });
+        const made = await addDeliveryReturn(ctx, { deliveryId, locationId: rejects, businessDate: DATE, reason: 'Faulty', notes: null,
+          lines: [{ deliveryLineId: lines[0]?.id ?? '', qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [serial] }] });
+        await postDeliveryReturnNow(ctx, { id: made.id });
+        return made.id;
+      });
+    };
     /** Booked with an advance, delivered, and returned into a rejects place. */
     async function returned(spares: string[] = []) {
       const booked = `S-${tag()}`;
@@ -420,16 +431,9 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
       const line = at.lines[0] ?? { orderId: '', orderLineId: '' };
       const { id } = await book(line.orderLineId, booked, '10000');
       const deliveryId = await deliver(at, line, at.placeId, booked);
-      const batchId = await batchOf(at.itemId, at.placeId);
       const rejects = (await run((ctx) => addPlace(ctx, { code: `R${tag()}`, name: `Rejects ${tag()}`, kind: 'rejected' }))).id;
-      const returnId = await run(async (ctx) => {
-        const { lines } = await getDeliveryById(ctx, { id: deliveryId });
-        const made = await addDeliveryReturn(ctx, { deliveryId, locationId: rejects, businessDate: DATE, reason: 'Faulty', notes: null,
-          lines: [{ deliveryLineId: lines[0]?.id ?? '', qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [booked] }] });
-        await postDeliveryReturnNow(ctx, { id: made.id });
-        return made.id;
-      });
-      return { at, line, id, booked, returnId };
+      const returnId = await takeBack(at, deliveryId, rejects, booked);
+      return { at, line, id, booked, returnId, rejects };
     }
     const now = async (id: string) => run((ctx) => getBookingById(ctx, { id }));
     const choose = (id: string, serialNo: string) => failure(run((ctx) => chooseUnit(ctx, { id, serialNo })));
@@ -478,6 +482,13 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
       const chosen = await returned([spare]);
       expect(await choose(chosen.id, spare)).toBe('ok');
       expect(await cancelReturn(chosen.returnId)).toBe('booking_live');
+    });
+    it('names the unit going back out when an earlier return is cancelled after a later one', async () => {
+      const spare = `S-${tag()}`;
+      const { at, line, id, booked, returnId, rejects } = await returned([spare]);
+      await takeBack(at, await deliver(at, line, at.placeId, spare), rejects, spare);
+      expect(await cancelReturn(returnId)).toBe('ok');
+      expect([(await now(id)).status, (await now(id)).serialNo]).toEqual(['delivered', booked]);
     });
   });
 
