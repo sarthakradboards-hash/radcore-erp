@@ -97,6 +97,31 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     expect(bill.total).toBe('354.00');
   });
 
+  /** The job's estimate priced, sent and answered by phone. */
+  async function answered(id: string, head: Principal, version: number, lines: { itemId: string; count: number; rate: string }[], answer: Parameters<typeof answerEstimateNow>[1]['answer']) {
+    await run((ctx) => setEstimate(ctx, { id, lines: lines.map((l) => ({ kind: 'part' as const, ...l, rate: l.rate as never })) }), head);
+    await run((ctx) => viaRoute(sendEstimate, ctx, { id }), head);
+    await run((ctx) => answerEstimateNow(ctx, { id, version, how: 'phone', answer }), head);
+  }
+
+  it('bills the fitted part at the rate last approved when a changed estimate is declined', async () => {
+    const { id, tech, head, fitting, counter, settings } = await readyToBill();
+    await run((ctx) => viaRoute(changeEstimate, ctx, { id, reason: 'Dearer part' }), tech);
+    await answered(id, head, 2, [{ itemId: fitting, count: 2, rate: '200' }], { result: 'declined', reason: 'Too much' });
+    const done = await run((ctx) => viaRoute(handBackUnrepaired, ctx, { id, businessDate: ON(), payments: cash('354') }), counter, settings);
+    expect((await sys('select total::text from radcore.invoices, p where id = $1', [done.invoice?.id])).rows).toEqual([{ total: '354.00' }]);
+  });
+
+  it('does not ask for a part billed before a return when the reopened job’s estimate changes again', async () => {
+    const { id, tech, head, any, counter, settings } = await readyToBill();
+    await sys("update radcore.jobs set status = 'ready', outcome = 'not_repaired' from p where id = $1", [id]);
+    await run((ctx) => viaRoute(handBackUnrepaired, ctx, { id, businessDate: ON(), payments: cash('354') }), counter, settings);
+    await run((ctx) => reopen(ctx, { id, reason: 'Came back' }), person(['jobs:cancel', 'jobs:read']));
+    await answered(id, head, 2, [{ itemId: any, count: 1, rate: '50' }], { result: 'approved' });
+    await run((ctx) => viaRoute(changeEstimate, ctx, { id, reason: 'Another one needed' }), tech);
+    await answered(id, head, 3, [{ itemId: any, count: 2, rate: '50' }], { result: 'approved' });
+  });
+
   it('asks for approval on a bill the customer has no credit for, and completes it once someone else approves', async () => {
     const h = await held();
     expect(h.asked.status).toBe('pending_override');

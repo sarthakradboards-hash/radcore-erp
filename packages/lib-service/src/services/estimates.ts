@@ -97,10 +97,19 @@ export async function jobEstimate(ctx: Ctx, { id, draft }: In<typeof getEstimate
 const fittedParts = (ctx: Ctx, jobId: string) => serviceTx(ctx).select({ itemId: jobParts.itemId, quantity: jobParts.quantity }).from(jobParts)
   .where(and(eq(jobParts.jobId, jobId), isNotNull(jobParts.transferId)));
 
-/** A fitted part stays on the estimate at the quantity fitted, or it is never billed and stays in the bay. Not asked of a job that came
- * back after its return: those parts are billed already. */
+/** The parts the latest approved version names. */
+const approvedParts = async (ctx: Ctx, jobId: string) => {
+  const tx = serviceTx(ctx);
+  const [approved] = await tx.select({ id: estimates.id }).from(estimates).where(and(eq(estimates.jobId, jobId), eq(estimates.status, 'approved'))).orderBy(desc(estimates.version)).limit(1);
+  return new Set(approved === undefined ? [] : (await tx.select({ itemId: estimateLines.itemId }).from(estimateLines)
+    .where(and(eq(estimateLines.estimateId, approved.id), eq(estimateLines.kind, 'part')))).map((l) => l.itemId));
+};
+
+/** A fitted part on the last approved version stays on the estimate at the quantity fitted, or it is never billed and stays in the bay.
+ * One billed before a return isn't on it; and nothing is asked as the job comes back from a return, whose parts are billed. */
 async function refuseFittedChange(ctx: Ctx, jobId: string, lines: readonly { kind: string; itemId: string; quantity: unknown }[]): Promise<void> {
-  const kept = await fittedParts(ctx, jobId);
+  const approved = await approvedParts(ctx, jobId);
+  const kept = (await fittedParts(ctx, jobId)).filter((p) => approved.has(p.itemId));
   if (kept.length === 0) return;
   // A revision only goes round between quote and approval, so the move that brought the job to its estimate is the latest from elsewhere.
   const [into] = await serviceTx(ctx).select({ from: jobEvents.fromStatus }).from(jobEvents)
