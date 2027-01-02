@@ -12,11 +12,15 @@ const monthString = () => z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/, 'Enter 
 /** What posting an entry may refuse any caller (lib-accounts' ENGINE_ERRORS). */
 const POSTING = ['year_not_open', 'period_locked', 'month_filed', 'account_inactive'] as const;
 
+/** Someone a run left out for having no salary. */
+const leftOut = z.object({ employeeId: idString(), name: z.string() });
+
 /** The months so far, each with its count and total: for anyone who prepares, approves or pays payroll. */
 export const listPayrollMonths = defineContract({
   method: 'GET', path: '/payroll/months', auth: 'session', perm: 'session:read', tx: read, input: z.object({}),
   output: z.object({ items: z.array(z.object({ id: idString(), month: monthString(), kind: z.enum(['regular', 'final']), who: z.string().nullable(), status: z.enum(['open', 'approved', 'paid']),
-    count: z.number().int(), unpaidCount: z.number().int(), total: moneyString().nullable(), unpaidTotal: moneyString().nullable() })) }),
+    count: z.number().int(), unpaidCount: z.number().int(), total: moneyString().nullable(), unpaidTotal: moneyString().nullable(),
+    waits: z.boolean() })) }), // an approval of it is asked and not yet decided
 });
 
 /** One employee's pay for the month. */
@@ -43,7 +47,8 @@ export const prepareMonth = defineContract({
   method: 'POST', path: '/payroll/months', auth: 'session', perm: 'pay:write', tx: write,
   input: z.object({ month: monthString(), inputs: z.array(z.object({ employeeId: idString(), tds: moneyString(), adjustment: moneyString({ signed: true }),
     reason: z.string().trim().max(300).optional() })).max(1000).optional() }),
-  output: z.object({ id: idString(), count: z.number().int(), without: z.array(z.string()) }),
+  // id null: nobody had pay to work out, so no month was made.
+  output: z.object({ id: idString().nullable(), count: z.number().int(), without: z.array(leftOut) }),
   errors: ['month_not_ended', 'month_not_open', 'pay_short', 'reason_needed', 'pay_read_needed'],
 });
 
@@ -55,7 +60,7 @@ export const prepareFinal = defineContract({
   input: z.object({ employeeId: idString(), tds: moneyString().optional(), adjustment: moneyString({ signed: true }).optional(), reason: z.string().trim().max(300).optional() }),
   // advanceLeft: what of their advances the pay doesn't cover; it stays on Staff Advances as owed by them.
   // overpaidDays: days after their last day that paid regular months already covered; reported, never deducted on its own.
-  output: z.object({ id: idString(), count: z.number().int(), without: z.array(z.string()), advanceLeft: moneyString(), overpaidDays: z.string() }),
+  output: z.object({ id: idString(), count: z.number().int(), without: z.array(leftOut), advanceLeft: moneyString(), overpaidDays: z.string() }),
   errors: ['no_exit', 'already_paid', 'month_not_open', 'pay_short', 'reason_needed', 'pay_read_needed'],
 });
 

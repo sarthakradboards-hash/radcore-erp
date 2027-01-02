@@ -16,7 +16,7 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
   const lines = async (source: string, id: string) => (await su.query<{ key: string; debit: string; credit: string }>(
     `select a.system_key as key, l.debit, l.credit from radcore.journal_lines l join radcore.accounts a on a.id = l.account_id
      join radcore.journal_entries e on e.id = l.entry_id where e.source_table = $1 and e.source_id = $2 and e.reverses_entry_id is null order by a.system_key`, [source, id])).rows;
-  const monthsList = async (call: Call) => (await call('GET', `/payroll/months${q({})}`)).body['items'] as { month: string; status: string; count: number; unpaidCount: number; total: string | null; unpaidTotal: string | null }[];
+  const monthsList = async (call: Call) => (await call('GET', `/payroll/months${q({})}`)).body['items'] as { month: string; status: string; waits: boolean; count: number; unpaidCount: number; total: string | null; unpaidTotal: string | null }[];
   const payIt = (call: Call, month: string, body: object) => call('POST', `/payroll/months/${month}/payments`, { id: month, ...body });
 
   it('works out every figure exactly, approves by a second person, pays by a third, and closes the month', async () => {
@@ -38,6 +38,11 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
 
     const month = await serve(maker.principal, async (call) => {
       expect((await call('POST', '/payroll/months', { month: '2999-01' })).body['code']).toBe('month_not_ended');
+      // Nobody had a salary yet: everyone is left out by id, and no month (so no approval of one) is made.
+      const none = await call('POST', '/payroll/months', { month: '2025-01' });
+      expect([none.body['id'], none.body['count']]).toEqual([null, 0]);
+      expect((none.body['without'] as { employeeId: string }[]).map((w) => w.employeeId)).toContain(a);
+      expect((await monthsList(call)).map((m) => m.month)).not.toContain('2025-01');
       const bad = await call('POST', '/payroll/months', { month: '2025-08', inputs: [{ employeeId: b, tds: '0', adjustment: '500.00' }] });
       expect(bad.body['code']).toBe('reason_needed');
       const made = await call('POST', '/payroll/months', { month: '2025-08', inputs: [{ employeeId: a, tds: '100.00', adjustment: '0' },
@@ -53,9 +58,13 @@ describe.skipIf(!url || !superUrl)('the payroll month', () => {
       expect([of(c)?.paidDays, of(c)?.basic, of(c)?.advanceRecovered, of(c)?.net]).toEqual(['29.5', '44000.00', '400.00', '43600.00']);
       // The maker can't approve their own run, and an approved month isn't prepared again until it's reopened.
       expect((await approve(call, id)).body['code']).toBe('own_request');
+      expect((await monthsList(call)).find((m) => m.month === '2025-08')?.waits).toBe(true);
       return id;
     });
-    await serve(owner.principal, async (call) => expect((await approve(call, month)).status).toBe(200));
+    await serve(owner.principal, async (call) => {
+      expect((await approve(call, month)).status).toBe(200);
+      expect((await monthsList(call)).find((m) => m.month === '2025-08')?.waits).toBe(false);
+    });
     await serve(maker.principal, async (call) => expect((await call('POST', '/payroll/months', { month: '2025-08' })).body['code']).toBe('month_not_open'));
     // Dr Salaries 93,500; Cr Salaries Payable 93,000, TDS 100 and Staff Advances 400: both sides 93,500.
     expect(await linesOf(month)).toEqual([

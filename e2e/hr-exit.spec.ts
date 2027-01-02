@@ -4,6 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
+import { inMore } from './more.ts';
 import { apiSession, apiSignIn, changePerson, lastMonth, seedBooksOpen, seedEmployee, seedFinalReset, seedOffPayroll, seedPaidEmployee, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
 import { monthText } from '../apps/web/lib/month.ts';
 
@@ -49,9 +50,10 @@ test('an exit whose last day has passed switches the sign-in off and ends the se
   await signedIn(page, baseURL!, maker);
   // A last day still to come can be recorded and taken back.
   await page.goto(`/hr/employees/${stayerId}`);
+  await inMore(page, 'Record exit');
   await page.getByLabel('Kind').selectOption({ label: 'Termination' });
   await page.getByLabel('Last working day').fill('2099-01-01');
-  await page.getByRole('button', { name: 'Record exit' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Record exit' }).click();
   const far = page.getByRole('dialog', { name: `Record E2E Exit Stayer ${R}’s exit?` });
   await expect(far).toContainText('You can take it back until then');
   await far.getByRole('button', { name: 'Record exit' }).click();
@@ -61,15 +63,15 @@ test('an exit whose last day has passed switches the sign-in off and ends the se
   await noSideways(page);
   await sure.getByRole('button', { name: 'Take the exit back' }).click();
   await expect(sure).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Record exit' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Leaving the company' })).toHaveCount(0);
 
   await page.goto(`/hr/employees/${leaverId}`);
-  await expect(page.getByRole('heading', { name: 'Leaving the company' })).toBeVisible();
+  await inMore(page, 'Record exit');
   await page.getByLabel('Kind').selectOption({ label: 'Resignation' });
   await page.getByLabel('Last working day').fill(LAST_DAY);
   await page.getByLabel('Reason (optional)').fill('Moving away');
   await noSideways(page);
-  await page.getByRole('button', { name: 'Record exit' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Record exit' }).click();
   // Nothing happens until it is confirmed, with the person, the kind, the last day and what follows.
   const ask = page.getByRole('dialog', { name: `Record E2E Exit Leaver ${R}’s exit?` });
   await expect(ask).toContainText('Resignation, last working day');
@@ -95,7 +97,7 @@ test('the final settlement is prepared by one person and approved by another', a
   await expect(see).toBeVisible();
   expect((await see.boundingBox())!.height).toBeGreaterThanOrEqual(24);
   await see.click();
-  const mine = page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(`${SAID}: Final settlement: E2E Exit Leaver ${R}.*Being prepared`) });
+  const mine = page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(`${SAID}: Final settlement: E2E Exit Leaver ${R}.*Waiting for someone else to approve it`) });
   await expect(mine).toBeVisible();
   await mine.getByRole('button', { name: new RegExp(`Open .*${SAID}`) }).click();
   // 30,000 for the whole month less PF 1,800 (the leaver is over ESIC's limit): 28,200.

@@ -225,7 +225,7 @@ test('half a month on Payroll is said on the box, and Prepare stays off', async 
   const box = page.getByLabel('Month', { exact: true });
   await expect(box).toBeEnabled(); // focus() doesn't wait for it
   await box.focus();
-  await page.keyboard.type('1'); // the month only, no year
+  await page.keyboard.press('Backspace'); // the box starts on last month: the month goes, the year stays
   await expect(box).toHaveAccessibleDescription(/Type both the month and the year\./);
   await expect(page.getByRole('button', { name: 'Prepare the month' })).toBeDisabled();
 });
