@@ -104,7 +104,7 @@
 .admin-fact-cards h2 { margin: 0; }
 .admin-fact-cards .kit-form-foot { position: static; justify-content: flex-start; padding: 0; border: 0; background: none; }
 /* A role's Save and its count of unsaved changes stay in reach down 150 ticks (RAD-278). */
-.admin-save-foot { position: sticky; inset-block-end: 0; z-index: 4; padding-block: var(--space-2); border-block-start: 1px solid var(--border-subtle); background: var(--surface-raised); }
-.admin-save-foot > p:empty { display: none; }
+.admin-save-foot { position: sticky; inset-block-end: 0; z-index: 4; padding-block: var(--space-2) calc(var(--space-2) + env(safe-area-inset-bottom)); border-block-start: 1px solid var(--border-subtle); background: var(--surface-raised); }
+@media (max-height: 30rem) { .admin-save-foot { position: static; } }
 :root:has(.admin-save-foot) { scroll-padding-block-end: 8rem; }
 .admin-search { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }

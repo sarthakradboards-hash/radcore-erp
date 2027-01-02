@@ -15,10 +15,6 @@ export type Group = {
   permissions: Permission[];
 };
 
-/** A screen's group with something ticked but not the permission that opens it. */
-export const unopened = (g: Group, ticked: ReadonlySet<string>): boolean =>
-  g.screens.length > 0 && !ticked.has(g.permissions[0]?.key ?? '') && g.permissions.some((p) => ticked.has(p.key));
-
 const resource = (key: string) => key.slice(0, key.indexOf(':'));
 
 export function byScreen(permissions: readonly Permission[], pages: readonly NavPage[] = NAV.flatMap((i) => i.pages)): Group[] {
@@ -41,4 +37,21 @@ export function byScreen(permissions: readonly Permission[], pages: readonly Nav
     else groups.push({ screens: [], module: p.module, permissions: [p] });
   }
   return groups;
+}
+
+/** The permission to name where a screen group has ticks and none of them opens a page: its `:read`, else its first. */
+export function unopened(g: Group, ticked: ReadonlySet<string>, pages: readonly NavPage[] = NAV.flatMap((i) => i.pages)): Permission | undefined {
+  const opens = (key: string) => pages.some((page) => page.perm === key);
+  const on = g.permissions.filter((p) => ticked.has(p.key));
+  const first = g.permissions[0];
+  if (g.screens.length === 0 || first === undefined || on.length === 0 || on.some((p) => opens(p.key))) return undefined;
+  return g.permissions.find((p) => p.key === `${resource(first.key)}:read` && opens(p.key)) ?? first;
+}
+
+/** Each group with what the search shows of it: all of it when a screen's name holds the words, else the permissions that do.
+ * Only what is drawn: ticks are kept apart, so a hidden one is still counted and saved. */
+export function searched(groups: readonly Group[], search: string, screens: (g: Group) => string): (Group & { listed: Permission[] })[] {
+  const words = search.trim().toLowerCase();
+  return groups.map((g) => ({ ...g, listed: words === '' || screens(g).toLowerCase().includes(words) ? g.permissions
+    : g.permissions.filter((p) => p.label.toLowerCase().includes(words)) })).filter((g) => g.listed.length > 0);
 }

@@ -8,6 +8,7 @@ import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { ReturnForm } from '../return-form.tsx';
 import { blankReturn } from '../return-values.ts';
+import { ReadFailed } from '../../shared.tsx';
 import { MaySave } from '../../../may-save.tsx';
 
 export default function NewSupplierReturnPage() {
@@ -20,6 +21,7 @@ export default function NewSupplierReturnPage() {
   return (
     <MaySave by={createSupplierReturn}>
       <h1 id="new-return">{t('purchases.return.new.title')}</h1>
+      {from.error === null ? null : <ReadFailed message={t('purchases.pick.receiptFailed')} retry={() => { void from.refetch(); }} />}
       {receiptId !== null && r === undefined && from.error === null ? <p>{t('loading')}</p> : (
         <ReturnForm labelledBy="new-return"
           {...(r === undefined ? { initial: blankReturn() } : {
