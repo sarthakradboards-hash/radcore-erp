@@ -126,6 +126,7 @@ export const sales = {
   'sales.order.status.draft': 'Draft',
   'sales.order.status.confirmed': 'Confirmed',
   'sales.order.status.closed': 'Closed',
+  'sales.order.status.closedToInvoice': 'Closed: delivered, not invoiced yet',
   'sales.order.status.cancelled': 'Cancelled',
   'sales.orders.title': 'Orders',
   'sales.orders.intro': 'What customers have ordered, newest first. An order gets its number when it’s confirmed, after the credit and price checks.',
