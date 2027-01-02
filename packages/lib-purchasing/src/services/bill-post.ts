@@ -11,7 +11,7 @@
 //     for what's gone (ADR-006 §4); a billed reject's onto its rejects place
 import { purchaseBillLines, purchaseBills, purchasingTx } from '@radcore/db/purchasing';
 import { getPartyById, holdParty, holdPeriod, reverseTds, JOURNAL_SERIES, lockPeriod, postEntry, reverseEntriesOf, type JournalLine, partyNames } from '@radcore/lib-accounts';
-import { dec, formatDate, roundMoney, roundQty, type Decimal, type In, type Out } from '@radcore/lib-common';
+import { asQuantity, dec, formatDate, roundMoney, roundQty, type Decimal, type In, type Out } from '@radcore/lib-common';
 import { AppError, holdSeries, nextNumber, principalId, requestApproval, today, wrongStatus, type ApprovalSpec, type Ctx, aboutEach, readableIds } from '@radcore/lib-platform';
 import { creditFrom, inputCredit, supplierKind } from '@radcore/lib-gst';
 import { holdStock, jobWorkLinesFor, postStock, quantitiesAt, sellableOnHand, type StockRevalue } from '@radcore/lib-stock';
@@ -85,7 +85,7 @@ async function judge(ctx: Ctx, b: Row, lines: readonly Line[], receipts: readonl
     const accLeft = acceptedLeft(accepted, rejectedAll, returned);
     const left = accLeft.plus(rejectedAll.minus(minOf(returned, rejectedAll)));
     if (before.plus(qty).gt(left)) {
-      throw refuse('over_received', `Only ${left.minus(before).toFixed()} of that receipt line is left to bill`, ['lines', n, 'qty']);
+      throw refuse('over_received', `Only ${asQuantity(left.minus(before))} of that receipt line is left to bill`, ['lines', n, 'qty']);
     }
     // The accepted goods are billed first, the rejects only beyond them (F3, F4).
     const accBefore = minOf(before, accLeft);

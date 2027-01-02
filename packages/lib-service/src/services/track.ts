@@ -9,7 +9,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { approveJobLink, confirmJobPhotos, declineJobLink, shareJob, startJobPhoto, startJobSignature, viewJobLink, viewJobReceipts } from '../contract.ts';
 import { TRACK_LINK_DAYS } from '../settings.ts';
 import { addJobPhoto } from './counter.ts';
-import { amountDue, dropSignature, lockJob, recordAnswer, sentVersion } from './estimates.ts';
+import { amountDue, dropSignature, lockJob, recordAnswer, sentVersion, withGst } from './estimates.ts';
 import { jobFor } from './jobs.ts';
 
 const ACTION = 'service.track';
@@ -37,7 +37,7 @@ export async function jobByLink(ctx: Ctx): Promise<Out<typeof viewJobLink>> {
   const lines = latest === undefined ? [] : await tx.select().from(estimateLines).where(eq(estimateLines.estimateId, latest.id)).orderBy(asc(estimateLines.lineNo));
   const labels = await itemLabels(ctx, lines.map((l) => l.itemId));
   const shown = lines.map((l) => ({ lineNo: l.lineNo, name: labels.get(l.itemId)?.name ?? '', count: l.quantity, rate: l.rate, amount: lineAmount(String(l.quantity), l.rate) }));
-  const quotation = latest === undefined ? null : { version: latest.version, status: latest.status as 'sent' | 'approved' | 'declined', lines: shown, total: roundMoney(sum(shown.map((l) => l.amount))) };
+  const quotation = latest === undefined ? null : { version: latest.version, status: latest.status as 'sent' | 'approved' | 'declined', lines: shown, total: roundMoney(sum(shown.map((l) => l.amount))), gst: await withGst(ctx, lines) };
   const photos = await tx.select({ id: jobPhotos.fileId }).from(jobPhotos).where(eq(jobPhotos.jobId, id));
   return { number: job.number, status: job.status, outcome: job.outcome as Out<typeof viewJobLink>['outcome'], model: model?.name ?? job.modelText ?? '', receivedAt: job.createdAt.toISOString(),
     // The estimate to answer: the sent version, while the job waits in approval.

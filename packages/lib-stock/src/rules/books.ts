@@ -5,7 +5,7 @@
 // books (lib-service reads them, ADR-001 §3). Healthy books answer no problems.
 // Goods Delivered Not Invoiced the same way, by delivery line (RAD-95, folded into RAD-160).
 // shortcut: §7's party comparisons, and serialised units, join as their documents and `units` land.
-import { dec, roundMoney } from '@radcore/lib-common';
+import { asQuantity, dec, roundMoney } from '@radcore/lib-common';
 import type { BooksCheck } from '../contract.ts';
 
 type Place = { readonly itemId: string; readonly locationId: string };
@@ -67,7 +67,7 @@ export function booksProblems(f: BooksFigures): BooksProblem[] {
   for (const p of pair(f.current, f.batches, (c) => c.qty, (b) => b.qty)) {
     if (!dec(p.left).eq(dec(p.right))) {
       problems.push({ check: 'batches', itemId: p.itemId, locationId: p.locationId,
-        message: `This place holds ${dec(p.left).toString()}, but its batches add up to ${dec(p.right).toString()}` });
+        message: `This place holds ${asQuantity(p.left)}, but its batches add up to ${asQuantity(p.right)}` });
     }
   }
   problems.push(...openAccruals(f.grni.books, f.grni.lines.map((l) => ({ ...l, name: `Receipt line ${l.receiptLineId}` })),

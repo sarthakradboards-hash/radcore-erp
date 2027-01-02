@@ -6,7 +6,7 @@ import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { formatMoment } from '@radcore/lib-common';
 import { getJob } from '@radcore/lib-service/contract';
 import {
-  getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis,
+  getEstimate, getJobWork, listJobParts, markCantFix, putJobChecks, putJobParts, putJobType, submitDiagnosis,
 } from '@radcore/lib-service/contract';
 import Image from 'next/image';
 import { useState } from 'react';
@@ -16,7 +16,7 @@ import { FormActions } from '../../../../../components/ui/dialog/form-dialog.tsx
 import { SelectField, TextAreaField } from '../../../../../components/ui/form/fields.tsx';
 import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { useLeaveGuard } from '../../../../../components/ui/form/leave-guard.ts';
-import { asWritten } from '../../../admin/decimal.ts';
+import { asQuantity } from '../../../admin/decimal.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
@@ -132,7 +132,8 @@ export function PartsTab({ id, status, counts: { draft, type, setDraft } }: Tab 
   const editable = useEditable(status, ['diagnosis', 'quote']);
   const work = useApiQuery(getJobWork, { id });
   const picker = useApiQuery(listJobParts, { id }, { enabled: editable });
-  const save = useApiMutation(putJobParts, { invalidates: refresh });
+  // The estimate proposes the picked parts, so it is read again (W4).
+  const save = useApiMutation(putJobParts, { invalidates: [...refresh, getEstimate] });
   const [all, setAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const data = work.data;
@@ -157,7 +158,7 @@ export function PartsTab({ id, status, counts: { draft, type, setDraft } }: Tab 
       setError(MESSAGES[(e as { code?: string }).code ?? ''] ?? t('service.err.unknown'));
     }
   };
-  const offered = (picker.data?.parts ?? []).filter((p) => all || p.fits || picked.has(p.itemId));
+  const offered = (picker.data?.parts ?? []).filter((p) => all || p.fits || picked.has(p.itemId) || p.itemId in draft);
   return (
     <>
       {error === null ? null : <div role="alert" className="kit-form-alert">{error}</div>}
@@ -175,7 +176,7 @@ export function PartsTab({ id, status, counts: { draft, type, setDraft } }: Tab 
                 {offered.map((p) => (
                   <li key={p.itemId}>
                     {p.pictureUrl === null ? null : <Image src={p.pictureUrl} alt="" width={48} height={48} unoptimized />}
-                    {t('service.parts.catalogLine', { name: p.name, sku: p.sku })}{p.fits ? '' : ` ${t('service.parts.noFit')}`}{p.stock === null ? '' : ` · ${t('service.parts.stock', { n: asWritten(p.stock) })}`}{' '}
+                    {t('service.parts.catalogLine', { name: p.name, sku: p.sku })}{p.fits ? '' : ` ${t('service.parts.noFit')}`}{p.stock === null ? '' : ` · ${t('service.parts.stock', { n: asQuantity(p.stock) })}`}{' '}
                     <label>{t('sales.line.qty')}{' '}
                       <input type="number" min={0} max={99} inputMode="numeric" aria-label={t('service.parts.qty', { name: p.name })}
                         value={draft[p.itemId] ?? String(picked.get(p.itemId) ?? 0)}

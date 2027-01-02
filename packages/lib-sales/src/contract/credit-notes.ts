@@ -7,6 +7,7 @@
 import { listFilter, cost, dateString, idString, listInput, listOf, moneyString, quantityString, reason, sessionContract } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
+import { conditions } from './deliveries.ts';
 
 const status = z.enum(['draft', 'posted', 'cancelled']);
 const kind = z.enum(['value', 'goods']);
@@ -17,6 +18,7 @@ const lineIn = z.object({
   invoiceLineId: idString().optional(), openingInvoiceLineId: idString().optional(), itemId: idString().optional(), qty: quantityString().optional(), taxable: money().optional(),
   batches: z.array(z.object({ batchId: idString().nullable(), qty: quantityString() })).max(50).optional(),
   serials: z.array(z.string().trim().min(1).max(60)).max(1000).optional(),
+  conditions: conditions.optional(),
 });
 /** A counter refund (F26), paid from cash or a bank account as the note posts. */
 const refundIn = z.object({ amount: money(), accountId: idString() }).nullable();
@@ -50,7 +52,7 @@ const noteIn = z.object({
 const line = z.object({
   id: idString(), lineNo: z.number().int().positive(), invoiceLineId: idString().nullable(), openingInvoiceLineId: idString().nullable(), itemId: idString(), sku: z.string(), name: z.string(),
   qty: quantityString().nullable(),
-  batches: z.array(z.object({ batchId: idString().nullable(), qty: quantityString() })), serials: z.array(z.string()),
+  batches: z.array(z.object({ batchId: idString().nullable(), qty: quantityString() })), serials: z.array(z.string()), conditions,
   taxable: money().nullable(), gstRate: z.string().nullable(), gstRateSource: z.string().nullable(), cgst: money().nullable(),
   sgst: money().nullable(), igst: money().nullable(), lineTotal: money().nullable(), cost: cost(money().nullable()),
 });
@@ -76,7 +78,7 @@ const note = header.extend({
 // The refusals a draft shares: its invoice, its date, its lines and its place.
 const DRAFT_ERRORS = ['not_a_rejects_place', 'wrong_status', 'date_in_future', 'date_before_source', 'not_on_source', 'over_quantity', 'quantity_too_precise',
   'exceeds_invoice', 'exceeds_credit', 'unknown_location', 'location_inactive', 'use_job', 'invoice_cancelled',
-  'company_profile_incomplete', 'no_gst_rate'] as const;
+  'company_profile_incomplete', 'no_gst_rate', 'condition_required'] as const;
 /** A refund of the note's credit, refused by the database by name when approval posts it (#269). */
 const CREDIT_REFUND_DB_ERRORS = {
   'RA006:refund_credit_not_posted': { code: 'credit_not_posted', message: 'Refund a credit note only once it’s posted' },
@@ -110,7 +112,7 @@ export const deleteCreditNote = sessionContract('DELETE', '/sales/credit-notes/:
 export const requestCreditNoteApproval = sessionContract('POST', '/sales/credit-notes/:id/approval', 'credit_notes:write', {
   input: z.object({ id: idString() }), output: z.object({ id: idString(), versionHash: z.string() }),
   errors: ['wrong_status', 'exceeds_invoice', 'invoice_cancelled', 'not_on_source', 'over_quantity', 'quantity_too_precise', 'company_profile_incomplete',
-    'no_gst_rate'],
+    'no_gst_rate', 'condition_required'],
 });
 /** The credit notes' approval routes (RAD-38): approving posts the note, applies it to its invoice and pays its refund. */
 export const creditNoteApproval = approvalContracts('credit-note', 'credit_notes:approve',

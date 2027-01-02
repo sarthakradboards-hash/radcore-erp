@@ -1,6 +1,6 @@
 // What quotes and orders share (M3-08, RAD-112): their party (one we sell to), their lines (items that exist, in
 // quantities their units allow), their dates (ADR-007 §4).
-import { dec } from '@radcore/lib-common';
+import { asQuantity, dec } from '@radcore/lib-common';
 import { getPartyById, samePerson, SELLS_TO_KINDS, systemPartyId } from '@radcore/lib-accounts';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { batchNumbers, checkQuantity, itemLabels, serialKey } from '@radcore/lib-stock';
@@ -49,7 +49,7 @@ export function checkStillOut(l: { batches?: Picks['batches'] | undefined; seria
       .minus(dec(was?.batches.get(pickedBatchKey(batch.batchId)) ?? '0'));
     if (dec(batch.qty).gt(left)) {
       throw new AppError('over_quantity', `That’s more of a batch than went out in it and ${stillOut}`,
-        [{ path: ['lines', n, 'batches', b, 'qty'], code: 'over_quantity', message: `${left.toFixed()} of this batch still out` }]);
+        [{ path: ['lines', n, 'batches', b, 'qty'], code: 'over_quantity', message: `${asQuantity(left)} of this batch still out` }]);
     }
   }
   const took = new Set(picks.serials.map(serialKey));
@@ -86,3 +86,18 @@ export async function numberedBatches<L extends { batches: readonly { batchId: s
   const numbers = await batchNumbers(ctx, [...new Set(lines.flatMap((l) => l.batches.flatMap((b) => (b.batchId === null ? [] : [b.batchId]))))]);
   return lines.map((l) => ({ ...l, batches: l.batches.map((b) => ({ ...b, batchNo: b.batchId === null ? null : numbers.get(b.batchId) ?? null })) }));
 }
+
+/** Each returned unit's state is said, once for each of the line's serials and for no other (D-059). */
+export function checkConditions(serials: readonly string[], conditions: Picks['conditions'], n: number): void {
+  const keys = (of: readonly string[]) => of.map(serialKey).toSorted().join('\n');
+  if (keys(serials) !== keys((conditions ?? []).map((c) => c.serialNo))) {
+    const message = 'Say what condition each returned unit is in';
+    throw new AppError('condition_required', message, [{ path: ['lines', n, 'conditions'], code: 'condition_required', message }]);
+  }
+}
+
+/** The units coming back, each in the state said of it. */
+export const unitsBack = (serials: readonly string[], conditions: Picks['conditions']) => serials.map((serialNo) => {
+  const said = conditions?.find((c) => serialKey(c.serialNo) === serialKey(serialNo));
+  return { serialNo, ...(said === undefined ? {} : { condition: said.condition }) };
+});

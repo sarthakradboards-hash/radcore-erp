@@ -4,7 +4,7 @@
 // is under job_work:write, not stock:read: on screen the values stay `cost()` (the architect on RAD-142). The issuer
 // is today's company profile, as for a sales challan.
 import { getCompanyProfile, getPartyById } from '@radcore/lib-accounts';
-import { dec, formatDate, formatMoney, roundMoney, stateName } from '@radcore/lib-common';
+import { asQuantity, dec, formatDate, formatMoney, roundMoney, stateName } from '@radcore/lib-common';
 import type { Ctx, PrintBlock, PrintDef } from '@radcore/lib-platform';
 import { itemLabels } from '../services/items.ts';
 import { getChallanById, JOB_WORK_RETURN_DAYS } from '../services/job-work-challans.ts';
@@ -56,7 +56,7 @@ export const jobWorkChallanPrint: PrintDef<Awaited<ReturnType<typeof challanOf>>
       rows: m.lines.map((l) => {
         const item = m.labels.get(l.itemId);
         const picked = [...l.batches.flatMap((b) => (b.batchNo === null ? [] : [b.batchNo])), ...l.serials].join(', ');
-        return [String(l.lineNo), `${l.name} (${l.sku})`, item?.hsn ?? '', `${dec(l.qty).toString()} ${item?.unit ?? ''}`.trim(), picked, value(plain(l.value))];
+        return [String(l.lineNo), `${l.name} (${l.sku})`, item?.hsn ?? '', `${asQuantity(l.qty)} ${item?.unit ?? ''}`.trim(), picked, value(plain(l.value))];
       }) },
       { kind: 'totals', rows: [{ label: 'Value', value: value(total), strong: true }] },
       { kind: 'text', small: true,
