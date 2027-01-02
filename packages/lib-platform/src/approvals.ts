@@ -326,7 +326,9 @@ const KIND_PATH = /^\/approvals\/([a-z][a-z0-9-]*)$/;
 
 /** One kind's four routes (ADR-001 §8b); a route file spreads `...defineApproval(contracts, spec)`. */
 export function defineApproval<V extends ApprovalVersion>(contracts: ApprovalContracts, module: ApprovalSpec<V>): readonly Route[] {
-  const spec: ApprovalSpec<V> = { ...module, decides: contracts.decide.perm };
+  const { perm } = contracts.decide; // always a key (approvalContracts); the route type also allows a public null
+  if (perm === null) throw new TypeError(`approval ${module.kind}: its decision needs a permission`);
+  const spec: ApprovalSpec<V> = { ...module, decides: perm };
   const kind = KIND_PATH.exec(contracts.listPending.path)?.[1];
   if (kind !== spec.kind) throw new TypeError(`approval ${spec.kind}: its contracts are for ${String(kind)}`);
   return Object.freeze([

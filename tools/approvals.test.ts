@@ -353,7 +353,7 @@ describe.skipIf(!url)('maker-checker', () => {
   it("keeps another person's request from an approver who approves only their own, and shows them their own", async () => {
     const { id, orderId } = await requested('850.00');
     const ownOnly = (userId: string): Principal => ({ kind: 'user', userId, permissions: [PERM, READ], ownScope: [PERM] });
-    const queue = async (call: Call) => ((await (await call('GET', `/approvals/${KIND}?input=${encodeURIComponent(JSON.stringify({ filter: {}, limit: 100 }))}`))
+    const queue = async (call: Parameters<typeof decide>[0]) => ((await (await call('GET', `/approvals/${KIND}?input=${encodeURIComponent(JSON.stringify({ filter: {}, limit: 100 }))}`))
       .json()) as { items: { id: string }[] }).items.map((i) => i.id);
     await serve(ownOnly(people.second), async (call) => {
       expect(await queue(call)).not.toContain(id);
