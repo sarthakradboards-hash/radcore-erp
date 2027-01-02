@@ -1,7 +1,7 @@
 // The dashboard's charts (RAD-176), drawn as plain SVG: no chart library (ADR-003). Every figure is the server's, as
 // a decimal string; the drawing only turns them into lengths. The picture is hidden from screen readers, and each chart
 // has a table of the same figures for them instead (visually hidden), so nothing is told by the picture alone.
-import { dec, formatMoney, type Decimal } from '@radcore/lib-common';
+import { dec, formatDate, formatMoney, type Decimal } from '@radcore/lib-common';
 import type { ReactNode } from 'react';
 
 /** 1 to 4: the --chart-n colour a series or slice takes. */
@@ -26,6 +26,11 @@ function crowded(names: readonly string[], slot: number, first: number): (i: num
   const from = lo + Math.floor((Math.max(0, hi - lo) % every) / 2); // as far in from one end as from the other
   return (i) => (i >= lo && i <= hi && (i - from) % every === 0 ? undefined : true);
 }
+
+const MONTH = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
+/** Dates as an axis writes them, "9 Nov", with the year on those outside the first one's year (RAD-278). */
+const shortDates = (dates: readonly string[]) => dates.map((d) => `${Number(d.slice(8))} ${MONTH.format(new Date(`${d}T00:00:00Z`))}${
+  d.slice(0, 4) === dates[0]!.slice(0, 4) ? '' : ` ${d.slice(2, 4)}`}`);
 
 /** The value scale over [low, high], always taking in 0, so a bar starts at the axis. */
 function scale(values: readonly string[]) {
@@ -76,17 +81,20 @@ export function ChartCard({ title, children, wide = false }: { title: string; ch
 }
 
 /** Grouped bars: one group per category, one bar per series. */
-export function Bars({ caption, categoryHead, categories, series, narrow = false, format = formatMoney }: {
+export function Bars({ caption, categoryHead, categories, series, narrow = false, dates = false, format = formatMoney }: {
   caption: string; categoryHead: string; categories: readonly string[]; series: readonly Series[];
   /** How a figure is written in the table: money by default, or a count's own. */ format?: (value: string) => string;
   /** Drawn half as wide, so its labels stay readable in a one-column card. */ narrow?: boolean;
+  /** The categories are YYYY-MM-DD: short on the axis, in full in the tooltip and the table. */ dates?: boolean;
 }) {
   const { y, zero } = scale(series.flatMap((s) => s.values));
   const right = narrow ? W / 2 - LEFT : RIGHT;
   const slot = (right - LEFT) / categories.length;
   const bar = Math.min(28, (slot * 0.7) / series.length);
+  const full = dates ? categories.map(formatDate) : categories;
+  const names = dates ? shortDates(categories) : categories;
   // A narrow chart is already drawn near its own size on a phone, with names that fit.
-  const out = narrow ? () => undefined : crowded(categories, slot, LEFT + slot / 2);
+  const out = narrow ? () => undefined : crowded(names, slot, LEFT + slot / 2);
   return (
     <>
       <Legend items={series} />
@@ -96,18 +104,19 @@ export function Bars({ caption, categoryHead, categories, series, narrow = false
           const x0 = LEFT + slot * i + (slot - bar * series.length) / 2;
           return (
             <g key={c}>
+              {dates ? <title>{full[i]}</title> : null}
               {series.map((s, j) => {
                 const v = y(s.values[i] ?? '0');
                 return <rect key={s.name} className={`dash-tone-${s.tone}`} x={x0 + j * bar} width={bar - 3}
                   y={Math.min(v, zero)} height={Math.abs(zero - v)} rx="4" />;
               })}
-              <text className="dash-tick" x={LEFT + slot * i + slot / 2} y={H - 6} textAnchor="middle" data-crowded={out(i)}>{c}</text>
+              <text className="dash-tick" x={LEFT + slot * i + slot / 2} y={H - 6} textAnchor="middle" data-crowded={out(i)}>{names[i]}</text>
             </g>
           );
         })}
       </svg>
       <DataTable caption={caption} head={[categoryHead, ...series.map((s) => s.name)]}
-        rows={categories.map((c, i) => [c, ...series.map((s) => format(s.values[i] ?? '0'))])} />
+        rows={full.map((c, i) => [c, ...series.map((s) => format(s.values[i] ?? '0'))])} />
     </>
   );
 }

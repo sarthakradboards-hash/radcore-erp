@@ -168,8 +168,8 @@ export default function ServiceDashboardPage() {
           </section>
           <section aria-label={t('dash.charts')} className="dash-charts">
             <ChartCard title={t('jobs.dash.weeks')} wide>
-              <Bars caption={t('jobs.dash.weeks')} categoryHead={t('jobs.dash.week')} format={count}
-                categories={d.weeks.map((w) => formatDate(w.weekStart))} series={[
+              <Bars dates caption={t('jobs.dash.weeks')} categoryHead={t('jobs.dash.week')} format={count}
+                categories={d.weeks.map((w) => w.weekStart)} series={[
                   { name: t('jobs.dash.received'), tone: 1, values: d.weeks.map((w) => String(w.received)) },
                   { name: t('jobs.dash.handedBack'), tone: 2, values: d.weeks.map((w) => String(w.handedBack)) },
                 ]} />
