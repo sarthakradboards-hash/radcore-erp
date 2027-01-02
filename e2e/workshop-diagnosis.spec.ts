@@ -421,6 +421,10 @@ test('the customer sees no estimate until it is sent, and a link that does not w
 
 test('the amount to pay when the device is ready is the bill’s, GST and all', async ({ page }) => {
   await toEstimate(page, 'Amount due');
+  // A picked part that is off the lines is offered, and the keyboard follows it onto its new line.
+  await page.getByRole('button', { name: `Remove E2E fitting part ${R}` }).click();
+  await page.getByRole('button', { name: `Add part: E2E fitting part ${R}` }).click();
+  await expect(page.getByLabel(`Rate of E2E fitting part ${R}`)).toBeFocused();
   await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('125');
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(page.getByText('Total ₹250.00 before GST')).toBeVisible();

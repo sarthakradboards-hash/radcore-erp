@@ -50,7 +50,8 @@ function TypedGst({ id, lines }: { id: string; lines: { kind: Row['kind']; itemI
   // The last figures stay while the next are read, so the lines don't blink at each key.
   const [last, setLast] = useState<Gst>(null);
   if (q.data !== undefined && q.data.gst !== last) setLast(q.data.gst);
-  return valid ? <WithGst gst={last} /> : null;
+  // A read that failed shows nothing rather than an old total under new lines.
+  return valid && q.error === null ? <WithGst gst={last} /> : null;
 }
 const errorText = (e: unknown) => MESSAGES[(e as { code?: string }).code ?? ''] ?? t('service.err.unknown');
 
@@ -137,7 +138,11 @@ function Editor({ id, version, start, warranty, charges, error, setError }: {
       {/* A part picked since this was saved is offered here, its rate to be typed. */}
       {(work.data?.parts ?? []).filter((p) => !rows.some((r) => r.itemId === p.itemId)).map((p) => (
         <p key={p.itemId}>
-          <button type="button" className="kit-button" onClick={() => setRows([...rows, { kind: 'part', itemId: p.itemId, count: p.count, rate: warranty ? '0' : '', warranty, name: p.name }])}>
+          <button type="button" className="kit-button" onClick={() => {
+            setRows([...rows, { kind: 'part', itemId: p.itemId, count: p.count, rate: warranty ? '0' : '', warranty, name: p.name }]);
+            // The button leaves with the press: the keyboard goes to the new line's rate.
+            setTimeout(() => document.getElementById(`rate-${String(rows.length)}`)?.focus(), 0);
+          }}>
             {t('estimate.part.add', { name: p.name })}
           </button>
         </p>

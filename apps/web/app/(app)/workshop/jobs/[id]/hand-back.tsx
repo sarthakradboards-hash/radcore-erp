@@ -20,7 +20,8 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { issueWords } from '../../../sales/issue-words.ts';
 import { QUICK_BILL_MESSAGES } from '../../../sales/quick-bill/shared.ts';
-import { useMoneyAccounts } from '../../../sales/money-accounts.ts';
+import { FailedNote } from '../../../../../components/ui/page-state.tsx';
+import { useMoneyAccounts, useMoneyAccountsFault } from '../../../sales/money-accounts.ts';
 import { PAYMENT_METHODS } from '../../../sales/quick-bill/quick-bill-values.ts';
 import { MESSAGES } from './steps.tsx';
 import { InvoiceDate } from '../../../sales/invoice-date.tsx';
@@ -49,6 +50,7 @@ function refusal(e: unknown): unknown {
 function PaymentFields({ warranty }: { warranty: boolean }) {
   const method = useWatch({ name: 'method' });
   const accounts = useMoneyAccounts();
+  const fault = useMoneyAccountsFault();
   const banks = accounts === 'hidden' || accounts === null ? [] : accounts.filter((a) => !a.cash);
   // With one account to pay into, it is already chosen, as at the counter.
   const only = banks.length === 1 && (method === 'upi' || method === 'bank') ? banks[0]!.value : null;
@@ -61,7 +63,8 @@ function PaymentFields({ warranty }: { warranty: boolean }) {
     <>
       <SelectField name="method" label={t('jobs.bill.method')} options={[...methods.map((m) => ({ value: m, label: t(`sales.quick.payment.method.${m}`) })),
         { value: 'later', label: t('jobs.bill.later') }]} />
-      {accounts === 'hidden' ? <p className="kit-field-hint">{t('sales.quick.payment.upi.hidden')}</p> : null}
+      {fault !== null ? <FailedNote error={fault.error} retry={fault.retry} />
+        : accounts === 'hidden' ? <p className="kit-field-hint">{t('sales.quick.payment.upi.hidden')}</p> : null}
       {method === 'later' ? null : <TextField name="amount" label={t('sales.invoice.pay.amount')} inputMode="decimal" autoComplete="off" />}
       {method === 'card' ? <TextField name="approvalCode" label={t('jobs.bill.code')} autoComplete="off" /> : null}
       {method === 'upi' || method === 'bank' ? (

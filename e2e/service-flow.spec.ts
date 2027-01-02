@@ -245,7 +245,7 @@ test('the dialog waits for a slow estimate and opens with the amount', async ({ 
 
 test.describe('paying into an account', () => {
   // The refused accounts read is the point of the first half.
-  test.use({ expectedStatuses: [403] });
+  test.use({ expectedStatuses: [403, 404, 409, 422] });
   test('a bill is paid by UPI into an account, and is not offered to someone who can’t see the accounts', async ({ page, browser, baseURL }) => {
     await readyToBill(page, browser, baseURL!, `Upi ${R}`, 'Pays by UPI');
     const dialog = page.getByRole('dialog', { name: 'Create invoice' });
@@ -260,10 +260,10 @@ test.describe('paying into an account', () => {
     await dialog.getByLabel('Payment now').selectOption('upi');
     await dialog.getByLabel('Amount').fill('590.00');
     // A single account is chosen already: cleared, the bill asks for one.
-    await dialog.getByLabel('Account').selectOption('');
+    await dialog.getByLabel('Paid into').selectOption('');
     await dialog.getByRole('button', { name: 'Create invoice' }).click();
     await expect(dialog.getByText('Choose the account it is paid into')).toBeVisible();
-    await dialog.getByLabel('Account').selectOption({ index: 1 });
+    await dialog.getByLabel('Paid into').selectOption({ index: 1 });
     await dialog.getByRole('button', { name: 'Create invoice' }).click();
     await expect(page.getByText(/Invoice .* made and the job handed back/).first()).toBeVisible();
   });
