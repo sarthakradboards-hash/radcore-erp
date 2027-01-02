@@ -21,7 +21,8 @@ test.beforeAll(async ({ browser, baseURL }) => {
     for (const [n, stage] of LEAD_STAGES.entries()) for (const name of [`Asha ${s.u} ${n}`, `Bela ${s.u} ${n} Kalyanasundaram Enterprises and Sporting Goods Private Limited`]) {
       const { id } = await call<{ id: string }>(c.request, 'post', '/leads', { phone: `9${randomInt(100_000_000, 999_999_999)}`, name, source: 'manual' }); if (n === 0) lead = id;
       // A seed only: the moves themselves are the journeys' to try.
-      if (stage !== 'new') await sql('update radcore.leads set stage = $2 where id = $1', [id, stage], true);
+      if (stage === 'lost') await sql("with r as (insert into radcore.lead_lost_reasons (label) values ($2) returning id) update radcore.leads set stage = 'lost', lost_reason_id = (select id from r) where id = $1", [id, `E2E lost ${name}`.slice(0, 60)], true);
+      else if (stage !== 'new') await sql('update radcore.leads set stage = $2 where id = $1', [id, stage], true);
     }
   } finally { await c.close(); }
 });

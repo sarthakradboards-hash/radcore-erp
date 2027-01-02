@@ -25,9 +25,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: chromium-again, browser: chromium, sweep: "more", shard: "1/1", files: "o981 o1038 o1074 o1096 o2701 new-document-live" }
-          - { name: firefox-again, browser: firefox, sweep: "more", shard: "1/1", files: "o981 o1038 o1074 o1096 o2701 new-document-live" }
-          - { name: webkit-again, browser: webkit, sweep: "more", shard: "1/1", files: "o981 o1038 o1074 o1096 o2701 new-document-live" }
+          - { name: chromium-again, browser: chromium, sweep: "more", shard: "1/1", files: "o1074 o2701" }
+          - { name: firefox-again, browser: firefox, sweep: "more", shard: "1/1", files: "o1074 o2701" }
+          - { name: webkit-again, browser: webkit, sweep: "more", shard: "1/1", files: "o1074 o2701" }
+          - { name: chromium-pages-look, browser: chromium, sweep: "pages", shard: "1/1", files: "sweep.spec", only: "^/admin/roles/.key.$|^/accounts/bank$|^/accounts/vyapar/compare/|^/sales/bookings/.id.$|^/admin/settings$" }
+          - { name: chromium-dialogs-look, browser: chromium, sweep: "dialogs", shard: "1/1", files: "sweep.spec", only: "^/admin/roles/.key.$|^/accounts/bank$|^/accounts/vyapar/compare/|^/sales/bookings/.id.$|^/admin/settings$" }
+          - { name: webkit-pages-look, browser: webkit, sweep: "pages", shard: "1/1", files: "sweep.spec", only: "^/admin/roles/.key.$|^/accounts/bank$|^/accounts/vyapar/compare/|^/sales/bookings/.id.$|^/admin/settings$" }
+          - { name: webkit-dialogs-look, browser: webkit, sweep: "dialogs", shard: "1/1", files: "sweep.spec", only: "^/admin/roles/.key.$|^/accounts/bank$|^/accounts/vyapar/compare/|^/sales/bookings/.id.$|^/admin/settings$" }
     timeout-minutes: 65
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
@@ -98,6 +102,7 @@ jobs:
           SWEEP: ${{ matrix.sweep }}
           FILES: ${{ matrix.files }}
           SHARD: ${{ matrix.shard }}
+          SWEEP_ONLY: ${{ matrix.only }}
           E2E_DATABASE_URL: postgres://radcore_app@postgres:5432/radcore_e2e
           # Only the journeys' seeding writes as the superuser: their people and roles (RAD-58, e2e/people.ts).
           E2E_SEED_DATABASE_URL: postgres://radcore@postgres:5432/radcore_e2e
@@ -110,5 +115,6 @@ jobs:
             journeys.log
             journeys-traces/
             e2e/test-results/
+            e2e/shots/
             e2e/playwright-report/
           retention-days: 3

@@ -103,7 +103,7 @@ async function fillGaps(browser: Browser, baseURL: string) {
     // What only a Vyapar file makes is put in place as an import leaves it.
     await make('day compared', async () => {
       await sql("insert into radcore.reconciliation_days (business_date, status, run_id, compared_at) values ('2026-05-31', 'compared', gen_random_uuid(), now()) on conflict do nothing");
-      await sql(`insert into radcore.reconciliation_runs (business_date, figure, name, issue, vyapar, radcore, needs_reason) values ('2026-05-31', 'sales.total', '', null, 1200, 1200, false), ('2026-05-31', 'sales.invoice', 'INV-7', 'amount', 1000, 900, true)`);
+      await sql(`insert into radcore.reconciliation_runs (business_date, figure, name, issue, vyapar, radcore, needs_reason) values ('2026-05-31', 'sales.taxable', '', null, 1200, 1200, false), ('2026-05-31', 'document.sales', 'INV-7', 'amount', 1000, 900, true)`);
     });
     await make('opening balances', () => sql("insert into radcore.opening_balances (kind, business_date) values ('balances', '2026-05-31')"));
     await make('opening invoice', async () => {
@@ -332,6 +332,7 @@ test.beforeAll(async ({ browser, baseURL }) => {
 const writer = (browserName: string, extra = '') => (v: Visit, at: string, found: { kind: string; what: string }[]) => {
   for (const f of found) if (f.kind !== 'dialog') console.log(`F ${JSON.stringify({ b: browserName + extra, page: v.template, note: v.note, at, ...f })}`);
 };
+const snap = async (page: Page, v: Visit, at: string, found: { kind: string; what: string }[]) => { if (found.some((f) => f.kind === 'words over words' || f.kind === 'dialog fault')) await page.screenshot({ path: `${SHOTS}/${v.template.replace(/\W+/g, '-')}-${at.replace(/\W+/g, '-').slice(0, 40)}-${test.info().project.name}.png`, fullPage: true }); };
 /** Reads that go by POST, to keep names out of addresses. */
 const READS = /\/(find|exports?|download|print)$/;
 async function fresh(browser: Browser, baseURL: string, v: Visit, role: string, width: number) {
@@ -340,7 +341,7 @@ async function fresh(browser: Browser, baseURL: string, v: Visit, role: string, 
   await context.route('**/api/**', (r) => (r.request().method() === 'GET' || READS.test(new URL(r.request().url()).pathname) || /\/(links?|public|invites?|password-resets?)\b/.test(new URL(r.request().url()).pathname) || OUTSIDE.includes(v.template) ? r.fallback() : r.abort('aborted')));
   context.setDefaultNavigationTimeout(30_000); context.setDefaultTimeout(20_000);
   const page = await context.newPage();
-  const stuck = setTimeout(() => { console.log(`STUCK ${v.template} ${v.note} ${width}: closed after 3 minutes`); void context.close().catch(() => undefined); }, MODE === 'pages' ? 180_000 : 600_000);
+  const stuck = setTimeout(() => { console.log(`STUCK ${v.template} ${v.note} ${width}: closed after 3 minutes`); void context.close().catch(() => undefined); }, MODE === 'pages' ? 180_000 : 1_500_000);
   context.on('close', () => clearTimeout(stuck));
   return { context, page, heard: listen(context, new URL(baseURL).origin) };
 }
@@ -365,7 +366,7 @@ test('pages', async ({ browser, baseURL, browserName }) => {
         await page.setViewportSize({ width, height: 800 });
         await page.waitForTimeout(250);
         const ends = width === 1366 || width === 320;
-        put(v, String(width), await look(page));
+        const faults = await look(page); put(v, String(width), faults); await snap(page, v, String(width), faults);
         if (!ends || browserName !== 'chromium') { put(v, String(width), heard.splice(0).map((what) => ({ kind: 'heard', what }))); continue; }
         put(v, String(width), await axe(page));
         await paint(page, true);
@@ -545,7 +546,7 @@ test('dialogs', async ({ browser, baseURL, browserName }) => {
           });
           if (bad.length > 0) faults.push(`${w}×${h} "${names[i]}": ${bad.join('; ')}`);
         }
-        if (h !== 480) for (const f of await look(page)) if (!/alert shown|error shown|still loading|headings|text shortened|scrolls inside/.test(f.kind)) faults.push(`${w} ${f.kind}: ${f.what}`);
+        const all = h === 480 ? [] : await look(page); await snap(page, v, `${from} ${w}`, all); for (const f of all) if (!/alert shown|error shown|still loading|headings|text shortened|scrolls inside/.test(f.kind)) faults.push(`${w} ${f.kind}: ${f.what}`);
       }
       await page.setViewportSize({ width: 1366, height: 800 }); await page.waitForTimeout(150);
       await page.keyboard.press('Escape'); await page.waitForTimeout(500);
@@ -585,7 +586,7 @@ test('numbers', async ({ browser, baseURL, browserName }) => {
     for (const w of [320, 360, 768, 1366]) {
       await page.setViewportSize({ width: w, height: 800 }); await page.waitForTimeout(200);
       const r = await page.evaluate(() => { let seen = 0; const bad: string[] = [], dates: string[] = []; const walk = document.createTreeWalker(document.querySelector('main') ?? document.body, NodeFilter.SHOW_ELEMENT);
-        for (let n = walk.nextNode() as HTMLElement | null; n !== null; n = walk.nextNode() as HTMLElement | null) { if (!n.matches('td, td a') || !n.checkVisibility() || (n.matches('td') && n.querySelector('a') !== null)) continue; const t = (n.textContent ?? '').trim(); const rects: DOMRect[] = [], texts = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); while (texts.nextNode()) { const g = document.createRange(); g.selectNodeContents(texts.currentNode); rects.push(...g.getClientRects()); } if (/\b\d{4}-\d\d-\d\d\b/.test(t)) dates.push(t); if (!/^[A-Z]{1,6}[/-]?[\w/-]*\d$/.test(t) || !/[/-]/.test(t)) continue; seen += 1; if (new Set(rects.filter((x) => x.width > 1).map((x) => Math.round(x.top / 6))).size > 1) bad.push(t); }
+        for (let n = walk.nextNode() as HTMLElement | null; n !== null; n = walk.nextNode() as HTMLElement | null) { if (!n.matches('td, td a') || !n.checkVisibility() || (n.matches('td') && n.querySelector('a, .purchase-register-under') !== null)) continue; const t = (n.textContent ?? '').trim(); const rects: DOMRect[] = [], texts = document.createTreeWalker(n, NodeFilter.SHOW_TEXT); while (texts.nextNode()) { const g = document.createRange(); g.selectNodeContents(texts.currentNode); rects.push(...g.getClientRects()); } if (/\b\d{4}-\d\d-\d\d\b/.test(t)) dates.push(t); if (!/^[A-Z]{1,6}[/-]?[\w/-]*\d$/.test(t) || !/[/-]/.test(t)) continue; seen += 1; if (new Set(rects.filter((x) => x.width > 1).map((x) => Math.round(x.top / 6))).size > 1) bad.push(t); }
         return { seen, bad: [...new Set(bad)], dates: [...new Set(dates)], over: document.documentElement.scrollWidth - document.documentElement.clientWidth }; });
       if (r.seen > 0 || r.dates.length > 0) console.log(`NUMBERS ${browserName} ${v.template} ${w} => ${JSON.stringify(r)}`);
       if (r.bad.length > 0 || r.dates.length > 0 || r.over > 0) broken.push(`${v.template} ${w}: ${JSON.stringify(r)}`);

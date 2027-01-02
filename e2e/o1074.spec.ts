@@ -34,7 +34,8 @@ async function bill(p: Page) {
 }
 
 const radio = (p: Page, name: string | RegExp) => p.getByRole('radio', { name }), phone = (p: Page) => p.getByLabel('Phone number'), who = (p: Page) => p.getByRole('group', { name: 'Name', exact: true }), box = (p: Page) => p.getByRole('textbox', { name: /^Name/ }), ask = (p: Page) => p.getByText('Several customers have this number. Who is it?');
-const open = async (p: Page, n: string) => { await p.goto('/crm/walk-in'); await phone(p).fill(n); };
+// WebKit calls a search that the next page cuts off a page error, so it ends first.
+const open = async (p: Page, n: string) => { await p.waitForLoadState('networkidle'); await p.goto('/crm/walk-in'); await phone(p).fill(n); };
 const leads = async (n: string) => sql("select name, stage from radcore.leads where phone like '%' || $1", [n]);
 for (const width of [1366, 390, 320]) test(`1074 two share it: asked, nobody taken, then the one chosen at ${width}`, async ({ page }) => {
   await page.setViewportSize({ width, height: 800 }); await open(page, TWO); await expect(ask(page)).toBeVisible(); await expect(radio(page, 'Someone else')).toBeChecked(); await expect(page.getByText(/is already a customer/)).toHaveCount(0); await expect(box(page)).toHaveValue(''); say(`${width} offered`, await page.getByRole('radio').evaluateAll((e) => e.map((x) => (x as HTMLInputElement).labels?.[0]?.innerText)));
@@ -50,7 +51,7 @@ test('1074 the number changed after choosing, one, none, a supplier and a switch
   await open(page, TWO); await radio(page, `${BELA}, Nashik`).check(); await expect(who(page)).toContainText(BELA); await phone(page).fill(NONE); await expect(page.getByText('No customer has this number.')).toBeVisible(); await expect(box(page)).toHaveValue(''); await expect(ask(page)).toHaveCount(0);
   await box(page).fill('Typed first'); await phone(page).fill(ONE); await expect(page.getByText(`${CARA} is already a customer.`)).toBeVisible(); await expect(who(page)).toContainText(CARA); await expect(ask(page)).toHaveCount(0); await phone(page).fill(TWO); await expect(ask(page)).toBeVisible(); await expect(radio(page, 'Someone else')).toBeChecked(); await expect(box(page)).toHaveValue('');
   await radio(page, `${LONG}, Pune`).check(); await phone(page).fill(ONE); await expect(who(page)).toContainText(CARA); await radio(page, 'Buying now: open the quick bill').check(); await btn(page, 'Open the quick bill').click(); await expect(page).toHaveURL(new RegExp(`party=${id[CARA]}$`));
-  await open(page, OFF); await expect(page.getByText('No customer has this number.')).toBeVisible(); await expect(page.getByText(/is already a customer/)).toHaveCount(0); await page.goto('/sales/quick-bill'); await number(page).fill(OFF); await page.waitForTimeout(1500); await expect(offers(page)).toHaveCount(0); await number(page).fill(ONE); await expect(offers(page)).toHaveCount(1);
+  await open(page, OFF); await expect(page.getByText('No customer has this number.')).toBeVisible(); await expect(page.getByText(/is already a customer/)).toHaveCount(0); await page.waitForLoadState('networkidle'); await page.goto('/sales/quick-bill'); await number(page).fill(OFF); await page.waitForTimeout(1500); await expect(offers(page)).toHaveCount(0); await number(page).fill(ONE); await expect(offers(page)).toHaveCount(1);
 });
 test('1074 a visit saved for the customer chosen', async ({ page }) => {
   const own = `97${TWO.slice(2)}`; void own; await open(page, TWO); await radio(page, `${BELA}, Nashik`).check(); await expect(who(page)).toContainText(BELA); await page.getByLabel('What are they interested in?').fill('A scooter'); await btn(page, 'Save the visit').click(); await expect(page).toHaveURL(/crm\/leads/); say('leads on the number', await leads(TWO));
