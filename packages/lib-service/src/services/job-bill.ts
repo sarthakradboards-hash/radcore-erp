@@ -1,13 +1,14 @@
 // The hand-back bill (ADR-011 §6; W8 RAD-187): the job's approved estimate as lib-sales' route-less quick bill. The parts leave the bay with the
 // batches and serials the job's fitting transfer put there, the service lines move no stock, and a warranty line is billed at 0 and marked.
-import { estimateLines, estimates, jobParts, jobs, serviceTx } from '@radcore/db/service';
+import { estimateLines, estimates, jobs, serviceTx } from '@radcore/db/service';
 import { dec, type In, type Out, percentString, quantityString, type Quantity, unitPriceString } from '@radcore/lib-common';
 import { AppError, type Ctx } from '@radcore/lib-platform';
 import { holdJobBill, jobBill } from '@radcore/lib-sales';
 import { fittedPicks, itemLabels } from '@radcore/lib-stock';
-import { and, asc, desc, eq, isNotNull } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 import type { handBackRepaired } from '../contract.ts';
 import { BAY } from '../settings.ts';
+import { fittedOf } from './fitted.ts';
 
 type Pool = { batches: { batchId: string | null; qty: Quantity }[]; serials: string[] };
 
@@ -28,14 +29,12 @@ function takeFrom(pool: Pool, count: number): Pool {
 
 type Payments = In<typeof handBackRepaired>['payments'];
 
-const approvedLines = async (ctx: Ctx, jobId: string) => {
+/** The lines of the last approved version: what is fitted, billed and asked for. */
+export const approvedLines = async (ctx: Ctx, jobId: string) => {
   const tx = serviceTx(ctx);
   const [approved] = await tx.select().from(estimates).where(and(eq(estimates.jobId, jobId), eq(estimates.status, 'approved'))).orderBy(desc(estimates.version)).limit(1);
   return approved === undefined ? [] : tx.select().from(estimateLines).where(eq(estimateLines.estimateId, approved.id)).orderBy(asc(estimateLines.lineNo));
 };
-const fittedOf = (ctx: Ctx, jobId: string) => serviceTx(ctx).select({ itemId: jobParts.itemId, transferId: jobParts.transferId, quantity: jobParts.quantity }).from(jobParts)
-  .where(and(eq(jobParts.jobId, jobId), isNotNull(jobParts.transferId)));
-
 /** The estimate's count wins: an item fitted in less than its lines add up to is neither called repaired nor billed short. */
 async function refuseShort(ctx: Ctx, lines: Awaited<ReturnType<typeof approvedLines>>, kept: Awaited<ReturnType<typeof fittedOf>>): Promise<void> {
   const fittedCount = new Map(kept.map((p) => [p.itemId, p.quantity]));

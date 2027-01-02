@@ -8,7 +8,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { indiaDate } from '@radcore/lib-common';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { expect, expectAccessible, test } from './fixtures.ts';
-import { notOffered } from './more.ts';
+import { inMore, notOffered } from './more.ts';
 import { apiSignIn, seedPerson, stateFor } from './people.ts';
 import { openYearFor, receiveStock } from './seed-stock.ts';
 
@@ -229,6 +229,23 @@ test('AC-05: a part is added, the job is closed and billed in cash', async ({ pa
   await expect(page.getByRole('link', { name: job.number })).toHaveCount(0);
   await page.goto(job.url);
   await expect(page.getByRole('list', { name: 'Job stage' }).locator('[aria-current="step"]')).toContainText('Handed back');
+});
+
+test('a job in repair goes back to its estimate and is approved again', async ({ page, browser, baseURL }) => {
+  await readyToBill(page, browser, baseURL!, `Again ${R}`, 'Estimate changes', false);
+  await inMore(page, 'Change the estimate');
+  const ask = page.getByRole('dialog', { name: 'Change the estimate' });
+  await ask.getByLabel('Reason').fill('A dearer service is needed');
+  await ask.getByRole('button', { name: 'Back to estimate' }).click();
+  await expect(page.getByText('Back at the estimate.').first()).toBeVisible();
+  await page.getByRole('tab', { name: 'Estimate' }).click();
+  await page.getByLabel(/^Rate of /).last().fill('400');
+  await page.getByRole('button', { name: 'Send estimate' }).click();
+  await expect(page.getByText('Version 2 sent: waiting for the customer.')).toBeVisible();
+  const answered = page.waitForResponse((r) => r.url().endsWith('/estimate/answer') && r.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Record answer' }).click();
+  await answered;
+  await expect(page.getByText('Repair', { exact: true }).first()).toBeVisible();
 });
 
 // RAD-264: the page already holds the estimate the Estimate tab read, from before the job was ready, so the dialog asks

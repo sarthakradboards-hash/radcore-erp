@@ -264,10 +264,10 @@ a conditional update on its status, so two moves can't both win.
   version). Sending freezes it; revising makes a new version. A change after approval is a new version, sent and
   approved again.
   - **Changing it during the repair:** from `repair` or `parts` the job goes back to `quote`
-    (`POST /jobs/:id/change-estimate`, `jobs:work`, with a reason). A fitted part on the last approved version stays on
-    the estimate at the quantity fitted (`fitted_part_changed`; not asked when the job comes back from a return, whose
-    parts are billed). The last approved version counts until the new one is approved, which marks the earlier approved
-    ones `superseded`; a decline leaves it.
+    (`POST /jobs/:id/change-estimate`, `jobs:work`, with a reason). A part fitted since the job was last returned stays on
+    the estimate at the quantity fitted (`fitted_part_changed`). A part billed at a return left with the device: it is
+    neither asked for nor billed again, and can be fitted afresh. The last approved version counts, for fitting, the bill
+    and the amount due, until a new one is approved, which marks the earlier ones `superseded`; a decline leaves it.
 - **The customer's answer** is approve with a signature, or decline with a reason, against that version
   (`version_changed` if it was revised). The service head may record it for them, saying how it came (phone, in
   person).

@@ -64,10 +64,10 @@ function TypedGst({ id, lines }: { id: string; lines: { kind: Row['kind']; itemI
   const valid = lines.length > 0 && putEstimate.input.shape.lines.safeParse(lines).success;
   const q = useApiQuery(getEstimate, { id, draft: valid ? lines : [] }, { enabled: valid && settled === now });
   // The last figures stay while the next are read, so the lines don't blink at each key.
-  const [last, setLast] = useState<Gst>(null);
-  if (q.data !== undefined && q.data.gst !== last) setLast(q.data.gst);
+  const [last, setLast] = useState<typeof q.data>();
+  if (q.data !== undefined && q.data !== last) setLast(q.data);
   // A read that failed shows nothing rather than an old total under new lines.
-  return valid && q.error === null ? <><WithGst gst={last} /><NoGstNote note={q.data?.gstNote} /><NoListNote lines={q.data?.lines ?? []} /></> : null;
+  return valid && q.error === null && last !== undefined ? <><WithGst gst={last.gst} /><NoGstNote note={last.gstNote} /><NoListNote lines={last.lines} /></> : null;
 }
 // The server's own words name the fitted part that was changed.
 const errorText = (e: unknown) => {
@@ -262,7 +262,7 @@ export function EstimateTab({ id, status }: { id: string; status: string }) {
     return q.error === null ? <p role="status">{t('loading')}</p>
       : <FailedNote error={q.error} retry={q.refetch} />;
   }
-  const rows: Row[] = data.lines.map((l) => ({ kind: l.kind, itemId: l.itemId, count: l.count, rate: l.noListRate && /^0(\.0*)?$/.test(l.rate) ? '' : l.rate, warranty: l.warranty, name: l.name, noListRate: l.noListRate }));
+  const rows: Row[] = data.lines.map((l) => ({ kind: l.kind, itemId: l.itemId, count: l.count, rate: data.version === null && l.noListRate ? '' : l.rate, warranty: l.warranty, name: l.name, noListRate: l.noListRate }));
   const editing = may && status === 'quote';
   return (
     <div ref={panel} tabIndex={-1}>

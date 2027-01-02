@@ -238,7 +238,7 @@ export const service = {
   'steps.return.body': 'The device goes back to the customer as it came, with nothing to pay.',
   'steps.return.submit': 'Hand back',
   'steps.return.done': 'Handed back unrepaired.',
-  'steps.return.fitted': 'Parts are fitted to this job, so they have to be billed: hand-back with a bill and payment is coming. This job can’t be handed back unrepaired until then.',
+  'steps.return.fitted': 'Parts are fitted to this job, so it can’t be handed back unrepaired from here. Use “Not ready: back to repair”.',
   'steps.toFit': 'Fit these parts first: {names}. Fit them on the Parts tab, or change the estimate.',
   'steps.toFit.ready': 'These parts on the estimate aren’t fitted: {names}. Send the job back to repair, then fit them or change the estimate.',
   'steps.err.parts_not_fitted': 'A part on the estimate isn’t fitted yet. Send the job back to repair, then fit it or change the estimate.',

@@ -1,12 +1,13 @@
 // Hand-back and the steps around it (ADR-011 §2; W8 RAD-187): repair done, back to repair, hand back unrepaired, cancel and
 // reopen. Every move locks the job first (§9) and goes through `moveJob`, which keeps the history row.
-import { jobDiagnoses, jobParts, jobs, serviceTx } from '@radcore/db/service';
+import { jobDiagnoses, jobs, serviceTx } from '@radcore/db/service';
 import { type In, moneyString, type Out } from '@radcore/lib-common';
 import { holdPeriod } from '@radcore/lib-accounts';
 import { AppError, type Ctx, today } from '@radcore/lib-platform';
-import { and, eq, isNotNull } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { completeJobBill, dropJobBill, invoiceJobDelivery, jobBillHold, orderOfDelivery } from '@radcore/lib-sales';
 import type { getJobWork, billJobAgain, cancelJob, changeEstimate, completeJobBill as completeBillRoute, dropBill, holdBill, handBackRepaired, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '../contract.ts';
+import { fittedOf } from './fitted.ts';
 import { billJob, holdJobBillFor, refuseUnfitted } from './job-bill.ts';
 import { jobFor } from './jobs.ts';
 import { jobWork as workOf, moveJob } from './work.ts';
@@ -84,8 +85,7 @@ export async function handBack(ctx: Ctx, { id, businessDate, payments }: In<type
 export async function cancel(ctx: Ctx, { id, reason }: In<typeof cancelJob>): Promise<Out<typeof cancelJob>> {
   const job = await lock(ctx, id, 'jobs:cancel', ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready']);
   // A part fitted from stock sits in the bay until it is billed; cancelling would strand it (ADR-011 §6).
-  const [fitted] = await serviceTx(ctx).select({ id: jobParts.id }).from(jobParts).where(and(eq(jobParts.jobId, id), isNotNull(jobParts.transferId))).limit(1);
-  if (fitted !== undefined) throw new AppError('parts_fitted', 'A part is fitted to this job, so it can’t be cancelled');
+  if ((await fittedOf(ctx, id)).length > 0) throw new AppError('parts_fitted', 'A part is fitted to this job, so it can’t be cancelled');
   await moveJob(ctx, id, job.status, { status: 'cancelled', outcome: null }, reason);
   return {};
 }

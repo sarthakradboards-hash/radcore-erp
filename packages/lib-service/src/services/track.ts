@@ -44,7 +44,7 @@ export async function jobByLink(ctx: Ctx): Promise<Out<typeof viewJobLink>> {
     estimate: job.status === 'approval' && quotation?.status === 'sent' ? quotation : null,
     receipt: job.number === null ? null : { serialNo: job.serialNo, colour: job.colour, issue: job.issue, itemsLeft: job.itemsLeft },
     quotation,
-    amountDue: await amountDue(ctx, job, latest?.status, lines),
+    amountDue: await amountDue(ctx, job),
     canAddPhotos: job.status === 'diagnosis', photos: photos.length - (await pendingFiles(ctx, photos.map((p) => p.id))).length };
 }
 

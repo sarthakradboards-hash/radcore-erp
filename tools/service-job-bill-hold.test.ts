@@ -5,7 +5,7 @@ import { type In, moneyString, quantityString, unitPriceString } from '@radcore/
 import { openFinancialYear } from '@radcore/lib-accounts';
 import { changeOrder, completeBillNow, confirmOrderNow, dropOrder, getOrderById, heldBillsPage, orderOverride } from '@radcore/lib-sales';
 import { decideApproval, Settings, today, type Principal } from '@radcore/lib-platform';
-import { answerEstimateNow, fitPart, jobWork, reopen, repairDone, setEstimate } from '@radcore/lib-service';
+import { answerEstimateNow, fitPart, jobEstimate, jobSupply, jobWork, notWorthRepairing, reopen, repairDone, setEstimate } from '@radcore/lib-service';
 import { addPlace } from '@radcore/lib-stock';
 import { cancelJob, changeEstimate, completeJobBill, dropBill, handBackRepaired, handBackUnrepaired, holdBill, sendBackToRepair, sendEstimate } from '@radcore/lib-service/contract';
 import { describe, expect, it } from 'vitest';
@@ -122,6 +122,27 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     await answered(id, head, 3, [{ itemId: any, count: 2, rate: '50' }], { result: 'approved' });
   });
 
+  it('bills a part once when the reopened job is not worth repairing, and drops it from what is fitted', async () => {
+    const { id, tech, head, fitting, counter, settings } = await readyToBill();
+    await sys("update radcore.jobs set status = 'ready', outcome = 'not_repaired' from p where id = $1", [id]);
+    await run((ctx) => viaRoute(handBackUnrepaired, ctx, { id, businessDate: ON(), payments: cash('354') }), counter, settings);
+    await run((ctx) => reopen(ctx, { id, reason: 'Came back' }), person(['jobs:cancel', 'jobs:read']));
+    await run((ctx) => notWorthRepairing(ctx, { id, reason: 'Beyond repair' }), head);
+    const again = await run((ctx) => viaRoute(handBackUnrepaired, ctx, { id, businessDate: ON(), payments: [] }), counter, settings);
+    expect(again.invoice).toBeNull();
+    expect((await run((ctx) => jobSupply(ctx, { id }), tech)).fit).toMatchObject([{ itemId: fitting, fitted: false }]);
+  });
+
+  it('asks for the last approved amount after a changed estimate is declined and the job is repaired after all', async () => {
+    const { id, tech, head, fitting, counter, settings } = await readyToBill();
+    await run((ctx) => viaRoute(changeEstimate, ctx, { id, reason: 'Dearer part' }), tech);
+    await answered(id, head, 2, [{ itemId: fitting, count: 2, rate: '200' }], { result: 'declined', reason: 'Too much' });
+    await run((ctx) => viaRoute(sendBackToRepair, ctx, { id, reason: 'Go on as agreed' }), tech);
+    await run((ctx) => repairDone(ctx, { id }), tech);
+    expect((await run((ctx) => jobEstimate(ctx, { id }), head)).amountDue).toBe('354.00');
+    await run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: cash('354') }), counter, settings);
+  });
+
   it('asks for approval on a bill the customer has no credit for, and completes it once someone else approves', async () => {
     const h = await held();
     expect(h.asked.status).toBe('pending_override');
@@ -193,16 +214,17 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
 
   it('holds the bill of a job reopened after it was billed, keeping the first bill when dropped', async () => {
     const made = await readyToBill();
-    const { id, counter, settings, bay, fitting } = made;
+    const { id, counter, settings, fitting } = made;
     const approver = await boss();
     // Billed unrepaired, paid in full, returned; then reopened, repaired and ready again, with its parts back in the bay.
     await sys("update radcore.jobs set status = 'ready', outcome = 'not_repaired' from p where id = $1", [id]);
     await run((ctx) => viaRoute(handBackUnrepaired, ctx, { id, businessDate: ON(), payments: cash('354') }), counter, settings);
     const first = (await sys('select order_id, delivery_id from radcore.jobs, p where id = $1', [id])).rows[0] as { order_id: string; delivery_id: string };
     await run((ctx) => reopen(ctx, { id, reason: 'Came back' }), person(['jobs:cancel', 'jobs:read']));
+    // The part billed then has left with the device: it is fitted afresh.
+    await sys("update radcore.jobs set status = 'repair', outcome = null from p where id = $1", [id]);
+    await run((ctx) => fitPart(ctx, { id, itemId: fitting, batches: [], serials: [] }), made.tech, settings);
     await sys("update radcore.jobs set status = 'ready', outcome = 'repaired' from p where id = $1", [id]);
-    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: '2026-11-15', ins: [{ itemId: fitting, locationId: bay,
-      qty: quantityString().parse('2'), rate: unitPriceString().parse('100'), batches: [{ batchNo: 'B1', qty: quantityString().parse('2') }] }] }));
     const asked = await run((ctx) => viaRoute(holdBill, ctx, { id, businessDate: ON(), payments: [] }), counter, settings);
     const now = async () => (await sys('select order_id, delivery_id, status from radcore.jobs, p where id = $1', [id])).rows[0] as { order_id: string; delivery_id: string; status: string };
     expect(await now()).toEqual({ order_id: asked.orderId, delivery_id: first.delivery_id, status: 'ready' });

@@ -2,14 +2,16 @@
 // is shown), revised, answered or found not worth repairing. Every write locks the job first (§9) and moves it with a
 // conditional update. Only here are prices: a warranty line costs 0 (§4).
 import { createHash } from 'node:crypto';
-import { estimateLines, estimates, jobEvents, jobParts, jobs, partWaits, serviceParts, serviceTx } from '@radcore/db/service';
+import { estimateLines, estimates, jobParts, jobs, partWaits, serviceParts, serviceTx } from '@radcore/db/service';
 import { dec, lineAmount, percentString, quantityString, roundMoney, sum, unitPriceString, type In, type Out } from '@radcore/lib-common';
 import { AppError, type Ctx, readyFile, rekeyFiles, storeKeys, today } from '@radcore/lib-platform';
 import { jobBillTotal, salePrice } from '@radcore/lib-sales';
 import { itemLabels, serviceItems } from '@radcore/lib-stock';
-import { and, asc, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, ne } from 'drizzle-orm';
 import type { answerEstimate, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '../contract.ts';
 import { removeFormFiles, sendFormMoves } from './counter-files.ts';
+import { fittedOf } from './fitted.ts';
+import { approvedLines } from './job-bill.ts';
 import { jobFor } from './jobs.ts';
 import { moveJob } from './work.ts';
 
@@ -49,13 +51,12 @@ export async function withGst(ctx: Ctx, lines: readonly Priced[], missing?: (why
 }
 
 /**
- * What the hand-back bill will ask, GST and all: the approved lines, a warranty line at 0, as billJob bills them. Null while
- * the job is not a repaired one at ready with an approved estimate. Shared by the tracking page and the estimate.
+ * What the hand-back bill will ask, GST and all: the last approved lines, as billJob bills them (a later version turned down
+ * doesn't count). Null while the job is not a repaired one at ready. Shared by the tracking page and the estimate.
  */
-export async function amountDue(ctx: Ctx, job: { status: string; outcome: string | null }, estimateStatus: string | undefined,
-  lines: readonly Priced[]): Promise<string | null> {
-  if (job.status !== 'ready' || job.outcome !== 'repaired' || estimateStatus !== 'approved') return null;
-  return (await withGst(ctx, lines))?.total ?? null;
+export async function amountDue(ctx: Ctx, job: { id: string; status: string; outcome: string | null }): Promise<string | null> {
+  if (job.status !== 'ready' || job.outcome !== 'repaired') return null;
+  return (await withGst(ctx, await approvedLines(ctx, job.id)))?.total ?? null;
 }
 
 /** GET /jobs/:id/estimate. */
@@ -87,35 +88,15 @@ export async function jobEstimate(ctx: Ctx, { id, draft }: In<typeof getEstimate
   return {
     warranty: job.warranty === 'warranty',
     version: estimate?.version ?? null, status: estimate === undefined ? null : (estimate.status === 'superseded' ? 'sent' : estimate.status) as Out<typeof getEstimate>['status'],
-    lines: out, total: total(out), gst, gstNote, amountDue: await amountDue(ctx, job, estimate?.status, lines), charges: (await serviceItems(ctx)).map((c) => ({ itemId: c.itemId, name: c.name })),
+    lines: out, total: total(out), gst, gstNote, amountDue: await amountDue(ctx, job), charges: (await serviceItems(ctx)).map((c) => ({ itemId: c.itemId, name: c.name })),
     answer: estimate?.answeredAt == null || estimate.answeredHow === null ? null
       : { at: estimate.answeredAt.toISOString(), how: estimate.answeredHow as 'phone' | 'in_person' | 'link', reason: estimate.declineReason },
   };
 }
 
-/** The parts already issued to the job, with how many. */
-const fittedParts = (ctx: Ctx, jobId: string) => serviceTx(ctx).select({ itemId: jobParts.itemId, quantity: jobParts.quantity }).from(jobParts)
-  .where(and(eq(jobParts.jobId, jobId), isNotNull(jobParts.transferId)));
-
-/** The parts the latest approved version names. */
-const approvedParts = async (ctx: Ctx, jobId: string) => {
-  const tx = serviceTx(ctx);
-  const [approved] = await tx.select({ id: estimates.id }).from(estimates).where(and(eq(estimates.jobId, jobId), eq(estimates.status, 'approved'))).orderBy(desc(estimates.version)).limit(1);
-  return new Set(approved === undefined ? [] : (await tx.select({ itemId: estimateLines.itemId }).from(estimateLines)
-    .where(and(eq(estimateLines.estimateId, approved.id), eq(estimateLines.kind, 'part')))).map((l) => l.itemId));
-};
-
-/** A fitted part on the last approved version stays on the estimate at the quantity fitted, or it is never billed and stays in the bay.
- * One billed before a return isn't on it; and nothing is asked as the job comes back from a return, whose parts are billed. */
+/** A part fitted and not yet billed stays on the estimate at the quantity fitted, or it is never billed and stays in the bay. */
 async function refuseFittedChange(ctx: Ctx, jobId: string, lines: readonly { kind: string; itemId: string; quantity: unknown }[]): Promise<void> {
-  const approved = await approvedParts(ctx, jobId);
-  const kept = (await fittedParts(ctx, jobId)).filter((p) => approved.has(p.itemId));
-  if (kept.length === 0) return;
-  // A revision only goes round between quote and approval, so the move that brought the job to its estimate is the latest from elsewhere.
-  const [into] = await serviceTx(ctx).select({ from: jobEvents.fromStatus }).from(jobEvents)
-    .where(and(eq(jobEvents.jobId, jobId), eq(jobEvents.toStatus, 'quote'), ne(jobEvents.fromStatus, 'approval'))).orderBy(desc(jobEvents.createdAt), desc(jobEvents.id)).limit(1);
-  if (into?.from === 'returned') return;
-  const changed = kept.find((p) => !sum(lines.filter((l) => l.kind === 'part' && l.itemId === p.itemId).map((l) => String(l.quantity))).eq(String(p.quantity)));
+  const changed = (await fittedOf(ctx, jobId)).find((p) => !sum(lines.filter((l) => l.kind === 'part' && l.itemId === p.itemId).map((l) => String(l.quantity))).eq(String(p.quantity)));
   if (changed === undefined) return;
   const name = (await itemLabels(ctx, [changed.itemId])).get(changed.itemId)?.name ?? '';
   throw new AppError('fitted_part_changed', `${name} is already fitted: keep it on the estimate, quantity ${String(changed.quantity)}`);
@@ -129,7 +110,7 @@ export async function setEstimate(ctx: Ctx, { id, lines }: In<typeof putEstimate
   const partIds = lines.filter((l) => l.kind === 'part').map((l) => l.itemId);
   const known = new Set((partIds.length === 0 ? [] : await tx.select({ itemId: serviceParts.itemId }).from(serviceParts).where(and(inArray(serviceParts.itemId, partIds), eq(serviceParts.active, true)))).map((p) => p.itemId));
   // A part already fitted stays priceable though the catalog has since switched it off.
-  for (const p of await fittedParts(ctx, id)) known.add(p.itemId);
+  for (const p of await fittedOf(ctx, id)) known.add(p.itemId);
   const charges = new Set((await serviceItems(ctx)).map((c) => c.itemId));
   for (const [n, l] of lines.entries()) {
     if (l.kind === 'part' && !known.has(l.itemId)) throw new AppError('not_a_part', 'Pick parts from the catalog', [{ path: ['lines', n, 'itemId'], code: 'not_a_part', message: 'Pick a part from the catalog' }]);
