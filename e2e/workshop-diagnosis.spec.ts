@@ -180,12 +180,14 @@ async function toEstimate(page: Page, issue: string) {
 test('an estimate is priced, sent, revised and approved by phone', async ({ page }) => {
   await toEstimate(page, 'Estimate wobble');
   await expectAccessible(page);
-  // A rate with a comma is refused at the line's own box, nothing sent.
+  // A comma that doesn't group digits is refused at the line's own box, nothing sent.
   const rate = page.getByLabel(`Rate of E2E fitting part ${R}`);
-  await rate.fill('1,500');
+  await rate.fill('1,50');
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(rate).toHaveAttribute('aria-invalid', 'true');
   await expect(page.getByText('Enter a price in rupees')).toBeVisible();
+  await rate.fill('1,500'); // grouped digits are taken, as in every amount box: two parts at 1,500
+  await expect(page.getByText('₹3,000.00').first()).toBeVisible();
   await rate.fill('150');
   // Pressed with no service chosen, the button says what is missing and the box takes the focus.
   await page.getByRole('button', { name: 'Add service line' }).click();
