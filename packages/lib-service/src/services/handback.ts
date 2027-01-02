@@ -6,7 +6,7 @@ import { holdPeriod } from '@radcore/lib-accounts';
 import { AppError, type Ctx, today } from '@radcore/lib-platform';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import { completeJobBill, dropJobBill, invoiceJobDelivery, jobBillHold, orderOfDelivery } from '@radcore/lib-sales';
-import type { getJobWork, billJobAgain, cancelJob, completeJobBill as completeBillRoute, dropBill, holdBill, handBackRepaired, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '../contract.ts';
+import type { getJobWork, billJobAgain, cancelJob, changeEstimate, completeJobBill as completeBillRoute, dropBill, holdBill, handBackRepaired, handBackUnrepaired, markRepairDone, reopenJob, sendBackToRepair } from '../contract.ts';
 import { billJob, holdJobBillFor, refuseUnfitted } from './job-bill.ts';
 import { jobFor } from './jobs.ts';
 import { jobWork as workOf, moveJob } from './work.ts';
@@ -38,6 +38,13 @@ export async function repairDone(ctx: Ctx, { id }: In<typeof markRepairDone>): P
 export async function backToRepair(ctx: Ctx, { id, reason }: In<typeof sendBackToRepair>): Promise<Out<typeof sendBackToRepair>> {
   await lock(ctx, id, 'jobs:work', ['ready']);
   await moveJob(ctx, id, 'ready', { status: 'repair', outcome: null }, reason);
+  return {};
+}
+
+/** POST /jobs/:id/change-estimate: the job goes back to be priced; the approved version counts until a new one is approved. */
+export async function backToEstimate(ctx: Ctx, { id, reason }: In<typeof changeEstimate>): Promise<Out<typeof changeEstimate>> {
+  const job = await lock(ctx, id, 'jobs:work', ['repair', 'parts']);
+  await moveJob(ctx, id, job.status, { status: 'quote' }, reason);
   return {};
 }
 

@@ -46,7 +46,7 @@ export const putEstimate = sessionContract('PUT', '/jobs/:id/estimate', 'estimat
 /** POST /jobs/:id/estimate/send (estimates:write): the draft frozen with a hash of what the customer is shown, the job `quote` → `approval`. */
 export const sendEstimate = sessionContract('POST', '/jobs/:id/estimate/send', 'estimates:write', {
   input: z.object({ id: idString() }), output: z.object({}),
-  errors: ['wrong_status', 'empty_estimate'],
+  errors: ['wrong_status', 'empty_estimate', 'fitted_part_changed'],
 });
 
 /** POST /jobs/:id/estimate/revise (estimates:write): before an answer, the sent version is set aside and a draft of the next version made from it; `approval` → `quote`. */

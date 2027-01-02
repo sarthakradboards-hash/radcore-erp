@@ -5,9 +5,9 @@ import { type In, moneyString, quantityString, unitPriceString } from '@radcore/
 import { openFinancialYear } from '@radcore/lib-accounts';
 import { changeOrder, completeBillNow, confirmOrderNow, dropOrder, getOrderById, heldBillsPage, orderOverride } from '@radcore/lib-sales';
 import { decideApproval, Settings, today, type Principal } from '@radcore/lib-platform';
-import { fitPart, jobWork, reopen } from '@radcore/lib-service';
+import { answerEstimateNow, fitPart, jobWork, reopen, repairDone, setEstimate } from '@radcore/lib-service';
 import { addPlace } from '@radcore/lib-stock';
-import { cancelJob, completeJobBill, dropBill, handBackRepaired, handBackUnrepaired, holdBill, sendBackToRepair } from '@radcore/lib-service/contract';
+import { cancelJob, changeEstimate, completeJobBill, dropBill, handBackRepaired, handBackUnrepaired, holdBill, sendBackToRepair, sendEstimate } from '@radcore/lib-service/contract';
 import { describe, expect, it } from 'vitest';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
@@ -59,6 +59,43 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     return { ...made, asked, decide, bill, ids };
   }
   const complete = (h: { id: string; counter: Principal; settings: Settings }) => run((ctx) => viaRoute(completeJobBill, ctx, { id: h.id, businessDate: ON(), approvalCodes: [] }), h.counter, h.settings);
+
+  it('takes an approved part that is not wanted off the estimate and bills the rest', async () => {
+    const made = await repairJob();
+    const { id, tech, head, fitting, any } = made;
+    await sys(`insert into radcore.estimate_lines (estimate_id, line_no, kind, item_id, quantity, rate, warranty)
+      select id, 2, 'part', $2, 1, '50', false from radcore.estimates, p where job_id = $1`, [id, any]);
+    const store = await run(async (ctx) => {
+      await openFinancialYear(ctx, '2026-11-15');
+      return (await addPlace(ctx, { code: `S${tag()}`, name: `Parts ${tag()}`, kind: 'stores', partyId: null })).id;
+    }, person(['locations:write']));
+    const bay = await run(async (ctx) => (await addPlace(ctx, { code: `B${tag()}`, name: `Bay ${tag()}`, kind: 'service_bay', partyId: null })).id, person(['locations:write']));
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: '2026-11-15', ins: [{ itemId: fitting, locationId: store,
+      qty: quantityString().parse('5'), rate: unitPriceString().parse('100'), batches: [{ batchNo: 'B1', qty: quantityString().parse('5') }] }] }));
+    const settings = new Settings([{ key: 'service.parts_place', value: store }, { key: 'service.bay', value: bay }]);
+    await run((ctx) => fitPart(ctx, { id, itemId: fitting, batches: [], serials: [] }), tech, settings);
+    expect(await code(run((ctx) => repairDone(ctx, { id }), tech))).toBe('parts_not_fitted');
+    await run((ctx) => viaRoute(changeEstimate, ctx, { id, reason: 'The second part is not needed' }), tech);
+    const price = (itemId: string, count: number) => run((ctx) => setEstimate(ctx, { id, lines: [{ kind: 'part', itemId, count, rate: '150' as never }] }), head);
+    const send = () => run((ctx) => viaRoute(sendEstimate, ctx, { id }), head);
+    // The fitted part can't leave the estimate or change its quantity, and stays priceable once the catalog switches it off.
+    await price(any, 1);
+    expect(await code(send())).toBe('fitted_part_changed');
+    await price(fitting, 1);
+    expect(await code(send())).toBe('fitted_part_changed');
+    await sys('update radcore.service_parts set active = false from p where item_id = $1', [fitting]);
+    await price(fitting, 2);
+    await send();
+    await run((ctx) => answerEstimateNow(ctx, { id, version: 2, how: 'phone', answer: { result: 'approved' } }), head);
+    // One approved version, so nothing counts it twice.
+    expect((await sys(`select version from radcore.estimates, p where job_id = $1 and status = 'approved'`, [id])).rows).toEqual([{ version: 2 }]);
+    await run((ctx) => repairDone(ctx, { id }), tech);
+    const partyId = (await sys('select party_id from radcore.jobs, p where id = $1', [id])).rows[0]?.party_id as string;
+    await priceListFrom(su, today(), { [fitting]: '150' }, { partyId });
+    const counter = person(['jobs:read', 'jobs:hand_back', 'sales:read', 'sales:write', 'deliveries:write', 'invoices:write', 'parties:write', 'cost:read', 'receivables:read']);
+    const bill = await run((ctx) => viaRoute(handBackRepaired, ctx, { id, businessDate: ON(), payments: cash('354') }), counter, settings);
+    expect(bill.total).toBe('354.00');
+  });
 
   it('asks for approval on a bill the customer has no credit for, and completes it once someone else approves', async () => {
     const h = await held();

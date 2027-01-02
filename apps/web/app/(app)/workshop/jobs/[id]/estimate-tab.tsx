@@ -23,7 +23,11 @@ const MESSAGES: Partial<Record<string, string>> = {
   version_changed: t('estimate.err.version_changed'), not_a_charge: t('estimate.err.not_a_charge'),
 };
 type Row = { kind: 'part' | 'service'; itemId: string; count: number; rate: string; warranty: boolean; name: string };
-const errorText = (e: unknown) => MESSAGES[(e as { code?: string }).code ?? ''] ?? t('service.err.unknown');
+// The server's own words name the fitted part that was changed.
+const errorText = (e: unknown) => {
+  const { code, message } = e as { code?: string; message?: string };
+  return code === 'fitted_part_changed' ? message ?? '' : MESSAGES[code ?? ''] ?? t('service.err.unknown');
+};
 
 const answerSchema = z.object({ how: z.enum(['phone', 'in_person']), result: z.enum(['approved', 'declined']), reason: z.string().trim().max(500) })
   .refine((v) => v.result === 'approved' || v.reason !== '', { path: ['reason'], message: t('estimate.answer.reasonNeeded') });

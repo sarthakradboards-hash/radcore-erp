@@ -2,12 +2,12 @@
 // is shown), revised, answered or found not worth repairing. Every write locks the job first (§9) and moves it with a
 // conditional update. Only here are prices: a warranty line costs 0 (§4).
 import { createHash } from 'node:crypto';
-import { estimateLines, estimates, jobParts, jobs, partWaits, serviceParts, serviceTx } from '@radcore/db/service';
+import { estimateLines, estimates, jobEvents, jobParts, jobs, partWaits, serviceParts, serviceTx } from '@radcore/db/service';
 import { lineAmount, percentString, quantityString, roundMoney, sum, unitPriceString, type In, type Out } from '@radcore/lib-common';
 import { AppError, type Ctx, readyFile, rekeyFiles, storeKeys, today } from '@radcore/lib-platform';
 import { jobBillTotal, salePrice } from '@radcore/lib-sales';
 import { itemLabels, serviceItems } from '@radcore/lib-stock';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
 import type { answerEstimate, getEstimate, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '../contract.ts';
 import { removeFormFiles, sendFormMoves } from './counter-files.ts';
 import { jobFor } from './jobs.ts';
@@ -73,6 +73,25 @@ export async function jobEstimate(ctx: Ctx, { id }: In<typeof getEstimate>): Pro
   };
 }
 
+/** The parts already issued to the job, with how many. */
+const fittedParts = (ctx: Ctx, jobId: string) => serviceTx(ctx).select({ itemId: jobParts.itemId, quantity: jobParts.quantity }).from(jobParts)
+  .where(and(eq(jobParts.jobId, jobId), isNotNull(jobParts.transferId)));
+
+/** A fitted part stays on the estimate at the quantity fitted, or it is never billed and stays in the bay. Not asked of a job that came
+ * back after its return: those parts are billed already. */
+async function refuseFittedChange(ctx: Ctx, jobId: string, lines: readonly { kind: string; itemId: string; quantity: unknown }[]): Promise<void> {
+  const kept = await fittedParts(ctx, jobId);
+  if (kept.length === 0) return;
+  // A revision only goes round between quote and approval, so the move that brought the job to its estimate is the latest from elsewhere.
+  const [into] = await serviceTx(ctx).select({ from: jobEvents.fromStatus }).from(jobEvents)
+    .where(and(eq(jobEvents.jobId, jobId), eq(jobEvents.toStatus, 'quote'), ne(jobEvents.fromStatus, 'approval'))).orderBy(desc(jobEvents.createdAt), desc(jobEvents.id)).limit(1);
+  if (into?.from === 'returned') return;
+  const changed = kept.find((p) => !sum(lines.filter((l) => l.kind === 'part' && l.itemId === p.itemId).map((l) => String(l.quantity))).eq(String(p.quantity)));
+  if (changed === undefined) return;
+  const name = (await itemLabels(ctx, [changed.itemId])).get(changed.itemId)?.name ?? '';
+  throw new AppError('fitted_part_changed', `${name} is already fitted: keep it on the estimate, quantity ${String(changed.quantity)}`);
+}
+
 /** PUT /jobs/:id/estimate: the open draft's lines rewritten whole (a new version if none is open). */
 export async function setEstimate(ctx: Ctx, { id, lines }: In<typeof putEstimate>): Promise<Out<typeof putEstimate>> {
   const job = await lockJob(ctx, id, 'quote');
@@ -80,6 +99,8 @@ export async function setEstimate(ctx: Ctx, { id, lines }: In<typeof putEstimate
   const tx = serviceTx(ctx);
   const partIds = lines.filter((l) => l.kind === 'part').map((l) => l.itemId);
   const known = new Set((partIds.length === 0 ? [] : await tx.select({ itemId: serviceParts.itemId }).from(serviceParts).where(and(inArray(serviceParts.itemId, partIds), eq(serviceParts.active, true)))).map((p) => p.itemId));
+  // A part already fitted stays priceable though the catalog has since switched it off.
+  for (const p of await fittedParts(ctx, id)) known.add(p.itemId);
   const charges = new Set((await serviceItems(ctx)).map((c) => c.itemId));
   for (const [n, l] of lines.entries()) {
     if (l.kind === 'part' && !known.has(l.itemId)) throw new AppError('not_a_part', 'Pick parts from the catalog', [{ path: ['lines', n, 'itemId'], code: 'not_a_part', message: 'Pick a part from the catalog' }]);
@@ -103,6 +124,7 @@ export async function sendEstimateNow(ctx: Ctx, { id }: In<typeof sendEstimate>)
   await lockJob(ctx, id, 'quote');
   const { estimate, lines } = await latest(ctx, id);
   if (estimate?.status !== 'draft' || lines.length === 0) throw new AppError('empty_estimate', 'Price at least one line before sending');
+  await refuseFittedChange(ctx, id, lines);
   const shown = lines.map((l) => [l.kind, l.itemId, l.quantity, l.rate, l.warranty]);
   await serviceTx(ctx).update(estimates).set({ status: 'sent', hash: createHash('sha256').update(JSON.stringify(shown)).digest('hex'), sentAt: new Date() })
     .where(and(eq(estimates.id, estimate.id), eq(estimates.status, 'draft')));
@@ -165,6 +187,8 @@ export async function recordAnswer(ctx: Ctx, id: string, version: number, how: '
   const approved = answer.result === 'approved';
   await serviceTx(ctx).update(estimates).set({ status: approved ? 'approved' : 'declined', answeredAt: new Date(), answeredHow: how, declineReason: answer.result === 'declined' ? answer.reason : null, answeredName: name })
     .where(eq(estimates.id, estimate.id));
+  // Only the newest approval counts: the dashboard adds up every approved version.
+  if (approved) await serviceTx(ctx).update(estimates).set({ status: 'superseded' }).where(and(eq(estimates.jobId, id), eq(estimates.status, 'approved'), ne(estimates.id, estimate.id)));
   // Approved with a part still on order, the job waits in `parts` rather than going to repair (ADR-011 §2).
   const [waiting] = await serviceTx(ctx).select({ id: partWaits.id }).from(partWaits).where(and(eq(partWaits.jobId, id), eq(partWaits.status, 'on_order'))).limit(1);
   await (answer.result === 'approved' ? moveJob(ctx, id, 'approval', { status: waiting === undefined ? 'repair' : 'parts' }, null)
