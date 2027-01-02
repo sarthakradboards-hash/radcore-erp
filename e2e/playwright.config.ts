@@ -61,7 +61,9 @@ const WEBKIT = [
   'new-document',
   'table-fit',
 ];
-const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${specs.join('|')})\\.spec\\.ts$`);
+// Final sweep only (never merged): its jobs run these in every engine; the journeys job, with no SWEEP, runs as dev does.
+const SWEEP = process.env['SWEEP'] ? ['sweep', 'sweep-more', 'o[0-9]+', 'reinspect', 'walk-in-shared-phone', 'new-document-live', 'import-shipments', 'unit-swap', 'party-history', 'quick-bill'] : [];
+const inEngine = (specs: string[]) => MONTH_ONLY ? /flow-09-.*\.spec\.ts$/ : new RegExp(`(${[...specs, ...SWEEP].join('|')})\\.spec\\.ts$`);
 
 export default defineConfig({
   testDir: '.',
