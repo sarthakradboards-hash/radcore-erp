@@ -1,7 +1,7 @@
 // RAD-278 D-073: two records of one customer merged. The other record is switched off and points at the one kept;
 // nothing posted is rewritten. On a real PostgreSQL as the runtime login; every name, number and phone is the test's own.
 import { randomBytes, randomUUID } from 'node:crypto';
-import { changeParty, mergeParty, openFinancialYear, partiesWithPhone, partyMerges, partyWithPhone, postEntry, recordPayment, setCompanyProfile } from '@radcore/lib-accounts';
+import { changeParty, listPartiesPage, mergeParty, openFinancialYear, partiesWithPhone, partyMerges, partyWithPhone, postEntry, recordPayment, setCompanyProfile } from '@radcore/lib-accounts';
 import { addInvoice, addOrder, postInvoiceNow } from '@radcore/lib-sales';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { AppError, type Ctx, type Principal } from '@radcore/lib-platform';
@@ -131,6 +131,9 @@ describe.skipIf(!url || !superUrl)('merging two records of one customer', { time
     for (const p of [shared, other]) {
       expect((await run((ctx) => partiesWithPhone(ctx, p))).map((r) => r.id)).toEqual([into]);
       expect(await run((ctx) => partyWithPhone(ctx, p))).toBe(into);
+      // The screens' lookup (the counter's "Find by mobile number", the walk-in form, a new party's box) too.
+      const listed = await run((ctx) => listPartiesPage(ctx, { filter: { phone: p, sellsTo: true, active: true }, limit: 10 }));
+      expect(listed.items.map((r) => r.id)).toEqual([into]);
     }
     await run((ctx) => changeParty(ctx, { id: into, active: false }));
     expect(await run((ctx) => partyWithPhone(ctx, other))).toBeNull();
