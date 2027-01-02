@@ -25,6 +25,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { name: chromium-own, browser: chromium, sweep: "asked dialogs", shard: "1/1", files: "sweep.spec", first: "o2704", only: "^/(accounts/agents|admin/parties/.id.)$" }
+          - { name: chromium-screens, browser: chromium, sweep: "asked dialogs", shard: "1/1", files: "", first: "", only: "^/(sales/(credit-notes|delivery-returns|deliveries|invoices)/(new|.id.|.id./edit)|workshop/jobs/.id.|l/job|purchases/shipments/.id.)$" }
+          - { name: firefox-own, browser: firefox, sweep: "asked dialogs", shard: "1/1", files: "sweep.spec", first: "o2704", only: "^/(accounts/agents|admin/parties/.id.)$" }
+          - { name: firefox-screens, browser: firefox, sweep: "asked dialogs", shard: "1/1", files: "", first: "", only: "^/(sales/(credit-notes|delivery-returns|deliveries|invoices)/(new|.id.|.id./edit)|workshop/jobs/.id.|l/job|purchases/shipments/.id.)$" }
+          - { name: webkit-own, browser: webkit, sweep: "asked dialogs", shard: "1/1", files: "sweep.spec", first: "o2704 o2707", only: "^/(accounts/agents|admin/parties/.id.)$" }
+          - { name: webkit-screens, browser: webkit, sweep: "asked dialogs", shard: "1/1", files: "", first: "", only: "^/(sales/(credit-notes|delivery-returns|deliveries|invoices)/(new|.id.|.id./edit)|workshop/jobs/.id.|l/job|purchases/shipments/.id.)$" }
           - { name: chromium-pages, browser: chromium, sweep: "asked", shard: "1/1", files: "", first: "", only: "^/(accounts/(expenses/.id.|reports/(ageing|stock-valuation)|gst/gstr3b|vyapar/opening/.id.|chart|journal/.id.|period|agents|expense-categories|bank|payments/new)|purchases/(bills/(.id.|new)|returns/.id.|orders)|approvals|dashboard/accounts|workshop/claims|l/job|sales/orders/new|admin/(settings|price-lists))$" }
           - { name: firefox-pages, browser: firefox, sweep: "asked", shard: "1/1", files: "", first: "", only: "^/(accounts/(expenses/.id.|reports/(ageing|stock-valuation)|gst/gstr3b|vyapar/opening/.id.|chart|journal/.id.|period|agents|expense-categories|bank|payments/new)|purchases/(bills/(.id.|new)|returns/.id.|orders)|approvals|dashboard/accounts|workshop/claims|l/job|sales/orders/new|admin/(settings|price-lists))$" }
           - { name: webkit-narrowed, browser: webkit, sweep: "fresh dialogs", shard: "1/1", files: "sweep.spec", first: "o2708", only: "^/(admin/(roles|roles/.key.|users)|accounts/bank|sales/bookings/.id.)$" }
