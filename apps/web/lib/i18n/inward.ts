@@ -53,6 +53,8 @@ export const inward = {
   'inward.form.err.qty': 'Enter a quantity more than zero, with up to 3 decimals',
 
   'inward.rec.order': 'Purchase order',
+  'inward.rec.bill': 'Supplier bill {number}',
+  'inward.rec.bill.draft': 'Draft supplier bill',
   'inward.rec.supplier': 'Supplier',
   'inward.rec.date': 'Arrived on',
   'inward.rec.place': 'Accepted goods go to',

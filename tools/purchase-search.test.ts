@@ -82,7 +82,7 @@ describe.skipIf(!url || !superUrl)('searching the purchase lists', { timeout: 12
       reason: 'Dented', notes: null, lines: [{ receiptLineId: lineId, qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [] }] }), staff);
     const { id: billId } = await run((ctx) => addBill(ctx, { supplierId: made.supplierId, businessDate: DATE, supplierInvoiceNumber: billNo,
       supplierInvoiceDate: DATE, supplierGstin: registered, statedTotal: moneyString().parse('105'), fileId: null, notes: null,
-      lines: [{ kind: 'goods', poLineId: made.poLineId, receiptLineId: null, qty: q('1'), rate: unitPriceString().parse('100') }] }), staff);
+      lines: [{ kind: 'goods', poLineId: made.poLineId, receiptLineId: lineId, qty: q('1'), rate: unitPriceString().parse('100') }] }), staff);
     // What a search must never match, set after the documents so none of their checks see it.
     const first14 = `27${letters(3)}P${letters(1)}${digits(4)}${letters(1)}1Z`;
     const private_ = [`+919${digits(9)}`, `${letters(12).toLowerCase()}@example.test`, first14 + gstinCheckChar(first14)];
@@ -119,6 +119,9 @@ describe.skipIf(!url || !superUrl)('searching the purchase lists', { timeout: 12
     const byBillNo = async (as: Principal) => (await run((ctx) => listBillsPage(ctx, { filter: { search: target.billNo.toLowerCase() }, limit: 1 }), as)).items;
     expect((await byBillNo(staff)).map((r) => r.id)).toEqual([target.billId]);
     expect(await byBillNo(stranger)).toEqual([]);
+
+    // A receipt's page asks for the bills on its own lines.
+    expect((await run((ctx) => listBillsPage(ctx, { filter: { receiptId: target.receiptId }, limit: 5 }), staff)).items.map((r) => r.id)).toEqual([target.billId]);
 
     // A search is paged through: several orders of one date, each coming back once.
     const orders = [target.orderId];

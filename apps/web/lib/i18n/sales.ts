@@ -135,6 +135,8 @@ export const sales = {
   'sales.order.title': 'Order {number}',
   'sales.order.title.draft': 'Draft order',
   'sales.order.quote': 'From the quote',
+  'sales.order.booking': 'Booking {number}',
+  'sales.order.booking.advance': 'Advance on booking {number}',
   'sales.order.deliveries': 'Deliveries of this order',
   'sales.order.closeReason': 'Why it closed',
   'sales.order.confirm': 'Confirm',

@@ -79,7 +79,7 @@ export function SelectField({ name, label, hint, options, placeholder, required:
   useLayoutEffect(() => {
     const select = document.getElementById(id) as HTMLSelectElement | null;
     const value: unknown = getValues(name);
-    if (select !== null && typeof value === 'string' && options.some((o) => o.value === value)) select.value = value;
+    if (select !== null && typeof value === 'string' && options.some((o) => o.value === value) && select.value !== value) select.value = value;
   });
   return (
     <Frame id={id} label={label} hint={hint} error={error} required={required}>

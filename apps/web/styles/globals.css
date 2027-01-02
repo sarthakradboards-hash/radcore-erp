@@ -393,4 +393,6 @@ a { color: var(--accent); text-decoration: underline; text-underline-offset: 0.1
 .kit-date { white-space: nowrap; }
 /* A short cell kept on one line where the table has the room. */
 @media (min-width: 75rem) { .kit-nowrap { white-space: nowrap; } }
+/* A date or moment, never broken at its hyphens, at any width. */
+.kit-whole { white-space: nowrap; }
 .jobs-blocked { margin-block-start: var(--space-3); }
