@@ -5,14 +5,14 @@ import { deliveries, deliveryLines, salesTx, unitSwaps } from '@radcore/db/sales
 import { holdPeriod, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import { dec, roundMoney, roundQty, roundRate, type In, type Out } from '@radcore/lib-common';
 import {
-  aboutEach, AppError, type ApprovalSpec, awaitingApproval, type Ctx, principalId, principalsOf, readableIds, requestApproval, today, wrongStatus,
+  aboutEach, AppError, type ApprovalSpec, awaitingApproval, type Ctx, principalId, readableIds, requestApproval, today, wrongStatus,
 } from '@radcore/lib-platform';
 import { holdStock, postStock, serialKey, soldCondition, unitFor } from '@radcore/lib-stock';
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { requestUnitSwap } from '../contract.ts';
 import { billOf, picksOf, returnedOf } from './delivered.ts';
 import { deliveryOf } from './deliveries.ts';
-import { swapped } from './swapped.ts';
+import { SWAP_KIND, swapped } from './swapped.ts';
 
 type Asked = { deliveryLineId: string; serialOut: string; serialIn: string };
 
@@ -61,16 +61,6 @@ export async function askUnitSwap(ctx: Ctx, { id, reason, ...asked }: In<typeof 
   return requestApproval(ctx, unitSwapSpec, row.id);
 }
 
-/** A delivery's corrections for its page: those approved and those still waiting; a refused one isn't shown. */
-export async function swapsShown(ctx: Ctx, deliveryLineIds: readonly string[]) {
-  const rows = deliveryLineIds.length === 0 ? [] : await salesTx(ctx).select().from(unitSwaps)
-    .where(inArray(unitSwaps.deliveryLineId, [...deliveryLineIds])).orderBy(asc(unitSwaps.createdAt), asc(unitSwaps.id));
-  const waiting = await awaitingApproval(ctx, unitSwapSpec, rows.filter((r) => r.appliedAt === null).map((r) => r.id));
-  const shown = rows.filter((r) => r.appliedAt !== null || waiting.has(r.id));
-  const who = await principalsOf(ctx, shown.map((r) => r.createdBy));
-  return shown.map((r) => ({ id: r.id, serialOut: r.serialOut, serialIn: r.serialIn, askedBy: who(r.createdBy).displayName ?? r.createdBy, waiting: r.appliedAt === null }));
-}
-
 const swapOf = async (ctx: Ctx, id: string) => (await salesTx(ctx).select({ s: unitSwaps, deliveryId: deliveryLines.deliveryId })
   .from(unitSwaps).innerJoin(deliveryLines, eq(deliveryLines.id, unitSwaps.deliveryLineId)).where(eq(unitSwaps.id, id)))[0];
 
@@ -105,7 +95,7 @@ async function apply(ctx: Ctx, id: string): Promise<void> {
 }
 
 export const unitSwapSpec: ApprovalSpec<{ deliveryId: string; number: string | null; serialOut: string; serialIn: string; reason: string }> = {
-  kind: 'unit-swap',
+  kind: SWAP_KIND,
   table: 'unit_swaps',
   async version(ctx, id, { forUpdate }) {
     const found = await swapOf(ctx, id);

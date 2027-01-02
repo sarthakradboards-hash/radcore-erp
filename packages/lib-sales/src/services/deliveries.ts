@@ -19,8 +19,7 @@ import type {
   updateDelivery,
 } from '../contract.ts';
 import { netDelivered, orderDelivered, picksOf, returnedOf } from './delivered.ts';
-import { swapped } from './swapped.ts';
-import { swapsShown } from './unit-swaps.ts';
+import { swapped, swapsShown } from './swapped.ts';
 import { stillToInvoice } from './document-counts.ts';
 import { INVOICE_LAG_DAYS } from './invoice-post.ts';
 import { bookingsDelivered, linesDone, lockLiveBookings } from './booking-holds.ts';
