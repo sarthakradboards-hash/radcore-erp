@@ -364,6 +364,12 @@ test.describe('accounts', () => {
     const units = page.locator('.record-note', { hasText: /^Serial \S+, chassis \S+/ });
     await expect(units).toBeVisible();
     await fitsPhone(page);
+    // With the order, delivery and receipt links there, the tiles stay on the header's first row (B9).
+    const top = async (css: string) => (await page.locator(css).boundingBox())!.y;
+    for (const width of [600, 768, 1024, 1100, 1280, 1366]) {
+      await page.setViewportSize({ width, height: 720 });
+      expect(await top('.record-counts') - await top('.record-linked')).toBeLessThan(30);
+    }
     // On a phone card the units sit under the item's name, not beside it.
     await page.setViewportSize({ width: 320, height: 640 });
     expect(await units.evaluate((el) => {
