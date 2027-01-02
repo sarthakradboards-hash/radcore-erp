@@ -58,9 +58,9 @@ function Enquiry({ quoteId }: { quoteId: string | null }) {
   const listed = leads.items.some((l) => l.id === chosen);
   const extra = useApiQuery(getLead, { id: chosen }, { enabled: chosen !== '' && !listed }).data;
   const name = (n: string | null, phone: string) => n ?? phone;
-  // Open ones, each with when it last came in, so two of one customer's can be told apart.
+  // Open ones and the quotation's own, each with when it last came in, so two of one customer's can be told apart.
   const options = [
-    ...leads.items.filter((l) => (l.stage !== 'lost' && l.stage !== 'converted') || l.id === chosen)
+    ...leads.items.filter((l) => (l.stage !== 'lost' && l.stage !== 'converted') || l.id === chosen || l.id === fromQuote)
       .map((l) => ({ value: l.id, label: t('sales.booking.form.lead.listed', { name: name(l.name, l.phone.masked), stage: t(`crm.stage.${l.stage}`), date: formatDate(indiaDate(new Date(l.lastEnquiryAt))) }) })),
     ...(extra === undefined || listed ? [] : [{ value: extra.id, label: t('sales.booking.form.lead.option', { name: name(extra.name, typeof extra.phone === 'string' ? extra.phone : extra.phone.masked), stage: t(`crm.stage.${extra.stage}`) }) }]),
   ];
