@@ -91,6 +91,6 @@ test('an override shows its lines and reasons at 320 px, and only what the appro
 
   await changePerson(page, prices.cookies);
   const seen = await review(page);
-  await expect(seen.lines).toContainText('List price 912.50');
+  await expect(seen.lines).toContainText('List price ₹912.50');
   await expect(seen.panel).not.toContainText('777');
 });

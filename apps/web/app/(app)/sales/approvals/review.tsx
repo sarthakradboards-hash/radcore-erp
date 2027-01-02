@@ -1,7 +1,7 @@
 'use client';
 // A sales approval under review (RAD-272): its own page and Approvals both open it from here.
 import { FailedNote } from '../../../../components/ui/page-state.tsx';
-import { formatMoment, formatMoney } from '@radcore/lib-common';
+import { formatMoment, formatMoney, formatRate } from '@radcore/lib-common';
 import { listAccounts } from '@radcore/lib-accounts/contract';
 import {
   creditNoteApproval, unitSwapApproval, deliveryOverrideApproval, getCreditNote, getDelivery, getInvoice, getOrder, invoiceOverrideApproval, listCreditNotes, listDeliveries, listInvoices, listOrders, orderOverrideApproval,
@@ -15,7 +15,6 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
 import { DecidedContext, onScreen, useDecide, useFocusWhenGone } from '../../approval-review.tsx';
 import { issueWords } from '../issue-words.ts';
-import { asPrice } from '../../admin/decimal.ts';
 import { CreditLines, DeliveryLines, InvoiceLines, OrderLines } from '../../approvals/lines.tsx';
 import { SALES_MESSAGES } from '../shared.tsx';
 import { PlaceName } from '../deliveries/shared.tsx';
@@ -86,7 +85,7 @@ function Override({ kind, id, version, changed, blocked }: { kind: 'order' | 'de
   for (const i of atLines ? issues : []) {
     if (i.line === undefined) continue;
     const list = v?.figures?.lines?.[i.line];
-    const price = !seesPrices || list?.listRate == null ? [] : [t(list.listTaxInclusive === true ? 'approvals.lines.listGst' : 'approvals.lines.list', { price: asPrice(list.listRate) })];
+    const price = !seesPrices || list?.listRate == null ? [] : [t(list.listTaxInclusive === true ? 'approvals.lines.listGst' : 'approvals.lines.list', { price: formatRate(list.listRate) })];
     notes.set(i.line, [...(notes.get(i.line)?.filter((n) => !price.includes(n)) ?? []), issueWords(i.code), ...price]);
   }
   const rest = issues.filter((i) => !atLines || i.line === undefined);
