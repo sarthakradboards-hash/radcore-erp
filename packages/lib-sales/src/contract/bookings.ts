@@ -56,6 +56,8 @@ export const getBooking = sessionContract('GET', '/sales/bookings/:id', 'booking
     unitCondition: z.string().nullable(),
     // Whether the unit is held for the order line (a returned one isn't), and whether the order can still take one.
     unitHeld: z.boolean(), orderConfirmed: z.boolean(),
+    // Whether what is left may be paid back by the refund route (RAD-278).
+    refundable: z.boolean(),
     checklist: z.object({ inspected: z.boolean(), briefed: z.boolean(), warrantyRegistered: z.boolean(), photoId: idString().nullable(),
       noteId: idString().nullable(), complete: z.boolean() }) }),
 });
@@ -96,7 +98,7 @@ export const cancelBooking = sessionContract('POST', '/sales/bookings/:id/cancel
   output: z.object({ refunds: z.array(payment), credit: moneyString() }), errors: ['wrong_status', ...MONEY_ERRORS],
 });
 
-/** Later, from a cancelled booking: pays back some or all of what's still held, under the same keys and rule. */
+/** Later, from a cancelled booking, or a delivered one whose invoice is paid (RAD-278): pays back some or all of what's still held, under the same keys and rule. */
 export const refundBooking = sessionContract('POST', '/sales/bookings/:id/refund', 'bookings:write', {
   input: money.extend({ id: idString() }), output: z.object({ refunds: z.array(payment), credit: moneyString() }),
   errors: ['wrong_status', ...MONEY_ERRORS],

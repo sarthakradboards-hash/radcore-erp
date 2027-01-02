@@ -69,7 +69,7 @@ export default function BookingPage() {
             {mayChoose ? <button type="button" className="kit-button kit-button-primary" onClick={() => setDialog('unit')}>{t('sales.booking.unit.choose')}</button> : null}
             {mayWrite && live && (!unheld || booking.orderConfirmed) && accounts !== 'hidden' ? <button type="button" className={unheld ? 'kit-button' : 'kit-button kit-button-primary'} onClick={() => setDialog('advance')}>{t('sales.booking.advance.add')}</button> : null}
             {mayWrite && live ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('sales.booking.cancel')}</button> : null}
-            {mayWrite && mayRefund && booking.status === 'cancelled' && dec(booking.advance.left).gt(0)
+            {mayWrite && mayRefund && booking.refundable && dec(booking.advance.left).gt(0)
               ? <button type="button" className="kit-button" onClick={() => setDialog('refund')}>{t('sales.booking.refund.later')}</button> : null}
           </>
         )}
@@ -104,7 +104,7 @@ export default function BookingPage() {
 
       {mayChoose ? <ChooseUnit id={id} itemId={booking.itemId} open={dialog === 'unit'} onOpenChange={(open) => setDialog(open ? 'unit' : null)} /> : null}
       <CancelBooking id={id} number={booking.number ?? ''} left={booking.advance.left} unheld={unheld} open={dialog === 'cancel'} onOpenChange={(open) => setDialog(open ? 'cancel' : null)} />
-      <RefundHeld id={id} left={booking.advance.left} open={dialog === 'refund'} onOpenChange={(open) => setDialog(open ? 'refund' : null)} />
+      <RefundHeld id={id} left={booking.advance.left} delivered={booking.status === 'delivered'} open={dialog === 'refund'} onOpenChange={(open) => setDialog(open ? 'refund' : null)} />
 
       <Dialog open={dialog === 'advance'} onOpenChange={(open) => setDialog(open ? 'advance' : null)} title={t('sales.booking.advance.title')} description={t('sales.booking.advance.body')}>
         {accounts === 'hidden' ? null : (
