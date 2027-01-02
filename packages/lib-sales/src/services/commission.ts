@@ -1,5 +1,8 @@
 // Commission (D-055, slice 2): worked out as an invoice posts, taken back by a credit note or a cancellation, never posted.
+// Due to the agent once the customer has paid the invoice (slice 3), judged as the list is read.
 // Per scooter: only lines of items with a chassis number count, for both bases.
+import { paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
+import { vDocumentPaid } from '@radcore/db/views';
 import { agents, commissions, creditNotes, invoices, salesTx } from '@radcore/db/sales';
 import { dec, type In, type Money, moneyString, type Out, roundMoney } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
@@ -72,8 +75,11 @@ export async function commissionsOfMonth(ctx: Ctx, { month }: In<typeof listComm
     creditNoteId: commissions.creditNoteId, value: commissions.value, basis: commissions.basis, rate: commissions.rate,
     amount: commissions.amount }).from(commissions).where(between(commissions.businessDate, `${month}-01`, last))
     .orderBy(asc(commissions.businessDate), asc(commissions.createdAt));
-  const numbered = await salesTx(ctx).select({ id: invoices.id, number: invoices.number, owner: invoices.owner }).from(invoices)
+  const numbered = await salesTx(ctx).select({ id: invoices.id, number: invoices.number, status: invoices.status, owner: invoices.owner,
+    is: paymentStatusWhere(invoices.total) }).from(invoices)
+    .leftJoin(vDocumentPaid, and(eq(vDocumentPaid.documentTable, 'invoices'), eq(vDocumentPaid.documentId, invoices.id)))
     .where(inArray(invoices.id, rows.map((r) => r.invoiceId)));
+  const paid = new Set(numbered.filter((i) => paymentStatusOf(i.status, i.is) === 'paid').map((i) => i.id));
   const notes = await salesTx(ctx).select({ id: creditNotes.id, number: creditNotes.number, owner: creditNotes.owner }).from(creditNotes)
     .where(inArray(creditNotes.id, rows.flatMap((r) => r.creditNoteId ?? [])));
   // A document's number only for who may see that document; the money is the books'.
@@ -82,9 +88,10 @@ export async function commissionsOfMonth(ctx: Ctx, { month }: In<typeof listComm
   const ids = [...new Set(rows.map((r) => r.agentId))];
   return { items: ids.map((partyId) => {
     const mine = rows.filter((r) => r.agentId === partyId);
-    return { partyId, name: names.get(partyId) ?? '', total: roundMoney(mine.reduce((s, r) => s.plus(dec(r.amount)), dec('0'))),
+    const sumOf = (of: typeof rows) => roundMoney(of.reduce((s, r) => s.plus(dec(r.amount)), dec('0')));
+    return { partyId, name: names.get(partyId) ?? '', total: sumOf(mine), due: sumOf(mine.filter((r) => paid.has(r.invoiceId))),
       rows: mine.map((r) => ({ date: r.date, invoiceId: r.invoiceId, invoiceNumber: number.get(r.invoiceId) ?? '',
         creditNoteNumber: r.creditNoteId === null ? null : number.get(r.creditNoteId) ?? '', value: r.value as Money, basis: r.basis as Basis,
-        rate: moneyString().parse(r.rate), amount: r.amount as Money })) };
+        rate: moneyString().parse(r.rate), amount: r.amount as Money, customerPaid: paid.has(r.invoiceId) })) };
   }).toSorted((a, b) => a.name.localeCompare(b.name)) };
 }
