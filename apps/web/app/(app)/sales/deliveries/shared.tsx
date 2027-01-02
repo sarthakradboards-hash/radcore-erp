@@ -59,8 +59,8 @@ export function usePlaces(current: string, also?: string, only?: string) {
 export function ReturnPlaceField({ current, usual, label, placeholder }: {
   current: string; /** Chosen at first, if it is on offer. */ usual?: string | undefined; label: string; placeholder: string;
 }) {
-  const { control, getValues, resetField, setValue } = useFormContext<{ locationId: string; lines: { serials: string[] }[] }>();
-  const held = useWatch({ control, name: 'lines' }).some((l) => l.serials.length > 0);
+  const { control, getValues, resetField, setValue } = useFormContext<{ locationId: string; lines: { serials: string[]; serialised?: boolean | undefined }[] }>();
+  const held = useWatch({ control, name: 'lines' }).some((l) => l.serialised === true || l.serials.length > 0);
   // Rejects are offered for anything, so a damaged one needn't go back where it sells.
   const any = usePlaces(current, 'rejected');
   const rejects = usePlaces('', undefined, 'rejected');

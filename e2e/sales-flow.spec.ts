@@ -358,6 +358,8 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(page.getByText(`Against delivery ${deliveryNumber}, ${DEALER}`)).toBeVisible();
   await narrow(page);
   // All of it is invoiced, so the server refuses, and the words say what to do instead.
+  // A vehicle line offers no other place, even before its unit is ticked.
+  await expect(page.getByLabel('Return to').locator('option', { hasText: PLACE })).toHaveCount(0);
   // A damaged one can go into a rejects place (D-036).
   await expect(page.getByLabel('Return to').locator('option', { hasText: REJECTS })).toHaveCount(1);
   await back.getByRole('checkbox', { name: new RegExp(CHASSIS[0]!) }).check();

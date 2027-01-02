@@ -24,6 +24,8 @@ const empty = (l: { qty: string; pick: Record<string, string | undefined>; seria
 // batch (by batchKey) and the serials coming back. It goes to the contract as batches with their quantities.
 const line = z.object({
   deliveryLineId: lineShape.deliveryLineId, itemId: z.string(), label: z.string(), qty: qtyBox, pick: z.record(z.string(), qtyBox), serials: z.array(z.string()), conditions: saidShape,
+  // It left with serials: the place is a rejects one from the start, not only once one is ticked.
+  serialised: z.boolean().optional(),
 }).transform((l, ctx) => {
   if (empty(l)) return null;
   const batches = Object.entries(l.pick).filter(([, qty]) => qty !== '').map(([key, qty]) => ({ batchId: key === 'unknown' ? null : key, qty }));
@@ -64,7 +66,7 @@ export function returnIssues(issues: readonly Issue[], { lines }: ReturnInput): 
 
 /** A delivery's goods as the form starts them: nothing coming back yet, and no service charges. */
 export const returnLines = (delivery: z.output<typeof getDelivery.output>): ReturnLineInput[] => delivery.lines.filter((l) => l.stocked).map((l) => ({
-  deliveryLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: '', pick: {}, serials: [], conditions: [],
+  deliveryLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: '', pick: {}, serials: [], conditions: [], serialised: l.serials.length > 0,
 }));
 
 /** What a new return starts from: today, nothing chosen. */

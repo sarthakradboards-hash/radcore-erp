@@ -25,8 +25,10 @@ it('leaves out a line with nothing typed, needs at least one filled, and offers 
   expect(returnSchema.safeParse({ ...base, lines: [blank] }).error?.issues[0]?.path.join('.')).toBe('lines.0.qty');
   // The server's first sent line is the form's second.
   expect(returnIssues([{ path: ['lines', 0, 'qty'], code: 'x', message: 'x' }], { ...base, lines: [blank, line({})] })[0]?.path).toEqual(['lines', 1, 'qty']);
-  const source = { id: id(3), itemId: id(4), name: 'Helmet', sku: 'H-1' };
+  const source = { id: id(3), itemId: id(4), name: 'Helmet', sku: 'H-1', serials: [] as string[] };
   expect(returnLines({ lines: [{ ...source, stocked: false }, { ...source, id: id(8), stocked: true }] } as never).map((l) => l.deliveryLineId)).toEqual([id(8)]);
+  // A line that left with serials holds the place to rejects before any is ticked.
+  expect(returnLines({ lines: [{ ...source, stocked: true, serials: ['SN-1'] }, { ...source, stocked: true }] } as never).map((l) => l.serialised)).toEqual([true, false]);
 });
 
 it('needs a delivery, a place and a line, and carries the serials coming back', () => {
