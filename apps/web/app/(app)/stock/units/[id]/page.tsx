@@ -14,6 +14,7 @@ import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
+import { showCost } from '../../../purchases/shared.tsx';
 import { PAGES, PURCHASES, SALES } from '../../documents.ts';
 import { UnitService, whole } from './service.tsx';
 import './unit.css';
@@ -58,7 +59,8 @@ export default function StockUnitPage() {
               [t('stock.units.condition'), t(`stock.adjustment.condition.${u.condition}`)],
               [t('stock.line.batch'), u.batchNo ?? t('stock.batch.none')],
               ...(u.promised ? [[t('stock.units.promised'), t('stock.units.promised.yes')]] : []),
-            ] as [string, string][]).map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}
+              ...(permissions.includes('cost:read') && u.cost !== null ? [[t('stock.units.cost'), showCost(u.cost)]] : []),
+            ] as [string, ReactNode][]).map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}
           </dl>
         </section>
       } />

@@ -151,6 +151,12 @@ describe.skipIf(!url)('the stock reads', () => {
       `/stock/units/${found.body.items[0]?.id ?? ''}`, {});
     expect(unit.body.events.map((e) => [e.kind, e.locationName, e.source.table])).toEqual([
       ['received', `Place A${at.t}`, SOURCE_TABLE], ['moved', `Place B${at.t}`, SOURCE_TABLE]]);
+    // Each unit's own cost (D-105), in the list and on its page, and masked without cost:read.
+    const costs = async (who: Principal) => [
+      (await get<Page<{ cost: unknown }>>(who, '/stock/units', { filter: { itemId: at.bike }, limit: 1 })).body.items[0]?.cost,
+      (await get<{ cost: unknown }>(who, `/stock/units/${found.body.items[0]?.id ?? ''}`, {})).body.cost];
+    expect(await costs(staff)).toEqual(['1000.00', '1000.00']);
+    expect(await costs(operations)).toEqual([expect.objectContaining({ masked: expect.any(String) }), expect.objectContaining({ masked: expect.any(String) })]);
     const missing = await get<{ code: string }>(operations, `/stock/units/${randomUUID()}`, {});
     expect([missing.status, missing.body.code]).toEqual([404, 'not_found']);
   });

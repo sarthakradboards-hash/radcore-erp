@@ -6,11 +6,13 @@ import { listStockUnits } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { z } from 'zod';
+import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ChoiceButtons } from '../../admin/shared.tsx';
+import { showCost } from '../../purchases/shared.tsx';
 import { usePlaces } from '../shared.tsx';
 
 type Row = z.output<typeof listStockUnits.output>['items'][number];
@@ -25,12 +27,15 @@ const columns: Column<Row>[] = [
   { id: 'batch', header: t('stock.line.batch'), cell: (r) => r.batchNo ?? '' },
   { id: 'promised', header: t('stock.units.promised'), cell: (r) => (r.promised ? t('stock.units.promised.yes') : '') },
 ];
+// What each unit is worth to us (D-105): a column only for those who may see costs.
+const withCost: Column<Row>[] = [...columns, { id: 'cost', header: t('stock.units.cost'), cell: (r) => showCost(r.cost) }];
 
 export default function StockUnitsPage() {
   const [whose, setWhose] = useState<Whose>('ours');
   const [place, setPlace] = useState('');
   const [search, setSearch] = useState('');
   const places = usePlaces(place);
+  const { permissions } = useMe();
   const list = useApiList(listStockUnits, { filter: {
     ...(whose === 'all' ? {} : { ownership: whose }), ...(place === '' ? {} : { locationId: place }), ...(search === '' ? {} : { search }),
   } });
@@ -51,7 +56,7 @@ export default function StockUnitsPage() {
         </label>
         <SearchBox label={t('stock.units.search')} action={t('stock.show')} maxLength={60} onSearch={setSearch} />
       </div>
-      <DataTable caption={t('stock.units.title')} columns={columns} rowKey={(r) => r.id} list={list} empty={t('stock.units.empty')} />
+      <DataTable caption={t('stock.units.title')} columns={permissions.includes('cost:read') ? withCost : columns} rowKey={(r) => r.id} list={list} empty={t('stock.units.empty')} />
     </>
   );
 }
