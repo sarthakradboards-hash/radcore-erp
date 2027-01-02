@@ -4,7 +4,7 @@
 // applying are two saves; if the second is refused the money stands recorded, so the screen names it and links to it, and
 // nothing is recorded twice. It warns of the party's money already waiting for approval or not yet applied.
 import { allocatePaymentContract, getPartyStatement, getToPay, listPaymentsContract, listToPay, recordPaymentContract } from '@radcore/lib-accounts/contract';
-import { dec, formatMoney, indiaDate, isMasked, looksLikeCardNumber, moneyString } from '@radcore/lib-common';
+import { dec, formatMoney, indiaDate, isMasked, looksLikeCardNumber, moneyString, sum } from '@radcore/lib-common';
 import { getPurchaseBill, listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import { getInvoice, listInvoices } from '@radcore/lib-sales/contract';
 import { useQueryClient } from '@tanstack/react-query';
@@ -29,16 +29,22 @@ import type { Invoice } from './shared.ts';
 
 type Side = 'receipt' | 'payment';
 type Target = { side: Side; table: string; id: string; partyId: string; date: string; due: string | null; others: readonly OpenDoc[];
-  /** Said in the dialog where the page isn't about one document. */
-  about?: string };
+  /** The page is about no one document (a supplier's): every open one has its own box, `others` holds them all, and the
+   * payment is what the boxes add up to. */
+  each?: true };
 
 const shape = recordPaymentContract.input.shape;
 /** The payment screen's rules for these boxes: more than nothing, an account, never card digits; and the split within what's open. */
-const paySchema = (others: readonly OpenDoc[], doc: { date: string; due: string }) => splitSchema(others, doc, {
-  amount: z.string().trim().refine((a) => moneyString().safeParse(a).success && dec(a).gt(0), t('books.pay.err.amount')).pipe(shape.amount),
+const paySchema = (others: readonly OpenDoc[], doc: { date: string; due: string }, each?: true) => splitSchema(others, doc, {
+  // With a box for each document there is no total to type: it is added up on save.
+  amount: each ? z.string() : z.string().trim().refine((a) => moneyString().safeParse(a).success && dec(a).gt(0), t('books.pay.err.amount')).pipe(shape.amount),
   accountId: z.string().min(1, t('books.pay.err.account')).pipe(shape.accountId),
   businessDate: shape.businessDate,
   reference: z.string().trim().refine((r) => !looksLikeCardNumber(r), t('books.pay.err.card.digits')),
+}).superRefine((v, ctx) => {
+  if (each && (v as unknown as { split: string[] }).split.every((a) => a === '')) {
+    ctx.addIssue({ code: 'custom', path: ['split', 0], message: t('books.pay.err.amount') });
+  }
 });
 type Values = z.output<ReturnType<typeof paySchema>>;
 
@@ -65,25 +71,26 @@ function PaymentDialog({ target, warnings, onClose, onSubmit }: {
   const accounts = useMoneyAccounts();
   const receipt = target.side === 'receipt';
   return (
-    <FormDialog open onOpenChange={(isOpen) => { if (!isOpen) onClose(); }} title={t('sales.invoice.pay')} schema={paySchema(target.others, target)}
+    <FormDialog open onOpenChange={(isOpen) => { if (!isOpen) onClose(); }} title={t('sales.invoice.pay')} schema={paySchema(target.others, target, target.each)}
       messages={receipt ? PAYMENT_MESSAGES : SUPPLIER_MESSAGES}
-      defaultValues={{ amount: target.due, accountId: '', businessDate: indiaDate(new Date()), reference: '', split: target.others.map(() => '') }}
-      description={[target.about, t(receipt ? 'sales.invoice.pay.over' : 'books.pay.split.over.payment')].filter(Boolean).join(' ')}
+      defaultValues={{ amount: target.each ? '' : target.due, accountId: '', businessDate: indiaDate(new Date()), reference: '',
+        split: target.others.map((d) => (target.each && d.id === target.id ? d.open : '')) }}
+      description={t(target.each ? 'books.pay.each.about' : receipt ? 'sales.invoice.pay.over' : 'books.pay.split.over.payment')}
       cancel={t('sales.cancel')} action={t('sales.invoice.pay')} onSubmit={(v) => onSubmit(v, () => mounted.current, sameReference)}>
       {warnings}
-      <TextField name="amount" label={t('sales.invoice.pay.amount')} inputMode="decimal" autoComplete="off" />
+      {target.each ? null : <TextField name="amount" label={t('sales.invoice.pay.amount')} inputMode="decimal" autoComplete="off" />}
       <SelectField name="accountId" label={t('sales.invoice.pay.account')} placeholder={t('sales.invoice.pay.account.none')}
         options={Array.isArray(accounts) ? accounts : []} />
       <TextField name="businessDate" label={t('sales.invoice.pay.date')} type="date" />
       <TextField name="reference" label={t('sales.invoice.pay.reference')} autoComplete="off" />
       {target.others.length === 0 ? null : (
         <fieldset className="kit-field kit-field-full">
-          <legend>{t(receipt ? 'books.pay.split.legend.receipt' : 'books.pay.split.legend.payment')}</legend>
+          <legend>{t(target.each ? 'books.pay.each.legend' : receipt ? 'books.pay.split.legend.receipt' : 'books.pay.split.legend.payment')}</legend>
           {target.others.map((d, i) => (
             <TextField key={`${d.table}:${d.id}`} name={`split.${i}`} inputMode="decimal" autoComplete="off"
               label={t('books.pay.split.box', { document: d.label, open: formatMoney(d.open) })} />
           ))}
-          <ThisGets target={target} />
+          {target.each ? null : <ThisGets target={target} />}
         </fieldset>
       )}
     </FormDialog>
@@ -203,30 +210,31 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
         {open !== null && target !== null ? (
           <PaymentDialog target={open} warnings={warnings} onClose={() => { setOpen(null); if (stale) toHeading(); }} onSubmit={async (v, stillOpen, sameReference) => {
             const { reference, split, ...values } = v;
+            const amount = open.each ? shape.amount.parse(sum(split.filter((a) => a !== '')).toFixed(2)) : v.amount;
             // Read again before any money is recorded. What was typed stays; a second press records it on the new figures.
             const now = await read(open);
             if (!stillOpen()) return;
             const due = now.due ?? '0.00';
             const others = open.others.map((d) => ({ ...d, open: now.others.find((o) => o.id === d.id)?.open ?? '0.00' }));
             const elsewhere = others.some((d, i) => split[i] !== '' && dec(split[i]!).gt(d.open));
-            if (elsewhere || dec(paymentSplit(v.amount, split, open.due)).gt(due)) {
+            if (elsewhere || dec(paymentSplit(amount, split, open.due)).gt(due)) {
               setOpen({ ...open, due, others });
-              const message = t(elsewhere ? 'books.pay.changed.other' : 'books.pay.changed', { due: formatMoney(due) });
+              const message = t(open.each ? 'books.pay.changed.each' : elsewhere ? 'books.pay.changed.other' : 'books.pay.changed', { due: formatMoney(due) });
               throw new ApiError(409, { code: 'balance_changed', message, requestId: '', issues: [] });
             }
             const target = { ...open, due };
-            const typed = { ...values, ...(reference === '' ? {} : { reference }) };
+            const typed = { ...values, amount, ...(reference === '' ? {} : { reference }) };
             const saved = await sameReference(typed, (ok) => record.submit({ kind: target.side, partyId: target.partyId, ...typed, ...ok }));
             setOpen(null);
             setHeld(target.id);
             toHeading();
             if (saved.status !== 'posted') {
               const waits = t(receipt ? 'sales.invoice.pay.waiting' : 'books.pay.waiting.payment');
-              later(split.some((a) => a !== '') ? `${waits} ${t('books.pay.waiting.split')}` : waits);
+              later(split.some((a) => a !== '') ? `${waits} ${t(target.each ? 'books.pay.waiting.each' : 'books.pay.waiting.split')}` : waits);
               return;
             }
             const number = saved.number ?? '';
-            const gets = paymentSplit(v.amount, split, target.due);
+            const gets = paymentSplit(amount, split, target.due);
             const lines = [
               ...(dec(gets).gt(0) ? [{ documentTable: target.table, documentId: target.id, amount: gets }] : []),
               ...target.others.flatMap((d, i) => (split[i] === '' ? [] : [{ documentTable: d.table, documentId: d.id, amount: split[i]! }])),
@@ -240,7 +248,7 @@ function usePayment(target: Target | null, mayPay: boolean, reads: readonly Read
             try {
               await allocate.submit({ id: saved.id, businessDate: v.businessDate, lines });
               setHeld('');
-              later(t(receipt ? 'sales.invoice.pay.done' : 'books.pay.done.payment', { number }));
+              later(t(receipt ? 'sales.invoice.pay.done' : target.each ? 'books.pay.done.each' : 'books.pay.done.payment', { number }));
             } catch (e) {
               // A refusal means nothing was applied; a lost answer doesn't say either way.
               let text = e instanceof ApiError
@@ -309,7 +317,7 @@ export function useBillPayment(bill: Bill | undefined, page: Read) {
   return { due, ...usePayment(target, !list.isPending, [page, list], read) };
 }
 
-/** The same from a supplier's To pay page (RAD-274): it starts on the bill due first and offers the others in the split.
+/** The same from a supplier's To pay page (RAD-274): a box for each open bill, the one due first filled in.
  * Without cost:read the amounts are masked, so there is nothing to pay from here. */
 export function useSupplierPayment(page: z.output<typeof getToPay.output> | undefined, read: Read) {
   const client = useQueryClient();
@@ -320,11 +328,11 @@ export function useSupplierPayment(page: z.output<typeof getToPay.output> | unde
   const balance = (bills: Bills, id: string): Balance => {
     const open = payable(bills);
     // shortcut: one save applies to 50 documents at most; the rest are applied from the payment's page.
-    return { due: open.find((b) => b.id === id)?.open ?? '0.00', others: open.filter((b) => b.id !== id).slice(0, 49) };
+    return { due: open.find((b) => b.id === id)?.open ?? '0.00', others: open.slice(0, 50) };
   };
   const [first] = payable(page?.bills ?? []);
   const target: Target | null = page === undefined || first === undefined ? null : { side: 'payment', table: first.table, id: first.id,
-    partyId: page.party.id, date: first.date, ...balance(page.bills, first.id), about: t('books.toPay.pay.about', { bill: first.label }) };
+    partyId: page.party.id, date: first.date, ...balance(page.bills, first.id), each: true };
   return usePayment(target, true, [read], async (on) => balance((await readAnew(client, getToPay, { id: on.partyId })).bills, on.id),
     page === undefined ? null : { side: 'payment', partyId: page.party.id });
 }
