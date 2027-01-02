@@ -132,7 +132,7 @@ describe.skipIf(!url || !superUrl)('merging two records of one customer', { time
       expect((await run((ctx) => partiesWithPhone(ctx, p))).map((r) => r.id)).toEqual([into]);
       expect(await run((ctx) => partyWithPhone(ctx, p))).toBe(into);
       // The screens' lookup (the counter's "Find by mobile number", the walk-in form, a new party's box) too.
-      const listed = await run((ctx) => listPartiesPage(ctx, { filter: { phone: p, sellsTo: true, active: true }, limit: 10 }));
+      const listed = await run((ctx) => listPartiesPage(ctx, { filter: { phone: p }, limit: 10 }));
       expect(listed.items.map((r) => r.id)).toEqual([into]);
     }
     await run((ctx) => changeParty(ctx, { id: into, active: false }));
