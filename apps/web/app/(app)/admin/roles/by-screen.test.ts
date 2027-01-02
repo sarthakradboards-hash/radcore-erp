@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { byScreen, type Permission } from './by-screen.ts';
+import { byScreen, unopened, type Permission } from './by-screen.ts';
 
 const p = (key: string, module: string): Permission => ({ key, module, label: key });
 // The server's order: by module, then by key (lib-platform's permissions.ts).
@@ -29,4 +29,9 @@ it('places every key exactly once', () => {
 
 it('skips a screen whose key the server no longer lists', () => {
   expect(shape(PERMS.filter((x) => x.key !== 'audit:read')).map(([s]) => s)).not.toContainEqual(['admin.nav.audit']);
+});
+
+it('flags a screen’s group ticked without the permission that opens it', () => {
+  const users = byScreen(PERMS)[0]!;
+  expect([['users:write'], ['users:read', 'users:write'], []].map((ticked) => unopened(users, new Set(ticked)))).toEqual([true, false, false]);
 });

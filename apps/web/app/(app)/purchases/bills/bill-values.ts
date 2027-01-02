@@ -104,7 +104,8 @@ export const blankCharge = (): BillLineInput => ({ kind: 'charge', charge: 'frei
 export function billToForm(b: z.output<typeof getPurchaseBill.output>): BillInput {
   return {
     supplierId: b.supplierId, businessDate: b.businessDate, supplierInvoiceNumber: b.supplierInvoiceNumber,
-    supplierInvoiceDate: b.supplierInvoiceDate, supplierGstin: b.supplierGstin ?? '', statedTotal: plainCost(b.statedTotal),
+    supplierInvoiceDate: b.supplierInvoiceDate, supplierGstin: b.supplierGstin ?? '', // A draft made without one (a commission bill, RAD-278) starts the box empty.
+    statedTotal: /^0(\.0+)?$/.test(plainCost(b.statedTotal)) ? '' : plainCost(b.statedTotal),
     fileId: b.fileId ?? '', notes: b.notes ?? '',
     lines: rowsAmong(b.lines, b.texts, (l): BillLineInput => (l.kind === 'goods'
       ? { kind: 'goods', label: `${l.name} (${l.sku}), ${l.poNumber}`, poLineId: l.poLineId, receiptId: '', receiptLineId: l.receiptLineId ?? '',

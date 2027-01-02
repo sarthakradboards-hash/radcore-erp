@@ -37,7 +37,7 @@ function Queue({ kind }: { kind: Kind }) {
   ];
   return (
     <section aria-labelledby={`q-${kind.key}`}>
-      <h2 id={`q-${kind.key}`}>{t(`sales.approvals.kind.${kind.key}`)}</h2>
+      <h2 id={`q-${kind.key}`} className="visually-hidden">{t(`sales.approvals.kind.${kind.key}`)}</h2>
       <DataTable caption={t(`sales.approvals.kind.${kind.key}`)} columns={columns} rowKey={(r) => r.id} list={list} empty={t('sales.approvals.empty')} />
       {open === null ? null : <Review key={open.id} kind={kind} request={open} />}
     </section>
