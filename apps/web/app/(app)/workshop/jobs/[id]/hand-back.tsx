@@ -4,7 +4,7 @@
 // warranty has nothing to pay: the same step closes it, and says so. A bill the checks refuse can be sent for approval (RAD-231):
 // it is then held on the job, which says where the approval stands, and is completed once approved or dropped. The server holds every rule.
 import { dateString, formatMoney, indiaDate, moneyString } from '@radcore/lib-common';
-import { completeJobBill, dropBill, getEstimate, getJob, getJobWork, handBackRepaired, holdBill } from '@radcore/lib-service/contract';
+import { completeJobBill, dropBill, getEstimate, getJob, getJobSupply, getJobWork, handBackRepaired, holdBill } from '@radcore/lib-service/contract';
 import Link from 'next/link';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -122,6 +122,8 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
   const may = useMe().permissions.includes('jobs:hand_back');
   const ready = may && status === 'ready';
   const work = useApiQuery(getJobWork, { id }, { enabled: ready });
+  // With a part of the estimate unfitted the bill is sure to be refused: the job goes back to repair instead (steps.tsx).
+  const unfitted = useApiQuery(getJobSupply, { id }, { enabled: ready }).data?.fit.some((f) => !f.fitted) === true;
   // Without estimates:read the total can't be read, and the bill is still made: the amount is left empty.
   const mayRead = useMe().permissions.includes('estimates:read');
   const client = useQueryClient();
@@ -161,7 +163,7 @@ export function HandBack({ id, status, warranty, toHeading, mark, onMark }: { id
   return (
     <>
       {mark?.kind !== 'billed' ? null : <Link className="kit-button" href={`/sales/invoices/${mark.invoice.id}`}>{t('jobs.bill.open', { number: mark.invoice.number })}</Link>}
-      {ready && held === null && mark?.kind !== 'billed' && work.data?.outcome === 'repaired' ? (
+      {ready && held === null && mark?.kind !== 'billed' && work.data?.outcome === 'repaired' && !unfitted ? (
         <button type="button" className="kit-button kit-button-primary" aria-disabled={opening} aria-busy={opening} onClick={() => void openBill()}>{name}</button>
       ) : null}
       {!ready || held === null || mark?.kind === 'billed' ? null : (
