@@ -478,6 +478,14 @@ one transaction, never a copy of it, so any refusal on the way rolls all of it b
 - **States:** booked → delivered or cancelled. The line's delivery locks its live bookings in the documents step,
   before the units, marks a finished line's booking delivered, and ends the promise under the same unit lock. A
   cancelled delivery puts the booking back to booked, with the unit that came back promised to the line again.
+  - **A delivery return** (goods not invoiced) puts the booking back to booked too, holding no unit (RAD-278): the one
+    that came back is in a rejects place. Its advance stays held for it, and its delivery checklist starts again.
+    - Someone then chooses a unit for it, judged as a new booking's is, delivers one from the order, or cancels the
+      booking. The booking names whichever unit leaves.
+    - The return locks the lines' bookings after the order and before the units. Cancelling the return makes the
+      booking delivered again, and is refused once it holds a unit (`booking_live`).
+  - **A goods-back credit note** leaves the booking delivered: its invoice took the advance, and what the note leaves
+    over is the customer's credit (§6).
 - **While a booking is live** its order can't be cancelled or closed short (`booking_live`): the booking is
   cancelled first, so its advance is explained. Its lines can't be rewritten while any booking names one, cancelled
   or not; extras or another vehicle go on a new order. The refusal names the line, not the booking, since whoever
