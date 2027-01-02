@@ -3,7 +3,7 @@
 // rolled back, under the committed company profile (tools/test-database.ts) and never rewrites it. The
 // database's own guards on a posted invoice (RA004) and its header-against-lines check at commit (RA006) are proved
 // as the superuser at the end.
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import {
   addParty, allocatePayment, changeParty, journalEntryById, journalPage, openFinancialYear, paidOf, recordPayment, reverseAllocation, setCompanyProfile, setCreditTerms,
@@ -77,6 +77,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
   type Setup = { kind?: 'customer' | 'dealer' | 'franchisee'; state?: string; gstin?: string | null; address?: boolean; gst?: string; stock: string;
     stockRate: string; ordered: string;
     rate: string; delivered: string; maker?: Principal; on?: string; partyId?: string; ship?: string; list?: string };
+  let hsnAt = randomInt(10_000);
   /** A customer with credit (in `state`, with or without a GSTIN and an address), an item rated `gst`%, a store holding
    * `stock` at `stockRate`, a confirmed order for `ordered` at `rate`, and a posted delivery of `delivered` of it. */
   async function setup(o: Setup) {
@@ -93,7 +94,8 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
       })();
       const { id: categoryId } = await addCategory(ctx, { name: `Test ${tag()}` });
       // An HSN of its own, rated from the test's day, so no other file's rate is the one in force for it (RC-115).
-      const hsn = `8716${String(randomBytes(2).readUInt16BE() % 10000).padStart(4, '0')}`;
+      // Counted up, as two drawn at random can be the same, and the later rate then taxes both.
+      const hsn = `8716${String(hsnAt++ % 10000).padStart(4, '0')}`;
       await putGstRate(ctx, { hsn, effectiveFrom: DATE, rate: percentString().parse(o.gst ?? '5'), source: 'Notification 1/2017-CT(R)', note: null,
         reason: 'Test' });
       const { id: itemId } = await addItem(ctx, { sku: `I-${tag()}`, name: 'Scooter', categoryId, hsn, unit: 'NOS', barcode: null,
