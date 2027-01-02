@@ -29,6 +29,7 @@ export const purchaseBills = {
   'purchases.bill.file': 'Supplier’s bill',
   'purchases.bill.file.none': 'Not attached',
   'purchases.bill.attach': 'Attach their bill',
+  'purchases.bill.file.attached': 'Attached',
   'purchases.bill.file.download': 'Download their bill',
   'purchases.bill.file.failed': 'The file couldn’t be fetched. Try again.',
   'purchases.bill.related.order': 'Purchase order {number}',
