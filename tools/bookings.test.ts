@@ -238,6 +238,19 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     expect([await seen('upcoming'), await seen('past')]).toEqual([[sooner, later], [newer, older]]);
   });
 
+  it('gives a ride’s lead a date to tell it by when it has no name, and neither for a lead the reader may not open (T3)', async () => {
+    const unitNo = `DEMO-${tag()}`;
+    const at = await setup({ serials: [unitNo], orders: 0 });
+    await run((ctx) => postUnitEvents(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE,
+      changes: [{ kind: 'condition_changed', itemId: at.itemId, serialNo: unitNo, condition: 'demo' }] }));
+    const leadId = await leadOf(staff);
+    await run((ctx) => scheduleRide(ctx, { leadId, itemId: at.itemId, serialNo: unitNo, scheduledAt: '2099-01-01T09:00:00.000Z' }));
+    const seen = async (as?: Principal) => (await run((ctx) => listTestRidesPage(ctx, { filter: { itemId: at.itemId }, limit: 50 }), as)).items
+      .map((r) => [r.leadName, r.leadAt]);
+    expect(await seen()).toEqual([[null, expect.any(String)]]);
+    expect(await seen(person([], ['leads:read']))).toEqual([[null, null]]);
+  });
+
   it('chases a booked customer quoted again, and stops once the quotation is declined or deleted (ADR-007 §12)', async () => {
     const serial = `Q-${tag()}`;
     const at = await setup({ serials: [serial] });
