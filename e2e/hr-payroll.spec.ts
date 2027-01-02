@@ -7,8 +7,6 @@ import { apiSession, changePerson, lastMonth, seedBooksOpen, seedPaidEmployee, s
 import { monthText } from '../apps/web/lib/month.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 90_000 });
-// 422: a refusal this file stands in for (a payment too small to record).
-test.use({ expectedStatuses: [422] });
 
 const MONTH = lastMonth();
 const SAID = monthText(MONTH); // as the screens say it
@@ -38,56 +36,60 @@ test.beforeAll(async () => {
   await seedBooksOpen(MONTH);
 });
 
-test('a month is run, approved by someone else, and paid by a third person', async ({ page, baseURL }) => {
-  await page.setViewportSize({ width: 320, height: 800 });
-  await signedIn(page, baseURL!, maker);
-  await page.goto('/hr/payroll');
-  // The page hydrates before the button works: wait for the months table, then fill.
-  await expect(page.getByRole('table', { name: 'Payroll months' })).toBeVisible();
-  await seedStatutoryConfirmed();
-  await page.getByLabel('Month', { exact: true }).fill(MONTH);
-  await expect(page.getByRole('button', { name: 'Prepare the month' })).toBeEnabled();
-  await page.getByRole('button', { name: 'Prepare the month' }).click();
-  const slips = page.getByRole('table', { name: `Payslips for ${SAID}` });
-  // One: 31,000 less PF 1,800 (not under ESIC). Two: 15,500 less PF 1,800 and ESIC 117 (rounded up from 116.25).
-  await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll One ${R}.*31,000\\.00.*29,200\\.00`) })).toBeVisible();
-  await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll Two ${R}.*15,500\\.00.*13,583\\.00`) })).toBeVisible();
-  await noSideways(page);
+test.describe(() => {
+  // 422: a refusal the test stands in for (a payment too small to record).
+  test.use({ expectedStatuses: [422] });
+  test('a month is run, approved by someone else, and paid by a third person', async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await signedIn(page, baseURL!, maker);
+    await page.goto('/hr/payroll');
+    // The page hydrates before the button works: wait for the months table, then fill.
+    await expect(page.getByRole('table', { name: 'Payroll months' })).toBeVisible();
+    await seedStatutoryConfirmed();
+    await page.getByLabel('Month', { exact: true }).fill(MONTH);
+    await expect(page.getByRole('button', { name: 'Prepare the month' })).toBeEnabled();
+    await page.getByRole('button', { name: 'Prepare the month' }).click();
+    const slips = page.getByRole('table', { name: `Payslips for ${SAID}` });
+    // One: 31,000 less PF 1,800 (not under ESIC). Two: 15,500 less PF 1,800 and ESIC 117 (rounded up from 116.25).
+    await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll One ${R}.*31,000\\.00.*29,200\\.00`) })).toBeVisible();
+    await expect(slips.getByRole('row', { name: new RegExp(`E2E Payroll Two ${R}.*15,500\\.00.*13,583\\.00`) })).toBeVisible();
+    await noSideways(page);
 
-  // The person who ran it is refused as approver.
-  const api = await apiSession(baseURL!, maker.email);
-  const pending = (await (await api.get(`/api/approvals/payroll-month?input=${encodeURIComponent('{"filter":{},"limit":200}')}`)).json()) as { items: { id: string }[] };
-  const id = pending.items[0]?.id ?? '';
-  const shown = (await (await api.get(`/api/approvals/payroll-month/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`)).json()) as { versionHash: string };
-  const own = await api.post(`/api/approvals/payroll-month/${id}/decision`, { headers: { 'idempotency-key': randomUUID() }, data: { id, decision: 'approve', versionHash: shown.versionHash } });
-  expect(own.status()).toBe(422);
-  expect(((await own.json()) as { code: string }).code).toBe('own_request');
-  await api.dispose();
+    // The person who ran it is refused as approver.
+    const api = await apiSession(baseURL!, maker.email);
+    const pending = (await (await api.get(`/api/approvals/payroll-month?input=${encodeURIComponent('{"filter":{},"limit":200}')}`)).json()) as { items: { id: string }[] };
+    const id = pending.items[0]?.id ?? '';
+    const shown = (await (await api.get(`/api/approvals/payroll-month/${id}?input=${encodeURIComponent(JSON.stringify({ id }))}`)).json()) as { versionHash: string };
+    const own = await api.post(`/api/approvals/payroll-month/${id}/decision`, { headers: { 'idempotency-key': randomUUID() }, data: { id, decision: 'approve', versionHash: shown.versionHash } });
+    expect(own.status()).toBe(422);
+    expect(((await own.json()) as { code: string }).code).toBe('own_request');
+    await api.dispose();
 
-  // The owner approves exactly what's shown.
-  await signedIn(page, baseURL!, owner);
-  await page.goto('/hr/pay-approvals');
-  await page.getByRole('table', { name: 'Payroll months waiting' }).getByRole('button', { name: new RegExp(`^Review change [0-9]+, by E2E Payroll Maker ${R}`) }).click();
-  await expect(page.locator('dl[aria-label="The change"]').filter({ hasText: `E2E Payroll Two ${R}` })).toBeVisible();
-  await noSideways(page);
-  await page.getByRole('button', { name: 'Approve and post', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Approve and post this payroll month?' }).getByRole('button', { name: 'Approve and post' }).click();
-  await expect(page.getByText('Approved.', { exact: true })).toBeVisible();
+    // The owner approves exactly what's shown.
+    await signedIn(page, baseURL!, owner);
+    await page.goto('/hr/pay-approvals');
+    await page.getByRole('table', { name: 'Payroll months waiting' }).getByRole('button', { name: new RegExp(`^Review change [0-9]+, by E2E Payroll Maker ${R}`) }).click();
+    await expect(page.locator('dl[aria-label="The change"]').filter({ hasText: `E2E Payroll Two ${R}` })).toBeVisible();
+    await noSideways(page);
+    await page.getByRole('button', { name: 'Approve and post', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Approve and post this payroll month?' }).getByRole('button', { name: 'Approve and post' }).click();
+    await expect(page.getByText('Approved.', { exact: true })).toBeVisible();
 
-  // A third person pays it from Cash, and the month is paid.
-  await signedIn(page, baseURL!, payer);
-  await page.goto('/hr/payroll-payments');
-  await page.getByRole('button', { name: `Pay what’s left for ${SAID}` }).click();
-  await page.getByLabel('Pay from').selectOption({ label: 'Cash' });
-  // A refused small payment says who can record it. Stood in for: this payer may see pay, so the server wouldn't refuse them.
-  const payments = '**/api/payroll/months/*/payments';
-  await page.route(payments, (route) => route.fulfill({ status: 422, json: { code: 'batch_too_small', message: 'no', issues: [], requestId: '' } }));
-  await page.getByRole('dialog').getByRole('button', { name: 'Pay what’s left' }).click();
-  await expect(page.getByRole('dialog')).toContainText('Someone who may both pay payroll and see pay can record a smaller one');
-  await page.unroute(payments);
-  await page.getByRole('dialog').getByRole('button', { name: 'Pay what’s left' }).click();
-  await expect(page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(`${SAID}.*Paid`) })).toBeVisible();
-  await noSideways(page);
+    // A third person pays it from Cash, and the month is paid.
+    await signedIn(page, baseURL!, payer);
+    await page.goto('/hr/payroll-payments');
+    await page.getByRole('button', { name: `Pay what’s left for ${SAID}` }).click();
+    await page.getByLabel('Pay from').selectOption({ label: 'Cash' });
+    // A refused small payment says who can record it. Stood in for: this payer may see pay, so the server wouldn't refuse them.
+    const payments = '**/api/payroll/months/*/payments';
+    await page.route(payments, (route) => route.fulfill({ status: 422, json: { code: 'batch_too_small', message: 'no', issues: [], requestId: '' } }));
+    await page.getByRole('dialog').getByRole('button', { name: 'Pay what’s left' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Someone who may both pay payroll and see pay can record a smaller one');
+    await page.unroute(payments);
+    await page.getByRole('dialog').getByRole('button', { name: 'Pay what’s left' }).click();
+    await expect(page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(`${SAID}.*Paid`) })).toBeVisible();
+    await noSideways(page);
+  });
 });
 
 test('a month nobody can be paid for is not made, and a payslip of nothing says why', async ({ page, baseURL }) => {
@@ -127,7 +129,9 @@ test('both gates on approval are said before Prepare, each with its page', async
   await expect(page.getByRole('status').filter({ hasText: 'No work state' }).getByRole('link', { name: 'E2E No State' })).toHaveAttribute('href', /\/hr\/employees\//);
   await noSideways(page);
   open = false;
+  const answered = page.waitForResponse(/\/api\/payroll\/checks/);
   await page.reload();
+  await answered;
   await expect(page.getByRole('table', { name: 'Payroll months' })).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: /can’t be approved|can be approved/ })).toHaveCount(0);
 });
