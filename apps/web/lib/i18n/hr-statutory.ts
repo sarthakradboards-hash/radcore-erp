@@ -40,4 +40,8 @@ export const hrStatutory = {
   'hr.sp.err.date_before_source': 'The cancellation can’t be dated before the payment. Choose its date or later.',
   'hr.sp.err.already_reversed': 'This payment is already cancelled.',
   'hr.sp.err.bank_matched': 'This payment is matched to the bank statement. Unmatch it first, then cancel.',
+  'hr.payApprovals.month.approve': 'Approve and post',
+  'hr.payApprovals.month.approve.title': 'Approve and post this payroll month?',
+  'hr.payApprovals.month.approve.body': 'Its salaries are posted to the books as shown.',
+  'hr.payApprovals.month.approved': 'Approved',
 } as const;
