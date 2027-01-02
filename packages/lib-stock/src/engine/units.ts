@@ -7,7 +7,7 @@
 // many units as its quantity, batch by batch (RA007); this engine answers the plain mistakes first, by name.
 import { escapeLike, items, stockTx, unitEvents, units } from '@radcore/db/stock';
 import { holdPeriod } from '@radcore/lib-accounts';
-import { dec, type Money, type UnitCondition, type UnitEventKind } from '@radcore/lib-common';
+import { asQuantity, dec, type Money, type UnitCondition, type UnitEventKind } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
 import { and, asc, eq, gt, inArray, isNotNull, ne, like, or } from 'drizzle-orm';
 import { z } from 'zod';
@@ -161,7 +161,7 @@ export function checkUnits(lines: readonly { itemId: string; qty: string; units?
     }
     if (!dec(line.qty).eq(named.length)) {
       throw new AppError('units_mismatch', 'Each unit on the line needs its serial number',
-        [{ path: ['lines', n, 'units'], code: 'mismatch', message: `${String(named.length)} serial numbers for a quantity of ${line.qty}` }]);
+        [{ path: ['lines', n, 'units'], code: 'mismatch', message: `${String(named.length)} serial numbers for a quantity of ${asQuantity(line.qty)}` }]);
     }
     for (const u of named) {
       const k = `${line.itemId} ${serialKey(u.serialNo)}`;

@@ -7,7 +7,7 @@ import { dec, quantityString } from '@radcore/lib-common';
 import { postGoodsReceipt } from '@radcore/lib-purchasing/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asWritten } from '../../admin/decimal.ts';
+import { asQuantity, asWritten } from '../../admin/decimal.ts';
 
 const lineShape = postGoodsReceipt.input.shape.lines.element.shape;
 const orNull = (s: string): string | null => (s === '' ? null : s);
@@ -29,7 +29,7 @@ const line = z.object({
   // On boxes that are always drawn: the first batch's accepted box and the reason, never a bare path.
   if (!accepted.plus(rejected).eq(l.received)) {
     ctx.addIssue({ code: 'custom', path: ['batches', 0, 'accepted'],
-      message: t('inward.qc.err.sum', { sum: asWritten(accepted.plus(rejected).toString()), received: asWritten(l.received) }) });
+      message: t('inward.qc.err.sum', { sum: asQuantity(accepted.plus(rejected).toString()), received: asQuantity(l.received) }) });
   }
   if (rejected.gt(0) && l.rejectReason === '') ctx.addIssue({ code: 'custom', path: ['rejectReason'], message: t('inward.qc.err.reason') });
   return {

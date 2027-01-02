@@ -8,7 +8,7 @@
 import {
   after, items, locations, openingBalanceLines, openingBalances, stockTx, units, unitsOfMeasure,
 } from '@radcore/db/stock';
-import { dec, type In, type Money, type Out, quantityString, roundMoney, roundRate, skuString } from '@radcore/lib-common';
+import { asQuantity, dec, type In, type Money, type Out, quantityString, roundMoney, roundRate, skuString } from '@radcore/lib-common';
 import { CUT_OVER_DATE, OPENING_CLOSED_ON, holdPeriod, JOURNAL_SERIES, lockPeriod, OPENING_SERIES, postEntry, type JournalLine } from '@radcore/lib-accounts';
 import {
   amountCell, AppError, type ApprovalSpec, type Ctx, cursorOf, found, holdSeries, insertOne, importOf, type ImportRow, isoMoment, MOMENT_PAGE_KEY,
@@ -83,7 +83,7 @@ async function unitProblems(ctx: Ctx, lines: readonly (Line & { qty: string })[]
     seen.places.add(place);
     if (!item.serialised && serials.length > 0) out.push({ row, column: 'Serials', message: 'This item has no serial numbers: leave it blank' });
     if (item.serialised && !dec(qty).eq(serials.length)) {
-      out.push({ row, column: 'Serials', message: `Name a serial for each of the ${qty} units, separated by ;` });
+      out.push({ row, column: 'Serials', message: `Name a serial for each of the ${asQuantity(qty)} units, separated by ;` });
     }
     for (const s of serials) {
       const [k, bare, as] = [`${item.id} ${serialKey(s)}`, `${item.id} ${chassisKey(s)}`, spelled(item.id, s)];

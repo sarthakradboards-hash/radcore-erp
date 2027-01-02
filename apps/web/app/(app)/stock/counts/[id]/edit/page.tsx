@@ -1,6 +1,7 @@
 'use client';
 // Editing a draft count (RAD-144): it's rewritten whole. A posted or cancelled count isn't edited.
 import { Missing } from '../../../../../../components/ui/record/record.tsx';
+import { momentToIndiaTime } from '@radcore/lib-common';
 import { getStockCount, listStockCounts, updateStockCount } from '@radcore/lib-stock/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -9,7 +10,7 @@ import { later } from '../../../../../../components/ui/live-region.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../../admin/decimal.ts';
-import { asLocal, CountForm } from '../../count-form.tsx';
+import { CountForm } from '../../count-form.tsx';
 import { MaySave } from '../../../../may-save.tsx';
 
 export default function EditStockCountPage() {
@@ -29,7 +30,7 @@ export default function EditStockCountPage() {
       <h1 id="edit-count">{t('stock.count.edit.title')}</h1>
       <CountForm labelledBy="edit-count" submit={t('stock.count.save')}
         place={{ id: c.locationId, name: c.locationName }}
-        initial={{ locationId: c.locationId, countedAt: asLocal(c.countedAt), businessDate: c.businessDate, reason: c.reason,
+        initial={{ locationId: c.locationId, countedAt: momentToIndiaTime(c.countedAt), businessDate: c.businessDate, reason: c.reason,
           lines: c.lines.map((l) => ({ itemId: l.itemId, batchId: l.batchId ?? '', qty: asWritten(l.found), serials: l.serials.join('\n') })) }}
         onSubmit={async (v) => {
           await update.submit({ id, ...v });
