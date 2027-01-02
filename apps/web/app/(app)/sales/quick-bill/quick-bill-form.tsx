@@ -20,7 +20,7 @@ import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { asPrice, asWritten } from '../../admin/decimal.ts';
 import { usePlaces } from '../deliveries/shared.tsx';
-import { batchKey, StockPick } from '../deliveries/stock-pick.tsx';
+import { batchKey, StockPick, usePlaceReset } from '../deliveries/stock-pick.tsx';
 import { customerMasters, useCustomerSearch } from '../../masters-create.tsx';
 import { PickedField } from '../picked-field.tsx';
 import {
@@ -98,6 +98,7 @@ function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figu
   const stock = useApiQuery(getOnHand, { itemId, locationId, limit: 200 }, { enabled: locationId !== '' });
   const only = stock.data !== undefined && stock.data.units === null && stock.data.batches.length <= 1;
   const batch = batchKey(stock.data?.batches[0]?.batchId ?? null);
+  usePlaceReset(index, locationId);
   useEffect(() => {
     if (only) setValue(`lines.${index}.pick`, quantityString().safeParse(qty.trim()).success ? { [batch]: qty.trim() } : {});
   }, [only, batch, qty, index, setValue]);

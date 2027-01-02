@@ -73,6 +73,7 @@ export const stock = {
   'stock.count.merge': 'An item and batch listed twice are added together, so two people counting two shelves can each enter theirs.',
   'stock.count.writtenOff': 'Not counted, or counted as 0. Approving the count writes these off as zero:',
   'stock.count.writtenOff.line': '{item}, batch {batch}: {n} in the books',
+  'stock.count.writtenOff.noBatch': '{item}, goods with no batch: {n} in the books',
   'stock.count.save': 'Save the count',
   'stock.count.back': 'Back to counts',
   'stock.count.missing': 'This count could not be loaded.',

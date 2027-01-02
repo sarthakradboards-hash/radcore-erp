@@ -95,7 +95,8 @@ export function WrittenOff({ lines }: { lines: readonly { name: string; batchNo:
     <div className="admin-notice">
       <p>{t('stock.count.writtenOff')}</p>
       <ul>
-        {gone.map((l, n) => <li key={n}>{t('stock.count.writtenOff.line', { item: l.name, batch: l.batchNo ?? t('stock.batch.none'), n: asWritten(l.book) })}</li>)}
+        {gone.map((l, n) => <li key={n}>{l.batchNo === null ? t('stock.count.writtenOff.noBatch', { item: l.name, n: asWritten(l.book) })
+          : t('stock.count.writtenOff.line', { item: l.name, batch: l.batchNo, n: asWritten(l.book) })}</li>)}
       </ul>
     </div>
   );

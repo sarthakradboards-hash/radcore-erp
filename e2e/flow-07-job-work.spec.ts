@@ -88,8 +88,15 @@ test.describe('stores, sending goods out', () => {
     await pick(page, /^Job worker/, WORKER.name);
     await page.getByLabel('Notes').fill('Cut and bend to the drawing');
     await pick(page, /^Item/, INPUT.name, lineSet(page, 1));
+    // The batch fills from the quantity (D-082), also after going to another item and back.
+    const batch = lineSet(page, 1).getByLabel(/^From batch B1 \(on hand 20\)/);
+    await lineSet(page, 1).getByLabel('Quantity', { exact: true }).fill('5');
+    await expect(batch).toHaveValue('5');
+    await pick(page, /^Item/, MADE.name, lineSet(page, 1));
+    await pick(page, /^Item/, INPUT.name, lineSet(page, 1));
+    await expect(batch).toHaveValue('5');
     await lineSet(page, 1).getByLabel('Quantity', { exact: true }).fill('10');
-    await lineSet(page, 1).getByLabel(/^From batch B1 \(on hand 20\)/).fill('10');
+    await expect(batch).toHaveValue('10');
     await expectAccessible(page);
     await btn(page, 'Send and number it').click();
     await expect(page).toHaveURL(/\/stock\/job-work\/[0-9a-f-]{36}$/);
