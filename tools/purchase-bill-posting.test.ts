@@ -8,7 +8,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { addExpenseCategory, addParty, allocatePayment, JOURNAL_SERIES, journalEntryById, journalPage, openFinancialYear, recordPayment, reverseAllocation, toPayParty } from '@radcore/lib-accounts';
 import { gstinCheckChar, moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate, putRcmRule, unpaidCreditOf } from '@radcore/lib-gst';
-import { AppError, decideApproval, loadConfig, Settings, type Ctx, type Principal } from '@radcore/lib-platform';
+import { AppError, decideApproval, loadConfig, purchaseBillFileService, Settings, supplierCreditFileService, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addBill, addOrder, addReceipt, addReturn, BILL_SERIES, grniByReceiptLine, billApproval, cancelBillNow, cancelReceiptNow, getBillById, getOrderById, getReceiptById, placeOrder, postBillNow,
@@ -551,6 +551,22 @@ describe.skipIf(!url || !superUrl)('posting purchase bills', { timeout: 60_000 }
     // What the bill's page links to (RAD-278).
     const linked = { id: expect.any(String) as unknown, number: expect.any(String) as unknown };
     expect([paid.orders, paid.receipts, paid.payments]).toEqual([[linked], [linked], [linked]]);
+    const noMoney = { ...at.staff, permissions: KEYS.filter((k) => k !== 'payments:read') } as Principal;
+    expect((await run((ctx) => getBillById(ctx, { id }), noMoney)).payments).toEqual([]);
+  });
+
+  it('links only the orders and receipts the reader may see, and refuses their bill’s file without cost:read (RAD-278)', async () => {
+    const at = await setup();
+    // A bill of one person's on another's order and receipt: at own scope, they see the bill and neither of those.
+    const other = await person(KEYS);
+    const { id } = await draft(at, { lines: [goods(at, '2', '62500')], total: '131250' }, other);
+    const b = await run((ctx) => getBillById(ctx, { id }), { ...other, ownScope: ['purchasing:read'] } as Principal);
+    expect([b.orders, b.receipts]).toEqual([[], []]);
+    const blind = { ...at.staff, permissions: ['purchasing:read'] } as Principal;
+    for (const files of [purchaseBillFileService, supplierCreditFileService]) {
+      expect(await code(run((ctx) => files.downloadLink(ctx, { id: randomUUID() }), blind))).toBe('forbidden');
+      expect(await code(run((ctx) => files.downloadLink(ctx, { id: randomUUID() }), at.staff))).toBe('not_found');
+    }
   });
 
   // RAD-223: a debit note alone settles a bill: `reversed`, not `paid`, on the list and on the bill's own read.

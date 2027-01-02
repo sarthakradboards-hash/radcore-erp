@@ -7,7 +7,7 @@ import type { Ctx } from '../ctx.ts';
 import { AppError, found } from '../errors.ts';
 import type { BeforeJob, JobContract, JobMeta } from '../jobs.ts';
 import { recordSecurityEvent } from '../security-events.ts';
-import { FILE_KINDS, isViewKind, type FileKind } from './kinds.ts';
+import { FILE_KINDS, isViewKind, showsPrices, type FileKind } from './kinds.ts';
 import { UploadRefused } from './store.ts';
 
 type CheckInput = { id: string; kind: FileKind; key: string; staged?: boolean | undefined };
@@ -69,6 +69,7 @@ const fileServices = (kind: FileKind) => Object.freeze({
   },
 
   async downloadLink(ctx: Ctx, { id }: { id: string }) {
+    if (showsPrices(kind) && !ctx.can('cost:read')) throw new AppError('forbidden', 'This file shows prices. Ask an admin if you need it.');
     const row = await found(platformTx(ctx).select({ key: files.storeKey, filename: files.filename, status: files.status })
       .from(files).where(and(eq(files.id, id), eq(files.kind, kind))), 'Not found');
     mustBeReady(row.status);
