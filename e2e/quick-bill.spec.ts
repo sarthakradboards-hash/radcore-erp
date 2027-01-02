@@ -666,6 +666,8 @@ test('the WhatsApp link can be made again after its answer was lost', async ({ p
   await btn(page, 'Make the WhatsApp link').click();
   const href = (await wa.getByRole('link', { name: /^Open WhatsApp/ }).getAttribute('href'))!;
   expect(href).toMatch(/^https:\/\/wa\.me\/919123456789\?text=/);
+  for (const width of [1280, 390, 320]) { await page.setViewportSize({ width, height: 800 }); await page.waitForTimeout(200);
+    console.log(`O2709 ${test.info().project.name} px under the WhatsApp part at ${width} => ${await page.locator('.wa-send + .kit-actions').evaluate((e) => Math.round(e.getBoundingClientRect().top - e.previousElementSibling!.getBoundingClientRect().bottom)).catch(() => 'NOT FOUND')}`); }
   // The server's "answer not kept" to the resend is the lost answer itself.
   expect(pageProblems.splice(0).filter((p) => !p.startsWith('HTTP 409: POST'))).toEqual([]);
 });
