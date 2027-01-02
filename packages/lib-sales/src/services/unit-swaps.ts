@@ -12,7 +12,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { requestUnitSwap } from '../contract.ts';
 import { billOf, picksOf, returnedOf } from './delivered.ts';
 import { deliveryOf } from './deliveries.ts';
-import { swapped } from './swapped.ts';
+import { SWAP_KIND, swapped } from './swapped.ts';
 
 type Asked = { deliveryLineId: string; serialOut: string; serialIn: string };
 
@@ -95,7 +95,7 @@ async function apply(ctx: Ctx, id: string): Promise<void> {
 }
 
 export const unitSwapSpec: ApprovalSpec<{ deliveryId: string; number: string | null; serialOut: string; serialIn: string; reason: string }> = {
-  kind: 'unit-swap',
+  kind: SWAP_KIND,
   table: 'unit_swaps',
   async version(ctx, id, { forUpdate }) {
     const found = await swapOf(ctx, id);

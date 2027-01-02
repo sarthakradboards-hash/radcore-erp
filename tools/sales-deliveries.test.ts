@@ -385,7 +385,11 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
       expect(await failure(run((ctx) => decideApproval(ctx, unitSwapSpec, waiting.id, { decision: 'reject', reason: 'No' }), narrow))).toBe('not_found');
       expect((await run((ctx) => listPendingApprovals(ctx, unitSwapSpec, { limit: 100 }), narrow)).items).toEqual([]);
       expect(await failure(ask(a, b))).toBe('swap_pending');
+      // The delivery's page says what waits, and after approval that it was approved (D-068).
+      const shown = async () => (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).swaps.map((s) => [s.serialOut, s.serialIn, s.askedBy !== '', s.waiting]);
+      expect(await shown()).toEqual([[a, b, true, true]]);
       const first = await swap(a, b, waiting);
+      expect(await shown()).toEqual([[a, b, true, false]]);
       expect(await entryOf('unit_swaps', first)).toEqual(['stock 30.00 0.00', 'stock 0.00 32.00', 'cogs 2.00 0.00']);
       // The sales report counts the correction's cost as profit by bill does (D-094, D-105).
       const [reported, billed] = await run(async (ctx) => {

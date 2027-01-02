@@ -178,7 +178,7 @@ export const books = {
   'books.nav.journalApprovals': 'Journal approvals',
   'books.new.sent': 'Sent for approval. It’s posted when someone else approves it.',
   'books.jv.approvals.title': 'Journal approvals',
-  'books.jv.approvals.intro': 'Manual journals waiting for someone other than whoever asked.',
+  'books.jv.approvals.intro': 'Manual journals waiting for a second person. The Owner may approve their own.',
   'books.jv.approvals.none': 'You can’t decide journal approvals.',
   'books.jv.approvals.empty': 'No journal is waiting for approval.',
   'books.jv.approvals.col.when': 'Asked',

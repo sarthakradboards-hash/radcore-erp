@@ -178,7 +178,7 @@ async function recordsWhere(ctx: Ctx, kind: string, which: SQL, recordIds: reado
 }
 
 /** Which of these records have a request still waiting for a decision. */
-export const awaitingApproval = <V extends ApprovalVersion>(ctx: Ctx, spec: ApprovalSpec<V>, recordIds: readonly string[]) =>
+export const awaitingApproval = (ctx: Ctx, spec: Pick<ApprovalSpec, 'kind'>, recordIds: readonly string[]) =>
   recordsWhere(ctx, spec.kind, isNull(approvals.decidedAt), recordIds);
 
 /** Whether the record's waiting request can still be approved: once the record is edited it can't (version_changed), and

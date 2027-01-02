@@ -107,7 +107,7 @@ export const expenseEntries = {
   'books.expense.err.has_allocations': 'A payment is applied to this expense. Undo that on the payment first.',
   'books.expense.someone': 'Someone',
   'books.expense.approvals.title': 'Expense approvals',
-  'books.expense.approvals.intro': 'Expenses paid in cash past the day’s limit, waiting for someone other than whoever asked.',
+  'books.expense.approvals.intro': 'Expenses paid in cash past the day’s limit, waiting for a second person. The Owner may approve their own.',
   'books.expense.approvals.none': 'You can’t decide expense approvals.',
   'books.expense.approvals.empty': 'No expense is waiting for approval.',
   'books.expense.approvals.col.when': 'Asked',
