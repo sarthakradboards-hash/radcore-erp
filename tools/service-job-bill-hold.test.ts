@@ -5,7 +5,7 @@ import { type In, moneyString, quantityString, unitPriceString } from '@radcore/
 import { openFinancialYear } from '@radcore/lib-accounts';
 import { changeOrder, completeBillNow, confirmOrderNow, dropOrder, getOrderById, heldBillsPage, orderOverride } from '@radcore/lib-sales';
 import { decideApproval, Settings, today, type Principal } from '@radcore/lib-platform';
-import { answerEstimateNow, fitPart, jobEstimate, jobSupply, jobWork, notWorthRepairing, reopen, repairDone, setEstimate } from '@radcore/lib-service';
+import { answerEstimateNow, fitPart, jobByLink, jobEstimate, jobSupply, jobWork, notWorthRepairing, reopen, repairDone, setEstimate, shareJobLink } from '@radcore/lib-service';
 import { addPlace } from '@radcore/lib-stock';
 import { cancelJob, changeEstimate, completeJobBill, dropBill, handBackRepaired, handBackUnrepaired, holdBill, sendBackToRepair, sendEstimate } from '@radcore/lib-service/contract';
 import { describe, expect, it } from 'vitest';
@@ -109,8 +109,19 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     await run((ctx) => viaRoute(changeEstimate, ctx, { id, reason: 'Dearer part' }), tech);
     await answered(id, head, 2, [{ itemId: fitting, count: 2, rate: '200' }], { result: 'declined', reason: 'Too much' });
     expect((await run((ctx) => jobEstimate(ctx, { id }), head)).approvedStill).toBe('354.00');
+    // The customer's link says the same amount as the Estimate tab.
+    const { id: linkId } = await run((ctx) => shareJobLink(ctx, { id }), person(['jobs:read', 'jobs:share']));
+    const holder: Principal = { kind: 'link', linkId, action: 'service.track', recordId: id, permissions: [] };
+    expect((await run((ctx) => jobByLink(ctx), holder)).approvedStill).toBe('354.00');
     const done = await run((ctx) => viaRoute(handBackUnrepaired, ctx, { id, businessDate: ON(), payments: cash('354') }), counter, settings);
     expect((await sys('select total::text from radcore.invoices, p where id = $1', [done.invoice?.id])).rows).toEqual([{ total: '354.00' }]);
+  });
+
+  it('says there is nothing to pay when a changed estimate is declined with nothing fitted', async () => {
+    const { id, tech, head, fitting } = await repairJob();
+    await run((ctx) => viaRoute(changeEstimate, ctx, { id, reason: 'Dearer part' }), tech);
+    await answered(id, head, 2, [{ itemId: fitting, count: 2, rate: '200' }], { result: 'declined', reason: 'Too much' });
+    expect((await run((ctx) => jobEstimate(ctx, { id }), head)).approvedStill).toBe('0.00');
   });
 
   it('does not ask for a part billed before a return when the reopened job’s estimate changes again', async () => {
