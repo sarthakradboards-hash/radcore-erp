@@ -147,6 +147,8 @@ export default function PayrollPage() {
           </>}
         </section>
       )}
+      {!ownerPays ? null : money.error !== null ? <p role="alert" className="kit-form-alert">{t('hr.pp.accountsFailed')}</p>
+        : money.data !== undefined && money.data.items.length === 0 ? <p>{t('hr.pp.noAccounts')} <Link href="/accounts/chart">{t('hr.pp.noAccountsLink')}</Link></p> : null}
       <PayDialog month={paying} accounts={money.data?.items ?? []} onClose={() => setPaying(null)} pay={payOwn.submit} />
       {bank === null ? null : <BankList id={bank} />}
       {mail === null ? null : <PayslipEmails id={mail.id} month={mail.month} />}

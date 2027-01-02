@@ -17,7 +17,7 @@ type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Month = typeof payrollMonths.$inferSelect;
 
-/** POST /payroll/months/:id/payments. */
+/** Records a batch, once `refuse` has said who may. */
 async function record(ctx: Ctx, { id, accountId, payslipIds }: In<typeof payMonth>, refuse: (m: Month) => Promise<void>): Promise<Out<typeof payMonth>> {
   await holdPeriod(ctx, today());
   const tx = payrollTx(ctx);

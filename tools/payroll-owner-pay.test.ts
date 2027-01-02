@@ -32,7 +32,8 @@ describe.skipIf(!adminUrl)('the Owner paying a very small month', { timeout: 120
 
   it('pays one or two payslips they approved, and nothing more', async () => {
     await books();
-    const [admin, other, owner] = [await person('admin'), await person('admin'), await person('owner')];
+    const [admin, other, owner, accounts] = [await person('admin'), await person('admin'), await person('owner'), await person('accounts')];
+    const queued = async (id: string) => (await su.query(`select 1 from radcore.jobs_outbox where name = 'payroll.payslip-email' and data->>'monthId' = $1`, [id])).rowCount;
     // One payslip in June, two in July and August, three in September.
     for (const [name, from] of [['One', '2025-06-01'], ['Two', '2025-07-01'], ['Three', '2025-09-01']] as const) {
       await presentAll(await employee(`Small ${name}`, [[from, '30000.00', '0.00', '0.00']]), from, '2025-09-30');
@@ -54,6 +55,11 @@ describe.skipIf(!adminUrl)('the Owner paying a very small month', { timeout: 120
         expect(paid.status, JSON.stringify(paid.body)).toBe(200);
         expect(paid.body['count']).toBe(count);
         expect(await row(call, id)).toMatchObject({ status: 'paid', ownerMayPay: false });
+        expect(await queued(id)).toBe(1);
+        // Nothing else of paying is theirs.
+        const accountId = await cash();
+        expect([(await call('POST', '/payroll/advances', { employeeId: id, amount: '100.00', perMonth: '10.00', accountId })).status,
+          (await call('POST', '/payroll/statutory-payments', { scheme: 'pf', month, accountId, businessDate: '2026-01-01', challanNumber: 'X1', amount: '1.00' })).status]).toEqual([403, 403]);
       });
     }
 
@@ -64,6 +70,9 @@ describe.skipIf(!adminUrl)('the Owner paying a very small month', { timeout: 120
       expect([code(await payIt(call, own)), code(await asOwner(call, own))]).toEqual(['same_person', 'owner_small_month']);
     });
     await serve(owner.principal, async (call) => expect([await may(call, own), code(await asOwner(call, own))]).toEqual([false, 'same_person']));
+    // The usual way is unchanged under the minimum: not for Accounts, who can't read pay, but for an Admin who did neither.
+    await serve(accounts.principal, async (call) => expect([await may(call, own), code(await payIt(call, own))]).toEqual([false, 'batch_too_small']));
+    await serve(other.principal, async (call) => expect((await payIt(call, own)).status).toBe(200));
 
     // Three payslips, and still three when one is left to pay.
     const big = await serve(admin.principal, (call) => prepare(call, '2025-09'));
