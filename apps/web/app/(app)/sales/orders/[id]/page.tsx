@@ -4,9 +4,9 @@
 // price checks, and when they find issues the dialog names them and offers to ask for an override (someone else with
 // sales:override decides). A confirmed order is closed (short, with a reason, while lines are undelivered) or cancelled
 // (with a reason, before anything is delivered). sales:write does all of it; the server says whether it still may.
-import { formatDate, stateName } from '@radcore/lib-common';
+import { formatDate, formatMoney, stateName } from '@radcore/lib-common';
 import {
-  cancelOrder, closeOrder, confirmOrder, deleteOrder, getOrder, listBookableOrders, listDeliveries, listInvoices, listOrders, requestOrderOverride,
+  cancelOrder, closeOrder, confirmOrder, deleteOrder, getBooking, getOrder, listBookableOrders, listBookings, listDeliveries, listInvoices, listOrders, requestOrderOverride,
 } from '@radcore/lib-sales/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -39,6 +39,12 @@ const closeSchema = z.object({
 });
 type Dialogs = 'confirm' | 'close' | 'cancel' | 'delete' | null;
 
+/** One booking's advance, as its own page reads it. */
+function Advance({ id, number }: { id: string; number: string }) {
+  const taken = useApiQuery(getBooking, { id }).data?.advance.taken;
+  return taken === undefined ? null : <><dt>{t('sales.order.booking.advance', { number })}</dt><dd>{formatMoney(taken)}</dd></>;
+}
+
 export default function OrderPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -64,6 +70,8 @@ export default function OrderPage() {
   const mayBook = permissions.includes('bookings:write') && q.data?.status === 'confirmed';
   const bookable = useApiQuery(listBookableOrders, { filter: { orderId: id }, limit: 1 }, { enabled: mayBook });
 
+  const bookings = useApiList(listBookings, { filter: { orderId: id } }, { enabled: permissions.includes('bookings:read') });
+
   const noRate = useNoteStop(order?.amounts.note ?? null);
   if (q.error !== null) return <Missing back={<p><Link href="/sales/orders">{t('sales.back')}</Link></p>} text={t('sales.missing')} error={q.error} retry={q.refetch} />;
   if (order === undefined) return <p>{t('loading')}</p>;
@@ -79,6 +87,7 @@ export default function OrderPage() {
   const linked = [
     ...(order.quoteId === null ? [] : [{ label: t('sales.order.quote'), href: `/sales/quotes/${order.quoteId}` }]),
     ...live.map((d) => ({ label: d.number === null ? t('sales.order.delivery.draft') : t('sales.order.delivery.of', { number: d.number }), href: `/sales/deliveries/${d.id}` })),
+    ...bookings.items.map((b) => ({ label: t('sales.order.booking', { number: b.number ?? '' }), href: `/sales/bookings/${b.id}` })),
     ...(billed === 0 ? [] : [{ label: t('sales.order.invoices', { count: `${billed}${invoices.hasNextPage ? '+' : ''}` }), href: `/sales/invoices?orderId=${id}` }]),
   ];
   return (
@@ -131,6 +140,7 @@ export default function OrderPage() {
             {order.stock === null ? null : <><dt>{t('sales.order.stock')}</dt><dd><StockBadge value={order.stock} /> {t('sales.order.stock.hint')}</dd></>}
             {live.every((d) => d.courier === null) ? null : <><dt>{t('sales.courier')}</dt><dd>{live.map((d) => d.courier === null ? null : (
               <div key={d.id}>{t('sales.order.delivery.courier', { number: d.number ?? t('sales.draft'), courier: courierText(d.courier) })}</div>))}</dd></>}
+            {bookings.items.filter((b) => b.status !== 'cancelled').map((b) => <Advance key={b.id} id={b.id} number={b.number ?? ''} />)}
             <ShipFact shipTo={order.shipTo} />
             {order.agent === null ? null : <><dt>{t('sales.agent')}</dt><dd>{order.agent.name}</dd></>}
             <dt>{t('sales.notes')}</dt><dd>{order.notes ?? t('sales.noNotes')}</dd>

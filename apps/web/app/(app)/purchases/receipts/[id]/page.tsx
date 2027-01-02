@@ -4,7 +4,7 @@
 // inspected and posted (inward:qc, on its own page); a posted receipt is cancelled with a date and a reason under inward:qc, while
 // nothing on it is billed, returned or moved on. The value is the server's, never added up here.
 import { dateString, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
-import { cancelGoodsReceipt, deleteGoodsReceipt, getGoodsReceipt, listGoodsReceipts } from '@radcore/lib-purchasing/contract';
+import { cancelGoodsReceipt, deleteGoodsReceipt, getGoodsReceipt, listGoodsReceipts, listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useRouter } from '../../../../../components/ui/page-router.ts';
@@ -16,7 +16,7 @@ import { TextAreaField, TextField } from '../../../../../components/ui/form/fiel
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
 import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
-import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
+import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
@@ -39,6 +39,7 @@ export default function ReceiptPage() {
   // A deleted record is gone: refetching it would be a 404, so only the list is refreshed.
   const remove = useApiMutation(deleteGoodsReceipt, { invalidates: [listGoodsReceipts] });
   const [dialog, setDialog] = useState<Dialogs>(null);
+  const bills = useApiList(listPurchaseBills, { filter: { receiptId: id } }, { enabled: permissions.includes('purchasing:read') });
   // Cancelled here: until a read shows it, the page says so, and a failed refresh brings no step back.
   const [cancelledFrom, setCancelledFrom] = useState<string | null>(null);
   const read = q.data;
@@ -79,7 +80,8 @@ export default function ReceiptPage() {
         ].filter((x) => x !== null)}
         badge={t(`inward.status.${receipt.status}` as MessageKey)}
         status={<StatusBar label={t('inward.status.step')} steps={receiptSteps(receipt.status)} current={receipt.status} />}
-        linked={<RelatedRecords label={t('inward.rec.related')} links={[{ label: `${t('inward.rec.order')}: ${receipt.orderNumber ?? ''}`, href: `/purchases/orders/${receipt.orderId}` }]} />}
+        linked={<RelatedRecords label={t('inward.rec.related')} links={[{ label: `${t('inward.rec.order')}: ${receipt.orderNumber ?? ''}`, href: `/purchases/orders/${receipt.orderId}` },
+          ...bills.items.map((b) => ({ label: b.number === null ? t('inward.rec.bill.draft') : t('inward.rec.bill', { number: b.number }), href: `/purchases/bills/${b.id}` }))]} />}
         title={receipt.number === null ? t('inward.title.draft') : t('inward.title.number', { number: receipt.number })}
         fields={(
           <dl className="admin-facts" aria-label={t('inward.rec.facts')}>
