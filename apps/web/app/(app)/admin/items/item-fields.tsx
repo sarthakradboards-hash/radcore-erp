@@ -14,8 +14,9 @@ const barcode = z.string().trim().transform((s) => (s === '' ? null : s)).pipe(s
 const weightKg = z.string().trim().transform((s) => (s === '' ? null : s)).pipe(shape.weightKg.unwrap());
 // Left out when the field isn't on the form (no cost:read) or is masked, so the server keeps the stored price.
 const purchasePrice = z.string().trim().transform((s) => (s === '' ? null : s)).pipe(shape.purchasePrice.unwrap()).optional();
-export const newItemSchema = z.object({ ...shape, barcode, weightKg, purchasePrice });
-export const editItemSchema = z.object(shape).omit({ sku: true }).extend({ barcode, weightKg, purchasePrice });
+const minQty = z.string().trim().transform((s) => (s === '' ? null : s)).pipe(shape.minQty.unwrap());
+export const newItemSchema = z.object({ ...shape, barcode, weightKg, purchasePrice, minQty });
+export const editItemSchema = z.object(shape).omit({ sku: true }).extend({ barcode, weightKg, purchasePrice, minQty });
 
 export function ItemFields({ categories, units, withSku, cost }: {
   categories: readonly ItemCategory[]; units: readonly ItemUnit[]; withSku: boolean; cost: CostField;
@@ -33,6 +34,7 @@ export function ItemFields({ categories, units, withSku, cost }: {
       <TextField name="weightKg" label={t('admin.items.weightKg')} hint={t('admin.items.weightKg.hint')} inputMode="decimal" autoComplete="off" />
       <CheckboxField name="serialised" label={t('admin.items.serialised')} hint={t('admin.items.serialised.hint')} />
       <CheckboxField name="hasChassis" label={t('admin.items.hasChassis')} hint={t('admin.items.hasChassis.hint')} />
+      <TextField name="minQty" label={t('admin.items.minQty')} hint={t('admin.items.minQty.hint')} inputMode="decimal" autoComplete="off" />
       {cost === 'edit' ? (
         <TextField name="purchasePrice" label={t('admin.items.purchasePrice')} hint={t('admin.items.purchasePrice.hint')} inputMode="decimal" autoComplete="off" />
       ) : cost === 'masked' ? <MaskedField name="purchasePrice" label={t('admin.items.purchasePrice')} /> : null}

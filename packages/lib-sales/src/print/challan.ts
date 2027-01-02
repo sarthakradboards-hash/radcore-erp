@@ -4,8 +4,9 @@
 import { getCompanyProfile } from '@radcore/lib-accounts';
 import { dec, formatDate, roundMoney } from '@radcore/lib-common';
 import { AppError, type PrintDef } from '@radcore/lib-platform';
-import { itemLabels } from '@radcore/lib-stock';
+import { itemLabels, serialKey } from '@radcore/lib-stock';
 import { getDeliveryById } from '../services/deliveries.ts';
+import { correctionNotes } from '../services/swapped.ts';
 import { issuerBlocks, partyBlocks, partyLook, partyOf, quantity, rupees, signature, stateLabel } from './shared.ts';
 
 const challanOf = async (ctx: Parameters<PrintDef<unknown>['read']>[0], id: string) => {
@@ -14,7 +15,8 @@ const challanOf = async (ctx: Parameters<PrintDef<unknown>['read']>[0], id: stri
   const { company } = await getCompanyProfile(ctx);
   const party = await partyOf(ctx, d.partyId, true);
   const labels = await itemLabels(ctx, d.lines.map((l) => l.itemId));
-  return { ...d, number: d.number, company, party, labels };
+  const corrected = await correctionNotes(ctx, d.lines.map((l) => l.id));
+  return { ...d, number: d.number, company, party, labels, corrected };
 };
 
 export const challanPrint: PrintDef<Awaited<ReturnType<typeof challanOf>>> = {
@@ -39,7 +41,10 @@ export const challanPrint: PrintDef<Awaited<ReturnType<typeof challanOf>>> = {
         { label: 'Taxable', share: 2, align: 'right', onThermal: false }],
       rows: m.lines.map((l) => {
         const item = m.labels.get(l.itemId);
-        const picked = [...l.batches.flatMap((b) => (b.batchNo === null ? [] : [b.batchNo])), ...l.serials].join(', ');
+        const picked = [...l.batches.flatMap((b) => (b.batchNo === null ? [] : [b.batchNo])), ...l.serials.map((s) => {
+          const note = m.corrected.get(`${l.id}:${serialKey(s)}`);
+          return note === undefined ? s : `${s} (${note})`;
+        })].join(', ');
         return [String(l.lineNo), `${l.name} (${l.sku})`, item?.hsn ?? '', quantity(l.qty, item?.unit ?? ''), picked, rupees(l.taxable)];
       }) },
       { kind: 'totals', rows: [{ label: 'Taxable value', value: rupees(taxable) }, { label: 'GST', value: rupees(gst) },

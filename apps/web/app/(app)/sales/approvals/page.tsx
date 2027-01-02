@@ -20,7 +20,8 @@ function Queue({ kind }: { kind: Kind }) {
   const [open, setOpen] = useState<Pending | null>(null);
   const doc = t(`sales.approvals.doc.${kind.key}`);
   const columns: Column<Pending>[] = [
-    { id: 'doc', header: t('sales.approvals.col.document'), cell: (r) => <Link className="sales-approvals-link" href={kind.href(r.recordId)}>{t('sales.approvals.open.doc', { doc })}</Link> },
+    { id: 'doc', header: t('sales.approvals.col.document'), cell: (r) => (kind.key === 'swap' ? r.about?.ref ?? doc
+      : <Link className="sales-approvals-link" href={kind.href(r.recordId)}>{t('sales.approvals.open.doc', { doc })}</Link>) },
     { id: 'when', header: t('sales.approvals.col.when'), cell: (r) => formatMoment(r.requestedAt) },
     { id: 'who', header: t('sales.approvals.col.who'), cell: (r) => who(r.requestedBy) },
     { id: 'review', header: t('admin.users.col.actions'), cell: (r) => (
