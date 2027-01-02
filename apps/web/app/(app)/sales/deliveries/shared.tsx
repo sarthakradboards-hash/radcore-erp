@@ -54,6 +54,13 @@ export function usePlaces(current: string, also?: string, only?: string) {
   return { options, ready: !places.isPending && !kinds.isPending, settled, failed, retry: places.refetch };
 }
 
+/** The place to fill in: the usual one if it is on offer, else the only one there is. */
+export const offeredPlace = (options: readonly { value: string }[], usual: string | undefined) =>
+  (options.some((o) => o.value === usual) ? usual : options.length === 1 ? options[0]!.value : undefined);
+type Filled = { held: boolean; value: string } | null;
+/** The form filled the box for a held vehicle, which isn't coming back any more, and nobody changed it since. */
+export const stale = (filled: Filled, held: boolean, now: string) => filled !== null && filled.held && !held && now === filled.value;
+
 /** Where returned goods go. With a serialised unit ticked, only rejects places: a returned vehicle is held there until it
  * is re-inspected (D-036), and a place chosen before that is cleared. */
 export function ReturnPlaceField({ current, usual, label, placeholder }: {
@@ -66,16 +73,23 @@ export function ReturnPlaceField({ current, usual, label, placeholder }: {
   // Rejects are offered for anything, so a damaged one needn't go back where it sells.
   const any = usePlaces(current, 'rejected');
   const rejects = usePlaces('', undefined, 'rejected');
-  // Once for each list of places, so a place the person then clears stays cleared. The only one there is counts as usual.
+  // Once for each list of places, so a place the person then clears stays cleared.
   const offered = useRef<boolean | null>(null);
+  const filled = useRef<Filled>(null);
   useEffect(() => {
     const from = held ? rejects : any;
-    if (held && rejects.ready && !rejects.failed && getValues('locationId') !== '' && !rejects.options.some((o) => o.value === getValues('locationId'))) {
+    const now = getValues('locationId');
+    // A rejects place filled in for a vehicle since unticked goes with it, so good stock isn't sent there unasked.
+    if (stale(filled.current, held, now)) {
+      filled.current = null;
+      resetField('locationId', { defaultValue: '' });
+    } else if (held && rejects.ready && !rejects.failed && now !== '' && !rejects.options.some((o) => o.value === now)) {
       setValue('locationId', '', { shouldDirty: true });
     }
-    const first = usual ?? (from.options.length === 1 ? from.options[0]!.value : undefined);
-    if (offered.current !== held && getValues('locationId') === '' && from.ready && !from.failed && first !== undefined && from.options.some((o) => o.value === first)) {
+    const first = offeredPlace(from.options, usual);
+    if (offered.current !== held && getValues('locationId') === '' && from.ready && !from.failed && first !== undefined) {
       offered.current = held;
+      filled.current = { held, value: first };
       // As the form's own starting value, so a place nobody chose doesn't count as typed on leaving.
       resetField('locationId', { defaultValue: first });
     }

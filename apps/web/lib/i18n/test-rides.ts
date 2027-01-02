@@ -28,6 +28,7 @@ export const testRides = {
   'sales.ride.record.for': 'Record how it went: ride on {unit}, {when}',
   'sales.ride.record.title': 'How did the ride on {unit}, {when}, go?',
   'sales.ride.callOff': 'Call off',
+  'sales.ride.callOff.keep': 'Keep the ride',
   'sales.ride.callOff.for': 'Call off the ride on {unit}, {when}',
   'sales.ride.callOff.title': 'Call off the ride on {unit}, {when}?',
   'sales.ride.record.body': 'It is recorded once and can’t be changed afterwards. Before its time a ride can only be called off.',

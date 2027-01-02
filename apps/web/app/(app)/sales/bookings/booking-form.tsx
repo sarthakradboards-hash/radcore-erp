@@ -16,7 +16,7 @@ import { useApiList, useApiQuery, useApiSearch } from '../../../../lib/api/query
 import { t } from '../../../../lib/i18n/index.ts';
 import { DocPicker } from '../picked-field.tsx';
 import { useMoneyAccounts } from '../money-accounts.ts';
-import { bookingSchema, type BookingInput, type BookingValues } from './booking-values.ts';
+import { bookingSchema, onlyUnit, type BookingInput, type BookingValues } from './booking-values.ts';
 import { BOOKING_MESSAGES } from './shared.ts';
 
 /** The model's free units, each with its place, to fill the form's serial number from. */
@@ -25,7 +25,7 @@ export function Units({ itemId }: { itemId: string }) {
   const chosen = useWatch({ control, name: 'serialNo' });
   const units = useApiList(listStockUnits, { filter: { itemId, free: 'booking' } });
   // The only free one is filled in, into an empty box.
-  const only = units.items.length === 1 && !units.hasNextPage ? units.items[0]!.serialNo : null;
+  const only = onlyUnit(units.items, units.hasNextPage);
   useEffect(() => { if (only !== null && getValues('serialNo') === '') setValue('serialNo', only); }, [only, getValues, setValue]);
   if (units.error !== null) return <p role="alert" className="kit-form-alert">{t('sales.booking.form.units.error')}</p>;
   return (

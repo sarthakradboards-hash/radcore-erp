@@ -15,7 +15,7 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../admin/shared.tsx';
 import { DecidedContext, onScreen, useDecide, useFocusWhenGone } from '../../approval-review.tsx';
 import { issueWords } from '../issue-words.ts';
-import type { Row } from '../../approvals/about.tsx';
+import { costWords, type Row } from '../../approvals/about.tsx';
 import { CreditLines, DeliveryLines, InvoiceLines, OrderLines } from '../../approvals/lines.tsx';
 import { SALES_MESSAGES } from '../shared.tsx';
 import { PlaceName } from '../deliveries/shared.tsx';
@@ -73,7 +73,8 @@ type Version = {
 
 /** An override: its lines with what is wrong at each, then what is wrong with the whole. The issues are the version's (the
  * server sends each with its own code). A person who can't read the document gets every issue in the list instead. */
-function Override({ kind, id, version, changed, blocked, noCredit }: { kind: 'order' | 'delivery' | 'invoice'; id: string; version: unknown; changed: boolean; blocked: boolean;
+function Override({ kind, id, version, changed, blocked, noCredit, costs }: {
+  costs: readonly string[]; kind: 'order' | 'delivery' | 'invoice'; id: string; version: unknown; changed: boolean; blocked: boolean;
   /** The customer has none, so over the limit is said as that (K7). */
   noCredit: boolean }) {
   const headingId = useId();
@@ -95,6 +96,7 @@ function Override({ kind, id, version, changed, blocked, noCredit }: { kind: 'or
   return (
     <>
       <Lines id={id} notes={notes} />
+      {costs.map((c) => <p key={c}>{c}</p>)}
       {blocked || (rest.length === 0 && issues.length > 0) ? null : (
         <section aria-labelledby={headingId}>
           <h3 id={headingId}>{t('sales.approvals.issues')}</h3>
@@ -134,11 +136,12 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
   return (
     <section aria-labelledby={headingId}>
       <h2 id={headingId} ref={heading} tabIndex={-1}>{t('sales.approvals.heading', { who: who(a.requestedBy), when: formatMoment(a.requestedAt) })}</h2>
-      <p><Link href={kind.href(swap?.deliveryId ?? a.recordId)}>{t('sales.approvals.open.doc', { doc: t(`sales.approvals.doc.${kind.key}`) })}</Link></p>
+      <p><Link href={kind.href(swap?.deliveryId ?? a.recordId)}>{kind.key === 'order' && request.about?.ref != null ? t('sales.approvals.open.job', { ref: request.about.ref })
+        : t('sales.approvals.open.doc', { doc: t(`sales.approvals.doc.${kind.key}`) })}</Link></p>
       {a.changed ? <p role="alert" className="kit-form-alert">{t('sales.approvals.changed')}</p> : null}
       {a.blocked === null ? null : <p role="alert" className="kit-form-alert">{a.blocked}</p>}
       {credit ? <><p>{t('sales.approvals.credit.note')}</p><CreditFigures id={a.recordId} /><CreditLines id={a.recordId} /></>
-        : kind.key !== 'swap' ? <Override kind={kind.key as 'order' | 'delivery' | 'invoice'} id={a.recordId} version={a.version} changed={a.changed} blocked={a.blocked !== null} noCredit={request.about?.why?.some((w) => w.code === 'no_credit') === true} />
+        : kind.key !== 'swap' ? <Override kind={kind.key as 'order' | 'delivery' | 'invoice'} id={a.recordId} version={a.version} changed={a.changed} blocked={a.blocked !== null} noCredit={request.about?.why?.some((w) => w.code === 'no_credit') === true} costs={costWords(request.about?.why ?? [])} />
         : swap == null ? null : (
           <dl className="admin-facts">
             <dt>{t('sales.approvals.swap.wrong')}</dt><dd>{swap.serialOut}</dd>

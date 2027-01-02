@@ -35,6 +35,10 @@ function reason(key: string, w: Why, date: string | null): string {
   }
 }
 
+/** "Below cost of ₹x", for each cost the row carries: the server gives one only to who may see costs. */
+export const costWords = (why: readonly Why[]) => why.flatMap((w) => (w.code === 'below_cost' && w.amount !== null
+  ? [t('approvals.why.below_cost', { amount: formatMoney(w.amount) })] : []));
+
 export const who = (r: Row) => r.requestedBy.displayName ?? '—';
 
 /** What the request is (name, kind, number, date), as far as this person may see it. */

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { z } from 'zod';
 import { Form } from '../../../../components/ui/form/form.tsx';
 import { expect, it, vi } from 'vitest';
-import { ReturnPlaceField, usePlaces } from './shared.tsx';
+import { offeredPlace, ReturnPlaceField, stale, usePlaces } from './shared.tsx';
 
 const list = vi.hoisted(() => ({ now: {} as object }));
 const failedRead = { items: [], isPending: false, isFetchedAfterMount: true, error: new Error('down'), refetch: () => {} };
@@ -36,4 +36,12 @@ it('keeps a form up while a failed list is read again, so the two never take tur
   function Gate() { seen = usePlaces(''); return null; }
   renderToStaticMarkup(<Gate />);
   expect(seen).toMatchObject({ ready: false, settled: true });
+});
+
+it('fills the usual place if it is offered, else the only one, and drops a vehicle’s place once it is unticked', () => {
+  const one = [{ value: 'rejects' }];
+  const two = [{ value: 'shop' }, { value: 'rejects' }];
+  expect([offeredPlace(two, 'shop'), offeredPlace(one, 'shop'), offeredPlace(two, undefined)]).toEqual(['shop', 'rejects', undefined]);
+  const filled = { held: true, value: 'rejects' };
+  expect([stale(filled, false, 'rejects'), stale(filled, false, 'shop'), stale(filled, true, 'rejects'), stale(null, false, 'rejects')]).toEqual([true, false, false, false]);
 });

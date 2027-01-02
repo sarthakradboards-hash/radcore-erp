@@ -22,7 +22,8 @@ function useBookedPlace(orderId: string) {
   const booked = bookings.items.length === 1 ? bookings.items[0] : undefined;
   const units = useApiList(listStockUnits, { filter: { itemId: booked?.itemId ?? '', search: booked?.serialNo ?? '' } }, { enabled: booked !== undefined });
   const place = units.items.find((u) => u.serialNo === booked?.serialNo)?.locationId ?? '';
-  const settled = !ask || (!bookings.isPending || bookings.error !== null) && (booked === undefined || !units.isPending || units.error !== null);
+  // Read this visit, not a copy held from before: the place becomes the form's value once.
+  const settled = !ask || bookings.isFetchedAfterMount && (booked === undefined || units.isFetchedAfterMount);
   return { place, settled };
 }
 

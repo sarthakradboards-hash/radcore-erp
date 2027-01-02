@@ -33,7 +33,7 @@ function LeadField() {
       <SelectField name="leadId" label={t('sales.ride.form.lead')} hint={t('sales.ride.form.lead.hint')} placeholder={t('sales.ride.form.lead.none')}
         options={open.map((l) => ({ value: l.id, label: t('sales.ride.form.lead.option', { name: l.name ?? t('sales.ride.form.lead.unnamed.dated', { date: formatDate(indiaDate(new Date(l.lastEnquiryAt))) }), phone: l.phone.masked }) }))} />
       {leads.hasNextPage ? <button type="button" className="kit-button" onClick={leads.fetchNextPage}>{t('kit.table.more')}</button> : null}
-      {!leads.isPending && open.length === 0 ? <p>{t('sales.ride.form.lead.empty')}</p> : null}
+      {!leads.isPending && !leads.hasNextPage && open.length === 0 ? <p>{t('sales.ride.form.lead.empty')}</p> : null}
     </>
   );
 }

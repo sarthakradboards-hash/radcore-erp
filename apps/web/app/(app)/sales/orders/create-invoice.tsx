@@ -21,9 +21,7 @@ export function useToInvoice(partyId: string, deliveryIds: readonly string[]) {
   return hasNextPage ? [] : waiting.items.filter((d) => deliveryIds.includes(d.id));
 }
 
-export function CreateInvoice({ partyId, deliveryIds, texts, note }: { partyId: string; deliveryIds: readonly string[]; texts: readonly SavedText[];
-  /** A line shown with the button, only while there is something to invoice. */
-  note?: string | undefined }) {
+export function CreateInvoice({ partyId, deliveryIds, texts }: { partyId: string; deliveryIds: readonly string[]; texts: readonly SavedText[] }) {
   const router = useRouter();
   const create = useApiMutation(createInvoice, { invalidates: [listInvoices] });
   const [problem, setProblem] = useState('');
@@ -48,7 +46,6 @@ export function CreateInvoice({ partyId, deliveryIds, texts, note }: { partyId: 
   };
   return (
     <>
-      {note === undefined ? null : <p className="admin-notice">{note}</p>}
       <button type="button" className="kit-button kit-button-primary" aria-disabled={busy} onClick={() => void start()}>{t('sales.order.createInvoice')}</button>
       {left === 0 ? null : <p className="admin-notice">{t(left === 1 ? 'sales.texts.leftOut.one' : 'sales.texts.leftOut.many', { n: String(left) })}</p>}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}

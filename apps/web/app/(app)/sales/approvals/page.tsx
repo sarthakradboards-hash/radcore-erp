@@ -12,7 +12,7 @@ import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { about } from '../../approvals/about.tsx';
+import { about, costWords } from '../../approvals/about.tsx';
 import './approvals.css';
 import { GoodsBackTo } from '../credit-notes/goods-back-to.tsx';
 import { KINDS, type Kind, type Pending, who, Review } from './review.tsx';
@@ -26,7 +26,8 @@ function Queue({ kind }: { kind: Kind }) {
       : <><Link className="sales-approvals-link" href={kind.href(r.recordId)}>{kind.key === 'order' && r.about?.ref != null
         ? t('sales.approvals.open.job', { ref: r.about.ref }) : t('sales.approvals.open.doc', { doc })}</Link>
         {kind.key === 'credit' ? <> <GoodsBackTo id={r.recordId} /></> : null}
-        {r.about === null ? null : <div>{[about(kind.waiting, r).title, r.about.amount == null ? null : formatMoney(r.about.amount)].filter((x) => x !== null).join(', ')}</div>}</>) },
+        {r.about === null ? null : <div>{[about(kind.waiting, r).title, r.about.amount == null ? null : formatMoney(r.about.amount)].filter((x) => x !== null).join(', ')}</div>}
+        {costWords(r.about?.why ?? []).map((w) => <div key={w}>{w}</div>)}</>) },
     { id: 'when', header: t('sales.approvals.col.when'), cell: (r) => formatMoment(r.requestedAt) },
     { id: 'who', header: t('sales.approvals.col.who'), cell: (r) => who(r.requestedBy) },
     { id: 'review', header: t('admin.users.col.actions'), cell: (r) => (
