@@ -1604,6 +1604,13 @@
       "when": 1798847113320,
       "tag": "0231_import_shipments",
       "breakpoints": true
+    },
+    {
+      "idx": 229,
+      "version": "7",
+      "when": 1798854486914,
+      "tag": "0232_approve_keys_all_only",
+      "breakpoints": true
     }
   ]
 }
