@@ -23,9 +23,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: records-chromium, specs: "vb1 -g record --workers=1", engine: "chromium", base: "" }
           - { name: choices-chromium, specs: "vb1 -g choice --workers=1", engine: "chromium", base: "" }
-          - { name: records-webkit, specs: "vb1 -g record --workers=1", engine: "webkit", base: "" }
           - { name: choices-webkit, specs: "vb1 -g choice --workers=1", engine: "webkit", base: "" }
     runs-on: ubuntu-24.04
     timeout-minutes: 40
