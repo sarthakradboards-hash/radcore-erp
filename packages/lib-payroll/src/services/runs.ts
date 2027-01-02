@@ -3,18 +3,17 @@
 // paying records batches. All sums are lib-common Decimal, rounded to paise once per figure, never floats.
 //   locks (ADR-014 §6): the period FOR SHARE → the payroll month → the series → the entry.
 // shortcut: no final month yet (H5); the payslip link and bank list are payslips.ts (P3).
-import { payrollBatches, payrollMonths, payrollTx, payslips, salaryHistory } from '@radcore/db/payroll';
-import { holdPeriod, JOURNAL_SERIES, moneyAccountRefusal, postEntry, reverseEntry } from '@radcore/lib-accounts';
+import { payrollMonths, payrollTx, payslips, salaryHistory } from '@radcore/db/payroll';
+import { holdPeriod, JOURNAL_SERIES, postEntry, reverseEntry } from '@radcore/lib-accounts';
 import { dec, period, roundMoney, sum } from '@radcore/lib-common';
 import { encashableHalves, exitOf, namesOf, paidDaysOf, RULES_CONFIRMED, setMonthClosed, settings as hrSettings,
   LATES_PER_HALF_DAY, WEEKLY_OFF, WEEKLY_OFF_NEEDS_PRESENCE } from '@radcore/lib-hr';
-import { AppError, awaitingApproval, holdSeries, principalId, requestApproval, today, type ApprovalSpec, type Ctx, aboutEach } from '@radcore/lib-platform';
+import { AppError, holdSeries, principalId, requestApproval, today, type ApprovalSpec, type Ctx, aboutEach } from '@radcore/lib-platform';
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lte } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
-import type { getPayrollMonth, listPayrollMonths, payMonth, payrollChecks, prepareFinal, prepareMonth, reopenMonth } from '../contract-runs.ts';
-import { ENCASH_DIVISOR, MIN_BATCH, settings as payrollSettings } from '../settings.ts';
-import { PAYSLIP_EMAIL } from './payslip-email.ts';
+import type { getPayrollMonth, payrollChecks, prepareFinal, prepareMonth, reopenMonth } from '../contract-runs.ts';
+import { ENCASH_DIVISOR, settings as payrollSettings } from '../settings.ts';
 import { recoveries } from './recoveries.ts';
 import { loadRates, NO_STATUTORY, refuseIfPaidOver, type Statutory, statutoryFor } from './statutory.ts';
 
@@ -22,7 +21,7 @@ type In<C extends { input: z.ZodType }> = z.output<C['input']>;
 type Out<C extends { output: z.ZodType }> = z.input<C['output']>;
 type Rules = Record<string, unknown>;
 
-const rule = <T>(rules: Rules, def: { key: string; fallback: T }): T => (def.key in rules ? rules[def.key] as T : def.fallback);
+export const rule = <T>(rules: Rules, def: { key: string; fallback: T }): T => (def.key in rules ? rules[def.key] as T : def.fallback);
 const days = (halves: number) => String(halves / 2);
 
 /** The hr.* and payroll.* settings as they stand now, copied onto a month when it's first prepared. */
@@ -304,62 +303,6 @@ export async function reopen(ctx: Ctx, { id, reason }: In<typeof reopenMonth>): 
   await tx.update(payrollMonths).set({ status: 'open', approvedBy: null, reopenedBecause: reason }).where(eq(payrollMonths.id, id));
   await setMonthClosed(ctx, m.month, false, m.employeeId ?? undefined);
   return {};
-}
-
-/** POST /payroll/months/:id/payments. */
-export async function pay(ctx: Ctx, { id, accountId, payslipIds }: In<typeof payMonth>): Promise<Out<typeof payMonth>> {
-  await holdPeriod(ctx, today());
-  const tx = payrollTx(ctx);
-  const [m] = await tx.select().from(payrollMonths).where(eq(payrollMonths.id, id)).for('update');
-  if (m === undefined) throw new AppError('not_found', 'There is no such payroll month');
-  if (m.status !== 'approved') throw new AppError('month_not_approved', 'Only an approved month is paid');
-  const me = principalId(ctx.principal);
-  if (m.preparers.includes(me) || m.approvers.includes(me)) throw new AppError('same_person', 'The person who prepared or approved a month can’t pay it');
-  if ((await moneyAccountRefusal(ctx, accountId)) !== null) throw new AppError('not_money_account', 'Pay from Cash or a bank account');
-  // A payslip of nothing needs no payment: only what is owed is batched, and the month is paid when none of that is left.
-  const unpaid = (await tx.select().from(payslips).where(and(eq(payslips.monthId, id), isNull(payslips.batchId))).orderBy(asc(payslips.id)).for('update')).filter((p) => dec(p.net).gt(0));
-  const chosen = payslipIds === undefined ? unpaid : unpaid.filter((p) => payslipIds.includes(p.id));
-  if (chosen.length === 0 || (payslipIds !== undefined && chosen.length !== new Set(payslipIds).size)) throw new AppError('nothing_to_pay', 'There is nothing to pay in that');
-  const min = rule(m.rules, MIN_BATCH);
-  // D-20: a total must not show one person's pay (ADR-014 §6): without pay:read, at least `min` in a batch, leaving none or at least `min`.
-  const left = unpaid.length - chosen.length;
-  if (!ctx.can('pay:read') && (chosen.length < min || (left > 0 && left < min))) {
-    throw new AppError('batch_too_small', `Pay at least ${min} payslips at a time, and leave none or at least ${min} unpaid`);
-  }
-  const total = roundMoney(sum(chosen.map((p) => p.net)));
-  if (!dec(total).gt(0)) throw new AppError('nothing_to_pay', 'There is nothing to pay in that');
-  const batchId = randomUUID();
-  await holdSeries(ctx, [JOURNAL_SERIES]);
-  const posted = await postEntry(ctx, { kind: 'payroll_payment', businessDate: today(), source: { table: 'payroll_batches', id: batchId },
-    lines: [{ account: { system: 'salaries_payable' }, debit: total }, { account: { id: accountId }, credit: total }] });
-  await tx.insert(payrollBatches).values({ id: batchId, monthId: id, accountId, count: chosen.length, total, entryId: posted.id });
-  await tx.update(payslips).set({ batchId }).where(inArray(payslips.id, chosen.map((p) => p.id)));
-  if (chosen.length === unpaid.length) { await tx.update(payrollMonths).set({ status: 'paid' }).where(eq(payrollMonths.id, id)); await ctx.jobs.send(PAYSLIP_EMAIL, { monthId: id }); } // payslips go out once the month is paid (ADR-014 §9)
-  return { id: batchId, count: chosen.length, total };
-}
-
-const guard = (ctx: Ctx) => {
-  if (!['pay:read', 'pay:write', 'payroll:approve', 'payroll:pay'].some((k) => ctx.can(k))) throw new AppError('forbidden', 'You can’t see payroll');
-};
-
-/** GET /payroll/months: each month's count and total (not one person's pay). */
-export async function months(ctx: Ctx): Promise<Out<typeof listPayrollMonths>> {
-  guard(ctx);
-  const tx = payrollTx(ctx);
-  const sees = ctx.can('pay:read');
-  const list = await tx.select().from(payrollMonths).orderBy(asc(payrollMonths.month));
-  const slips = await tx.select({ monthId: payslips.monthId, net: payslips.net, batchId: payslips.batchId }).from(payslips);
-  const waiting = await awaitingApproval(ctx, monthSpec, list.flatMap((m) => (m.status === 'open' ? [m.id] : [])));
-  const leavers = sees ? await namesOf(ctx, list.flatMap((m) => (m.employeeId === null ? [] : [m.employeeId]))) : new Map<string, { name: string }>();
-  return { items: list.map((m) => {
-    const mine = slips.filter((s) => s.monthId === m.id); const open = mine.filter((s) => s.batchId === null && dec(s.net).gt(0));
-    return { id: m.id, month: m.month, kind: m.kind as 'regular', who: m.employeeId === null ? null : leavers.get(m.employeeId)?.name ?? null, status: m.status as 'open', count: mine.length, unpaidCount: open.length, waits: waiting.has(m.id),
-      // D-20: a total of fewer than min_batch payslips is one or two people's pay.
-      total: sees || mine.length >= rule(m.rules, MIN_BATCH) ? roundMoney(sum(mine.map((s) => s.net))) : null,
-      // The unpaid total beside the whole one would show what was paid: so neither side of it may be under the minimum.
-      unpaidTotal: sees || ((open.length === 0 || open.length >= rule(m.rules, MIN_BATCH)) && (open.length === mine.length || mine.length - open.length >= rule(m.rules, MIN_BATCH)))
-        ? roundMoney(sum(open.map((s) => s.net))) : null };
-  }) };
 }
 
 /** GET /payroll/months/:id (pay:read). */

@@ -102,7 +102,7 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
     and adjustments are entered per person, each adjustment with a reason.
   - **Approve** (`payroll:approve`): another person approves the exact payslips seen (`defineApproval`, the hash
     of every figure; RC-035).
-  - **Pay** (`payroll:pay`): a third person.
+  - **Pay** (`payroll:pay`): a third person (or the Owner, for a very small month: see the guards below).
 - **Paid by the day:** each paid day earns 1/(the month's calendar days) of the salary in force that day, so a
   mid-month raise is paid at each rate for its days (RC-100). Paid days are present, paid leave, holidays and earned
   weekly offs. There's no fixed basis such as 26 (RAD-217): with weekly offs and holidays paid, it would pay a full
@@ -125,7 +125,10 @@ Each file is named in `TABLE_FILES`. Settings are lib-platform settings (`hr.*`,
     Nor can a batch that would leave between 1 and `payroll.min_batch` − 1 of the month's payslips unpaid, since the
     month's total less the batch would show them; paying all the rest is allowed. This covers paying named people, a
     `final` month and a very small month, and stays admin or owner only (Sarthak, 8 Dec, D-20 in decisions.md).
-- **Self-pay guards:** preparer, approver and payer are three people (`same_person`). Nobody gives themselves an
+- **Self-pay guards:** preparer, approver and payer are three people (`same_person`), with one exception (Sarthak,
+  2 Jan, RAD-278): the Owner may pay a month of fewer than `payroll.min_batch` payslips, even one they approved, but
+  never one they prepared. It has its own route under `payroll:approve`, since the Owner doesn't hold `payroll:pay`
+  and so gives no advances, pays no statutory dues and pays no larger month. Nobody gives themselves an
   advance (`own_advance`, RC-034).
 - **Advances:** given under `payroll:pay` (entry `salary_advance`), with an amount to recover each month, deducted in
   later runs until cleared.

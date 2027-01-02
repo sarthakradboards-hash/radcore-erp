@@ -2,7 +2,8 @@
 // Payroll (RAD-216, ADR-014 §6): prepare a month, look at each person's pay, enter TDS and adjustments, and reopen an
 // approved month. Approving is on Pay approvals; paying is on Payroll payments. Everything here is pay:write's.
 import { addDays, dec, formatMoney, indiaDate, isMasked, type Masked } from '@radcore/lib-common';
-import { getPayrollMonth, listPayrollMonths, prepareFinal, prepareMonth, reopenMonth } from '@radcore/lib-payroll/contract';
+import { getPayrollMonth, listPayrollMonths, payMonthAsOwner, prepareFinal, prepareMonth, reopenMonth } from '@radcore/lib-payroll/contract';
+import { listMoneyAccounts } from '@radcore/lib-accounts/contract';
 import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import { z } from 'zod';
@@ -20,6 +21,7 @@ import { t, type MessageKey } from '../../../../lib/i18n/index.ts';
 import { wholeList } from '../../admin/workshop/shared.ts';
 import { ApiError } from '../../../../lib/api-client.ts';
 import { failure, HR_MESSAGES } from '../shared.ts';
+import { PayDialog } from '../pay-dialog.tsx';
 import { BankList } from './bank-list.tsx';
 import { Gates } from './gates.tsx';
 import { PayslipEmails } from './payslip-emails.tsx';
@@ -70,6 +72,11 @@ export default function PayrollPage() {
   };
   // Preparing reads pay and writes it: anyone short of either isn't offered it.
   const mayPrepare = may.includes('pay:read') && may.includes('pay:write');
+  // The Owner's own way to pay a very small month (RAD-278): the server says which months.
+  const [paying, setPaying] = useState<Month | null>(null);
+  const ownerPays = months.data?.items.some((m) => m.ownerMayPay) === true;
+  const money = useApiQuery(listMoneyAccounts, {}, { enabled: ownerPays });
+  const payOwn = useApiMutation(payMonthAsOwner, { invalidates: [listPayrollMonths, getPayrollMonth] });
   const columns: Column<Month>[] = [
     { id: 'month', header: t('hr.pr.col.month'), cell: (m) => (m.who === null ? monthText(m.month) : `${monthText(m.month)}: ${t('hr.pr.final', { who: m.who })}`) },
     { id: 'status', header: t('hr.pr.col.status'), cell: (m) => (m.waits ? t('hr.pr.waits') : t(`hr.pr.status.${m.status}` as MessageKey)) },
@@ -80,6 +87,7 @@ export default function PayrollPage() {
         <button type="button" className="kit-button" aria-label={t('hr.pr.openFor', { month: monthText(m.month) })} onClick={() => setOpen(m.id)}>{t('hr.pr.open')}</button>{' '}
         {m.status !== 'open' && may.includes('pay:read') ? <><button type="button" className="kit-button" aria-label={t('hr.bank.openFor', { month: monthText(m.month) })} onClick={() => setBank(m.id)}>{t('hr.bank.open')}</button>{' '}</> : null}
         {m.status === 'paid' && (may.includes('pay:read') || may.includes('payroll:pay')) ? <><button type="button" className="kit-button" aria-label={t('hr.mail.openFor', { month: monthText(m.month) })} onClick={() => setMail(m)}>{t('hr.mail.open')}</button>{' '}</> : null}
+        {m.ownerMayPay ? <><button type="button" className="kit-button" aria-label={t('hr.pp.payBtn', { month: monthText(m.month) })} onClick={() => setPaying(m)}>{t('hr.pp.pay')}</button>{' '}</> : null}
         {m.status === 'approved' && may.includes('payroll:approve') ? <button type="button" className="kit-button" aria-label={t('hr.pr.reopenFor', { month: monthText(m.month) })} onClick={() => setReopening(m.id)}>{t('hr.pr.reopen')}</button> : null}
       </>
     ) },
@@ -139,6 +147,7 @@ export default function PayrollPage() {
           </>}
         </section>
       )}
+      <PayDialog month={paying} accounts={money.data?.items ?? []} onClose={() => setPaying(null)} pay={payOwn.submit} />
       {bank === null ? null : <BankList id={bank} />}
       {mail === null ? null : <PayslipEmails id={mail.id} month={mail.month} />}
       <FormDialog key={editing?.id ?? ''} open={editing !== null} onOpenChange={(o) => { if (!o) setEditing(null); }} title={t('hr.pr.editFor', { name: editing?.name ?? '' })}
