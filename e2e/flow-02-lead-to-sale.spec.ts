@@ -360,6 +360,9 @@ test.describe('accounts', () => {
     await expect(pay).toHaveCount(0);
     await expect(fact(page, 'Amount due')).toHaveText('₹0.00');
     await expect(btn(page, 'Register payment')).toHaveCount(0);
+    // The unit billed is named under its item, as the print names it (D-015), on a phone too.
+    await expect(page.locator('.record-note', { hasText: /^Serial \S+, chassis \S+/ })).toBeVisible();
+    await fitsPhone(page);
     await expectAccessible(page);
   });
 });
