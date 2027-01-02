@@ -21,7 +21,7 @@ export const bookings = {
   'sales.booking.receipt': 'Advance receipt',
   'sales.booking.unit.open': 'The unit',
   'sales.booking.count.total': 'Order total',
-  'sales.booking.count.due': 'Left to pay',
+  'sales.booking.count.due': 'Order total less this advance',
   'sales.booking.count.taken': 'Advance taken',
   'sales.booking.count.left': 'Advance left',
   'sales.booking.cancelReason': 'Cancelled because',
