@@ -17,7 +17,7 @@ import { ConfirmDialog } from './admin/shared.tsx';
 
 type Approval = ReturnType<typeof approvalContracts<string>>;
 type Request = z.output<Approval['getApproval']['output']>;
-type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: Request['requestedBy'] };
+type Pending = { id: string; recordId: string; requestedAt: string; requestedBy: Request['requestedBy']; about?: { name?: string | null | undefined } | null };
 type Prefix = 'hr.payApprovals' | 'stock.approvals' | 'purchases.approvals' | 'books.unlocks' | 'books.expense.approvals' | 'books.pay.approvals' | 'books.jv.approvals';
 
 /** Decides a request, for every kind's review. When someone else got there first, the request and its queue are read again,

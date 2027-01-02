@@ -28,6 +28,8 @@ const schema = z.object({ code: f.code, name: f.name, phone: optional(z.string()
   esicNumber: z.string().regex(/^[0-9]{10,17}$/, t('hr.stat.err.esic')).or(blank),
   epsMember: z.boolean(), ptExempt: z.boolean(),
   clearPhone: z.boolean(), clearEmail: z.boolean(), clearWorkState: z.boolean(), clearPan: z.boolean(), clearUan: z.boolean(), clearEsicNumber: z.boolean() });
+// Daman and Diu before 2020, Andhra Pradesh before 2014 and Centre Jurisdiction: nobody works there now.
+const NOT_WORKED_IN = ['25', '28', '99'];
 const STATES = Object.entries(GST_STATES).sort(([, a], [, b]) => a.localeCompare(b)).map(([value, label]) => ({ value, label }));
 const shown = (v: string | null | { masked: string }) => (v === null || isMasked(v) ? null : v);
 const PERSONAL = [['phone', 'clearPhone'], ['email', 'clearEmail'], ['workState', 'clearWorkState'], ['pan', 'clearPan'], ['uan', 'clearUan'], ['esicNumber', 'clearEsicNumber']] as const;
@@ -124,7 +126,7 @@ export function EmployeeForm({ employee, onClose }: { employee?: Employee; onClo
       {e === undefined ? null : (
         <>
           <p>{t('hr.stat.intro')}</p>
-          <SelectField name="workState" label={t('hr.profile.state')} placeholder={t('hr.stat.choose')} options={STATES} />
+          <SelectField name="workState" label={t('hr.profile.state')} placeholder={t('hr.stat.choose')} options={STATES.filter((s) => s.value === e.workState || !NOT_WORKED_IN.includes(s.value))} />
           {remove('clearWorkState', t('hr.profile.state'), e.workState)}
           <TextField name="pan" label={t('hr.profile.pan')} autoComplete="off" {...kept(e.pan)} />
           {remove('clearPan', t('hr.profile.pan'), e.pan)}
