@@ -81,6 +81,7 @@ test('pay a supplier from To pay, then apply a recorded payment to an expense', 
   await expect(dialog.getByLabel('Amount', { exact: true })).toHaveCount(0);
   await page.screenshot({ path: 'e2e/pictures/to-pay-register-payment.png' });
   await dialog.getByLabel(new RegExp(`^Pay ${second}`)).fill('30.00');
+  await expect(dialog).toContainText('Payment: ₹80.00');
   const account = dialog.getByLabel('Money account');
   await account.selectOption({ label: (await account.locator('option', { hasText: /bank/i }).first().textContent())! });
   await dialog.getByRole('button', { name: 'Register payment' }).click();

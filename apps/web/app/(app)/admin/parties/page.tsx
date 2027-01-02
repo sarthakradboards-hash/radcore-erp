@@ -36,7 +36,10 @@ const columns: Column<Party>[] = [
 /** The dialog's button goes with this page, and the keyboard with it: the new party's heading takes it once it has loaded. */
 const headingWhenShown = (name: string, tries = 100) => setTimeout(() => {
   const h = document.querySelector<HTMLElement>('#main h1');
-  if (h?.textContent?.trim() === name) { h.tabIndex = -1; h.focus(); } else if (tries > 0) headingWhenShown(name, tries - 1);
+  if (h?.textContent?.trim() !== name) { if (tries > 0) headingWhenShown(name, tries - 1); return; }
+  // Only if nothing else has it: the person may have moved on (WebKit leaves it on `main`).
+  const at = document.activeElement;
+  if (at === document.body || at?.id === 'main') { h.tabIndex = -1; h.focus(); }
 }, 100);
 
 export default function PartiesPage() {

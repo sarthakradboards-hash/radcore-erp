@@ -48,6 +48,14 @@ const paySchema = (others: readonly OpenDoc[], doc: { date: string; due: string 
 });
 type Values = z.output<ReturnType<typeof paySchema>>;
 
+/** What the boxes come to: the payment about to be recorded. */
+function Total() {
+  const { control } = useFormContext<Values>();
+  const split: string[] = useWatch({ control, name: 'split' });
+  const typed = split.map((a) => a.trim()).filter((a) => moneyString().safeParse(a).success);
+  return <p>{t('books.pay.each.total', { amount: formatMoney(sum(typed)) })}</p>;
+}
+
 /** What this document gets of the amount entered, once the others have theirs. */
 function ThisGets({ target }: { target: Target & { due: string } }) {
   const { control } = useFormContext<Values>();
@@ -90,7 +98,7 @@ function PaymentDialog({ target, warnings, onClose, onSubmit }: {
             <TextField key={`${d.table}:${d.id}`} name={`split.${i}`} inputMode="decimal" autoComplete="off"
               label={t('books.pay.split.box', { document: d.label, open: formatMoney(d.open) })} />
           ))}
-          {target.each ? null : <ThisGets target={target} />}
+          {target.each ? <Total /> : <ThisGets target={target} />}
         </fieldset>
       )}
     </FormDialog>
