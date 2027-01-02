@@ -70,7 +70,7 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
 
   // The return form (RAD-278): a service charge isn't offered, a line left empty isn't sent, each says what's still out.
   // The delivery is real; a second line and a service charge are added to what the form reads.
-  await page.route(new RegExp(`/api/sales/deliveries/${deliveryId}\\?`), async (route) => {
+  await page.route(new RegExp(`/api/sales/deliveries/${deliveryId}(\\?|$)`), async (route) => {
     const res = await route.fetch();
     const json = (await res.json()) as { lines: Record<string, unknown>[] };
     const more = (name: string, stocked: boolean) => ({ ...json.lines[0], id: randomUUID(), name, serials: [], stocked });

@@ -203,8 +203,9 @@ function SuggestRefund({ amount }: { amount: string }) {
   const account = useWatch({ control, name: 'refund.accountId' });
   useEffect(() => {
     const now = getValues('refund.amount');
-    if (account !== '' && now === '') setValue('refund.amount', amount);
-    else if (account === '' && now === amount) setValue('refund.amount', '');
+    if (account !== '' && now === '') setValue('refund.amount', amount, { shouldDirty: true });
+    // shouldDirty, or an emptied box still counts as typed and Cancel asks about leaving.
+    else if (account === '' && now === amount) setValue('refund.amount', '', { shouldDirty: true });
   }, [account, amount, getValues, setValue]);
   return null;
 }
