@@ -2,7 +2,7 @@
 // (RA007), which stays the last guard. Read under the position lock the posting already holds (ADR-006 §4a), so of two
 // saves drawing on one batch the second reads what the first left.
 import { batches, items, stockMovementBatches, stockMovements, stockTx } from '@radcore/db/stock';
-import { dec } from '@radcore/lib-common';
+import { asQuantity, dec } from '@radcore/lib-common';
 import { AppError, insertOne, type Ctx } from '@radcore/lib-platform';
 import { and, eq, inArray, sum } from 'drizzle-orm';
 
@@ -24,7 +24,7 @@ async function refuseShortBatch(ctx: Ctx, m: { itemId: string; locationId: strin
       .innerJoin(items, eq(items.id, batches.itemId)).where(and(eq(batches.id, r.batchId), eq(batches.itemId, m.itemId)));
     if (b === undefined) continue; // not this item's batch: the insert's foreign key refuses it
     throw new AppError('batch_short', refusal,
-      [{ path: ['batches'], code: 'short', message: `Batch ${b.batchNo} of ${b.name} holds only ${on.toFixed()} there` }]);
+      [{ path: ['batches'], code: 'short', message: `Batch ${b.batchNo} of ${b.name} holds only ${asQuantity(on)} there` }]);
   }
 }
 

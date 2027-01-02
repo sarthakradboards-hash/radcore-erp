@@ -10,7 +10,7 @@ import type { z } from 'zod';
 import { Table } from '../../../../components/ui/table/table.tsx';
 import { useApiList, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asWritten } from '../../admin/decimal.ts';
+import { asQuantity } from '../../admin/decimal.ts';
 import { SALES_MESSAGES } from '../../sales/shared.tsx';
 
 export const RECEIPT_STATUSES = ['draft', 'posted', 'cancelled'] as const;
@@ -62,12 +62,12 @@ const batchText = (b: ReceiptLine['batches'][number]) => (b.batchNo === '' ? t('
 export function ReceiptLines({ caption, lines }: { caption: string; lines: readonly ReceiptLine[] }) {
   // What QC wrote: the quantity, and beside it the value the stock and the ledger carry (empty on a draft).
   // A masked value (no cost:read) leaves the quantity alone.
-  const done = (qty: string | null, value: string | Masked | null) => (qty === null ? '' : typeof value !== 'string' ? asWritten(qty) : `${asWritten(qty)} (${formatMoney(value)})`);
+  const done = (qty: string | null, value: string | Masked | null) => (qty === null ? '' : typeof value !== 'string' ? asQuantity(qty) : `${asQuantity(qty)} (${formatMoney(value)})`);
   return (
     <Table caption={caption} rows={lines} rowKey={(l) => l.id} stack columns={[
       { header: t('inward.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
-      { header: t('inward.line.ordered'), numeric: true, cell: (l) => asWritten(l.ordered) },
-      { header: t('inward.line.received'), numeric: true, cell: (l) => asWritten(l.received) },
+      { header: t('inward.line.ordered'), numeric: true, cell: (l) => asQuantity(l.ordered) },
+      { header: t('inward.line.received'), numeric: true, cell: (l) => asQuantity(l.received) },
       { header: t('inward.line.accepted'), numeric: true, cell: (l) => done(l.accepted, l.acceptedValue) },
       { header: t('inward.line.rejected'), numeric: true, cell: (l) => done(l.rejected, l.rejectedValue) },
       { header: t('inward.line.batches'), cell: (l) => l.batches.length === 0 ? t('inward.line.noBatches') : l.batches.map(batchText).join(', ') },
