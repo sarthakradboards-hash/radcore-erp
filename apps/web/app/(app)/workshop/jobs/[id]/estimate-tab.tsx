@@ -273,7 +273,7 @@ export function EstimateTab({ id, status }: { id: string; status: string }) {
             <ul>{data.lines.map((l, n) => <li key={n}>{t('estimate.line', { name: l.name, n: String(l.count), amount: formatMoney(l.amount) })}{l.warranty ? ` ${t('estimate.warranty.tag')}` : ''}</li>)}</ul>
           )}
           {data.lines.length === 0 ? null : <><p>{t('estimate.total', { total: formatMoney(data.total) })}</p><WithGst gst={data.gst} /><NoGstNote note={data.gstNote} /><NoListNote lines={data.lines} /></>}
-            {data.approvedStill === null ? null : <p><strong>{/[1-9]/.test(data.approvedStill) ? t('estimate.approvedStill', { total: formatMoney(data.approvedStill) }) : t('estimate.declinedFree')}</strong></p>}
+          {data.approvedStill === null ? null : <p><strong>{/[1-9]/.test(data.approvedStill) ? t('estimate.approvedStill', { total: formatMoney(data.approvedStill) }) : t('estimate.declinedFree')}</strong></p>}
           {data.status === null ? null : <p>{t(`estimate.status.${data.status}` as MessageKey, { n: String(data.version ?? '') })}</p>}
           {data.answer === null ? null : <p>{t(`estimate.answered.${data.answer.how}` as MessageKey)}{data.answer.reason === null ? '' : `: ${data.answer.reason}`}</p>}
           {may && status === 'approval' && data.version !== null ? <Answer id={id} version={data.version} /> : null}
