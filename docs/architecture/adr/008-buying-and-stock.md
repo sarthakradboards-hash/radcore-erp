@@ -316,6 +316,8 @@ no new entry kind.
     customer pays again, so July's adds 500.00.
 - **One charge line for the total.** If that's 0 or less, no bill is made and nothing is recorded, so the minus carries to
   the next month.
+- **Months go forward:** a month before the latest one on the agent's live bills is refused (`later_month_billed`), since
+  that bill already took in everything earlier. The same month can be drafted again, for what has been paid since.
 - **It's only a draft.** A person enters the agent's bill number and date, attaches the agent's bill or signed
   statement, and posts it. GST, credit, TDS and the payment limit are those rules' own, at their present defaults
   (D-08).
