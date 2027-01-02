@@ -148,6 +148,9 @@ test('AC-01: a walk-in not yet in the system is billed and pays by UPI in under 
   await expect(fact(page, 'Total')).toHaveText('₹210.00');
   await expect(fact(page, 'Left unpaid')).toHaveText('₹0.00');
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  // The next bill starts where the next scan goes.
+  await btn(page, 'Start another bill').click();
+  await expect(search(page)).toBeFocused();
   // Click to send: the number typed with +91, a fresh link, and WhatsApp's own address with the message typed in (never opened here).
   const number = (await page.getByRole('heading', { name: /^Bill / }).innerText()).replace('Bill ', '');
   const wa = page.getByRole('region', { name: 'Send the invoice by WhatsApp' });
@@ -525,7 +528,7 @@ test('a code that is only part of an item adds nothing and leaves its tile to cl
   // Part of the SKU (and of the item's name): not a code any item has.
   await search(page).fill(`QP-${u.slice(0, 3)}`);
   await search(page).press('Enter');
-  await expect(page.getByRole('alert').filter({ hasText: 'No single product' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Nothing added for' })).toBeVisible();
   await expect(page.getByRole('group', { name: PLAIN })).toHaveCount(0);
   await page.getByRole('button', { name: new RegExp(`^${PLAIN} QP-`) }).click();
   await expect(page.getByRole('group', { name: PLAIN })).toBeVisible();
@@ -545,7 +548,7 @@ test('the search box has the focus, and a typed name with one tile left is added
   await search(page).pressSequentially(`QP-${u.slice(0, 3)}`);
   await onlyTile();
   await search(page).press('Enter');
-  await expect(page.getByRole('alert').filter({ hasText: 'No single product' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Nothing added for' })).toBeVisible();
   await search(page).fill(`QP-${u.slice(0, 3)}`);
   await search(page).press('Enter');
   await expect(page.getByRole('group', { name: PLAIN }).getByLabel('Quantity')).toHaveValue('1');
@@ -593,7 +596,7 @@ test('an unknown code does not spoil the next scan', async ({ page }) => {
   await search(page).focus();
   await page.keyboard.type(`NOPE${u}`);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('alert').filter({ hasText: 'No single product' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Nothing added for' })).toBeVisible();
   await expect(search(page)).toHaveValue(`NOPE${u}`);
   await page.keyboard.type(BARCODE);
   await page.keyboard.press('Enter');
