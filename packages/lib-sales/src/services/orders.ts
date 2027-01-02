@@ -5,7 +5,7 @@
 import { after, salesOrderLines, salesOrders, salesOrderTexts, salesQuotes, salesTx } from '@radcore/db/sales';
 import { vOrderProgress } from '@radcore/db/views';
 import { getPartyById, holdParty, holdPeriod, listFilterOf, shipAddressText } from '@radcore/lib-accounts';
-import type { In, Out, SalesOrderStatus } from '@radcore/lib-common';
+import { indiaDate, type In, type Out, type SalesOrderStatus } from '@radcore/lib-common';
 import {
   AppError, awaitingApproval, awaitingAsIs, type Ctx, cursorOf, DATED_PAGE_KEY, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
   today, withdrawPending, refuseStale,
@@ -28,6 +28,7 @@ import { keptLines } from './kept-lines.ts';
 import { holdOf, type HeldPicks } from './quick-bill-holds.ts';
 import { listRatesOf, priceListOf } from './party-price-lists.ts';
 import { labelled } from './document-lines.ts';
+import { quotedRates, type FromQuote } from './quoted-rates.ts';
 
 /** Orders' numbers (§3): SO/26-27/00001, drawn when an order is confirmed. */
 export const ORDER_SERIES = defineSeries('sales.order', 'SO', { digits: 5, label: 'Sales orders' });
@@ -50,7 +51,7 @@ export async function partyShipTo(ctx: Ctx, partyId: string) {
  * its quote's date: an order isn't dated before its quote (§4). The quote is read apart, so only the order is locked. */
 async function orderOf(ctx: Ctx, id: string, permission: string, forUpdate = false) {
   const row = await rowOf(salesTx(ctx).select({ ...header, owner: salesOrders.createdBy, overrideVersion: salesOrders.overrideVersion, source: salesOrders.source, agentId: salesOrders.agentId,
-    overrideAfter: salesOrders.overrideAfter, updatedAt: salesOrders.updatedAt,
+    overrideAfter: salesOrders.overrideAfter, updatedAt: salesOrders.updatedAt, createdAt: salesOrders.createdAt,
     stored: { placeOfSupply: salesOrders.placeOfSupply, taxable: salesOrders.taxable, cgst: salesOrders.cgst, sgst: salesOrders.sgst,
       igst: salesOrders.igst, roundOff: salesOrders.roundOff, total: salesOrders.total },
     ship: { name: salesOrders.shipToName, address: salesOrders.shipToAddress, stateCode: salesOrders.shipToStateCode } })
@@ -67,10 +68,11 @@ const fromQuote = (o: { quoteDate: string | null }) => (o.quoteDate === null ? u
 
 /** The order's list (its party's, else the default) and each line with that list's rate and version for its item on the
  * order's date, filled here and never from input (the architect on RAD-113): the quick bill's preview and an accepted
- * quote's order too. */
-export async function priced(ctx: Ctx, partyId: string, on: string, lines: Awaited<ReturnType<typeof checkedLines>>) {
+ * quote's order too. A quoted line may take the quote's day's rate instead (D-075, quoted-rates.ts). */
+export async function priced(ctx: Ctx, partyId: string, on: string, lines: Awaited<ReturnType<typeof checkedLines>>, quote?: FromQuote) {
   const priceListId = await priceListOf(ctx, partyId);
-  const rates = await listRatesOf(ctx, priceListId, on, lines.map((l) => l.itemId));
+  const listed = await listRatesOf(ctx, priceListId, on, lines.map((l) => l.itemId));
+  const rates = quote === undefined ? listed : await quotedRates(ctx, quote, { partyId, on, listId: priceListId }, lines, listed);
   return { priceListId, lines: lines.map((l, i) => ({ ...l, listRate: rates[i]?.listRate ?? null, listVersionId: rates[i]?.listVersionId ?? null })) };
 }
 
@@ -234,7 +236,8 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOr
   if (await hasDeliveries(ctx, id)) throw new AppError('order_delivered', 'This order has deliveries, so its lines are fixed');
   if (input.partyId !== now.partyId) await refuseCounterCustomer(ctx, input.partyId);
   await sellingTo(ctx, input.partyId, input.partyId === now.partyId);
-  const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines));
+  const { priceListId, lines } = await priced(ctx, input.partyId, input.businessDate, await checkedLines(ctx, input.lines),
+    now.quoteId === null ? undefined : { id: now.quoteId, madeOn: indiaDate(now.createdAt) });
   const texts = await resolvedTexts(input.texts, () => orderTexts(ctx, id), lines.length);
   const tx = salesTx(ctx);
   // Left out, the order keeps its own ship-to, or takes the new party's when the party changed.
