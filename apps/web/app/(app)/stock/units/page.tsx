@@ -28,7 +28,9 @@ const columns: Column<Row>[] = [
   { id: 'promised', header: t('stock.units.promised'), cell: (r) => (r.promised ? t('stock.units.promised.yes') : '') },
 ];
 // What each unit is worth to us (D-105): a column only for those who may see costs.
-const withCost: Column<Row>[] = [...columns, { id: 'cost', header: t('stock.units.cost'), cell: (r) => showCost(r.cost), numeric: true }];
+const cost: Column<Row> = { id: 'cost', header: t('stock.units.cost'), cell: (r) => showCost(r.cost), numeric: true };
+// The customer's own tab names them (RAD-278).
+const customer: Column<Row> = { id: 'customer', header: t('stock.units.customer'), cell: (r) => r.customer ?? '' };
 
 export default function StockUnitsPage() {
   const [whose, setWhose] = useState<Whose>('ours');
@@ -56,7 +58,7 @@ export default function StockUnitsPage() {
         </label>
         <SearchBox label={t('stock.units.search')} action={t('stock.show')} maxLength={60} onSearch={setSearch} />
       </div>
-      <DataTable caption={t('stock.units.title')} columns={permissions.includes('cost:read') ? withCost : columns} rowKey={(r) => r.id} list={list} empty={t('stock.units.empty')} />
+      <DataTable caption={t('stock.units.title')} columns={[...columns.slice(0, 3), ...(whose === 'customer' ? [customer] : []), ...columns.slice(3), ...(permissions.includes('cost:read') ? [cost] : [])]} rowKey={(r) => r.id} list={list} empty={t('stock.units.empty')} />
     </>
   );
 }

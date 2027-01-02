@@ -4,7 +4,7 @@
 // and only once someone other than its counter approves (stock:approve). A count is its counter's (created_by).
 import { stockCountLines, stockCounts, stockMovementBatches, stockMovements, stockTx, units } from '@radcore/db/stock';
 import { holdPeriod, lockPeriod } from '@radcore/lib-accounts';
-import { dec, type In, type Out, quantityString, roundQty } from '@radcore/lib-common';
+import { dec, type In, type Money, type Out, quantityString, roundMoney, roundQty } from '@radcore/lib-common';
 import {
   AppError, type ApprovalSpec, awaitingApproval, type Ctx, defineSeries, insertOne, listScope, nextNumber, requestApproval, rowOf,
   withdrawPending, wrongStatus, aboutEach, readableIds } from '@radcore/lib-platform';
@@ -212,6 +212,12 @@ async function missingUnits(ctx: Ctx, locationId: string, worked: Awaited<Return
   return held.filter((_, n) => dec(String(n)).lt(qty)).map((u) => u.serialNo);
 }
 
+/** A draft's line values as they would post now, each unsigned; null where there is no cost to go by. */
+async function draftValues(ctx: Ctx, locationId: string, worked: Awaited<ReturnType<typeof workedLines>>) {
+  return expectedValues(ctx, locationId, await Promise.all(worked.map(async (w) => ({ itemId: w.row.itemId,
+    qty: w.difference, serials: dec(w.difference).lt(0) ? await missingUnits(ctx, locationId, worked, w) : [] }))));
+}
+
 /** What the approver approves: the count as found, with its book quantities and differences as at `counted_at`. */
 type CountVersion = { locationId: string; countedAt: string; businessDate: string; reason: string;
   lines: { itemId: string; batchId: string | null; found: string; serials: string[]; book: string; difference: string }[] };
@@ -235,7 +241,18 @@ export const countApprovalSpec: ApprovalSpec<CountVersion> = {
     const made = await stockTx(ctx).select({ id: stockCounts.id, owner: stockCounts.createdBy }).from(stockCounts)
       .where(inArray(stockCounts.id, rows.map((r) => r.recordId)));
     const names = await placeNames(ctx, rows.map((r) => r.version.locationId));
-    return aboutEach(rows, readableIds(made, (owner) => ctx.can('stock:read', { owner })), (v) => ({ name: names.get(v.locationId) ?? null, date: v.businessDate, note: v.reason }));
+    // What approving would move the stock's value by (gains less shortages), for a reader of costs (RAD-278).
+    const amounts = new Map<string, Money | null>();
+    if (ctx.can('cost:read')) {
+      for (const { recordId, version: v } of rows) {
+        const worked = await workedLines(ctx, { id: recordId, locationId: v.locationId, countedAt: v.countedAt, status: 'draft' });
+        const values = await draftValues(ctx, v.locationId, worked);
+        amounts.set(recordId, values.includes(null) ? null
+          : roundMoney(values.reduce((sum, x, n) => (dec(worked[n]!.difference).lt(0) ? sum.minus(dec(x!)) : sum.plus(dec(x!))), dec('0'))));
+      }
+    }
+    return aboutEach(rows, readableIds(made, (owner) => ctx.can('stock:read', { owner })),
+      (v, id) => ({ name: names.get(v.locationId) ?? null, date: v.businessDate, note: v.reason, amount: amounts.get(id) ?? null }));
   },
   approved: postCount,
   // A refused count stays a draft, for its counter to change or throw away.
@@ -288,8 +305,7 @@ export async function getCountById(ctx: Ctx, { id }: In<typeof getStockCount>): 
   const [labels, names] = [await itemLabels(ctx, worked.map((w) => w.row.itemId)), await placeNames(ctx, [c.locationId])];
   const batchNos = await batchNumbers(ctx, worked.flatMap((w) => (w.row.batchId === null ? [] : [w.row.batchId])));
   const pending = c.status === 'draft' && (await awaitingApproval(ctx, countApprovalSpec, [id])).has(id);
-  const expected = c.status === 'draft' ? await expectedValues(ctx, c.locationId, await Promise.all(worked.map(async (w) => ({ itemId: w.row.itemId,
-    qty: w.difference, serials: dec(w.difference).lt(0) ? await missingUnits(ctx, c.locationId, worked, w) : [] })))) : null;
+  const expected = c.status === 'draft' ? await draftValues(ctx, c.locationId, worked) : null;
   return { id: c.id, number: c.number, locationId: c.locationId, locationName: names.get(c.locationId) ?? '', countedAt: new Date(c.countedAt).toISOString(),
     businessDate: c.businessDate, status: c.status as Status, reason: c.reason, approval: c.status === 'draft' ? (pending ? 'pending' : 'none') : 'approved',
     lines: worked.map((w) => ({ id: w.row.id, lineNo: w.row.lineNo, itemId: w.row.itemId, ...skuName(labels, w.row.itemId), batchId: w.row.batchId, batchNo: w.row.batchId === null ? null : batchNos.get(w.row.batchId) ?? null,

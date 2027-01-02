@@ -4,6 +4,7 @@
 // waits for someone else's approval under bills:approve) or deleted; a posted one is cancelled by its mirror, dated, with a
 // reason. bills:write does all of it; the server says whether it still may.
 import { dec, formatDate, indiaDate, isMasked, type PURCHASE_BILL_STATUSES, reason as reasonString, dateString, stateName } from '@radcore/lib-common';
+import { purchaseBillFiles } from '@radcore/lib-platform/contract';
 import { cancelPurchaseBill, deletePurchaseBill, getPurchaseBill, listPurchaseBills, postPurchaseBill, purchaseBillApproval } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -13,9 +14,10 @@ import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { TextAreaField, TextField } from '../../../../../components/ui/form/fields.tsx';
+import { DownloadButton } from '../../../../../lib/files/download-button.tsx';
 import { later } from '../../../../../components/ui/live-region.tsx';
 import { FormView } from '../../../../../components/ui/record/form-view.tsx';
-import { Missing, StatusBar } from '../../../../../components/ui/record/record.tsx';
+import { Missing, RelatedRecords, StatusBar } from '../../../../../components/ui/record/record.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { useCrumb } from '../../../../../components/shell/crumb.ts';
@@ -57,6 +59,9 @@ export default function PurchaseBillPage() {
   const b = held ? { ...read, status: took.status, number: took.number ?? read.number, awaitingApproval: took.awaiting } : read;
   const shut = (isOpen: boolean) => { if (!isOpen) setDialog(null); };
   const draft = b.status === 'draft';
+  // What posting will do, when the page can tell: a job worker's charge whose receipt is unseen can't be judged (null).
+  const past = b.chargesOverTolerance || b.lines.some((l) => l.kind !== 'charge' && l.overTolerance === true);
+  const unjudged = !past && b.lines.some((l) => l.kind !== 'charge' && l.overTolerance === null);
   const after = <T,>(r: T, status: (typeof PURCHASE_BILL_STATUSES)[number], number: string | null = null, awaiting = false): T => { setTook({ from: read.status, status, number, awaiting }); toHeading(); return r; };
   return (
     <>
@@ -70,7 +75,7 @@ export default function PurchaseBillPage() {
             {mayWrite && sees && !held && draft && !b.awaitingApproval
               ? <button type="button" className={b.fileId === null ? 'kit-button' : 'kit-button kit-button-primary'} onClick={() => setDialog('post')}>{t('purchases.bill.post')}</button> : null}
             {mayWrite && sees && !held && draft && !b.awaitingApproval && b.fileId === null
-              ? <Link className="kit-button kit-button-primary" href={`/purchases/bills/${id}/edit`}>{t('purchases.bill.attach')}</Link> : null}
+              ? <Link className="kit-button kit-button-primary" href={`/purchases/bills/${id}/edit#attach`}>{t('purchases.bill.attach')}</Link> : null}
             {held ? <Stale refetch={q.refetch} /> : payment.button}
           </>
         )}
@@ -79,6 +84,11 @@ export default function PurchaseBillPage() {
           mayWrite && !held && b.status === 'posted' ? { label: t('purchases.bill.cancel'), onSelect: () => setDialog('cancel') } : null,
         ].filter((x) => x !== null)}
         badge={t(`purchases.bill.status.${b.status}` as MessageKey)}
+        linked={<RelatedRecords label={t('sales.related')} links={[
+          ...b.orders.map((o) => ({ label: t('purchases.bill.related.order', { number: o.number }), href: `/purchases/orders/${o.id}` })),
+          ...b.receipts.map((r) => ({ label: t('purchases.bill.related.receipt', { number: r.number }), href: `/purchases/receipts/${r.id}` })),
+          ...b.payments.map((p) => ({ label: t('purchases.bill.related.payment', { number: p.number }), href: `/accounts/payments/${p.id}` })),
+        ]} />}
         status={<StatusBar label={t('purchases.status.step')} steps={billSteps(b.status)} current={b.status} />}
         title={b.number === null ? t('purchases.bill.title.draft', { invoice: b.supplierInvoiceNumber }) : t('purchases.bill.title', { number: b.number })}
         fields={(
@@ -98,7 +108,10 @@ export default function PurchaseBillPage() {
               {payment.due === null ? null : <><dt>{t('sales.invoice.due')}</dt><dd>{showCost(payment.due)}</dd></>}
               {b.amounts.placeOfSupply === null ? null
                 : <><dt>{t('sales.amounts.placeOfSupply')}</dt><dd>{stateName(b.amounts.placeOfSupply) ?? b.amounts.placeOfSupply}</dd></>}
-              <dt>{t('purchases.bill.file')}</dt><dd>{b.fileId === null ? t('purchases.bill.file.none') : t('purchases.bill.file.attached')}</dd>
+              <dt>{t('purchases.bill.file')}</dt><dd>{b.fileId === null ? t('purchases.bill.file.none')
+                : sees ? <DownloadButton files={purchaseBillFiles} id={b.fileId} label={t('purchases.bill.file.download')} failed={t('purchases.bill.file.failed')} />
+                // Their bill prints every price, so it isn't offered to someone the prices are hidden from (RAD-232).
+                : t('purchases.bill.file.attached')}</dd>
               <dt>{t('purchases.order.notes')}</dt><dd>{b.notes ?? t('purchases.order.noNotes')}</dd>
               {b.cancelReason === null ? null : <><dt>{t('purchases.bill.cancelReason')}</dt><dd>{b.cancelReason}</dd></>}
             </dl>
@@ -113,7 +126,7 @@ export default function PurchaseBillPage() {
         ) }]} />
 
       <ConfirmDialog open={dialog === 'post'} onOpenChange={shut} messages={PURCHASE_MESSAGES} title={t('purchases.bill.post.title')}
-        body={t('purchases.bill.post.body')} action={t('purchases.bill.post')} done={t('purchases.bill.sentForApproval')}
+        body={t(b.fileId === null ? 'purchases.bill.post.noFile' : past ? 'purchases.bill.post.past' : unjudged ? 'purchases.bill.post.body' : 'purchases.bill.post.within')} action={t('purchases.bill.post')} done={t('purchases.bill.sentForApproval')}
         onConfirm={async () => {
           const r = await post.submit({ id });
           after(r, r.status === 'posted' ? 'posted' : 'draft', r.number, r.status !== 'posted');

@@ -5,7 +5,7 @@
 import { formatMoney, isMasked, type Masked } from '@radcore/lib-common';
 import type { getDelivery, getDeliveryReturn, listDeliveries, listDeliveryReturns } from '@radcore/lib-sales/contract';
 import { listLocationKinds, listLocations } from '@radcore/lib-stock/contract';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useFormContext, useWatch } from 'react-hook-form';
 import type { z } from 'zod';
 import { SelectField } from '../../../../components/ui/form/fields.tsx';
@@ -26,14 +26,15 @@ type Line = Pick<Delivery['lines'][number], 'id' | 'name' | 'sku' | 'qty' | 'bat
   { conditions?: Return['lines'][number]['conditions'] };
 type Return = z.output<typeof getDeliveryReturn.output>;
 
-/** A place by its name, from the location list (locations:read); a person who can't read it sees a plain word.
+/** A place's name, from the location list (locations:read); a person who can't read it sees a plain word.
  * shortcut: only the first 200 places are searched, so a company with more shows "A place" for the rest; give the locations
  * contract a get-by-id when one has that many (auditor-3 on #288). */
-export function PlaceName({ id }: { id: string }) {
+function usePlaceName(id: string): string {
   const places = useApiList(listLocations, { filter: {} }, { limit: 200 });
   if (places.error !== null) return t('sales.delivery.place.unknown');
   return places.items.find((l) => l.id === id)?.name ?? (places.isPending ? t('loading') : t('sales.delivery.place.unknown'));
 }
+export const PlaceName = ({ id }: { id: string }) => usePlaceName(id);
 
 /** The places goods can be delivered from: active places of a kind that sells. A person who can't read the kinds (or the
  * places) is offered what they can, and the server refuses a place that isn't one. `also`: one more kind to offer, for a screen that looks at units where they
@@ -55,15 +56,25 @@ export function usePlaces(current: string, also?: string, only?: string) {
 
 /** Where returned goods go. With a serialised unit ticked, only rejects places: a returned vehicle is held there until it
  * is re-inspected (D-036), and a place chosen before that is cleared. */
-export function ReturnPlaceField({ current, label, placeholder }: { current: string; label: string; placeholder: string }) {
-  const { control, getValues, setValue } = useFormContext<{ locationId: string; lines: { serials: string[] }[] }>();
+export function ReturnPlaceField({ current, usual, label, placeholder }: {
+  current: string; /** Chosen at first, if it is on offer. */ usual?: string | undefined; label: string; placeholder: string;
+}) {
+  const { control, getValues, resetField, setValue } = useFormContext<{ locationId: string; lines: { serials: string[] }[] }>();
   const held = useWatch({ control, name: 'lines' }).some((l) => l.serials.length > 0);
   // Rejects are offered for anything, so a damaged one needn't go back where it sells.
   const any = usePlaces(current, 'rejected');
   const rejects = usePlaces('', undefined, 'rejected');
+  // Once only, so a place the person then clears stays cleared.
+  const offered = useRef(false);
   useEffect(() => {
     const now = getValues('locationId');
-    if (held && rejects.ready && !rejects.failed && now !== '' && !rejects.options.some((o) => o.value === now)) setValue('locationId', '');
+    const from = held ? rejects : any;
+    if (!offered.current && usual !== undefined && now === '' && from.ready && from.options.some((o) => o.value === usual)) {
+      offered.current = true;
+      // As the form's own starting value, so a place nobody chose doesn't count as typed on leaving.
+      resetField('locationId', { defaultValue: usual });
+    }
+    if (held && rejects.ready && !rejects.failed && now !== '' && !rejects.options.some((o) => o.value === now)) setValue('locationId', '', { shouldDirty: true });
   });
   const failed = held && rejects.failed;
   const hint = !held || failed ? undefined : t(rejects.ready && rejects.options.length === 0 ? 'sales.return.place.none' : 'sales.return.place.held');

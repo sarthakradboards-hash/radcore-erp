@@ -179,7 +179,7 @@ export const purchases = {
   'purchases.costHidden': 'Purchase prices are hidden from you. Seeing or setting them needs cost-reading rights.',
   'purchases.err.po_received': 'Goods have come in against this purchase order, so that line can’t go below what was received, and it can’t be cancelled.',
   'purchases.err.own_request': 'You asked for this yourself, so someone else must decide it.',
-  'purchases.err.approver_too_new': 'You gained the approval key too recently to decide this. Ask someone else.',
+  'purchases.err.approver_too_new': 'You were given the right to approve too recently to decide this. Ask someone else.',
   'purchases.err.not_pending': 'This request has already been decided.',
   'purchases.err.supplier_date_after_bill': 'The supplier’s invoice date can’t be after the bill’s own date.',
   'purchases.err.gstin_mismatch': 'That GSTIN isn’t the supplier’s on record. Check the bill, or the party’s details.',

@@ -17,6 +17,7 @@ import { DecidedContext, onScreen, useDecide, useFocusWhenGone } from '../../app
 import { issueWords } from '../issue-words.ts';
 import { CreditLines, DeliveryLines, InvoiceLines, OrderLines } from '../../approvals/lines.tsx';
 import { SALES_MESSAGES } from '../shared.tsx';
+import { PlaceName } from '../deliveries/shared.tsx';
 
 export const KINDS = [
   { key: 'order', perm: 'sales:override', approval: orderOverrideApproval, href: (id: string) => `/sales/orders/${id}`,
@@ -59,6 +60,7 @@ function CreditFigures({ id }: { id: string }) {
       <dt>{t('sales.approvals.credit.refund.label')}</dt>
       <dd>{refund === null ? t('sales.approvals.credit.refund.none')
         : account === undefined ? formatMoney(refund.amount) : t('sales.approvals.credit.refund', { amount: formatMoney(refund.amount), account })}</dd>
+      {note.locationId === null ? null : <><dt>{t('sales.credit.goodsBackTo')}</dt><dd><PlaceName id={note.locationId} /></dd></>}
       {note.late ? <><dt>{t('sales.approvals.credit.late')}</dt><dd>{t('sales.approvals.credit.late.yes')}</dd></> : null}
     </dl>
   );
@@ -148,13 +150,13 @@ export function Review({ kind, request }: { kind: Kind; request: Pending }) {
         <div className="kit-actions">
           <button type="button" className="kit-button" onClick={() => setActing('reject')}>{t('sales.approvals.reject')}</button>
           {a.changed || a.blocked !== null || unread ? null : (
-            <button type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t('sales.approvals.approve')}</button>
+            <button type="button" className="kit-button kit-button-primary" onClick={() => setActing('approve')}>{t(words === 'credit' ? 'sales.approvals.approve.post' : 'sales.approvals.approve')}</button>
           )}
         </div>
       )}
       <ConfirmDialog open={acting === 'approve'} onOpenChange={close} messages={kind.key === 'swap' ? SWAP_MESSAGES : MESSAGES}
         title={t(`sales.approvals.approve.${words}.title`)}
-        body={t(`sales.approvals.approve.${words}.body`)} action={t('sales.approvals.approve')}
+        body={t(`sales.approvals.approve.${words}.body`)} action={t(words === 'credit' ? 'sales.approvals.approve.post' : 'sales.approvals.approve')}
         done={t('sales.approvals.approved')}
         onConfirm={async () => { await decide({ id: a.id, decision: 'approve', versionHash: a.versionHash }); say(t('sales.approvals.approved')); }} />
       <ReasonDialog open={acting === 'reject'} onOpenChange={close} messages={kind.key === 'swap' ? SWAP_MESSAGES : MESSAGES}

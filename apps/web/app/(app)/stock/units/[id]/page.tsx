@@ -15,7 +15,7 @@ import { useMe } from '../../../../../components/shell/session-provider.tsx';
 import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { showCost } from '../../../purchases/shared.tsx';
-import { PAGES, PURCHASES, SALES } from '../../documents.ts';
+import { PAGES, PURCHASES, REPORTS, SALES } from '../../documents.ts';
 import { UnitService, whole } from './service.tsx';
 import './unit.css';
 
@@ -34,7 +34,8 @@ export default function StockUnitPage() {
   // session doesn't say whether a person's sales are all or their own, so on a returned unit everyone with the right
   // gets the link: for one limited to their own it may end in a refusal, which names nobody.
   const maySales = permissions.includes('sales:read') && service?.sale?.hidden !== true;
-  const shut = (table: string) => (SALES.has(table) && !maySales) || (PURCHASES.has(table) && !permissions.includes('purchasing:read'));
+  const shut = (table: string) => (SALES.has(table) && !maySales) || (PURCHASES.has(table) && !permissions.includes('purchasing:read'))
+    || (REPORTS.has(table) && !permissions.includes('reports:read'));
   const back = <p><Link href="/stock/units">{t('stock.units.back')}</Link></p>;
   if (q.error !== null) return <Missing back={back} text={t('stock.units.missing')} error={q.error} retry={q.refetch} />;
   if (u === undefined) return <p>{t('loading')}</p>;
@@ -72,7 +73,7 @@ export default function StockUnitPage() {
           { header: t('stock.units.condition'), cell: (e) => named(t('stock.units.condition'), e.condition === null ? '' : t(`stock.adjustment.condition.${e.condition}`)) },
           { header: t('stock.units.document'), cell: (e) => {
             const page = PAGES[e.source.table];
-            return named(t('stock.units.document'), page === undefined || shut(e.source.table) ? '' : <Link href={`${page}/${e.source.id}`}>{t('stock.units.openDocument')}</Link>);
+            return named(t('stock.units.document'), page === undefined || shut(e.source.table) ? '' : <Link href={`${page}/${e.source.id}`}>{e.number ?? t('stock.units.openDocument')}</Link>);
           } },
         ]} />
       </div>

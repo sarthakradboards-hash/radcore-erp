@@ -16,6 +16,7 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test';
 import pg from 'pg';
 import { gstinCheckChar } from '../packages/lib-common/src/identity.ts';
 import { expect, expectAccessible, test } from './fixtures.ts';
+import { inMore } from './more.ts';
 import { seedCompany, stateFor } from './people.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 180_000 });
@@ -254,6 +255,8 @@ const BUCKET = `http://127.0.0.1:${process.env['E2E_S3_PORT'] ?? 8333}/radcore-f
 /** Answers the three calls of attaching a supplier's bill in the browser, with a ready file row as the file the presign names. */
 async function answerAttach(page: Page): Promise<void> {
   const id = await readyBillFile();
+  // The file itself, for the bill's page to open (not intercepted: this request isn't the page's).
+  expect((await page.request.put(`${BUCKET}/purchase_bill/${id}`, { headers: { 'content-type': 'application/pdf' }, data: '%PDF-1.4 e2e' })).ok()).toBe(true);
   await page.route('**/api/files/purchase-bill', (route) => (route.request().method() === 'POST'
     ? route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id, url: BUCKET, fields: { key: `purchase_bill/${id}` } }) })
     : route.continue()));
@@ -261,7 +264,7 @@ async function answerAttach(page: Page): Promise<void> {
   await page.route(`**/api/files/purchase-bill/${id}/confirm`, (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 'checking' }) }));
 }
 /** Enters one bill through the form: for the item's PO line and the receipt that brought it, so many at the rate the supplier billed. Answers its page's path. */
-async function enterBill(page: Page, bill: { n: number; item: number; qty: string; rate: string; total: string }): Promise<string> {
+async function enterBill(page: Page, bill: { n: number; item: number; qty: string; rate: string; total: string; noFile?: true }): Promise<string> {
   await answerAttach(page);
   await page.goto('/purchases/bills/new');
   await pick(page, /^Supplier/, SUPPLIER.name);
@@ -269,8 +272,10 @@ async function enterBill(page: Page, bill: { n: number; item: number; qty: strin
   await page.getByLabel('Supplier’s invoice date').fill(today());
   await page.getByLabel('Supplier’s GSTIN').fill(GSTIN);
   await page.getByLabel('Total on the supplier’s bill').fill(bill.total);
-  await page.getByLabel('Supplier’s bill', { exact: true }).setInputFiles({ name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 e2e') });
-  await expect(page.getByText('Their bill is attached. Choose another file to replace it.')).toBeVisible();
+  if (bill.noFile === undefined) {
+    await page.getByLabel('Supplier’s bill', { exact: true }).setInputFiles({ name: 'bill.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 e2e') });
+    await expect(page.getByText('Their bill is attached. Choose another file to replace it.')).toBeVisible();
+  }
   await pick(page, /^Add the lines of a purchase order$/, run.poNumber);
   await btn(page, 'Add its lines').click();
   // the order has both items; this bill is for one of them
@@ -297,6 +302,21 @@ test.describe('accounts, billing', () => {
     bills.second = await enterBill(page, { n: 2, item: 1, qty: '4', rate: '1500.00', total: '7080.00' });
     // the supplier billed the 2 rejected chargers as well, at 500.00 = 1,000.00, GST 18%: 1,180.00 (it is the rejects' return that this bill makes debitable)
     bills.third = await enterBill(page, { n: 3, item: 0, qty: '2', rate: '500.00', total: '1180.00' });
+  });
+
+  test('“Attach their bill” on a draft without one lands on the file box, and Confirm says it can’t post yet', async ({ page }) => {
+    await enterBill(page, { n: 9, item: 0, qty: '1', rate: '500.00', total: '590.00', noFile: true });
+    await btn(page, 'Confirm').click();
+    await expect(dialog(page)).toContainText('can’t be posted yet');
+    await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('link', { name: 'Attach their bill' }).click();
+    const box = page.getByLabel('Supplier’s bill', { exact: true });
+    await expect(box).toBeFocused();
+    await expect(box).toBeInViewport();
+    await page.goBack();
+    await inMore(page, 'Delete');
+    await dialog(page).getByRole('button', { name: 'Delete' }).click();
+    await expect(page).toHaveURL(/\/purchases\/bills$/);
   });
 
   test('a failed read is said and tried again, a receipt that can’t be read is never saved as not in yet, and Not in yet and Try again keep focus', async ({ page }) => {
@@ -354,7 +374,9 @@ test.describe('accounts, billing', () => {
     await expect(page.getByRole('heading', { level: 1, name: `Draft bill for invoice INV-${u}-1` })).toBeVisible();
     await expect(bar(page).getByRole('listitem')).toHaveText(['Draft (now)', 'Posted']);
     await expect(fact(page, 'Supplier')).toHaveText(SUPPLIER.name);
-    await expect(fact(page, 'Supplier’s bill')).toHaveText('Attached');
+    const download = page.waitForEvent('download');
+    await fact(page, 'Supplier’s bill').getByRole('button', { name: 'Download their bill' }).click();
+    expect((await download).suggestedFilename()).toBe('bill.pdf');
     const match = page.getByRole('region', { name: 'Goods against their purchase orders and receipts' }).getByRole('row').nth(1);
     await expect(match).toContainText(ITEMS[0]!.name);
     await expect(match).toContainText(run.poNumber);
@@ -362,7 +384,10 @@ test.describe('accounts, billing', () => {
     await expect(match).toContainText('Within tolerance');
     await expect(page.getByText('₹4,720.00').first()).toBeVisible(); // the supplier's total, and the one worked out
     await expectAccessible(page);
+    await expect(page.getByRole('link', { name: `Purchase order ${run.poNumber}` })).toBeVisible();
+    await expect(page.getByRole('link', { name: `Goods receipt ${run.receiptNumber}` })).toBeVisible();
     await btn(page, 'Confirm').click();
+    await expect(dialog(page)).toContainText('It’s within the tolerance, so it posts now');
     await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(page.getByRole('heading', { level: 1, name: /^Purchase bill \S+/ })).toBeVisible();
@@ -381,6 +406,7 @@ test.describe('accounts, billing', () => {
     await expect(match).toContainText('Past tolerance');
     await expect(match).toContainText('50%');
     await btn(page, 'Confirm').click();
+    await expect(dialog(page)).toContainText('It’s past the tolerance, so it waits');
     await dialog(page).getByRole('button', { name: 'Confirm' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(status(page, 'Past the tolerance, so it’s waiting for approval').first()).toBeAttached();

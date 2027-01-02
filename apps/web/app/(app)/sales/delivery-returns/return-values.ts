@@ -1,7 +1,7 @@
 // What a delivery return's form holds and how it goes to the contract (RAD-125): the schema, its types, and what a new return
 // starts from. A return line names the batches the goods go back into (the ones they left with) with a quantity for each, and
 // for a serialised item the serials coming back.
-import { indiaDate, quantityString } from '@radcore/lib-common';
+import { indiaDate, quantityString, type Issue } from '@radcore/lib-common';
 import { createDeliveryReturn, type getDelivery } from '@radcore/lib-sales/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
@@ -16,19 +16,24 @@ const qtyBox = z.string().trim().refine((v) => v === '' || quantityString().safe
 /** The key a batch's quantity box has in the form: the batch's id, or "unknown" for goods whose batch wasn't known. */
 export const batchKey = (batchId: string | null) => batchId ?? 'unknown';
 
+/** A line with nothing typed or ticked means none of it comes back: it isn't sent. */
+const empty = (l: { qty: string; pick: Record<string, string | undefined>; serials: readonly string[] }) =>
+  l.qty.trim() === '' && l.serials.length === 0 && Object.values(l.pick).every((qty) => (qty ?? '').trim() === '');
+
 // A line as the form holds it: the delivery line it takes back, its item and its name and SKU as a label, a quantity, how many go back into each
 // batch (by batchKey) and the serials coming back. It goes to the contract as batches with their quantities.
 const line = z.object({
-  deliveryLineId: lineShape.deliveryLineId, itemId: z.string(), label: z.string(), qty: lineShape.qty, pick: z.record(z.string(), qtyBox), serials: z.array(z.string()), conditions: saidShape,
+  deliveryLineId: lineShape.deliveryLineId, itemId: z.string(), label: z.string(), qty: qtyBox, pick: z.record(z.string(), qtyBox), serials: z.array(z.string()), conditions: saidShape,
 }).transform((l, ctx) => {
+  if (empty(l)) return null;
   const batches = Object.entries(l.pick).filter(([, qty]) => qty !== '').map(([key, qty]) => ({ batchId: key === 'unknown' ? null : key, qty }));
-  if (batches.length === 0) {
+  if (batches.length === 0 || l.qty === '') {
     // On the quantity box, a field that is always drawn: `pick` itself has no box, so the form would show it as a bare path.
-    ctx.addIssue({ code: 'custom', message: t('sales.return.err.pick'), path: ['qty'] });
+    ctx.addIssue({ code: 'custom', message: t(l.qty === '' ? 'sales.return.err.qty' : 'sales.return.err.pick'), path: ['qty'] });
     return z.NEVER;
   }
   const conditions = conditionsOf(l.conditions, ctx, ['conditions']);
-  return { deliveryLineId: l.deliveryLineId, qty: l.qty, batches, serials: l.serials, ...(conditions.length === 0 ? {} : { conditions }) };
+  return { deliveryLineId: l.deliveryLineId, qty: quantityString().parse(l.qty), batches, serials: l.serials, ...(conditions.length === 0 ? {} : { conditions }) };
 });
 export const returnSchema = z.object({
   deliveryId: z.string().min(1, t('sales.return.form.delivery.none')).pipe(shape.deliveryId),
@@ -37,13 +42,28 @@ export const returnSchema = z.object({
   reason: shape.reason,
   notes: emptyIsNull(shape.notes),
   lines: z.array(line).min(1, t('sales.return.form.lines.none')).max(200, t('sales.lines.max')),
+}).transform((v, ctx) => {
+  const lines = v.lines.flatMap((l) => (l === null ? [] : [l]));
+  // On the first line's quantity: no box is named `lines`, and the form focuses the one with the error.
+  if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.return.err.nothing'), path: ['lines', 0, 'qty'] });
+  return { ...v, lines };
 });
 export type ReturnInput = z.input<typeof returnSchema>;
 export type ReturnValues = z.output<typeof returnSchema>;
 export type ReturnLineInput = ReturnInput['lines'][number];
 
-/** A delivery's lines as the form starts them: nothing coming back yet. */
-export const returnLines = (delivery: z.output<typeof getDelivery.output>): ReturnLineInput[] => delivery.lines.map((l) => ({
+/** The server's refusals name only the lines that were sent: the nth of those is put back on its line in the form. */
+export function returnIssues(issues: readonly Issue[], { lines }: ReturnInput): Issue[] {
+  const sent = lines.flatMap((l, i) => (empty(l) ? [] : [i]));
+  return issues.map((issue) => {
+    const [head, n, ...rest] = issue.path;
+    const at = head === 'lines' && typeof n === 'number' ? sent[n] : undefined;
+    return at === undefined ? issue : { ...issue, path: ['lines', at, ...rest] };
+  });
+}
+
+/** A delivery's goods as the form starts them: nothing coming back yet, and no service charges. */
+export const returnLines = (delivery: z.output<typeof getDelivery.output>): ReturnLineInput[] => delivery.lines.filter((l) => l.stocked).map((l) => ({
   deliveryLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: '', pick: {}, serials: [], conditions: [],
 }));
 

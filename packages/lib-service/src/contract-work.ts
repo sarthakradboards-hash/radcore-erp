@@ -57,7 +57,9 @@ export const putJobType = sessionContract('PUT', '/jobs/:id/type', 'jobs:assign'
 export const listJobParts = sessionContract('GET', '/jobs/:id/parts', 'jobs:work', {
   input: z.object({ id: idString() }),
   output: z.object({ parts: z.array(z.object({ itemId: idString(), sku: z.string(), name: z.string(), pictureUrl: z.string().nullable(),
-    fits: z.boolean() })) }),
+    fits: z.boolean(),
+    /** On hand at the parts store (`service.parts_place`); null where none is set. A quantity, never a price. */
+    stock: z.string().nullable() })) }),
 });
 
 /** PUT /jobs/:id/parts (jobs:work, at the person's scope; in `diagnosis` or `quote`): the parts picked, rewritten whole, each an

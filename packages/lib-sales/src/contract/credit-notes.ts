@@ -63,6 +63,8 @@ const header = z.object({
 const note = header.extend({
   locationId: idString().nullable(), reason: z.string(), refund: z.object({ amount: money(), accountId: idString() }).nullable(),
   late: z.boolean(), taxable: money(), cgst: money(), sgst: money(), igst: money(), roundOff: z.string(), lines: z.array(line),
+  // The posted payments that refunded it; none for a reader without payments:read.
+  refunds: z.array(z.object({ id: idString(), number: z.string() })),
   // Where its approval stands (ui-2 on #298, like the order's override): a request waiting, approved (approving posts
   // it, so a posted or cancelled note was), or neither (a draft not sent, or one whose request was declined or expired).
   approval: z.enum(['none', 'pending', 'approved']),

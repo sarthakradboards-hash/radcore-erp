@@ -128,6 +128,8 @@ a.kit-button-primary { border-color: var(--accent); }
 .kit-radio { display: flex; gap: var(--space-2); align-items: start; min-block-size: var(--tap); padding-block: var(--space-1); }
 .kit-radio > span { display: grid; overflow-wrap: anywhere; }
 .kit-radio input { flex: none; inline-size: 1.25rem; block-size: 1.25rem; margin-block-start: 0.125rem; }
+/* Every tick box and radio button in our colour, not the browser's. */
+:root { accent-color: var(--accent); }
 .kit-radio:has(input:disabled) { color: var(--text-muted); }
 
 .kit-search { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: end; }

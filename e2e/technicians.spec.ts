@@ -143,7 +143,7 @@ test('the service head assigns from the board at 320px by keyboard, then changes
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 
   await page.goto(`/workshop/jobs/${waiting.id}`);
-  await expect(page.getByText(`Now with ${alice.name}.`)).toBeVisible();
+  await expect(page.getByRole('definition').filter({ hasText: alice.name })).toBeVisible();
   await inMore(page, 'Change technician');
   const again = page.getByRole('dialog', { name: `Reassign job ${waiting.number}` });
   await expect(again).toContainText(`Now with ${alice.name}.`);
@@ -151,7 +151,7 @@ test('the service head assigns from the board at 320px by keyboard, then changes
   await again.getByLabel('Reason').fill('Alice is away');
   await again.getByRole('button', { name: 'Reassign', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Reassigned.' })).toBeVisible();
-  await expect(page.getByText(`Now with ${bala.name}.`)).toBeVisible();
+  await expect(page.getByRole('definition').filter({ hasText: bala.name })).toBeVisible();
   const held = (await get<Setup>(head, '/service/technicians')).jobs.find((j) => j.id === waiting.id);
   expect(held?.technicianId).toBe(bala.id);
 

@@ -14,6 +14,7 @@ import { useApiQuery, useApiSearch } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { PickedField } from '../../sales/picked-field.tsx';
 import { serialsFromText, STOCK_MESSAGES, PlaceField } from '../shared.tsx';
+import './count-form.css';
 
 const shape = createStockCount.input.shape;
 const lineShape = shape.lines.element.shape;
@@ -56,21 +57,40 @@ function ItemBox({ index }: { index: number }) {
 /** The batch a line counts: one with stock at the place in the books, or none named. A convenience: the server checks it's
  * the item's (unknown_batch). */
 function BatchBox({ index }: { index: number }) {
-  const { control, setValue } = useFormContext<CountInput>();
+  const { control, setValue, getValues } = useFormContext<CountInput>();
   const locationId = useWatch({ control, name: 'locationId' });
   const itemId = useWatch({ control, name: `lines.${index}.itemId` });
   const current = useWatch({ control, name: `lines.${index}.batchId` });
-  // A new item leaves no batch of the old one (auditor-3 on #352): not on the first render, so an edit keeps its batch.
-  const seenItem = useRef(itemId);
+  const picked = `${itemId} ${locationId}`;
+  // `seen`: a new item or place leaves no batch of the old one (auditor-3 on #352). `filled`: the one batch held there is
+  // filled in, once for each pick. Neither on the first render, so an edit keeps its saved lines.
+  const seen = useRef(picked);
+  const filled = useRef(picked);
   useEffect(() => {
-    if (seenItem.current === itemId) return;
-    seenItem.current = itemId;
+    if (seen.current === picked) return;
+    seen.current = picked;
+    filled.current = '';
     setValue(`lines.${index}.batchId`, '');
-  }, [itemId, index, setValue]);
+  }, [picked, index, setValue]);
   const onHand = useApiQuery(getOnHand, { itemId, locationId, limit: 1 }, { enabled: itemId !== '' && locationId !== '' }).data;
+  useEffect(() => {
+    if (onHand === undefined || filled.current === picked) return;
+    filled.current = picked;
+    const [only, more] = onHand.batches;
+    if (more === undefined && only?.batchId != null && getValues(`lines.${index}.batchId`) === '') setValue(`lines.${index}.batchId`, only.batchId);
+  }, [onHand, picked, index, getValues, setValue]);
   const named = (onHand?.batches ?? []).filter((b) => b.batchId !== null).map((b) => ({ value: b.batchId as string, label: b.batchNo ?? '' }));
   if (current !== '' && !named.some((o) => o.value === current)) named.push({ value: current, label: t('stock.line.batch') });
   return <SelectField name={`lines.${index}.batchId`} label={t('stock.line.batch')} options={[{ value: '', label: t('stock.batch.none') }, ...named]} />;
+}
+
+/** Serials are asked only of an item that has them; shown until the item is known. */
+function SerialsBox({ index }: { index: number }) {
+  const { control, setValue } = useFormContext<CountInput>();
+  const itemId = useWatch({ control, name: `lines.${index}.itemId` });
+  const serialised = useApiQuery(getItem, { id: itemId }, { enabled: itemId !== '' }).data?.serialised;
+  useEffect(() => { if (serialised === false) setValue(`lines.${index}.serials`, ''); }, [serialised, index, setValue]);
+  return serialised === false ? null : <TextAreaField name={`lines.${index}.serials`} label={t('stock.line.serials')} hint={t('stock.serials.hint')} />;
 }
 
 function Lines() {
@@ -80,12 +100,12 @@ function Lines() {
     <>
       <p>{t('stock.count.merge')}</p>
       {fields.map((f, i) => (
-        <fieldset key={f.id}>
+        <fieldset key={f.id} className="count-line">
           <legend>{t('stock.line', { n: String(i + 1) })}</legend>
           <ItemBox index={i} />
           <BatchBox index={i} />
           <TextField name={`lines.${i}.qty`} label={t('stock.count.found')} inputMode="decimal" autoComplete="off" />
-          <TextAreaField name={`lines.${i}.serials`} label={t('stock.line.serials')} hint={t('stock.serials.hint')} />
+          <SerialsBox index={i} />
           {fields.length > 1 ? <button type="button" className="kit-button" onClick={() => remove(i)}>{t('stock.line.remove', { n: String(i + 1) })}</button> : null}
         </fieldset>
       ))}

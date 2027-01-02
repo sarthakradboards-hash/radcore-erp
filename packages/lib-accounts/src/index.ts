@@ -48,7 +48,7 @@ export { partyStatement, toCollectPage } from './services/collect.ts';
 export { supplierNumbers, toPayPage, toPayParty } from './services/to-pay.ts';
 export { remind, remindersPage, type ReminderLinkFor } from './services/reminders.ts';
 export {
-  allocatePayment, applyCredit, creditApplicationsOf, creditsOn, paidOf, receiptsApplied, reverseAllocation, reverseCreditApplication,
+  allocatePayment, applyCredit, creditApplicationsOf, creditsOn, paidOf, receiptsApplied, refundsOf, reverseAllocation, reverseCreditApplication,
 } from './services/allocations.ts';
 export type { Receivable } from './rules/receivable.ts';
 export {
