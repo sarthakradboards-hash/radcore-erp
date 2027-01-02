@@ -5,7 +5,7 @@
 // Posting, the three-way match against receipts and the approval join with M4-02's goods receipts (RAD-138 PR 3).
 import { after, purchaseBillLines, purchaseBillTexts, purchaseBills, purchaseOrderLines, purchasingTx, searchWords } from '@radcore/db/purchasing';
 import { vDocumentPaid } from '@radcore/db/views';
-import { categoryPairs, defaultTdsSection, listFilterOf, getPartyById, paidOf, paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
+import { categoryPairs, defaultTdsSection, listFilterOf, getPartyById, paidOf, paymentStatusOf, paymentStatusWhere, receiptsApplied } from '@radcore/lib-accounts';
 import { dec, roundMoney, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   AppError, awaitingApproval, cursorOf, DATED_PAGE_KEY, insertOne, listScope, pageRows, withdrawPending, wrongStatus, type Ctx,
@@ -19,6 +19,7 @@ import {
   amountsOf, BILL_TOLERANCE, billOf, chargesPast, checkDraft, checkStated, holdJobWork, holdOrders, jobWorkLineIdsOf, linesOf, overPoRate, pastTolerance,
   poLineIdsOf, poLinesOf, type BillIn, type BillOut, type LineAmounts, type LineIn, type Status,
 } from './bill-checks.ts';
+import { receiptLinesFor } from './receipt-lines.ts';
 import { billApproval } from './bill-post.ts';
 import { labelOf, needCost, pageKey, sumOf, taxOrNote } from './shared.ts';
 import { buyingFrom, supplierNames } from './suppliers.ts';
@@ -208,6 +209,10 @@ async function mayHoldTds(ctx: Ctx, { supplierId, lines }: In<typeof previewPurc
   return [...(await categoryPairs(ctx, named)).values()].some((p) => p.defaultTds !== null);
 }
 
+/** Each numbered record once. */
+const refs = (rows: readonly (readonly [string, string | null])[]) =>
+  [...new Map(rows)].flatMap(([id, number]) => (number === null ? [] : [{ id, number }]));
+
 /** GET /purchasing/bills/:id (purchasing:read): with its lines, how each goods line stands against its PO rate, and its
  * amounts, worked out now while a draft, as stored once posted. */
 export async function getBillById(ctx: Ctx, { id }: In<typeof getPurchaseBill>): Promise<BillOut> {
@@ -215,6 +220,8 @@ export async function getBillById(ctx: Ctx, { id }: In<typeof getPurchaseBill>):
   const lines = await linesOf(ctx, id);
   const supplier = await getPartyById(ctx, { id: b.partyId });
   const po = await poLinesOf(ctx, lines.flatMap((l) => (l.poLineId === null ? [] : [l.poLineId])));
+  const received = await receiptLinesFor(ctx, lines.flatMap((l) => (l.receiptLineId === null ? [] : [l.receiptLineId])), { forUpdate: false });
+  const paid = ctx.can('payments:read') ? await receiptsApplied(ctx, 'purchase_bills', [id]) : [];
   const labels = await itemLabels(ctx, lines.flatMap((l) => (l.itemId === null ? [] : [l.itemId])));
   const made = new Map((await jobWorkLinesFor(ctx, lines.flatMap((l) => (l.jobWorkReceiptLineId === null ? [] : [l.jobWorkReceiptLineId])),
     { lock: false })).map((r) => [r.id, r]));
@@ -244,6 +251,8 @@ export async function getBillById(ctx: Ctx, { id }: In<typeof getPurchaseBill>):
     supplierInvoiceNumber: b.supplierInvoiceNumber, supplierInvoiceDate: b.supplierInvoiceDate, total: b.total as Money | null,
     awaitingApproval: (await awaitingApproval(ctx, billApproval, [id])).has(id),
     open: openOf(b.status, b.owed, (await paidOf(ctx, 'purchase_bills', [id])).get(id)?.paid ?? null), supplierGstin: b.supplierGstin, statedTotal: b.statedTotal as Money, fileId: b.fileId, notes: b.notes, amounts,
+    orders: refs([...po.values()].map((l) => [l.orderId, l.orderNumber])), receipts: refs(received.map((r) => [r.receiptId, r.receiptNumber])),
+    payments: refs(paid.map((p) => [p.paymentId, p.number])),
     chargesOverTolerance, cancelReason: b.cancelReason, tds: b.tds as Money, texts: await billTexts(ctx, id),
     lines: lines.map((l, i) => {
       const a = lineAmounts[i] ?? empty;
