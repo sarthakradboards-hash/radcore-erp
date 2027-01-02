@@ -191,6 +191,9 @@ async function readyToBill(page: Page, browser: Browser, baseURL: string, custom
   await approve(page, '300');
 
   // The part is fitted from stock, then Repair done from the header.
+  // Not before: Repair done waits for the part the estimate bills.
+  await expect(page.getByText(`Fit these parts first: E2E controller ${R}.`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Repair done' })).toBeDisabled();
   await page.getByRole('tab', { name: 'Parts' }).click();
   await page.getByRole('button', { name: `Fit E2E controller ${R}` }).click();
   await expect(page.getByText('Fitted and issued from stock.').first()).toBeVisible();

@@ -5,12 +5,14 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { indiaDate } from '@radcore/lib-common';
 import type { APIRequestContext, Page } from '@playwright/test';
+import pg from 'pg';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { inMore, more } from './more.ts';
 import { apiSignIn, seedPerson } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
 const R = randomUUID().slice(0, 6).toUpperCase();
+const SEED_URL = process.env['E2E_SEED_DATABASE_URL'] ?? 'postgres://radcore@127.0.0.1:5432/radcore_e2e';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
 let api: APIRequestContext;
 // Saving the job before its photo and signatures are checked answers 422 not_ready; the save is retried.
@@ -418,14 +420,23 @@ test('the customer sees no estimate until it is sent, and a link that does not w
 });
 
 test('the amount to pay when the device is ready is the bill’s, GST and all', async ({ page }) => {
-  await toEstimate(page, 'Amount due');
+  const issue = `Amount due ${R}`;
+  await toEstimate(page, issue);
   await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('125');
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(page.getByText('Total ₹250.00')).toBeVisible();
   await page.getByLabel('How the answer came').selectOption('phone');
   await page.getByLabel('Answer', { exact: true }).selectOption('approved');
+  const answered = page.waitForResponse((r) => r.url().endsWith('/estimate/answer') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Record answer' }).click();
-  await page.getByRole('button', { name: 'Repair done' }).click();
+  await answered;
+  // Ready without the repair: fitting the part needs places and stock, which service-flow.spec.ts walks; here only the amount is read.
+  const su = new pg.Pool({ connectionString: SEED_URL, max: 1 });
+  try {
+    await su.query(`with p as (select set_config('app.principal', 'system:e2e-seed', true))
+      update radcore.jobs set status = 'ready', outcome = 'repaired' from p where issue = $1`, [issue]);
+  } finally { await su.end(); }
+  await page.reload();
   await page.getByRole('button', { name: 'Make a tracking link' }).click();
   await page.goto(await page.getByLabel('Tracking link').inputValue());
   // 250 plus 18% GST.
