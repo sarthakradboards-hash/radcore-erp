@@ -105,14 +105,17 @@ function Units({ index, units, complete, tickedRef }: {
   );
 }
 
-/** Another place leaves none of the old one's batch numbers, which `fill` would take as typed. A layout effect: before StockPick's own. */
+/** Another place leaves none of the old one's batch numbers, which `fill` would take as typed, nor its ticked serials. A layout
+ * effect: before StockPick's own. */
 export function usePlaceReset(index: number, locationId: string) {
-  const { setValue } = useFormContext<PickForm>();
+  const { setValue, getValues } = useFormContext<PickForm>();
   const place = useRef(locationId);
   useLayoutEffect(() => {
-    if (place.current !== locationId) setValue(`lines.${index}.pick`, {});
+    if (place.current === locationId) return;
     place.current = locationId;
-  }, [locationId, index, setValue]);
+    setValue(`lines.${index}.pick`, pickAfter(getValues(`lines.${index}.pick`), {}));
+    setValue(`lines.${index}.serials`, []);
+  }, [locationId, index, setValue, getValues]);
 }
 
 /** One line's stock: the position, a quantity box for each batch with stock here, and the units of a serialised item. */

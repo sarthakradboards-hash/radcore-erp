@@ -101,7 +101,7 @@ function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figu
   usePlaceReset(index, locationId);
   useEffect(() => {
     if (only) setValue(`lines.${index}.pick`, quantityString().safeParse(qty.trim()).success ? { [batch]: qty.trim() } : {});
-  }, [only, batch, qty, index, setValue]);
+  }, [only, batch, qty, locationId, index, setValue]);
   // With no picker to say it, this line says what is here and by how much it is over (D-061); posting is what refuses.
   const here = only && stock.data.stocked ? stock.data.position : null;
   const short = here !== null && stock.data?.mayGoNegative === false && quantityString().safeParse(qty.trim()).success ? dec(qty.trim()).minus(here) : null;
