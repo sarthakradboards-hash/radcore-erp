@@ -244,7 +244,7 @@ export const masters = {
   'admin.parties.unmerged': 'The merge of {name} is undone',
   'admin.parties.also': 'Also: {name}',
   'admin.parties.history': 'History',
-  'admin.parties.history.table': '{list} of this party',
+  'admin.parties.history.table': '{list} of this party', 'admin.parties.history.tableAlso': '{list} of {name}, merged here',
   'admin.parties.history.noJobs': 'No jobs here.',
   'admin.parties.overdue': 'Overdue',
   'admin.parties.balance': 'Balance',
