@@ -225,6 +225,25 @@ test('two customers with one number are both offered, and the one pressed is bil
   await expect(page.getByRole('combobox', { name: 'Named customer' })).toHaveValue(`Bela ${u}`);
 });
 
+test('a merged record’s number offers the customer kept (D-073)', async ({ page, browser, baseURL }) => {
+  const [kept, twice] = [`96${String(Date.now()).slice(-8)}`, `95${String(Date.now()).slice(-8)}`];
+  const admin = await browser.newContext({ storageState: stateFor('admin'), baseURL: baseURL! });
+  try {
+    const add = (name: string, phone: string) => api<{ id: string }>(admin.request, 'post', '/parties', { name, kinds: ['customer'], gstin: null,
+      pan: null, composition: false, stateCode: '27', phone, email: null, addressLine1: null, addressLine2: null, city: 'Pune', pincode: null });
+    const into = (await add(`Kept ${u}`, kept)).id;
+    const { id } = await add(`Twice ${u}`, twice);
+    await api(admin.request, 'put', `/parties/${id}/merge`, { id, into, reason: 'Entered twice' });
+  } finally {
+    await admin.close();
+  }
+  await page.goto('/sales/quick-bill');
+  await page.getByLabel('Find by mobile number').fill(twice);
+  await expect(page.getByText(`A customer with this number exists: Kept ${u}, Pune.`)).toBeVisible();
+  await page.getByRole('button', { name: 'Use this customer' }).click();
+  await expect(page.getByRole('combobox', { name: 'Named customer' })).toHaveValue(`Kept ${u}`);
+});
+
 test('choosing the customer after the lines are on the ticket never overwrites a rate the cashier typed', async ({ page }) => {
   await startBill(page, '90.00');
   const rate = page.getByRole('group', { name: PLAIN }).getByLabel('Rate before GST');
