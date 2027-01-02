@@ -23,6 +23,7 @@ import { checkBooks } from '@radcore/lib-service';
 import { NEGATIVE_STOCK, postUnitEvents, addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
 import { afterAll, describe, expect, it } from 'vitest';
+import { billOf } from '../packages/lib-sales/src/services/delivered.ts';
 import { priceListFrom } from './price-list-fixture.ts';
 import { postDocument, SOURCE_TABLE } from './stock-posting.ts';
 
@@ -194,9 +195,11 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     };
     const waits = async () => [(await run((ctx) => salesDraftCounts(ctx), mine)).toInvoice,
       (await run((ctx) => listToInvoicePage(ctx, { limit: 5, filter: {} }), mine)).items.map((d) => d.id)];
-    await bill();
+    const first = await bill();
     expect(await waits()).toEqual([1, [sent.id]]);
     const last = await bill();
+    // Billed on two, the line's bill is the first by date then id, whichever row the database reads first.
+    expect(await run((ctx) => billOf(ctx, lineId))).toBe([first, last].sort()[0]);
     expect(await waits()).toEqual([0, []]);
     await run((ctx) => cancelInvoiceNow(ctx, { id: last, businessDate: DATE, reason: 'Billed in error' }), SYSTEM);
     expect(await waits()).toEqual([1, [sent.id]]);
