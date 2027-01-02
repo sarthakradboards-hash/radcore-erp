@@ -166,7 +166,9 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
       'MU-BIKE,MU-A,2,90000,S1,C1',
       'MU-PAD,MU-A,1,100,,',
       'MU-PAD,MU-B,1,100,S9,',
-      'MU-BIKE,MU-B,1,45000,S2,C1;C2'].join('\n'));
+      'MU-BIKE,MU-B,1,45000,S2,C1;C2',
+      // A serial given again on another row of the same item and place.
+      'MU-BIKE,MU-A,1,100,S1,C9'].join('\n'));
     expect((await run(importer, bad, false)).problems).toEqual([
       { row: 4, column: 'SKU', message: 'There’s no item with this SKU: import the items first' },
       { row: 5, column: 'Place', message: 'There’s no place with this code' },
@@ -177,7 +179,10 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
       { row: 9, column: 'Serials', message: 'This item has no serial numbers: leave it blank' },
       { row: 10, column: 'Chassis', message: 'Give a chassis number for each serial, in the same order' },
       { row: 10, column: 'Chassis', message: 'Chassis C1 is on the sheet twice' },
+      { row: 11, column: 'Serials', message: 'Serial S1 is on this item twice' },
     ]);
+    // Two rows at one value are fine: each names its own units.
+    expect((await run(importer, await upload([HEADER, 'MU-BIKE,MU-A,1,45000,A1,CA1', 'MU-BIKE,MU-A,1,45000,A2,CA2'].join('\n')), false)).problems).toEqual([]);
 
     // A clean sheet commits to a document waiting for approval: nothing in stock yet.
     const sheet = await upload([HEADER, 'MU-PAD,MU-A,10,"1,500.00",,', 'MU-PAD,MU-B,4,600,,', 'MU-BIKE,MU-A,2,"90,000",S1;S2,CH-1;CH-2',
@@ -186,6 +191,9 @@ describe.skipIf(!adminUrl)('the Vyapar opening stock step', { timeout: 120_000 }
     expect(await run(importer, sheet, false)).toMatchObject({ status: 'checked', problems: [] });
     expect(await run(importer, sheet, true)).toMatchObject({ status: 'committed', rows: 4 });
     const first = await latest();
+    // The database keeps an item without serials to one row a place, whoever writes it.
+    await expect(q(`insert into radcore.opening_balance_lines (opening_id, line_no, item_id, location_id, qty, value, units)
+      select $1, 99, $2, $3, 1, 1, '[]' from p`, [first.doc?.id, id('pad'), id('a')])).rejects.toThrow('ux_opening_balance_lines_place');
     expect(first.doc?.status).toBe('draft');
     const header = await as(importer, (ctx) => openingBalanceById(ctx, { id: first.doc?.id ?? '' }));
     expect(header).toMatchObject({ kind: 'stock', status: 'draft', number: null, businessDate: '2026-11-30', lines: 4, totals: { value: '122100.00' },

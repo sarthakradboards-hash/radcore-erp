@@ -1,5 +1,5 @@
 {
-  "id": "91fa40dd-8860-429a-984c-11023ca0460a",
+  "id": "6841d6e0-e92c-4200-bd9a-f2a8a1545538",
   "prevId": "19fa9100-7639-4abf-98cd-54ba80d16962",
   "version": "7",
   "dialect": "postgresql",
@@ -21013,6 +21013,34 @@
             }
           ],
           "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ux_opening_balance_lines_place": {
+          "name": "ux_opening_balance_lines_place",
+          "columns": [
+            {
+              "expression": "opening_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "location_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "jsonb_array_length(\"radcore\".\"opening_balance_lines\".\"units\") = 0",
           "concurrently": false,
           "method": "btree",
           "with": {}
