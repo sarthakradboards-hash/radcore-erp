@@ -151,7 +151,12 @@ describe.skipIf(!url)('the stock reads', () => {
       `/stock/units/${found.body.items[0]?.id ?? ''}`, {});
     expect(unit.body.events.map((e) => [e.kind, e.locationName, e.source.table])).toEqual([
       ['received', `Place A${at.t}`, SOURCE_TABLE], ['moved', `Place B${at.t}`, SOURCE_TABLE]]);
-    // Each unit's own cost (D-105), in the list and on its page, and masked without cost:read.
+    // Each unit's own cost (D-105), not its item's average: a third bike comes in dearer than the two before it.
+    await run((ctx) => postDocument(ctx, { sourceTable: SOURCE_TABLE, sourceId: randomUUID(), businessDate: DATE, ins: [
+      { itemId: at.bike, locationId: at.a, qty: q('1'), rate: r('1400'), batches: [{ batchNo: 'K2', qty: q('1') }], units: [{ serialNo: `SC-${at.t}` }] }] }));
+    const dear = await get<Page<{ cost: unknown }>>(staff, '/stock/units', { filter: { search: `sc-${at.t.toLowerCase()}` }, limit: 1 });
+    expect(dear.body.items[0]?.cost).toBe('1400.00');
+    // In the list and on a unit's page, and masked without cost:read.
     const costs = async (who: Principal) => [
       (await get<Page<{ cost: unknown }>>(who, '/stock/units', { filter: { itemId: at.bike }, limit: 1 })).body.items[0]?.cost,
       (await get<{ cost: unknown }>(who, `/stock/units/${found.body.items[0]?.id ?? ''}`, {})).body.cost];

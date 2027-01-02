@@ -28,7 +28,7 @@ const columns: Column<Row>[] = [
   { id: 'promised', header: t('stock.units.promised'), cell: (r) => (r.promised ? t('stock.units.promised.yes') : '') },
 ];
 // What each unit is worth to us (D-105): a column only for those who may see costs.
-const withCost: Column<Row>[] = [...columns, { id: 'cost', header: t('stock.units.cost'), cell: (r) => showCost(r.cost) }];
+const withCost: Column<Row>[] = [...columns, { id: 'cost', header: t('stock.units.cost'), cell: (r) => showCost(r.cost), numeric: true }];
 
 export default function StockUnitsPage() {
   const [whose, setWhose] = useState<Whose>('ours');
