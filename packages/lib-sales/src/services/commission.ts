@@ -1,15 +1,14 @@
 // Commission (D-055, slice 2): worked out as an invoice posts, taken back by a credit note or a cancellation, never posted.
 // Due to the agent once the customer has paid the invoice (slice 3), judged as the list is read.
 // Per scooter: only lines of items with a chassis number count, for both bases.
-import { paymentStatusOf, paymentStatusWhere } from '@radcore/lib-accounts';
-import { vDocumentPaid } from '@radcore/db/views';
-import { agents, commissions, creditNotes, invoices, salesTx } from '@radcore/db/sales';
+import { agents, commissionBillLines, commissions, creditNotes, salesTx } from '@radcore/db/sales';
 import { dec, type In, type Money, moneyString, type Out, roundMoney } from '@radcore/lib-common';
 import type { Ctx } from '@radcore/lib-platform';
 import { itemFlags } from '@radcore/lib-stock';
-import { and, asc, between, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, between, eq, inArray, isNull, lte } from 'drizzle-orm';
 import type { listCommissions } from '../contract.ts';
 import { partyNames } from './party-names.ts';
+import { invoicesPaid } from './commission-paid.ts';
 
 type Line = { itemId: string; qty: string | null; taxable: string | null };
 type Basis = 'percent' | 'fixed';
@@ -67,6 +66,37 @@ export async function undoCommission(ctx: Ctx, of: { invoiceId: string } | { cre
     businessDate, value: negated(value), amount: negated(amount) });
 }
 
+/** For an agent's draft bill (lib-service, ADR-008 §7c): what's due now on each invoice up to a day (its rows if the
+ * customer has paid it, else 0), and what bills carry of each. `hold` keeps the agent until the transaction ends, so two
+ * drafts can't take the same commission. */
+export async function commissionDue(ctx: Ctx, agentId: string, upTo: string, o: { hold?: boolean } = {}) {
+  if (o.hold === true) await salesTx(ctx).select({ id: agents.partyId }).from(agents).where(eq(agents.partyId, agentId)).for('no key update');
+  const rows = await salesTx(ctx).select({ invoiceId: commissions.invoiceId, amount: commissions.amount }).from(commissions)
+    .where(and(eq(commissions.agentId, agentId), lte(commissions.businessDate, upTo)));
+  const ids = [...new Set(rows.map((r) => r.invoiceId))];
+  const { paid } = await invoicesPaid(ctx, ids);
+  const due = new Map<string, string>(ids.map((id) => [id,
+    roundMoney(rows.filter((r) => r.invoiceId === id && paid.has(id)).reduce((s, r) => s.plus(dec(r.amount)), dec('0')))]));
+  const carried = await salesTx(ctx).select({ invoiceId: commissionBillLines.invoiceId, billId: commissionBillLines.billId,
+    amount: commissionBillLines.amount, upTo: commissionBillLines.upTo }).from(commissionBillLines)
+    .where(eq(commissionBillLines.agentId, agentId));
+  return { due, carried };
+}
+
+/** Every agent with commission up to a day, with their names: who a month's bills are for. */
+export async function commissionAgents(ctx: Ctx, upTo: string): Promise<{ partyId: string; name: string }[]> {
+  const rows = await salesTx(ctx).select({ id: commissions.agentId }).from(commissions).where(lte(commissions.businessDate, upTo));
+  const ids = [...new Set(rows.map((r) => r.id))];
+  const names = await partyNames(ctx, ids);
+  return ids.map((partyId) => ({ partyId, name: names.get(partyId) ?? '' })).toSorted((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Records what a bill carries of each invoice. */
+export async function holdCommission(ctx: Ctx, bill: { agentId: string; billId: string; upTo: string },
+  lines: readonly { invoiceId: string; amount: string }[]): Promise<void> {
+  await salesTx(ctx).insert(commissionBillLines).values(lines.map((l) => ({ ...bill, ...l })));
+}
+
 /** GET /agents/commissions (agents:read): one month's rows and total for each agent. */
 export async function commissionsOfMonth(ctx: Ctx, { month }: In<typeof listCommissions>): Promise<Out<typeof listCommissions>> {
   const [y = 0, m = 0] = month.split('-').map(Number);
@@ -75,12 +105,8 @@ export async function commissionsOfMonth(ctx: Ctx, { month }: In<typeof listComm
     creditNoteId: commissions.creditNoteId, value: commissions.value, basis: commissions.basis, rate: commissions.rate,
     amount: commissions.amount }).from(commissions).where(between(commissions.businessDate, `${month}-01`, last))
     .orderBy(asc(commissions.businessDate), asc(commissions.createdAt));
-  const numbered = await salesTx(ctx).select({ id: invoices.id, number: invoices.number, status: invoices.status, owner: invoices.owner,
-    is: paymentStatusWhere(invoices.total) }).from(invoices)
-    .leftJoin(vDocumentPaid, and(eq(vDocumentPaid.documentTable, 'invoices'), eq(vDocumentPaid.documentId, invoices.id)))
-    .where(inArray(invoices.id, rows.map((r) => r.invoiceId)));
+  const { found: numbered, paid } = await invoicesPaid(ctx, rows.map((r) => r.invoiceId));
   const cancelled = new Set(numbered.filter((i) => i.status === 'cancelled').map((i) => i.id));
-  const paid = new Set(numbered.filter((i) => paymentStatusOf(i.status, i.is) === 'paid').map((i) => i.id));
   const notes = await salesTx(ctx).select({ id: creditNotes.id, number: creditNotes.number, owner: creditNotes.owner }).from(creditNotes)
     .where(inArray(creditNotes.id, rows.flatMap((r) => r.creditNoteId ?? [])));
   // A document's number only for who may see that document; the money is the books'.

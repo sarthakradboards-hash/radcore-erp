@@ -151,8 +151,8 @@ export async function acceptQuoteNow(ctx: Ctx, { id, businessDate }: In<typeof a
   await tx.update(salesQuotes).set({ status: 'accepted' }).where(eq(salesQuotes.id, id));
   if (now.leadId !== null) await endFollowUps(ctx, now.leadId);
   // The order is priced as one made directly (auditor-2 on #254): its party's list, and each line's rate in it on the
-  // order's date, filled here, never from the quote (the architect on RAD-113).
-  const { priceListId, lines: listed } = await priced(ctx, now.partyId, businessDate, lines);
+  // order's date, or on the quote's day where that is lower (D-075), filled here, never from input (RAD-113).
+  const { priceListId, lines: listed } = await priced(ctx, now.partyId, businessDate, lines, { id, madeOn: today() });
   const order = await insertOne(tx.insert(salesOrders).values({ partyId: now.partyId, quoteId: id, businessDate, notes: now.notes, priceListId,
     ...await partyShipTo(ctx, now.partyId) })
     .returning({ id: salesOrders.id }));

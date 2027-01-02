@@ -12,6 +12,7 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { asWritten } from '../../../../admin/decimal.ts';
 import { ReturnForm } from '../../return-form.tsx';
 import { batchKey } from '../../return-values.ts';
+import { saidOf } from '../../condition-values.ts';
 import { MayNotSave } from '../../../../may-save.tsx';
 
 export default function EditDeliveryReturnPage() {
@@ -32,9 +33,9 @@ export default function EditDeliveryReturnPage() {
       {back}
       <h1 id="edit-return">{t('sales.return.edit.title')}</h1>
       <ReturnForm labelledBy="edit-return" submit={t('sales.return.save')}
-        initial={{ deliveryId: ret.deliveryId, locationId: ret.locationId, businessDate: ret.businessDate, notes: ret.notes ?? '',
+        initial={{ deliveryId: ret.deliveryId, locationId: ret.locationId, businessDate: ret.businessDate, reason: ret.reason ?? '', notes: ret.notes ?? '',
           lines: ret.lines.map((l) => ({
-            deliveryLineId: l.deliveryLineId, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: asWritten(l.qty), serials: [...l.serials],
+            deliveryLineId: l.deliveryLineId, itemId: l.itemId, label: `${l.name} (${l.sku})`, qty: asWritten(l.qty), serials: [...l.serials], conditions: saidOf(l.serials, l.conditions),
             pick: Object.fromEntries(l.batches.map((b) => [batchKey(b.batchId), asWritten(b.qty)])),
           })) }}
         onSubmit={async (v) => {

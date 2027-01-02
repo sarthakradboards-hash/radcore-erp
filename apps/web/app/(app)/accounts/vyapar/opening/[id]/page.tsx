@@ -21,6 +21,7 @@ import { t } from '../../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../../admin/shared.tsx';
 import { Value } from '../../../../stock/shared.tsx';
 import { DECIDE_MESSAGES, equityText, mayApprove, openingKind, openingStatus, unitsText } from '../opening-values.ts';
+import { dated } from '../../../../../../components/ui/dated.tsx';
 
 const { listPending, getApproval, decide } = openingBalancesApproval;
 type Line = z.output<typeof listOpeningBalanceLines.output>['items'][number];
@@ -135,7 +136,7 @@ export default function OpeningBalancePage() {
       </h1>
       <dl className="admin-facts" aria-labelledby={headingId}>
         <dt>{t('books.opening.col.status')}</dt><dd>{openingStatus(d.status)}</dd>
-        <dt>{t('books.opening.col.date')}</dt><dd>{formatDate(d.businessDate)}</dd>
+        <dt>{t('books.opening.col.date')}</dt><dd className="kit-date">{formatDate(d.businessDate)}</dd>
         <dt>{t('books.opening.col.lines')}</dt><dd>{d.lines}</dd>
         {d.kind === 'stock' ? <><dt>{t('books.opening.col.value')}</dt><dd><Value x={d.totals.value} /></dd></> : (
           <>
@@ -144,9 +145,9 @@ export default function OpeningBalancePage() {
             <dt>{t('books.opening.equity')}</dt><dd>{equityText(d.totals.equity)}</dd>
           </>
         )}
-        <dt>{t('books.opening.col.committed')}</dt><dd>{t('books.opening.by', { who: who(d.committedBy), when: formatMoment(d.committedAt) })}</dd>
+        <dt>{t('books.opening.col.committed')}</dt><dd>{dated(t('books.opening.by', { who: who(d.committedBy), when: formatMoment(d.committedAt) }))}</dd>
         {d.decidedBy === null || d.decidedAt === null ? null : (
-          <><dt>{t('books.opening.decided')}</dt><dd>{t('books.opening.by', { who: who(d.decidedBy), when: formatMoment(d.decidedAt) })}</dd></>
+          <><dt>{t('books.opening.decided')}</dt><dd>{dated(t('books.opening.by', { who: who(d.decidedBy), when: formatMoment(d.decidedAt) }))}</dd></>
         )}
         {d.reason === null ? null : <><dt>{t('books.opening.reason')}</dt><dd>{d.reason}</dd></>}
       </dl>

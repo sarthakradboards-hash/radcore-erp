@@ -14,6 +14,8 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { DocPicker } from '../picked-field.tsx';
 import { asQuantity } from '../../admin/decimal.ts';
 import { RETURN_MESSAGES, ReturnPlaceField, usePlaces } from '../deliveries/shared.tsx';
+import { Conditions } from './conditions.tsx';
+import { saidOf } from './condition-values.ts';
 import { batchKey, returnLines, returnSchema, type ReturnInput, type ReturnLineInput, type ReturnValues } from './return-values.ts';
 
 const usePostedDeliveries = (query: string) => useApiSearch(listDeliveries, query, { params: { filter: { status: 'posted' } } });
@@ -45,7 +47,7 @@ function AddDelivery({ append, hasLines }: { append: (lines: ReturnLineInput[]) 
 
 /** The serials of the delivery line, to tick the ones coming back; the quantity follows what is ticked. */
 function Serials({ index, serials }: { index: number; serials: readonly string[] }) {
-  const { setValue } = useFormContext<ReturnInput>();
+  const { getValues, setValue } = useFormContext<ReturnInput>();
   const { field } = useController<ReturnInput, `lines.${number}.serials`>({ name: `lines.${index}.serials` });
   const picked: readonly string[] = field.value;
   const { invalid, error } = useBoxError(`lines.${index}.serials`);
@@ -61,6 +63,7 @@ function Serials({ index, serials }: { index: number; serials: readonly string[]
                 onChange={() => {
                   const next = picked.includes(s) ? picked.filter((x) => x !== s) : [...picked, s];
                   field.onChange(next);
+                  setValue(`lines.${index}.conditions`, saidOf(next, getValues(`lines.${index}.conditions`)));
                   if (next.length > 0) setValue(`lines.${index}.qty`, String(next.length));
                 }} />
               <span>{s}</span>
@@ -69,6 +72,7 @@ function Serials({ index, serials }: { index: number; serials: readonly string[]
         ))}
       </ul>
       {error}
+      <Conditions name={`lines.${index}.conditions`} />
     </fieldset>
   );
 }
@@ -135,6 +139,7 @@ export function ReturnForm({ labelledBy, initial, submit, onSubmit }: {
     <Form aria-labelledby={labelledBy} schema={returnSchema} saved={false} messages={RETURN_MESSAGES} defaultValues={initial} onSubmit={onSubmit}>
       <ReturnPlaceField current={initial.locationId} label={t('sales.return.form.place')} placeholder={t('sales.return.form.place.none')} />
       <TextField name="businessDate" label={t('sales.date')} type="date" />
+      <TextAreaField name="reason" label={t('sales.return.form.reason')} />
       <TextAreaField name="notes" label={t('sales.notes')} />
       <Lines />
       <SubmitButton>{submit}</SubmitButton>

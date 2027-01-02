@@ -169,7 +169,7 @@ describe.skipIf(!url || !superUrl)('order progress', () => {
       expect(await read(ctx, made.id)).toEqual(['all', 'part', null]);
 
       // A return reopens the order: the goods are to go again, and there's stock for them.
-      const back = await addDeliveryReturn(ctx, { deliveryId: second.id, locationId: at.placeId, businessDate: DATE, notes: null,
+      const back = await addDeliveryReturn(ctx, { deliveryId: second.id, locationId: at.placeId, businessDate: DATE, reason: 'Came back', notes: null,
         lines: [{ deliveryLineId: second.lineId, qty: q('1'), batches: [{ batchId: item.batchId, qty: q('1') }], serials: [] }] });
       await postDeliveryReturnNow(ctx, { id: back.id });
       expect(await read(ctx, made.id)).toEqual(['part', 'part', 'ready']);

@@ -90,7 +90,7 @@ export default function PurchaseBillPage() {
             <dl className="admin-facts" aria-label={t('purchases.bill.facts')}>
               <dt>{t('purchases.order.supplier')}</dt><dd>{b.supplierName}</dd>
               <dt>{t('purchases.bill.supplierGstin')}</dt><dd>{b.supplierGstin ?? t('purchases.bill.unregistered')}</dd>
-              <dt>{t('purchases.bill.supplierInvoice')}</dt><dd>{b.supplierInvoiceNumber}, {formatDate(b.supplierInvoiceDate)}</dd>
+              <dt>{t('purchases.bill.supplierInvoice')}</dt><dd>{b.supplierInvoiceNumber}, <span className="kit-date">{formatDate(b.supplierInvoiceDate)}</span></dd>
               <dt>{t('purchases.bill.date')}</dt><dd>{formatDate(b.businessDate)}</dd>
               <dt>{t('purchases.bill.statedTotal')}</dt><dd>{showCost(b.statedTotal)}</dd>
               {b.amounts.total === null ? null : <><dt>{t('purchases.bill.workedTotal')}</dt><dd>{showCost(b.amounts.total)}</dd></>}

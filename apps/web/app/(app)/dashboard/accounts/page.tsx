@@ -11,6 +11,7 @@ import { useApiList, useApiQueries, useApiQuery } from '../../../../lib/api/quer
 import { t } from '../../../../lib/i18n/index.ts';
 import { Area, Bars, ChartCard, StackedBars } from '../charts.tsx';
 import { Card, Failed, lastMonths, monthName, Opens, Tabs } from '../parts.tsx';
+import { dated } from '../../../../components/ui/dated.tsx';
 import '../dashboard.css';
 
 /** This month against last, from the server's two figures: words as well as the arrow, never colour alone. */
@@ -184,7 +185,7 @@ export default function AccountsDashboardPage() {
       <div>
         <h1>{t('dash.title')}</h1>
         <Tabs />
-        <p className="dash-lede">{t('dash.lede', { date: formatDate(today) })}</p>
+        <p className="dash-lede">{dated(t('dash.lede', { date: formatDate(today) }))}</p>
       </div>
       {!reports && !gst ? <p>{t('dash.nothing')}</p> : (
         <>

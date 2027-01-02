@@ -4,10 +4,11 @@
 // to ready, not repaired, with its reason. Only the assigned technician works it, only in diagnosis, and no answer has a
 // price. Each test makes its own model, parts and job.
 import { randomUUID } from 'node:crypto';
+import { putGstRate } from '@radcore/lib-gst';
 import { linkPrincipal, revokeLink, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { runInTransaction } from '@radcore/lib-platform/runtime';
 import { answerEstimateNow, approveByLink, confirmPhotosByLink, cantFix, declineByLink, jobByLink, shareJobLink, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType } from '@radcore/lib-service';
-import { answerEstimate, getJobWork, listJobParts, startJobPhoto, startJobSignature, approveJobLink, viewJobLink } from '@radcore/lib-service/contract';
+import { answerEstimate, getEstimate, getJobWork, listJobParts, startJobPhoto, startJobSignature, approveJobLink, viewJobLink } from '@radcore/lib-service/contract';
 import { serviceItems } from '@radcore/lib-stock';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -118,8 +119,16 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     // A service line names a service item (not stocked, the migration's service charge), a part line a catalog part.
     const charge = (await as((ctx) => serviceItems(ctx))).find((c) => c.sku === 'SERVICE-CHARGE');
     expect(charge).toBeDefined();
+    // Typed lines show GST only where every HSN has a rate; the migration's service charge comes with none.
+    await run((ctx) => putGstRate(ctx, { hsn: '998719', effectiveFrom: '2025-04-01', rate: '18' as never, source: 'Test', note: null, reason: 'Test' }), person(['gst:write']));
     const lines = [{ kind: 'part' as const, itemId: fitting, count: 2, rate: '150' as never },
       { kind: 'service' as const, itemId: charge?.itemId ?? '', count: 1, rate: '300' as never }];
+    expect(await code(as((ctx) => sendEstimateNow(ctx, { id })))).toBe('empty_estimate');
+    // Lines being typed are priced with GST without being saved (W3), and an estimate of nothing isn't sent (W5).
+    const typed = await as((ctx) => jobEstimate(ctx, { id, draft: lines }));
+    expect(typed).toMatchObject({ version: null, total: '600.00' });
+    expect(Number(typed.gst?.total)).toBeGreaterThan(600);
+    await as((ctx) => setEstimate(ctx, { id, lines: [{ ...lines[0]!, rate: '0' as never }] }));
     expect(await code(as((ctx) => sendEstimateNow(ctx, { id })))).toBe('empty_estimate');
     await as((ctx) => setEstimate(ctx, { id, lines }));
     expect(await as((ctx) => jobEstimate(ctx, { id }))).toMatchObject({ version: 1, status: 'draft', total: '600.00' });
@@ -147,6 +156,19 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const card = await as((ctx) => jobById(ctx, { id }));
     expect(card.status).toBe('repair');
     expect(await as((ctx) => jobEstimate(ctx, { id }))).toMatchObject({ status: 'approved', answer: { how: 'phone', reason: null } });
+  });
+
+  it('answers a total that rounds down, to staff and to the link, with its negative round-off', async () => {
+    const { id, fitting } = await quoteJob();
+    const staff = person(['jobs:read', 'jobs:share', 'estimates:read', 'estimates:write']);
+    const as = <T>(fn: (ctx: Ctx) => Promise<T>) => run(fn, staff);
+    await as((ctx) => setEstimate(ctx, { id, lines: [{ kind: 'part', itemId: fitting, count: 1, rate: '245' as never }] }));
+    const gst = { tax: '44.10', roundOff: '-0.10', total: '289.00' };
+    expect((await as((ctx) => viaRoute(getEstimate, ctx, { id }))).gst).toEqual(gst);
+    await as((ctx) => sendEstimateNow(ctx, { id }));
+    const { id: linkId, token } = await as((ctx) => shareJobLink(ctx, { id }));
+    const holder: Principal = { kind: 'link', linkId, action: 'service.track', recordId: id, permissions: [] };
+    expect((await run((ctx) => viaRoute(viewJobLink, ctx, { token: token as never }), holder)).estimate?.gst).toEqual(gst);
   });
 
   it('shows a job and its sent estimate to the holder of its link, who may decline it', async () => {

@@ -7,6 +7,7 @@ import { asWritten, dec, formatMoney, indiaDate, moneyString, quantityString, su
 import { createCreditNote, type getInvoice } from '@radcore/lib-sales/contract';
 import { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
+import { conditionsOf, saidOf, saidShape } from '../delivery-returns/condition-values.ts';
 
 const shape = createCreditNote.input.shape;
 const lineShape = shape.lines.element.shape;
@@ -20,7 +21,7 @@ export const batchKey = (batchId: string | null) => batchId ?? 'unknown';
 // taxable value (value credit), or a quantity with how many go back into each batch (by batchKey) and the serials (goods back).
 const line = z.object({
   invoiceLineId: lineShape.invoiceLineId.unwrap(), itemId: z.string(), label: z.string(), invoiced: z.string(), taxable: amountBox,
-  qty: qtyBox, pick: z.record(z.string(), qtyBox), serials: z.array(z.string()),
+  qty: qtyBox, pick: z.record(z.string(), qtyBox), serials: z.array(z.string()), conditions: saidShape,
 });
 
 const fields = z.object({
@@ -65,7 +66,8 @@ export const creditSchema = chosen.transform((v, ctx) => {
     if (batches.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.pick'), path: ['lines', i, 'qty'] });
     // The batches must add up to the quantity, as the hint says; the server checks again, but only at approval.
     else if (!sum(batches.map((b) => b.qty)).eq(l.qty)) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.batches_mismatch'), path: ['lines', i, 'qty'] });
-    return [{ invoiceLineId: l.invoiceLineId, qty: quantityString().parse(l.qty), batches, ...(l.serials.length === 0 ? {} : { serials: l.serials }) }];
+    return [{ invoiceLineId: l.invoiceLineId, qty: quantityString().parse(l.qty), batches,
+      ...(l.serials.length === 0 ? {} : { serials: l.serials, conditions: conditionsOf(l.conditions, ctx, ['lines', i, 'conditions']) }) }];
   });
   if (lines.length === 0) ctx.addIssue({ code: 'custom', message: t('sales.credit.err.nothing.goods'), path: ['lines', 0, 'qty'] });
   return { invoiceId: v.invoiceId, kind: 'goods' as const, businessDate: v.businessDate, locationId: v.locationId === '' ? null : v.locationId,
@@ -102,7 +104,7 @@ export type CreditLineInput = CreditInput['lines'][number];
 
 /** An invoice's lines as the form starts them: nothing credited or coming back yet. */
 export const creditLines = (invoice: z.output<typeof getInvoice.output>): CreditLineInput[] => invoice.lines.map((l) => ({
-  invoiceLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, invoiced: l.taxable ?? '', taxable: '', qty: '', pick: {}, serials: [],
+  invoiceLineId: l.id, itemId: l.itemId, label: `${l.name} (${l.sku})`, invoiced: l.taxable ?? '', taxable: '', qty: '', pick: {}, serials: [], conditions: [],
 }));
 
 /** A paid invoice returned (D-037): every unit still out and every batch coming back. The invoice's total is filled as the
@@ -115,7 +117,8 @@ export function returnAll(invoice: z.output<typeof getInvoice.output>, credited:
       : batches.map((b) => [batchKey(b.batchId), dec(String(units.filter((u) => u.batchId === b.batchId).length))] as const);
     const held = back.filter(([, qty]) => qty.gt(0));
     return { ...line, qty: held.length === 0 ? '' : sum(held.map(([, qty]) => qty.toString())).toString(),
-      pick: Object.fromEntries(held.map(([key, qty]) => [key, qty.toString()])), serials: units.map((u) => u.serialNo) };
+      pick: Object.fromEntries(held.map(([key, qty]) => [key, qty.toString()])), serials: units.map((u) => u.serialNo),
+      conditions: saidOf(units.map((u) => u.serialNo)) };
   });
   const whole = !credited && lines.every((line, i) => line.qty !== '' && dec(line.qty).eq(invoice.lines[i]!.qty));
   return { ...NEW_CREDIT, kind: 'goods', invoiceId: invoice.id, refund: { amount: whole ? invoice.total : '', accountId: '' }, lines };
@@ -130,7 +133,7 @@ export const openingLeft = (d: OpeningDocument) => d.lines.flatMap((l) => (d.typ
 /** Those lines as the form starts them: no item picked and nothing credited yet. */
 export const openingLines = (d: OpeningDocument): CreditLineInput[] => openingLeft(d).map((l) => ({
   invoiceLineId: l.id, itemId: '', label: t('sales.credit.opening.line', { rate: asWritten(l.gstRate), taxable: formatMoney(l.taxable), tax: formatMoney(l.tax) }),
-  invoiced: '', taxable: '', qty: '', pick: {}, serials: [],
+  invoiced: '', taxable: '', qty: '', pick: {}, serials: [], conditions: [],
 }));
 
 /** What a new credit note starts from: today, nothing chosen. */

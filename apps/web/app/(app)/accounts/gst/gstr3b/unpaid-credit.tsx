@@ -13,6 +13,7 @@ import { useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { documentHref } from '../../collect/document-href.ts';
 import { Loaded, ReportTable } from '../../reports/report-frame.tsx';
+import { dated } from '../../../../../components/ui/dated.tsx';
 
 const READ = { purchase_bills: getPurchaseBill.perm, expenses: getExpense.perm };
 
@@ -27,7 +28,7 @@ export function UnpaidCredit() {
   return (
     <section aria-labelledby={headingId}>
       <h2 id={headingId}>{t('gst.unpaid.title')}</h2>
-      <p>{t('gst.unpaid.intro', { date: formatDate(asAt) })}</p>
+      <p>{dated(t('gst.unpaid.intro', { date: formatDate(asAt) }))}</p>
       <Loaded q={q}>{(r) => (r.items.length === 0 ? <p>{t('gst.unpaid.empty')}</p> : (
         <ReportTable caption={t('gst.unpaid.caption')} cols={cols}
           rows={r.items.map((x) => {

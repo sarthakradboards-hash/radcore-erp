@@ -12,6 +12,7 @@ export { purchaseOrderPrint } from './print/order.ts';
 export { addReturn, cancelReturnNow, changeReturn, dropReturn, getReturnById, listReturnsPage, postReturn } from './services/returns.ts';
 export { supplierReturnPrint } from './print/return.ts';
 export { addShipment, changeShipment, dropShipment, getShipmentById, listShipmentsPage, shareOut } from './services/imports.ts';
+export { liveBills } from './services/live-bills.ts';
 export { addBill, changeBill, dropBill, getBillById, listBillsPage, previewBill } from './services/bills.ts';
 export { BILL_SERIES, overPoRate } from './services/bill-checks.ts';
 export { billApproval, cancelBillNow, postBillNow } from './services/bill-post.ts';

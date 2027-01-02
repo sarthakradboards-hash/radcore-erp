@@ -500,7 +500,7 @@ describe.skipIf(!url || !superUrl)('invoices', () => {
     const at = await setup({ stock: '3', stockRate: '33.333334', ordered: '3', rate: '50', delivered: '3' });
     const out = await inBooks(async (ctx) => {
       const first = await post(ctx, at, '1');
-      const { id } = await addDeliveryReturn(ctx, { deliveryId: at.deliveryId, locationId: at.placeId, businessDate: DATE, notes: null,
+      const { id } = await addDeliveryReturn(ctx, { deliveryId: at.deliveryId, locationId: at.placeId, businessDate: DATE, reason: 'Came back', notes: null,
         lines: [{ deliveryLineId: at.deliveryLineId, qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] });
       await postDeliveryReturnNow(ctx, { id });
       const over = await failure(bill(ctx, at, '2'));

@@ -69,7 +69,7 @@ describe.skipIf(!url || !superUrl)('a delivery with a service line', () => {
       const posted = await getDeliveryById(ctx, { id });
       // A service line moves no stock, so a return naming it is refused when drafted, not only when posted.
       const serviceLine = posted.lines.find((l) => l.itemId === made.serviceId);
-      await expect(addDeliveryReturn(ctx, { deliveryId: id, locationId: made.placeId, businessDate: DATE, notes: null,
+      await expect(addDeliveryReturn(ctx, { deliveryId: id, locationId: made.placeId, businessDate: DATE, reason: 'Came back', notes: null,
         lines: [{ deliveryLineId: serviceLine?.id ?? '', qty: q('1'), batches: [], serials: [] }] })).rejects.toMatchObject({ code: 'invalid_input' });
       return posted.lines;
     });
