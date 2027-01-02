@@ -25,9 +25,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: chromium-merged, browser: chromium, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "party-history", only: "^/admin/parties/.id.$" }
-          - { name: firefox-merged, browser: firefox, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "party-history", only: "^/admin/parties/.id.$" }
-          - { name: webkit-merged, browser: webkit, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "party-history", only: "^/admin/parties/.id.$" }
+          - { name: chromium-merged, browser: chromium, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "party-history o2706", only: "^/admin/parties/.id.$" }
+          - { name: firefox-merged, browser: firefox, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "party-history o2706", only: "^/admin/parties/.id.$" }
+          - { name: webkit-merged, browser: webkit, sweep: "asked", shard: "1/1", files: "sweep.spec", first: "party-history o2706", only: "^/admin/parties/.id.$" }
     timeout-minutes: 65
     # Playwright's own image at the lockfile's Playwright version, pinned by digest: the three browsers and their OS
     # packages come with it, so nothing apt-installs at job time and a slow mirror can't hang the job (RAD-78).
@@ -64,7 +64,7 @@ jobs:
         timeout-minutes: 5
       # The laptop has no room for it; said once, and a type slip doesn't stop the sweep.
       - name: The sweep's own types
-        if: matrix.name == 'chromium-last'
+        if: matrix.name == 'chromium-merged'
         continue-on-error: true
         run: npx tsc -p e2e/tsconfig.json
         timeout-minutes: 10
