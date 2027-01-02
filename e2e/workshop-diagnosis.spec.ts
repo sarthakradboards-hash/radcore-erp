@@ -200,7 +200,7 @@ test('an estimate is priced, sent, revised and approved by phone', async ({ page
   await page.getByLabel('Rate of Service charge').fill('300');
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
-  await expect(page.getByText('Total ₹600.00')).toBeVisible();
+  await expect(page.getByText('Total ₹600.00 before GST')).toBeVisible();
   // Sent is frozen: revising opens a new version.
   await page.getByRole('button', { name: 'Revise estimate' }).click();
   await expect(page.getByText('Estimate version 2, being priced.')).toBeVisible();
@@ -423,7 +423,8 @@ test('the amount to pay when the device is ready is the bill’s, GST and all', 
   await toEstimate(page, 'Amount due');
   await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('125');
   await page.getByRole('button', { name: 'Send estimate' }).click();
-  await expect(page.getByText('Total ₹250.00')).toBeVisible();
+  await expect(page.getByText('Total ₹250.00 before GST')).toBeVisible();
+  await expect(page.getByText('Total with GST ₹295.00')).toBeVisible();
   await page.getByLabel('How the answer came').selectOption('phone');
   await page.getByLabel('Answer', { exact: true }).selectOption('approved');
   await page.getByRole('button', { name: 'Record answer' }).click();

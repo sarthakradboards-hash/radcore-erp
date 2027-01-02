@@ -121,6 +121,12 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     const lines = [{ kind: 'part' as const, itemId: fitting, count: 2, rate: '150' as never },
       { kind: 'service' as const, itemId: charge?.itemId ?? '', count: 1, rate: '300' as never }];
     expect(await code(as((ctx) => sendEstimateNow(ctx, { id })))).toBe('empty_estimate');
+    // Lines being typed are priced with GST without being saved (W3), and an estimate of nothing isn't sent (W5).
+    const typed = await as((ctx) => jobEstimate(ctx, { id, draft: lines }));
+    expect(typed).toMatchObject({ version: null, total: '600.00' });
+    expect(Number(typed.gst?.total)).toBeGreaterThan(600);
+    await as((ctx) => setEstimate(ctx, { id, lines: [{ ...lines[0]!, rate: '0' as never }] }));
+    expect(await code(as((ctx) => sendEstimateNow(ctx, { id })))).toBe('empty_estimate');
     await as((ctx) => setEstimate(ctx, { id, lines }));
     expect(await as((ctx) => jobEstimate(ctx, { id }))).toMatchObject({ version: 1, status: 'draft', total: '600.00' });
     expect(await code(as((ctx) => setEstimate(ctx, { id, lines: [{ ...lines[0]!, itemId: randomUUID() }] })))).toBe('not_a_part');
