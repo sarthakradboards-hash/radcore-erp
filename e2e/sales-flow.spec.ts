@@ -488,7 +488,7 @@ test.describe('approving a credit note', () => {
       await expect(heading).toContainText(/^Credit note /);
       await expect(page.getByRole('navigation', { name: 'You are here' })).toContainText((await heading.innerText()).replace('Credit note ', ''));
       await expect(linked(page).getByRole('link', { name: 'The invoice' })).toHaveAttribute('href', `/sales/invoices/${invoiced}`);
-      await expect(linked(page).getByRole('link', { name: 'Journal entries' })).toBeVisible();
+      await expect(page.getByRole('navigation', { name: 'Journal entries' }).getByRole('link', { name: 'Journal entries' })).toBeVisible();
       await page.setViewportSize({ width: 320, height: 800 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     } finally {

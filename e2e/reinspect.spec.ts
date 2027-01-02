@@ -99,6 +99,7 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
     lines: [{ deliveryLineId: await lineOf('/sales/deliveries', deliveryId), ...goods, conditions: serials.map((serialNo) => ({ serialNo, condition: 'used' })) }] });
   await api(r, 'post', `/sales/delivery-returns/${returnId}/post`, { id: returnId });
 
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/stock/on-hand');
   await page.getByLabel('Item’s SKU or name').fill(`RI-${u}`);
   await page.getByRole('button', { name: 'Show', exact: true }).click();

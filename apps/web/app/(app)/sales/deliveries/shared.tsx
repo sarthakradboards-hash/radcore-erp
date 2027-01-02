@@ -29,7 +29,7 @@ type Return = z.output<typeof getDeliveryReturn.output>;
 /** A place's name, from the location list (locations:read); a person who can't read it sees a plain word.
  * shortcut: only the first 200 places are searched, so a company with more shows "A place" for the rest; give the locations
  * contract a get-by-id when one has that many (auditor-3 on #288). */
-export function usePlaceName(id: string): string {
+function usePlaceName(id: string): string {
   const places = useApiList(listLocations, { filter: {} }, { limit: 200 });
   if (places.error !== null) return t('sales.delivery.place.unknown');
   return places.items.find((l) => l.id === id)?.name ?? (places.isPending ? t('loading') : t('sales.delivery.place.unknown'));
@@ -59,7 +59,7 @@ export function usePlaces(current: string, also?: string, only?: string) {
 export function ReturnPlaceField({ current, usual, label, placeholder }: {
   current: string; /** Chosen at first, if it is on offer. */ usual?: string | undefined; label: string; placeholder: string;
 }) {
-  const { control, getValues, setValue } = useFormContext<{ locationId: string; lines: { serials: string[] }[] }>();
+  const { control, getValues, resetField, setValue } = useFormContext<{ locationId: string; lines: { serials: string[] }[] }>();
   const held = useWatch({ control, name: 'lines' }).some((l) => l.serials.length > 0);
   // Rejects are offered for anything, so a damaged one needn't go back where it sells.
   const any = usePlaces(current, 'rejected');
@@ -71,9 +71,10 @@ export function ReturnPlaceField({ current, usual, label, placeholder }: {
     const from = held ? rejects : any;
     if (!offered.current && usual !== undefined && now === '' && from.ready && from.options.some((o) => o.value === usual)) {
       offered.current = true;
-      setValue('locationId', usual);
+      // As the form's own starting value, so a place nobody chose doesn't count as typed on leaving.
+      resetField('locationId', { defaultValue: usual });
     }
-    if (held && rejects.ready && !rejects.failed && now !== '' && !rejects.options.some((o) => o.value === now)) setValue('locationId', '');
+    if (held && rejects.ready && !rejects.failed && now !== '' && !rejects.options.some((o) => o.value === now)) setValue('locationId', '', { shouldDirty: true });
   });
   const failed = held && rejects.failed;
   const hint = !held || failed ? undefined : t(rejects.ready && rejects.options.length === 0 ? 'sales.return.place.none' : 'sales.return.place.held');
