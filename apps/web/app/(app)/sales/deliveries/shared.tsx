@@ -66,17 +66,19 @@ export function ReturnPlaceField({ current, usual, label, placeholder }: {
   // Rejects are offered for anything, so a damaged one needn't go back where it sells.
   const any = usePlaces(current, 'rejected');
   const rejects = usePlaces('', undefined, 'rejected');
-  // Once only, so a place the person then clears stays cleared.
-  const offered = useRef(false);
+  // Once for each list of places, so a place the person then clears stays cleared. The only one there is counts as usual.
+  const offered = useRef<boolean | null>(null);
   useEffect(() => {
-    const now = getValues('locationId');
     const from = held ? rejects : any;
-    if (!offered.current && usual !== undefined && now === '' && from.ready && from.options.some((o) => o.value === usual)) {
-      offered.current = true;
-      // As the form's own starting value, so a place nobody chose doesn't count as typed on leaving.
-      resetField('locationId', { defaultValue: usual });
+    if (held && rejects.ready && !rejects.failed && getValues('locationId') !== '' && !rejects.options.some((o) => o.value === getValues('locationId'))) {
+      setValue('locationId', '', { shouldDirty: true });
     }
-    if (held && rejects.ready && !rejects.failed && now !== '' && !rejects.options.some((o) => o.value === now)) setValue('locationId', '', { shouldDirty: true });
+    const first = usual ?? (from.options.length === 1 ? from.options[0]!.value : undefined);
+    if (offered.current !== held && getValues('locationId') === '' && from.ready && !from.failed && first !== undefined && from.options.some((o) => o.value === first)) {
+      offered.current = held;
+      // As the form's own starting value, so a place nobody chose doesn't count as typed on leaving.
+      resetField('locationId', { defaultValue: first });
+    }
   });
   const failed = held && rejects.failed;
   const hint = !held || failed ? undefined : t(rejects.ready && rejects.options.length === 0 ? 'sales.return.place.none' : 'sales.return.place.held');

@@ -21,9 +21,12 @@ import { BOOKING_MESSAGES } from './shared.ts';
 
 /** The model's free units, each with its place, to fill the form's serial number from. */
 export function Units({ itemId }: { itemId: string }) {
-  const { control, setValue } = useFormContext<BookingInput>();
+  const { control, getValues, setValue } = useFormContext<BookingInput>();
   const chosen = useWatch({ control, name: 'serialNo' });
   const units = useApiList(listStockUnits, { filter: { itemId, free: 'booking' } });
+  // The only free one is filled in, into an empty box.
+  const only = units.items.length === 1 && !units.hasNextPage ? units.items[0]!.serialNo : null;
+  useEffect(() => { if (only !== null && getValues('serialNo') === '') setValue('serialNo', only); }, [only, getValues, setValue]);
   if (units.error !== null) return <p role="alert" className="kit-form-alert">{t('sales.booking.form.units.error')}</p>;
   return (
     <fieldset>
