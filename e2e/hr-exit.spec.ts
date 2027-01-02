@@ -4,6 +4,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures.ts';
+import { inMore } from './more.ts';
 import { apiSession, apiSignIn, changePerson, lastMonth, seedBooksOpen, seedEmployee, seedFinalReset, seedOffPayroll, seedPaidEmployee, seedPerson, seedSetting, seedStatutoryConfirmed, type Person } from './people.ts';
 import { monthText } from '../apps/web/lib/month.ts';
 
@@ -42,11 +43,6 @@ test.beforeAll(async () => {
 });
 test.afterAll(() => seedFinalReset(leaverId, MONTH));
 
-async function openExit(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'More' }).click();
-  await page.getByRole('menuitem', { name: 'Record exit' }).click();
-}
-
 test('an exit whose last day has passed switches the sign-in off and ends the sessions', async ({ page, baseURL }) => {
   const before = await apiSignIn(baseURL!, leaver.email);
   expect((await before.get('/api/me/payslips')).status()).toBe(200);
@@ -54,7 +50,7 @@ test('an exit whose last day has passed switches the sign-in off and ends the se
   await signedIn(page, baseURL!, maker);
   // A last day still to come can be recorded and taken back.
   await page.goto(`/hr/employees/${stayerId}`);
-  await openExit(page);
+  await inMore(page, 'Record exit');
   await page.getByLabel('Kind').selectOption({ label: 'Termination' });
   await page.getByLabel('Last working day').fill('2099-01-01');
   await page.getByRole('dialog').getByRole('button', { name: 'Record exit' }).click();
@@ -70,7 +66,7 @@ test('an exit whose last day has passed switches the sign-in off and ends the se
   await expect(page.getByRole('heading', { name: 'Leaving the company' })).toHaveCount(0);
 
   await page.goto(`/hr/employees/${leaverId}`);
-  await openExit(page);
+  await inMore(page, 'Record exit');
   await page.getByLabel('Kind').selectOption({ label: 'Resignation' });
   await page.getByLabel('Last working day').fill(LAST_DAY);
   await page.getByLabel('Reason (optional)').fill('Moving away');

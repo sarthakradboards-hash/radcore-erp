@@ -28,8 +28,8 @@ function facts(v: unknown, pay?: Pay): [string, string][] | null {
         + (dec(s.adjustment ?? '0').isZero() ? '' : t('hr.payApprovals.adjusted', { amount: formatMoney(s.adjustment ?? '0'), reason: s.adjustmentReason ?? '' }))])];
   }
   const base: [string, string][] = [[t('hr.payApprovals.employee'), `${text(r['name'])} (${text(r['code'])})`], [t('hr.pay.from'), formatDate(text(r['fromDate']))]];
-  // Newest first, so the first approved row from on or before the new date is the one it replaces. Masked figures aren't shown.
-  const inForce = <T extends { status: string; fromDate: string }>(rows: readonly T[] | undefined) => rows?.find((x) => x.status === 'approved' && x.fromDate <= text(r['fromDate']));
+  // Newest first, so the first approved row from before the new date is the one it replaces: a row from that date is this one, once approved. Masked figures aren't shown.
+  const inForce = <T extends { status: string; fromDate: string }>(rows: readonly T[] | undefined) => rows?.find((x) => x.status === 'approved' && x.fromDate < text(r['fromDate']));
   const beside = (next: string, now: unknown, say: (x: string) => string) => (typeof now !== 'string' || isMasked(now) ? next : t('hr.payApprovals.was', { next, now: say(now) }));
   const pf = (full: boolean) => t(full ? 'hr.pay.pf.full' : 'hr.pay.pf.ceiling');
   if (typeof r['basic'] === 'string') {
@@ -52,9 +52,12 @@ function Figures({ version }: { version: unknown }) {
   const pay = useApiQuery(getPay, { id: text(id) }, { enabled: typeof id === 'string' });
   const f = facts(version, pay.data);
   return f === null ? <p role="alert" className="kit-form-alert">{t('hr.payApprovals.unreadable')}</p> : (
-    <dl className="admin-facts" aria-label={t('hr.payApprovals.figures')}>
-      {f.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
-    </dl>
+    <>
+      <dl className="admin-facts" aria-label={t('hr.payApprovals.figures')}>
+        {f.map(([k, v]) => <Fragment key={k}><dt>{k}</dt><dd>{v}</dd></Fragment>)}
+      </dl>
+      {pay.error === null ? null : <p role="alert" className="kit-form-alert">{t('hr.payApprovals.noOld')}</p>}
+    </>
   );
 }
 

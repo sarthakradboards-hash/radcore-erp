@@ -304,6 +304,7 @@ export const hr = {
   'hr.pay.title': 'Pay',
   'hr.pay.way': 'Salary and bank account',
   'hr.payApprovals.was': '{next} (now {now})',
+  'hr.payApprovals.noOld': 'The figures in force now couldn’t be read. Reload to compare.',
   'hr.pay.intro': 'Salary and bank account by the date each starts. A change starts from a date and needs a second person’s approval; earlier ones stay as they were.',
   'hr.pay.salaries': 'Salary',
   'hr.pay.banks': 'Bank account',

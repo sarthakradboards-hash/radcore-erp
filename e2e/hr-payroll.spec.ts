@@ -25,6 +25,7 @@ const noSideways = async (page: Page) =>
 
 test.beforeAll(async () => {
   await seedPayrollReset(MONTH);
+  await seedPayrollReset('2025-05'); // the zero payslip's month: a waiting one left by a retry would be taken as the first test's
   maker = await seedPerson('admin', { name: `E2E Payroll Maker ${R}` });
   owner = await seedPerson('owner', { name: `E2E Payroll Owner ${R}` });
   payer = await seedPerson('admin', { name: `E2E Payroll Payer ${R}` });
@@ -101,6 +102,7 @@ test('a month nobody can be paid for is not made, and a payslip of nothing says 
     .toContainText(`No paid days in ${monthText('2025-05')}`);
   await expect(page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(monthText('2025-05')) })).toContainText('Waiting for someone else to approve it');
   await noSideways(page);
+  await seedPayrollReset('2025-05');
 });
 
 test('the rates page lists PF, ESIC, professional tax and LWF, each with a Confirm until a person confirms it', async ({ page, baseURL }) => {
