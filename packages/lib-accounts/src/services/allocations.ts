@@ -103,6 +103,17 @@ export async function reverseCreditApplication(ctx: Ctx, { id, businessDate }: I
   return { id: reversal?.id ?? refuse('server_error', 'The reversal was not stored') };
 }
 
+/** For a charge's owner (lib-sales, for commission): the credit applications on these documents, a reverse row negative.
+ * Not record-scoped, as creditApplicationsOf: the owner has seen the documents under its own key. */
+export async function creditsOn(ctx: Ctx, documentTable: string, documentIds: readonly string[]):
+  Promise<{ documentId: string; creditTable: string; creditId: string; amount: Money }[]> {
+  const rows = await accountsTx(ctx).select({ documentId: creditApplications.documentId, creditTable: creditApplications.creditTable,
+    creditId: creditApplications.creditId, direction: creditApplications.direction, amount: creditApplications.amount })
+    .from(creditApplications)
+    .where(and(eq(creditApplications.documentTable, documentTable), inArray(creditApplications.documentId, [...documentIds])));
+  return rows.map(({ direction, ...r }) => ({ ...r, amount: (direction === 'apply' ? r.amount : `-${r.amount}`) as Money }));
+}
+
 /** For a credit's owner (lib-sales for credit notes, RAD-114): the credit's applications, oldest first, each with whether
  * a reverse row undoes it, so its screen can offer the reversal (POST /credit-applications/:id/reverse). The table isn't
  * record-scoped: the owner has seen the credit under its own key, as with paidOf. */
