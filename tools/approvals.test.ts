@@ -255,6 +255,13 @@ describe.skipIf(!url)('maker-checker', () => {
       .rejects.toMatchObject({ code: '23514', constraint: 'ck_approvals_decided' });
   });
 
+  it('stamps a test\'s user before the moment it was made, so one made alongside a request is older (test-database.ts)', async () => {
+    const { rows } = await pool.query<{ earlier: boolean }>(`with p as (select set_config('app.principal', 'system:test', true))
+      insert into radcore.users (email, display_name, role) select $1, 'Test person', 'sales' from p returning created_at < now() as earlier`,
+    [`older-${randomUUID()}@example.test`]);
+    expect(rows[0]?.earlier).toBe(true);
+  });
+
   it('refuses an approver whose account was made after the request', async () => {
     const { id, versionHash } = await requested();
     const fresh = await newUser();

@@ -25,6 +25,7 @@ const noSideways = async (page: Page) =>
 
 test.beforeAll(async () => {
   await seedPayrollReset(MONTH);
+  await seedPayrollReset('2025-05'); // the zero payslip's month: a waiting one left by a retry would be taken as the first test's
   maker = await seedPerson('admin', { name: `E2E Payroll Maker ${R}` });
   owner = await seedPerson('owner', { name: `E2E Payroll Owner ${R}` });
   payer = await seedPerson('admin', { name: `E2E Payroll Payer ${R}` });
@@ -79,6 +80,29 @@ test('a month is run, approved by someone else, and paid by a third person', asy
   await page.getByRole('dialog').getByRole('button', { name: 'Pay what’s left' }).click();
   await expect(page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(`${SAID}.*Paid`) })).toBeVisible();
   await noSideways(page);
+});
+
+test('a month nobody can be paid for is not made, and a payslip of nothing says why', async ({ page, baseURL }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await signedIn(page, baseURL!, maker);
+  await page.goto('/hr/payroll');
+  const box = page.getByLabel('Month', { exact: true });
+  await expect(box).toBeEnabled();
+  // No salary had started: everyone is left out, each a link to their page, and no month appears.
+  await box.fill('2001-01');
+  await page.getByRole('button', { name: 'Prepare the month' }).click();
+  const told = page.getByRole('alert').filter({ hasText: 'so no month was made' });
+  await expect(told).toContainText(/(1 person has|people have) no salary/);
+  await expect(told.getByRole('link', { name: new RegExp(`E2E Payroll One ${R}`) })).toHaveAttribute('href', /\/hr\/employees\//);
+  await expect(page.getByRole('table', { name: 'Payroll months' })).not.toContainText(monthText('2001-01'));
+  // A salary but no attendance: the payslip of nothing says why. May 2025 is before every seeded day.
+  await box.fill('2025-05');
+  await page.getByRole('button', { name: 'Prepare the month' }).click();
+  await expect(page.getByRole('table', { name: `Payslips for ${monthText('2025-05')}` }).getByRole('row', { name: new RegExp(`E2E Payroll One ${R}`) }))
+    .toContainText(`No paid days in ${monthText('2025-05')}`);
+  await expect(page.getByRole('table', { name: 'Payroll months' }).getByRole('row', { name: new RegExp(monthText('2025-05')) })).toContainText('Waiting for someone else to approve it');
+  await noSideways(page);
+  await seedPayrollReset('2025-05');
 });
 
 test('the rates page lists PF, ESIC, professional tax and LWF, each with a Confirm until a person confirms it', async ({ page, baseURL }) => {
