@@ -105,6 +105,7 @@ export const deliveries = {
   'sales.return.form.place.none': 'Choose a place',
   'sales.return.err.over_quantity': 'A line takes back more than is left of its delivery line: some of it may already be invoiced or returned. Invoiced goods come back through a credit note on the invoice.',
   'sales.return.err.not_on_source': 'A line or serial isn’t on this delivery, or it has already been taken back.',
+  'sales.return.err.booking_live': 'A unit has been chosen for the booking since this return, so it can’t be cancelled. Cancel the booking first.',
   'sales.return.err.qty': 'Enter a quantity with up to 3 decimals',
   'sales.return.err.pick': 'Say how many go back into which batch',
   'sales.err.unit_held': 'A unit on this line is held for another order.',

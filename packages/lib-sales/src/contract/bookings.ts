@@ -54,6 +54,8 @@ export const getBooking = sessionContract('GET', '/sales/bookings/:id', 'booking
     order: z.object({ number: z.string().nullable(), total: moneyString().nullable() }), unitId: idString().nullable(),
     receipts: z.array(z.object({ id: idString() })),
     unitCondition: z.string().nullable(),
+    // Whether the unit is held for the order line (a returned one isn't), and whether the order can still take one.
+    unitHeld: z.boolean(), orderConfirmed: z.boolean(),
     checklist: z.object({ inspected: z.boolean(), briefed: z.boolean(), warrantyRegistered: z.boolean(), photoId: idString().nullable(),
       noteId: idString().nullable(), complete: z.boolean() }) }),
 });
@@ -68,6 +70,13 @@ export const createBooking = sessionContract('POST', '/sales/bookings', 'booking
   output: z.object({ id: idString(), number: z.string(), receipt: payment }),
   errors: ['wrong_status', 'booking_one_unit', 'not_serialised', 'unit_unavailable', 'unit_held', 'line_booked', 'advance_required',
     'place_not_sellable', 'location_inactive', 'use_job', 'looks_like_card_number', ...MONEY_ERRORS],
+});
+
+/** A unit for a live booking that holds none (its delivery was returned), checked and held as a new booking's is. */
+export const chooseBookingUnit = sessionContract('POST', '/sales/bookings/:id/unit', 'bookings:write', {
+  input: z.object({ id: idString(), serialNo: z.string().trim().min(1).max(60) }), output: z.object({}),
+  errors: ['wrong_status', 'not_serialised', 'unit_unavailable', 'unit_held', 'place_not_sellable', 'location_inactive', 'use_job', 'year_not_open',
+    'period_locked', 'month_filed'],
 });
 
 /** Another advance on a live booking: a receipt held for it, like the first. */

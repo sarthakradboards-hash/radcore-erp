@@ -12,7 +12,7 @@ import {
   listCreditNotesPage,
   cancelDeliveryNow, cancelDeliveryReturnNow,
   deliveryReturnCounts, orderCounts, quoteCounts, salesDraftCounts,
-  addAdvance, addBooking, cancelBookingNow, getBookingById, listBookable, listBookingsPage, refundBookingNow,
+  addAdvance, addBooking, cancelBookingNow, chooseUnit, getBookingById, listBookable, listBookingsPage, refundBookingNow,
   closeOnlineOrderRefundNow, closeHeldPayoutNow, listHeldPayoutsNow, salesBy, salesExports, importSettlementsNow, settlementImportById, settlementImportsPage, undoSettlementImportNow, listOnlineOrdersNow, rejectOnlineOrderNow, releaseOnlineOrderNow, listTestRidesPage, recordRide, saveChecklist, scheduleRide, quickBill, holdBillNow, completeBillNow, previewBill, heldBillsPage,
 } from '@radcore/lib-sales';
 import {
@@ -29,7 +29,7 @@ import {
   requestCreditNoteApproval,
   listAgents, listAgentNames, listCommissions, saveAgent, countDeliveryReturns, countOrders, countQuotes, countSalesDrafts,
   cancelDelivery, cancelDeliveryReturn,
-  addBookingAdvance, cancelBooking, createBooking, getBooking, listBookableOrders, listBookings, refundBooking,
+  addBookingAdvance, cancelBooking, chooseBookingUnit, createBooking, getBooking, listBookableOrders, listBookings, refundBooking,
   listTestRides, recordTestRide, saveBookingChecklist, scheduleTestRide, createQuickBill, holdQuickBill, completeQuickBill, previewQuickBill, listHeldQuickBills,
 } from '@radcore/lib-sales/contract';
 
@@ -134,6 +134,7 @@ export default [
   defineRoute(addBookingAdvance, addAdvance),
   defineRoute(cancelBooking, cancelBookingNow),
   defineRoute(refundBooking, refundBookingNow),
+  defineRoute(chooseBookingUnit, chooseUnit),
   // Test rides and a delivered booking's checklist (RAD-117).
   defineRoute(saveBookingChecklist, saveChecklist),
   defineRoute(listTestRides, listTestRidesPage),

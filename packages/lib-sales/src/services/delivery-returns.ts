@@ -18,6 +18,7 @@ import type {
 } from '../contract.ts';
 import { freedOn, orderDelivered, picksOf, returnedOf } from './delivered.ts';
 import { swapped } from './swapped.ts';
+import { bookingsReturned, lockLiveBookings } from './booking-holds.ts';
 import { checkDate, checkFreed, shareOf } from './document-rules.ts';
 import { atPath, checkConditions, checkStillOut, labelled, numberedBatches, unitsBack } from './document-lines.ts';
 
@@ -182,6 +183,10 @@ export async function postDeliveryReturnNow(ctx: Ctx, { id }: In<typeof postDeli
     .from(salesOrders).where(eq(salesOrders.id, d.orderId)).for('update');
   if (order !== undefined) ctx.see('sales:read', { owner: order.owner });
   checkDate(r.businessDate, today(), { date: d.businessDate, what: 'delivery' });
+  // Its lines' bookings, after the order and before the units (the architect on RAD-117).
+  const sent = await tx.select({ id: deliveryLines.id, orderLineId: deliveryLines.orderLineId }).from(deliveryReturnLines)
+    .innerJoin(deliveryLines, eq(deliveryLines.id, deliveryReturnLines.deliveryLineId)).where(eq(deliveryReturnLines.returnId, id));
+  const bookings = await lockLiveBookings(ctx, sent.map((l) => l.orderLineId));
   const drafted = await tx.select({ id: deliveryReturnLines.id, deliveryLineId: deliveryReturnLines.deliveryLineId, qty: deliveryReturnLines.qty,
     picks: deliveryReturnLines.picks }).from(deliveryReturnLines).where(eq(deliveryReturnLines.returnId, id)).orderBy(asc(deliveryReturnLines.lineNo));
   // What's still out is read again under the delivery's lock: another return may have posted since this was drafted.
@@ -199,6 +204,8 @@ export async function postDeliveryReturnNow(ctx: Ctx, { id }: In<typeof postDeli
         rate: roundRate(dec(value).div(dec(l.qty))), batches: l.picks.batches,
         units: unitsBack(l.picks.serials, l.picks.conditions), unitEvent: 'delivery_returned' as const };
     }) });
+  await bookingsReturned(ctx, bookings, lines.map((l) => ({
+    orderLineId: sent.find((x) => x.id === l.deliveryLineId)?.orderLineId ?? '', serials: l.picks.serials })));
   // The lines' figures first: once the return is posted, its lines are fixed (guard_document_line).
   for (const [i, l] of drafted.entries()) {
     const s = shares[i];

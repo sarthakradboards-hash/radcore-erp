@@ -127,4 +127,4 @@ export const DELIVERY_CANCEL_MESSAGES = { ...own(t('sales.delivery.err.cancel_da
 const RETURN_SALES = Object.fromEntries(Object.entries(SALES_MESSAGES).filter(([code]) => code !== 'date_before_source'));
 export const RETURN_MESSAGES = { ...RETURN_SALES, not_a_rejects_place: t('sales.return.place.held'), over_quantity: t('sales.return.err.over_quantity'),
   not_on_source: t('sales.return.err.not_on_source') };
-export const RETURN_CANCEL_MESSAGES = own(t('sales.return.err.cancel_date'));
+export const RETURN_CANCEL_MESSAGES = { ...own(t('sales.return.err.cancel_date')), booking_live: t('sales.return.err.booking_live') };

@@ -171,5 +171,5 @@ export const cancelDelivery = sessionContract('POST', '/sales/deliveries/:id/can
 });
 /** Cancels a posted delivery return: its goods go back out to the customer at the values they came back at (RC-207). */
 export const cancelDeliveryReturn = sessionContract('POST', '/sales/delivery-returns/:id/cancel', 'deliveries:cancel', {
-  input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS, 'over_quantity'],
+  input: cancelIn, output: z.object({}), errors: [...CANCEL_ERRORS, 'over_quantity', 'booking_live'],
 });

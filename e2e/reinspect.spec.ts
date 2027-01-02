@@ -12,6 +12,7 @@ test.use({ storageState: stateFor('admin') });
 const u = randomUUID().slice(0, 6).toUpperCase();
 const ITEM = `Reinspect scooter ${u}`;
 const CHASSIS = `MA1RI${u}`;
+const SPARE = `MA1RJ${u}`;
 const STORE = `Reinspect store ${u}`;
 const REJECTS = `Reinspect rejects ${u}`;
 
@@ -23,7 +24,7 @@ async function api<T>(request: APIRequestContext, method: 'get' | 'post' | 'put'
 }
 
 test('a returned scooter is re-inspected out of rejects and can be sold again', async ({ page, browser, baseURL }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   const r = page.request;
   const today = indiaDate(new Date());
   const enc = (v: unknown) => encodeURIComponent(JSON.stringify(v));
@@ -36,7 +37,8 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
   const storeId = await place(`RIS-${u}`, STORE, 'store');
   const rejectsId = await place(`RIR-${u}`, REJECTS, 'rejected');
   const serials = [`S${CHASSIS}`];
-  const batchId = (await receiveStock([{ itemId, qty: '1', rate: '30000', units: [{ serialNo: serials[0]!, chassisNo: CHASSIS }] }], storeId, today))[itemId]!;
+  const batchId = (await receiveStock([{ itemId, qty: '2', rate: '30000', units: [{ serialNo: serials[0]!, chassisNo: CHASSIS },
+    { serialNo: `S${SPARE}`, chassisNo: SPARE }] }], storeId, today))[itemId]!;
   const { id: partyId } = await api<{ id: string }>(r, 'post', '/parties', { name: `Reinspect buyer ${u}`, kinds: ['customer'], gstin: null, pan: null,
     composition: false, stateCode: '27', phone: null, email: null, addressLine1: `${u} Road`, addressLine2: null, city: 'Pune', pincode: '411001' });
   await api(r, 'put', `/parties/${partyId}/credit`, { id: partyId, creditDays: 30, creditLimit: '1000000.00', reason: 'E2E: terms' });
@@ -125,6 +127,31 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
   await page.getByRole('main').getByRole('link', { name: 'Delivery', exact: true }).click();
   await page.getByLabel('Deliver from').selectOption({ label: STORE });
   await expect(page.getByRole('checkbox', { name: new RegExp(CHASSIS) })).toBeVisible();
+
+  // A booked unit delivered and returned before its invoice: the booking is booked again and takes another unit.
+  await page.goto(`/sales/bookings/new?orderId=${next}`);
+  await page.getByLabel('Serial number of the unit').fill(serials[0]!);
+  await page.getByLabel('Amount', { exact: true }).fill('1000');
+  await page.getByLabel('Paid into').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Save the booking' }).click();
+  await expect(page).toHaveURL(/\/sales\/bookings\/[0-9a-f-]{36}$/);
+  const booking = page.url();
+  const sent = await api<{ id: string }>(r, 'post', '/sales/deliveries', { orderId: next, locationId: storeId, businessDate: today, notes: null,
+    lines: [{ orderLineId: await lineOf('/sales/orders', next), ...goods }] });
+  await api(r, 'post', `/sales/deliveries/${sent.id}/post`, { id: sent.id });
+  const back = await api<{ id: string }>(r, 'post', '/sales/delivery-returns', { deliveryId: sent.id, locationId: rejectsId, businessDate: today, reason: 'Faulty', notes: null,
+    lines: [{ deliveryLineId: await lineOf('/sales/deliveries', sent.id), ...goods, conditions: serials.map((serialNo) => ({ serialNo, condition: 'used' })) }] });
+  await api(r, 'post', `/sales/delivery-returns/${back.id}/post`, { id: back.id });
+  await page.goto(booking);
+  await expect(page.getByText(`Its unit ${serials[0]!} came back and isn’t held.`)).toBeVisible();
+  await page.getByRole('button', { name: 'Choose a unit' }).click();
+  const choose = page.getByRole('dialog', { name: 'Choose a unit' });
+  await choose.getByLabel('Serial number of the unit').fill(`S${SPARE}`);
+  await expectAccessible(page);
+  await choose.getByRole('button', { name: 'Choose a unit' }).click();
+  await expect(choose).toHaveCount(0);
+  await expect(page.getByText('Held for this customer')).toBeVisible();
+  await expect(page.getByRole('main')).toContainText(`S${SPARE}`);
 });
 
 for (const [what, reply, said] of [

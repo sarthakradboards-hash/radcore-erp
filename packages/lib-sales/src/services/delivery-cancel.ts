@@ -18,7 +18,7 @@ import type { cancelDelivery, cancelDeliveryReturn } from '../contract.ts';
 import { deliveryOf } from './deliveries.ts';
 import { freedOn, netDelivered, orderDelivered, picksOf, returnedOf } from './delivered.ts';
 import { swapsOf } from './swapped.ts';
-import { bookingsBack, lockLiveBookings } from './booking-holds.ts';
+import { bookingsBack, bookingsGoneAgain, lockLiveBookings } from './booking-holds.ts';
 import { returnOf } from './delivery-returns.ts';
 import { checkDate, checkFreed } from './document-rules.ts';
 
@@ -91,6 +91,9 @@ export async function cancelDeliveryReturnNow(ctx: Ctx, { id, businessDate, reas
   if (delivery === undefined) throw new Error(`delivery ${r.deliveryId} is gone`);
   ctx.see('deliveries:cancel', { owner: delivery.owner });
   const order = await lockedOrder(ctx, delivery.orderId);
+  // Its lines' bookings, after the order and before the units (the architect on RAD-117).
+  const booked = await lockLiveBookings(ctx, (await tx.select({ orderLineId: deliveryLines.orderLineId }).from(deliveryReturnLines)
+    .innerJoin(deliveryLines, eq(deliveryLines.id, deliveryReturnLines.deliveryLineId)).where(eq(deliveryReturnLines.returnId, id))).map((l) => l.orderLineId));
   // Going out again mustn't take an order line past what was ordered: a later delivery may have sent it since.
   const back = await tx.select({ orderLineId: deliveryLines.orderLineId, qty: deliveryReturnLines.qty, ordered: salesOrderLines.qty })
     .from(deliveryReturnLines).innerJoin(deliveryLines, eq(deliveryLines.id, deliveryReturnLines.deliveryLineId))
@@ -102,6 +105,7 @@ export async function cancelDeliveryReturnNow(ctx: Ctx, { id, businessDate, reas
         [{ path: ['lines', n], code: 'over_quantity', message: 'Cancel the later delivery first' }]);
     }
   }
+  await bookingsGoneAgain(ctx, booked);
   await reverseStock(ctx, { sourceTable: 'delivery_returns', sourceId: id, businessDate });
   const [own] = await reverseEntriesOf(ctx, { source: { table: 'delivery_returns', id }, businessDate, reason });
   await tx.update(deliveryReturns).set(cancelled(ctx, reason, own?.id)).where(eq(deliveryReturns.id, id));
