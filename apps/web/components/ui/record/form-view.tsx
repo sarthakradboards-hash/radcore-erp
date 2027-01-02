@@ -14,7 +14,7 @@ export function FormView({ actions, more, badge, status, linked, title, fields, 
   /** `keep`: stays mounted while another tab shows, so a half-filled form in it isn't lost. */
   tabs: readonly { key: string; label: string; content: ReactNode; keep?: true }[];
   /** The tab to open on, else the first; and one to move to when it becomes set (the next stage's, once this one is done). */
-  start?: string; jumpTo?: string | null;
+  start?: string | undefined; jumpTo?: string | null;
 }) {
   const has = (key: string | null | undefined) => tabs.some((x) => x.key === key);
   const [picked, setPicked] = useState(has(start) ? start ?? '' : tabs[0]?.key ?? '');
