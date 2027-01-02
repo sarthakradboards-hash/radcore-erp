@@ -29,7 +29,7 @@ export {
   addDelivery, askDeliveryOverride, changeDelivery, DELIVERY_SERIES, dropDelivery, getDeliveryById, listDeliveriesPage, listToInvoicePage,
   postDeliveryNow, saveDeliveryCourier,
 } from './services/deliveries.ts';
-export { commissionDue, commissionsOfMonth, holdCommission } from './services/commission.ts';
+export { commissionAgents, commissionDue, commissionsOfMonth, holdCommission } from './services/commission.ts';
 export { agentNames, listAgentsByName, saveAgentRate } from './services/agents.ts';
 export { deliveryOverride } from './services/delivery-checks.ts';
 export { askUnitSwap, unitSwapSpec } from './services/unit-swaps.ts';

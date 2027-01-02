@@ -26,7 +26,7 @@ export {
   addProductType, changeProductType, serviceSetup, servicePartsOf, setChecklist, setServiceModel, setServicePart,
 } from './services/setup.ts';
 export { bookCredit, cancelClaim, claimableParts, claimsList, createClaim } from './services/claims.ts';
-export { commissionBill } from './services/commission-bill.ts';
+export { commissionBill, commissionBills } from './services/commission-bill.ts';
 export { homeNumbers, searchAll } from './services/find.ts';
 export { registerUnitRider, serviceUnit } from './services/units.ts';
 export { settings } from './settings.ts';

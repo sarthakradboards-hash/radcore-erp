@@ -67,10 +67,10 @@ export async function undoCommission(ctx: Ctx, of: { invoiceId: string } | { cre
 }
 
 /** For an agent's draft bill (lib-service, ADR-008 §7c): what's due now on each invoice up to a day (its rows if the
- * customer has paid it, else 0), and what bills carry of each. Holds the agent until the transaction ends, so two drafts
- * can't take the same commission. */
-export async function commissionDue(ctx: Ctx, agentId: string, upTo: string) {
-  await salesTx(ctx).select({ id: agents.partyId }).from(agents).where(eq(agents.partyId, agentId)).for('no key update');
+ * customer has paid it, else 0), and what bills carry of each. `hold` keeps the agent until the transaction ends, so two
+ * drafts can't take the same commission. */
+export async function commissionDue(ctx: Ctx, agentId: string, upTo: string, o: { hold?: boolean } = {}) {
+  if (o.hold === true) await salesTx(ctx).select({ id: agents.partyId }).from(agents).where(eq(agents.partyId, agentId)).for('no key update');
   const rows = await salesTx(ctx).select({ invoiceId: commissions.invoiceId, amount: commissions.amount }).from(commissions)
     .where(and(eq(commissions.agentId, agentId), lte(commissions.businessDate, upTo)));
   const ids = [...new Set(rows.map((r) => r.invoiceId))];
@@ -81,6 +81,14 @@ export async function commissionDue(ctx: Ctx, agentId: string, upTo: string) {
     amount: commissionBillLines.amount, upTo: commissionBillLines.upTo }).from(commissionBillLines)
     .where(eq(commissionBillLines.agentId, agentId));
   return { due, carried };
+}
+
+/** Every agent with commission up to a day, with their names: who a month's bills are for. */
+export async function commissionAgents(ctx: Ctx, upTo: string): Promise<{ partyId: string; name: string }[]> {
+  const rows = await salesTx(ctx).select({ id: commissions.agentId }).from(commissions).where(lte(commissions.businessDate, upTo));
+  const ids = [...new Set(rows.map((r) => r.id))];
+  const names = await partyNames(ctx, ids);
+  return ids.map((partyId) => ({ partyId, name: names.get(partyId) ?? '' })).toSorted((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Records what a bill carries of each invoice. */

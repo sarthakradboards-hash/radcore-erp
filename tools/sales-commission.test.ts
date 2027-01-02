@@ -4,17 +4,20 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { addExpenseCategory, addParty, allocatePayment, applyCredit, openFinancialYear, recordPayment, reverseAllocation, reverseCreditApplication, setCreditTerms } from '@radcore/lib-accounts';
 import { moneyString, percentString, quantityString, unitPriceString } from '@radcore/lib-common';
 import { putGstRate } from '@radcore/lib-gst';
-import { decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
+import { loadConfig, decideApproval, type Ctx, type Principal } from '@radcore/lib-platform';
 import { createDatabase, runInTransaction } from '@radcore/lib-platform/runtime';
 import {
   addCreditNote, addDelivery, addInvoice, addOrder, askCreditNoteApproval, cancelCreditNoteNow, cancelInvoiceNow, commissionsOfMonth, confirmOrderNow,
   creditNoteApprovalSpec, getDeliveryById, getInvoiceById, getOrderById, listAgentsByName, postDeliveryNow, postInvoiceNow, saveAgentRate,
 } from '@radcore/lib-sales';
-import { cancelBillNow, changeBill, dropBill, getBillById, postBillNow } from '@radcore/lib-purchasing';
-import { commissionBill } from '@radcore/lib-service';
+import { addBill, cancelBillNow, changeBill, dropBill, getBillById, postBillNow } from '@radcore/lib-purchasing';
+import { commissionBill, commissionBills } from '@radcore/lib-service';
+import { createApp, listen } from '../apps/api/src/app.ts';
+import serviceRoutes from '../apps/api/src/routes/service.ts';
 import { invoicesPaid } from '../packages/lib-sales/src/services/commission-paid.ts';
 import { addCategory, addItem, addPlace } from '@radcore/lib-stock';
 import pg from 'pg';
+import { testSettings } from '@radcore/test-helpers';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { actingAs } from './invoice-fixture.ts';
 import { owners } from './owner-fixture.ts';
@@ -65,6 +68,8 @@ describe.skipIf(!url || !superUrl)('commission and credit notes', { timeout: 30_
         units: serials.map((serialNo) => ({ serialNo, chassisNo: `MA2${tag()}` })) }] });
       return { customerId, agentId, itemId, placeId, rejectsId };
     });
+    // A party is sold from one list: a repeat buyer's moves to the new one.
+    if (buyer !== undefined) await su.query("with p as (select set_config('app.principal', 'system:test', true)) delete from radcore.party_price_lists using p where party_id = $1", [buyer]);
     await priceListFrom(su, DATE, { [made.itemId]: '50' }, { partyId: made.customerId });
     const { rows: [batch] } = await su.query<{ id: string }>('select id from radcore.batches where item_id = $1', [made.itemId]);
     const invoice = await run(async (ctx) => {
@@ -146,14 +151,32 @@ describe.skipIf(!url || !superUrl)('commission and credit notes', { timeout: 30_
     });
     const make = (n: string) => run((ctx) => commissionBill(ctx, { partyId: s.agentId, month: DATE.slice(0, 7), supplierInvoiceNumber: n,
       supplierInvoiceDate: DATE, hsn: '9961' }));
+    // No month that hasn't begun; and the agent's own number used twice is the duplicate, by name.
+    await expect(run((ctx) => commissionBill(ctx, { partyId: s.agentId, month: '2099-06', supplierInvoiceNumber: 'D-0', supplierInvoiceDate: DATE,
+      hsn: '9961' }))).rejects.toMatchObject({ code: 'date_in_future' });
+    await run((ctx) => addBill(ctx, { supplierId: s.agentId, businessDate: DATE, supplierInvoiceNumber: 'D-9', supplierInvoiceDate: DATE,
+      supplierGstin: null, statedTotal: m('1'), fileId: null, notes: null,
+      lines: [{ kind: 'charge', charge: 'other', description: 'Commission', hsn: '9961', amount: m('1') }] }));
+    // Through the real route, which is what maps the database's refusal.
+    const config = loadConfig(testSettings(), 'api');
+    const app = createApp(config, { info: () => undefined, error: () => undefined }, { db, authenticate: async () => staff, routes: serviceRoutes });
+    const server = await listen(app, 0, '127.0.0.1');
+    try {
+      const res = await fetch(`http://127.0.0.1:${server.port}/agents/${s.agentId}/bill`, { method: 'POST',
+        headers: { 'content-type': 'application/json', origin: config.publicOrigin, 'sec-fetch-site': 'same-origin', 'idempotency-key': randomUUID() },
+        body: JSON.stringify({ month: DATE.slice(0, 7), supplierInvoiceNumber: 'D-9', supplierInvoiceDate: DATE, hsn: '9961' }) });
+      expect(await res.json()).toMatchObject({ code: 'duplicate_bill' });
+    } finally {
+      await server.stop();
+    }
     // A later month once billed, an earlier one isn't drafted until that draft is gone.
-    const { id: later } = await run((ctx) => commissionBill(ctx, { partyId: s.agentId, month: '2099-06', supplierInvoiceNumber: 'D-0',
+    const { id: later } = await run((ctx) => commissionBill(ctx, { partyId: s.agentId, month: '2026-12', supplierInvoiceNumber: 'D-0',
       supplierInvoiceDate: DATE, hsn: '9961' }));
     await expect(make('D-1')).rejects.toMatchObject({ code: 'later_month_billed' });
     await run((ctx) => dropBill(ctx, { id: later }));
     await make('D-1');
     await priceCut(s);
-    await expect(make('D-2')).rejects.toMatchObject({ code: 'nothing_to_bill', message: expect.stringContaining('-1.00') });
+    await expect(make('D-2')).rejects.toMatchObject({ code: 'nothing_to_bill', message: expect.stringContaining('-₹1.00') });
   });
 
   it('counts credit from another, paid sale as the customer’s payment, and no other credit', async () => {
@@ -218,7 +241,10 @@ describe.skipIf(!url || !superUrl)('commission and credit notes', { timeout: 30_
       return (await su.query<{ id: string }>('select id from radcore.payment_allocations where payment_id = $1', [receipt])).rows[0]!.id;
     };
     const applied = await pay();
+    const stands = async () => (await run((ctx) => commissionBills(ctx, { month: DATE.slice(0, 7) }))).items.find((a) => a.partyId === s.agentId);
+    expect(await stands()).toMatchObject({ due: '5.00', billed: '0.00', left: '5.00', laterMonth: null });
     const { id } = await make('C-1');
+    expect(await stands()).toMatchObject({ due: '5.00', billed: '5.00', left: '0.00' });
     expect(await run((ctx) => getBillById(ctx, { id }))).toMatchObject({ status: 'draft', supplierInvoiceNumber: 'C-1', statedTotal: '5.00' });
     await expect(make('C-2')).rejects.toMatchObject({ code: 'nothing_to_bill' });
     // A draft thrown away frees its rows.
@@ -227,7 +253,7 @@ describe.skipIf(!url || !superUrl)('commission and credit notes', { timeout: 30_
     expect(second).not.toBe(id);
     // The payment reversed after billing: what was billed comes off, so the month is negative and no bill is made.
     await run((ctx) => reverseAllocation(ctx, { id: applied, businessDate: DATE, reason: 'Test' }));
-    await expect(make('C-4')).rejects.toMatchObject({ code: 'nothing_to_bill', message: expect.stringContaining('-5.00') });
+    await expect(make('C-4')).rejects.toMatchObject({ code: 'nothing_to_bill', message: expect.stringContaining('-₹5.00') });
     // Paid again, it's square: the second draft still carries it.
     const again = await pay();
     await expect(make('C-5')).rejects.toMatchObject({ code: 'nothing_to_bill', message: expect.stringContaining('Nothing is due') });
@@ -238,7 +264,7 @@ describe.skipIf(!url || !superUrl)('commission and credit notes', { timeout: 30_
     // The invoice cancelled after billing: the draft's 5.00 comes off.
     await run((ctx) => reverseAllocation(ctx, { id: again, businessDate: DATE, reason: 'Test' }));
     await run((ctx) => cancelInvoiceNow(ctx, { id: s.invoice.id, businessDate: DATE, reason: 'Test' }));
-    await expect(make('C-7')).rejects.toMatchObject({ code: 'nothing_to_bill', message: expect.stringContaining('-5.00') });
+    await expect(make('C-7')).rejects.toMatchObject({ code: 'nothing_to_bill', message: expect.stringContaining('-₹5.00') });
     await run((ctx) => dropBill(ctx, { id: third }));
     await expect(make('C-8')).rejects.toMatchObject({ message: expect.stringContaining('Nothing is due') });
 
