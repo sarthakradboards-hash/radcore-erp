@@ -38,13 +38,14 @@ export function useJobSteps({ id, status, hidden, toHeading }: { id: string; sta
   const reopen = useApiMutation(reopenJob, refresh);
   const [ask, setAsk] = useState<Ask>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  // Only a job at ready needs its outcome: a repaired one is handed back with its bill, which comes in its own part.
-  const work = useApiQuery(getJobWork, { id }, { enabled: status === 'ready' && has('jobs:hand_back') });
+  // Only a job at ready needs its outcome: a repaired one is handed back with its bill.
+  const work = useApiQuery(getJobWork, { id }, { enabled: status === 'ready' && (has('jobs:hand_back') || has('jobs:work')) });
   // A part fitted to the job is billed at hand-back, which takes payment on its own screen: until it lands, this one only hands back a job with nothing fitted.
   const supply = useApiQuery(getJobSupply, { id }, { enabled: ['repair', 'ready'].includes(status) && (has('jobs:hand_back') || has('jobs:work')) });
   // Parts of the approved estimate not yet fitted: Repair done waits for them, and a job already at ready goes back to repair.
   const toFit = supply.data?.fit.filter((f) => !f.fitted).map((f) => f.name).join(', ') ?? '';
-  const stuck = status === 'ready' && toFit !== '';
+  // A job not repaired may keep an old approved estimate (cancelled and reopened): nothing of it is to be fitted.
+  const stuck = status === 'ready' && work.data?.outcome === 'repaired' && toFit !== '';
   const fitted = supply.data?.fit.some((f) => f.fitted) === true;
   const shut = (said: string) => { setAsk(null); toHeading(); later(said); };
   const open = ['diagnosis', 'quote', 'approval', 'repair', 'parts', 'ready'].includes(status);
@@ -76,7 +77,7 @@ export function useJobSteps({ id, status, hidden, toHeading }: { id: string; sta
     <>
       {next.map((b) => <button key={b.key} type="button" className="kit-button kit-button-primary" aria-disabled={b.key === 'done' && (done.isPending || toFit !== '')} onClick={b.go}>{b.label}</button>)}
       {blocked ? <p>{t('steps.return.fitted')}</p> : null}
-      {toFit === '' || !['repair', 'ready'].includes(status) ? null : <p>{t(status === 'repair' ? 'steps.toFit' : 'steps.toFit.ready', { names: toFit })}</p>}
+      {!(stuck || (status === 'repair' && toFit !== '')) ? null : <p>{t(status === 'repair' ? 'steps.toFit' : 'steps.toFit.ready', { names: toFit })}</p>}
       {problem === null ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
       {work.error === null || work.error === undefined ? null : <p role="alert" className="kit-form-alert">{t('steps.err.work')}</p>}
       {reasonDialog('back', (v) => back.submit({ id, ...v }))}

@@ -43,7 +43,7 @@ async function refuseShort(ctx: Ctx, lines: Awaited<ReturnType<typeof approvedLi
     && lines.filter((m) => m.itemId === l.itemId).reduce((n, m) => n.plus(String(m.quantity)), dec('0')).gt(String(fittedCount.get(l.itemId) ?? 0))).map((l) => l.itemId))];
   if (missing.length === 0) return;
   const names = [...(await itemLabels(ctx, missing)).values()].map((l) => l.name).join(', ');
-  throw new AppError('parts_not_fitted', `Fit these parts first: ${names}. Or change the estimate`);
+  throw new AppError('parts_not_fitted', `Fit these parts first: ${names}`);
 }
 
 /** Repair done waits for every part of the approved estimate: at ready there is no fitting them. */

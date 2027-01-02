@@ -437,8 +437,18 @@ test('the amount to pay when the device is ready is the bill’s, GST and all', 
       update radcore.jobs set status = 'ready', outcome = 'repaired' from p where issue = $1`, [issue]);
   } finally { await su.end(); }
   await page.reload();
+  const job = page.url();
   await page.getByRole('button', { name: 'Make a tracking link' }).click();
   await page.goto(await page.getByLabel('Tracking link').inputValue());
   // 250 plus 18% GST.
   await expect(page.getByText('Amount to pay when you collect: ₹295.00')).toBeVisible();
+  // At ready with its part unfitted, the job says so, offers no invoice, and goes back to repair (W1).
+  await page.goto(job);
+  await expect(page.getByText(`These parts on the estimate aren’t fitted: E2E fitting part ${R}.`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create invoice' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Not ready: back to repair' }).click();
+  const back = page.getByRole('dialog', { name: 'Not ready: back to repair' });
+  await back.getByLabel('Reason').fill('The part was never fitted');
+  await back.getByRole('button', { name: 'Back to repair' }).click();
+  await expect(page.getByRole('button', { name: 'Repair done' })).toBeDisabled();
 });
