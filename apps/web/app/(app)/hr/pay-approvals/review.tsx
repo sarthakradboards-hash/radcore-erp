@@ -1,7 +1,7 @@
 'use client';
 // A pay approval under review (RAD-272): its own page and Approvals both open it from here.
 import { dec, formatDate, formatMoney, sum } from '@radcore/lib-common';
-import { getPay, listPayrollMonths, type monthApproval, type salaryApproval } from '@radcore/lib-payroll/contract';
+import { getPay, listPayrollMonths, monthApproval, type salaryApproval } from '@radcore/lib-payroll/contract';
 import { Fragment } from 'react';
 import { t } from '../../../../lib/i18n/index.ts';
 import { ApprovalReview } from '../../approval-review.tsx';
