@@ -100,6 +100,7 @@ export const invoices = {
   'sales.invoice.cancel.title': 'Cancel invoice {number}',
   'sales.invoice.cancel.body': 'Its entry is mirrored on the date you give, and the deliveries it billed are open for invoicing again. Nothing is deleted.',
   'sales.invoice.cancel.date': 'Cancellation date',
+  'sales.invoice.cancel.again': 'To bill these goods again, cancel on the invoice’s own date.',
   'sales.invoice.cancelled': 'Invoice cancelled',
   'sales.invoice.err.date_before_source': 'An invoice can’t be dated before the delivery it bills.',
   'sales.invoice.err.cancel_date': 'The cancellation can’t be dated before the invoice.',
