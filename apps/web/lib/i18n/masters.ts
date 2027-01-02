@@ -233,6 +233,7 @@ export const masters = {
   'admin.parties.merge.title': 'Merge {name} into another record?',
   'admin.parties.merge.body': '{name} is switched off and shown as merged into the record you choose. Nothing already recorded is changed. Orders, leads or jobs still open on {name} finish on it.',
   'admin.parties.merge.into': 'Record to keep',
+  'admin.parties.merge.choose': 'Choose the record to keep',
   'admin.parties.merge.action': 'Merge',
   'admin.parties.merged': '{name} is merged',
   'admin.parties.mergedInto': 'Merged into',

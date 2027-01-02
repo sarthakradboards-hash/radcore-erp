@@ -314,7 +314,8 @@ a rule off (`noInlineConfig`): it is named, with its reason, in E7's options, wh
 names one file and its reason (`exempt`), and that file's functions return only aggregates keyed by ids their caller
 already had in scope, never another's rows. The first is lib-sales' `services/delivered.ts`, which sums every posted
 delivery, return and credit note for a party's credit exposure, an order's remaining quantities and an invoice's open
-credit (RAD-112, RAD-114). One function there answers an id: `billOf`, the posted invoice that bills a delivery line,
+credit (RAD-112, RAD-114), and `freedOn`, one cancellation date. One function there answers an id:
+`billOf`, the posted invoice that bills a delivery line,
 and only `services/unit-swaps.ts` may call it, to store the id (RAD-278).
 The second is lib-sales' `services/booking-holds.ts`, which locks and updates the live
 bookings of an order's lines for its delivery, cancelled delivery and changes, and tells a cancelled booking whether its

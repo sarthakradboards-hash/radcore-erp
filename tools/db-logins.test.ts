@@ -3,8 +3,9 @@
 // password proves itself against the stored key, and accepts the server's signature made with the server key.
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
+import pg from 'pg';
 import { expect, it } from 'vitest';
-import { scramVerifier } from './db-logins.ts';
+import { ensureLogins, LOGINS, scramVerifier } from './db-logins.ts';
 
 type Session = { clientNonce: string; response: string };
 // node-postgres ships no types for its SCRAM helpers; they're the independent client here.
@@ -44,4 +45,20 @@ it('stores a SCRAM-SHA-256 verifier that the password, and only the password, si
   expect(await signIn(verifier, `${password}x`)).toEqual({ proof: false, server: false });
   // A fresh salt each time.
   expect(scramVerifier(password)).not.toBe(verifier);
+});
+
+const superUrl = process.env['TEST_DATABASE_SUPERUSER_URL'];
+
+it.skipIf(!superUrl)('leaves the server-wide rows of logins that can already sign in unwritten', async () => {
+  const c = new pg.Client({ connectionString: superUrl });
+  await c.connect();
+  try {
+    const versions = async () => (await c.query<{ v: string }>(
+      'select xmin::text as v from pg_authid where rolname = any($1) order by rolname', [[...LOGINS]])).rows.map((r) => r.v);
+    const before = await versions();
+    await ensureLogins(superUrl ?? '');
+    expect(await versions()).toEqual(before);
+  } finally {
+    await c.end();
+  }
 });
