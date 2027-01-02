@@ -1625,6 +1625,13 @@
       "when": 1798862049162,
       "tag": "0234_delivery_return_reason",
       "breakpoints": true
+    },
+    {
+      "idx": 232,
+      "version": "7",
+      "when": 1798865649162,
+      "tag": "0235_commission_bill",
+      "breakpoints": true
     }
   ]
 }
