@@ -24,7 +24,7 @@ import { hasDeliveries, invoicedOf, netDelivered, orderDelivered } from './deliv
 import { withProgress } from './order-progress.ts';
 import { checkOrder, orderOverride } from './order-checks.ts';
 import { namedLines, refuseWhileBooked } from './booking-holds.ts';
-import { keptLines } from './kept-lines.ts';
+import { keptLines, same } from './kept-lines.ts';
 import { holdOf, type HeldPicks } from './quick-bill-holds.ts';
 import { listRatesOf, priceListOf } from './party-price-lists.ts';
 import { labelled } from './document-lines.ts';
@@ -214,7 +214,7 @@ async function writeLines(ctx: Ctx, orderId: string, lines: Awaited<ReturnType<t
 /** PUT /sales/orders/:id (sales:write): a draft, or a confirmed order's lines through the checks again (§1). A
  * confirmed order whose new lines the checks would stop is refused (`change_over_checks`, naming each issue): an
  * override is approved for a draft's confirmation, so such a change is a new order (auditor-3 on #278; the architect on
- * RAD-112). A change the checks pass still saves. */
+ * RAD-112). A change the checks pass still saves; one that leaves the lines and ship-to state alone isn't checked again. */
 export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOrder>): Promise<Out<typeof updateOrder>> {
   // A confirmed order's change is checked and its amounts stored again, as at its confirmation, so it holds the period
   // first, as confirming does (ADR-006 §1; auditor-2 on #282): the date read unlocked, then the order locked, and it
@@ -243,11 +243,20 @@ export async function changeOrder(ctx: Ctx, { id, ...input }: In<typeof updateOr
   // Left out, the order keeps its own ship-to, or takes the new party's when the party changed.
   const ship = input.shipTo !== undefined ? shipColumns(input.shipTo) : input.partyId !== now.partyId ? await partyShipTo(ctx, input.partyId) : {};
   const agentId = await agentFor(ctx, input.agentId, now.agentId);
-  await tx.update(salesOrders).set({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, priceListId, agentId, ...ship })
+  // The agent, notes and wording change no price or credit, so a confirmed order takes them without the checks: one
+  // confirmed on an override would fail them again (RAD-278).
+  const old = await tx.select({ itemId: salesOrderLines.itemId, qty: salesOrderLines.qty, rate: salesOrderLines.rate,
+    discountPercent: salesOrderLines.discountPercent }).from(salesOrderLines).where(eq(salesOrderLines.orderId, id)).orderBy(asc(salesOrderLines.lineNo));
+  // The stored GST must already be for the ship-to state: a Shopify edit writes a new state on the order before it calls here.
+  const goodsKept = now.status === 'confirmed' && (input.shipTo === undefined || (input.shipTo?.stateCode ?? null) === now.ship.stateCode)
+    && (now.ship.stateCode === null || now.ship.stateCode === now.stored.placeOfSupply)
+    && old.length === lines.length && old.every((o, i) => same(o, lines[i]!));
+  await tx.update(salesOrders).set({ partyId: input.partyId, businessDate: input.businessDate, notes: input.notes, priceListId: goodsKept ? undefined : priceListId, agentId, ...ship })
     .where(eq(salesOrders.id, id));
-  await writeLines(ctx, id, lines);
+  if (!goodsKept) await writeLines(ctx, id, lines);
   await tx.delete(salesOrderTexts).where(eq(salesOrderTexts.orderId, id));
   if (texts.length > 0) await tx.insert(salesOrderTexts).values(texts.map((t) => ({ ...t, orderId: id })));
+  if (goodsKept) return {};
   // A draft's lines changing makes any override approved for the old ones stale; it's asked for again.
   await tx.update(salesOrders).set({ overrideVersion: null, overrideAfter: null }).where(eq(salesOrders.id, id));
   if (now.status === 'confirmed') {

@@ -68,6 +68,9 @@ export async function clockIt(ctx: Ctx, { direction }: In<typeof clock>): Promis
 type Row = typeof attendanceDays.$inferSelect;
 type Day = { day: string; status: Status; source: 'clock' | 'hr' | 'rule'; late: boolean; row: Row | undefined };
 
+/** What a day with no row is. */
+const unmarked = (d: string, holidayDays: ReadonlySet<string>, isOff: (day: string) => boolean): Status => (holidayDays.has(d) ? 'holiday' : isOff(d) ? 'weekly_off' : 'absent');
+
 /** A month's days up to today: the stored row, else a holiday, the weekly off, or absent. */
 function daysOf(month: string, rows: readonly Row[], holidayDays: ReadonlySet<string>, joinedOn: string | null, exitOn: string | null, isOff: (day: string) => boolean): Day[] {
   const { start, end } = period(`${month}-01`);
@@ -77,7 +80,7 @@ function daysOf(month: string, rows: readonly Row[], holidayDays: ReadonlySet<st
     if (joinedOn !== null && d < joinedOn) continue;
     const row = byDay.get(d);
     out.push(row !== undefined ? { day: d, status: row.status as Status, source: row.source as 'clock' | 'hr', late: row.late, row }
-      : { day: d, status: holidayDays.has(d) ? 'holiday' : isOff(d) ? 'weekly_off' : 'absent', source: 'rule', late: false, row });
+      : { day: d, status: unmarked(d, holidayDays, isOff), source: 'rule', late: false, row });
   }
   return out;
 }
@@ -158,6 +161,9 @@ export async function correct(ctx: Ctx, { employeeId, day, status, late, reason 
   if (day > today() || (e.joinedOn !== null && day < e.joinedOn)) throw new AppError('day_out_of_range', 'Choose a day from when they joined up to today');
   await refuseIfClosed(ctx, [day], employeeId);
   const [old] = await tx.select().from(attendanceDays).where(and(eq(attendanceDays.employeeId, employeeId), eq(attendanceDays.day, day))).for('update');
+  // What the register shows now: saying it again is no correction, and leaves no line in the history.
+  const shown = old ?? { late: false, status: unmarked(day, await holidaySet(ctx, day, day), await weeklyOffs(ctx, ctx.settings.get(WEEKLY_OFF), [employeeId]).then((isOff) => (d: string) => isOff(employeeId, d))) };
+  if (shown.status === status && shown.late === late) throw new AppError('nothing_changed', 'Nothing changes: choose another status or late mark');
   const dayId = old === undefined ? (await tx.insert(attendanceDays).values({ employeeId, day, status, late, source: 'hr' })
     .onConflictDoUpdate({ target: [attendanceDays.employeeId, attendanceDays.day], set: { status, late, source: 'hr' } }).returning({ id: attendanceDays.id }))[0]?.id ?? ''
     : (await tx.update(attendanceDays).set({ status, late, source: 'hr' }).where(eq(attendanceDays.id, old.id)).returning({ id: attendanceDays.id }))[0]?.id ?? '';

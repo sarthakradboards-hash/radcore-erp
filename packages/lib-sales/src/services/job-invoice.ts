@@ -29,6 +29,15 @@ export async function invoiceJobDelivery(ctx: Ctx, { deliveryId, businessDate }:
   return { id: invoice.id, number: posted.number, total: posted.total };
 }
 
+/** What a job's posted bill came to, for its estimate and tracking page once billed (the caller has checked the job); null with no posted invoice. */
+export async function jobInvoiced(ctx: Ctx, deliveryId: string): Promise<string | null> {
+  // The job's own money: for who reads its estimate, else only the customer's own link.
+  if (!ctx.can('estimates:read')) linkRecord(ctx, 'service.track');
+  const [row] = await salesTx(ctx).select({ total: invoices.total }).from(invoiceLines).innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
+    .innerJoin(deliveryLines, eq(deliveryLines.id, invoiceLines.deliveryLineId)).where(and(eq(deliveryLines.deliveryId, deliveryId), eq(invoices.status, 'posted'))).limit(1);
+  return row?.total ?? null;
+}
+
 /** The receipts paid against a job's live invoice, for the customer's tracking page (RAD-188), read only by that page's own link (the caller names its job's delivery): its number, date and amount, never the account or payer. */
 export async function jobReceipts(ctx: Ctx, deliveryId: string): Promise<{ number: string; businessDate: string; amount: string }[]> {
   linkRecord(ctx, 'service.track');

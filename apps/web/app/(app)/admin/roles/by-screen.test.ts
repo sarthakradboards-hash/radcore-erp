@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { byScreen, type Permission } from './by-screen.ts';
+import { byScreen, searched, unopened, type Permission } from './by-screen.ts';
 
 const p = (key: string, module: string): Permission => ({ key, module, label: key });
 // The server's order: by module, then by key (lib-platform's permissions.ts).
@@ -29,4 +29,17 @@ it('places every key exactly once', () => {
 
 it('skips a screen whose key the server no longer lists', () => {
   expect(shape(PERMS.filter((x) => x.key !== 'audit:read')).map(([s]) => s)).not.toContainEqual(['admin.nav.audit']);
+});
+
+it('asks for a screen’s right only when nothing ticked opens a page, with the real menu', () => {
+  // purchasing:approve opens the order limits, first in the menu, so the resource's other keys are grouped under it.
+  const buying = byScreen([p('purchasing:approve', 'Purchasing'), p('purchasing:read', 'Purchasing'), p('purchasing:write', 'Purchasing')])[0]!;
+  expect([['purchasing:read', 'purchasing:write'], ['purchasing:write'], []].map((ticked) => unopened(buying, new Set(ticked))?.key))
+    .toEqual([undefined, 'purchasing:read', undefined]);
+});
+
+it('searches by permission or screen, showing a screen’s whole group for its name', () => {
+  const found = (words: string) => searched(byScreen(PERMS), words, (g) => g.screens.join(', ')).flatMap((g) => g.listed.map((x) => x.key));
+  expect([found('users:WRITE'), found('nav.roles'), found('nothing'), found(' ').length])
+    .toEqual([['users:write'], ['roles:read', 'roles:write'], [], PERMS.length]);
 });

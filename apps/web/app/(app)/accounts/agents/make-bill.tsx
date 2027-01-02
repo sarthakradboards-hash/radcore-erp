@@ -4,33 +4,34 @@
 import { dec, formatMoney, indiaDate } from '@radcore/lib-common';
 import { listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import { draftCommissionBill, listCommissionBills } from '@radcore/lib-service/contract';
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from '../../../../components/ui/page-router.ts';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
 import { FormDialog } from '../../../../components/ui/dialog/form-dialog.tsx';
 import { TextField } from '../../../../components/ui/form/fields.tsx';
 import { FailedNote } from '../../../../components/ui/page-state.tsx';
-import { Table } from '../../../../components/ui/table/table.tsx';
+import { TabTitle, Table } from '../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { monthText } from '../../../../lib/month.ts';
 
 export function CommissionBills({ month }: { month: string }) {
-  const id = useId();
   const mayBill = useMe().permissions.includes('bills:write');
   const [agent, setAgent] = useState<{ partyId: string; name: string } | null>(null);
   const router = useRouter();
   const make = useApiMutation(draftCommissionBill, { invalidates: [listPurchaseBills, listCommissionBills] });
   const list = useApiQuery(listCommissionBills, { month }, { enabled: month !== '' });
   const begun = month <= indiaDate(new Date()).slice(0, 7);
+  const title = t('books.agents.bill.title', { month: monthText(month) });
   return (
-    <section aria-labelledby={id}>
-      <h2 id={id}>{t('books.agents.bill.title', { month: monthText(month) })}</h2>
+    <section>
+      <h2>{title}</h2>
       {list.error !== null ? <FailedNote error={list.error} retry={() => { void list.refetch(); }} />
         : list.data === undefined ? <p>{t('loading')}</p>
         : list.data.items.length === 0 ? <p>{t('books.agents.bill.empty')}</p>
         : (
-          <Table stack caption={t('books.agents.bill.title', { month: monthText(month) })} rows={list.data.items} rowKey={(r) => r.partyId} columns={[
+          // The heading says it: the caption is for screen readers.
+          <TabTitle.Provider value={title}><Table stack caption={title} rows={list.data.items} rowKey={(r) => r.partyId} columns={[
               { header: t('books.agents.bill.col.agent'), cell: (r) => r.name },
               { header: t('books.agents.bill.col.due'), numeric: true, cell: (r) => formatMoney(r.due) },
               { header: t('books.agents.bill.col.billed'), numeric: true, cell: (r) => formatMoney(r.billed) },
@@ -41,10 +42,10 @@ export function CommissionBills({ month }: { month: string }) {
                 if (dec(r.left).isZero()) return t('books.agents.bill.none');
                 if (!mayBill || !begun) return '—';
                 return (
-                  <button type="button" className="kit-button" onClick={() => setAgent(r)}>{t('books.agents.bill.make', { name: r.name })}</button>
+                  <button type="button" className="kit-button" aria-label={t('books.agents.bill.make', { name: r.name })} onClick={() => setAgent(r)}>{t('books.agents.bill.make.short')}</button>
                 );
               } },
-            ]} />
+            ]} /></TabTitle.Provider>
         )}
       {agent === null ? null : (
         <FormDialog onOpenChange={() => setAgent(null)} title={t('books.agents.bill.make', { name: agent.name })} schema={draftCommissionBill.input}

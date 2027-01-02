@@ -133,6 +133,7 @@ test('AC-01: a walk-in not yet in the system is billed and pays by UPI in under 
   const customer = page.getByRole('combobox', { name: 'Named customer' });
   await customer.fill(name);
   await page.getByRole('option', { name: `Create “${name}”` }).click();
+  await btn(page, 'Add customer').click();
   await expect(customer).toHaveValue(name);
   await btn(page, 'Go to payment').click();
   await expect(page.getByRole('heading', { name: 'Payment', exact: true, level: 2 })).toBeFocused();
@@ -250,6 +251,7 @@ test('choosing the customer after the lines are on the ticket never overwrites a
   const customer = page.getByRole('combobox', { name: 'Named customer' });
   await customer.fill(`Rate ${u}`);
   await page.getByRole('option', { name: `Create “Rate ${u}”` }).click();
+  await btn(page, 'Add customer').click();
   await expect(customer).toHaveValue(`Rate ${u}`);
   await expect(rate).toHaveValue('90.00');
   await btn(page, 'Go to payment').click();
@@ -523,10 +525,34 @@ test('a code that is only part of an item adds nothing and leaves its tile to cl
   // Part of the SKU (and of the item's name): not a code any item has.
   await search(page).fill(`QP-${u.slice(0, 3)}`);
   await search(page).press('Enter');
-  await expect(page.getByRole('alert').filter({ hasText: 'exactly the code' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Nothing added for' })).toBeVisible();
   await expect(page.getByRole('group', { name: PLAIN })).toHaveCount(0);
   await page.getByRole('button', { name: new RegExp(`^${PLAIN} QP-`) }).click();
   await expect(page.getByRole('group', { name: PLAIN })).toBeVisible();
+});
+
+test('the search box has the focus, and a typed name with one tile left is added by Enter, a part of a code is not', async ({ page }) => {
+  await page.goto('/sales/quick-bill');
+  await expect(search(page)).toBeFocused();
+  await page.getByLabel('Goods leave from').selectOption({ label: PLACE });
+  const tile = page.getByRole('button', { name: new RegExp(`^${PLAIN} QP-`) });
+  const onlyTile = () => expect(page.getByRole('list').filter({ has: tile }).getByRole('button')).toHaveCount(1);
+  await search(page).pressSequentially(PLAIN);
+  await onlyTile();
+  await search(page).press('Enter');
+  await expect(page.getByRole('group', { name: PLAIN }).getByLabel('Quantity')).toHaveValue('1');
+  // A part of the code adds nothing, typed with a pause or sent twice over as a scanner does.
+  await search(page).pressSequentially(`QP-${u.slice(0, 3)}`);
+  await onlyTile();
+  await search(page).press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: 'Nothing added for' })).toBeVisible();
+  await search(page).fill(`QP-${u.slice(0, 3)}`);
+  await search(page).press('Enter');
+  await expect(page.getByRole('group', { name: PLAIN }).getByLabel('Quantity')).toHaveValue('1');
+  // Past the tiles by keyboard.
+  await page.getByRole('link', { name: 'Skip to the ticket' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Ticket', level: 2 })).toBeFocused();
 });
 
 test('three scans with no pause between them all count, in order, the third a repeat', async ({ page }) => {
@@ -567,7 +593,7 @@ test('an unknown code does not spoil the next scan', async ({ page }) => {
   await search(page).focus();
   await page.keyboard.type(`NOPE${u}`);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('alert').filter({ hasText: 'exactly the code' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'Nothing added for' })).toBeVisible();
   await expect(search(page)).toHaveValue(`NOPE${u}`);
   await page.keyboard.type(BARCODE);
   await page.keyboard.press('Enter');
@@ -742,6 +768,9 @@ test('a whole bill by keyboard alone', async ({ page }) => {
   await press(btn(page, 'Validate'));
   await expect(page.getByRole('heading', { name: /^Bill / })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1 })).toBeFocused();
+  // The next bill starts where the next scan goes.
+  await btn(page, 'Start another bill').click();
+  await expect(search(page)).toBeFocused();
 });
 
 // Signed out at first (the file's own person is the admin): the person made here is the one who signs in.

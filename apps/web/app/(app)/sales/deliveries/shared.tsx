@@ -54,6 +54,13 @@ export function usePlaces(current: string, also?: string, only?: string) {
   return { options, ready: !places.isPending && !kinds.isPending, settled, failed, retry: places.refetch };
 }
 
+/** The place to fill in: the usual one if it is on offer, else the only one there is. */
+export const offeredPlace = (options: readonly { value: string }[], usual: string | undefined) =>
+  (options.some((o) => o.value === usual) ? usual : options.length === 1 ? options[0]!.value : undefined);
+type Filled = { held: boolean; value: string } | null;
+/** The form filled the box for a held vehicle, which isn't coming back any more, and nobody changed it since. */
+export const stale = (filled: Filled, held: boolean, now: string) => filled !== null && filled.held && !held && now === filled.value;
+
 /** Where returned goods go. With a serialised unit ticked, only rejects places: a returned vehicle is held there until it
  * is re-inspected (D-036), and a place chosen before that is cleared. */
 export function ReturnPlaceField({ current, usual, label, placeholder }: {
@@ -66,17 +73,27 @@ export function ReturnPlaceField({ current, usual, label, placeholder }: {
   // Rejects are offered for anything, so a damaged one needn't go back where it sells.
   const any = usePlaces(current, 'rejected');
   const rejects = usePlaces('', undefined, 'rejected');
-  // Once only, so a place the person then clears stays cleared.
-  const offered = useRef(false);
+  // Once for each list of places, so a place the person then clears stays cleared.
+  const offered = useRef<boolean | null>(null);
+  const filled = useRef<Filled>(null);
   useEffect(() => {
-    const now = getValues('locationId');
     const from = held ? rejects : any;
-    if (!offered.current && usual !== undefined && now === '' && from.ready && from.options.some((o) => o.value === usual)) {
-      offered.current = true;
-      // As the form's own starting value, so a place nobody chose doesn't count as typed on leaving.
-      resetField('locationId', { defaultValue: usual });
+    const now = getValues('locationId');
+    // A rejects place filled in for a vehicle since unticked goes with it, so good stock isn't sent there unasked.
+    if (stale(filled.current, held, now)) {
+      filled.current = null;
+      offered.current = null;
+      resetField('locationId', { defaultValue: '' });
+    } else if (held && rejects.ready && !rejects.failed && now !== '' && !rejects.options.some((o) => o.value === now)) {
+      setValue('locationId', '', { shouldDirty: true });
     }
-    if (held && rejects.ready && !rejects.failed && now !== '' && !rejects.options.some((o) => o.value === now)) setValue('locationId', '', { shouldDirty: true });
+    const first = offeredPlace(from.options, usual);
+    if (offered.current !== held && getValues('locationId') === '' && from.ready && !from.failed && first !== undefined) {
+      offered.current = held;
+      filled.current = { held, value: first };
+      // As the form's own starting value, so a place nobody chose doesn't count as typed on leaving.
+      resetField('locationId', { defaultValue: first });
+    }
   });
   const failed = held && rejects.failed;
   const hint = !held || failed ? undefined : t(rejects.ready && rejects.options.length === 0 ? 'sales.return.place.none' : 'sales.return.place.held');
@@ -109,7 +126,7 @@ export function DocumentLines({ caption, lines }: { caption: string; lines: read
       { header: t('sales.delivery.col.batches'), cell: (l) => batchesText(l) },
       { header: t('sales.delivery.col.serials'), cell: (l) => l.serials.length === 0 ? t('sales.delivery.noSerials') : l.conditions?.length
         ? l.conditions.map((c) => `${c.serialNo}: ${t(`stock.adjustment.condition.${c.condition}`)}`).join(', ')
-        : t('sales.delivery.serials', { n: String(l.serials.length) }) },
+        : l.serials.join(', ') },
       { header: t('sales.delivery.col.taxable'), numeric: true, cell: (l) => <Money x={l.taxable} /> },
       { header: t('sales.delivery.col.gst'), numeric: true, cell: (l) => <Money x={l.gst} /> },
       { header: t('sales.delivery.col.value'), numeric: true, cell: (l) => <Money x={l.value} /> },

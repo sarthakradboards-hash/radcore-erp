@@ -3,7 +3,7 @@
 // against (a related-record button), its facts and its lines with what QC wrote. A draft is changed or deleted (inward:write) or
 // inspected and posted (inward:qc, on its own page); a posted receipt is cancelled with a date and a reason under inward:qc, while
 // nothing on it is billed, returned or moved on. The value is the server's, never added up here.
-import { dateString, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
+import { dateString, dec, formatDate, formatMoney, indiaDate } from '@radcore/lib-common';
 import { cancelGoodsReceipt, deleteGoodsReceipt, getGoodsReceipt, listGoodsReceipts, listPurchaseBills } from '@radcore/lib-purchasing/contract';
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
@@ -72,6 +72,9 @@ export default function ReceiptPage() {
             {!held && receipt.status === 'posted' && permissions.includes('bills:write') && permissions.includes('cost:read') ? (
               <Link className="kit-button kit-button-primary" href={`/purchases/bills/new?orderId=${receipt.orderId}&receiptId=${id}`}>{t('purchases.order.createBill')}</Link>
             ) : null}
+            {!held && receipt.status === 'posted' && permissions.includes('supplier_returns:write') && receipt.lines.some((l) => l.rejected !== null && dec(l.rejected).gt(0)) ? (
+              <Link className="kit-button" href={`/purchases/returns/new?receiptId=${id}`}>{t('inward.rec.return')}</Link>
+            ) : null}
           </>
         )}
         more={[
@@ -80,8 +83,11 @@ export default function ReceiptPage() {
         ].filter((x) => x !== null)}
         badge={t(`inward.status.${receipt.status}` as MessageKey)}
         status={<StatusBar label={t('inward.status.step')} steps={receiptSteps(receipt.status)} current={receipt.status} />}
-        linked={<RelatedRecords label={t('inward.rec.related')} links={[{ label: `${t('inward.rec.order')}: ${receipt.orderNumber ?? ''}`, href: `/purchases/orders/${receipt.orderId}` },
-          ...bills.items.map((b) => ({ label: b.number === null ? t('inward.rec.bill.draft') : t('inward.rec.bill', { number: b.number }), href: `/purchases/bills/${b.id}` }))]} />}
+        linked={<RelatedRecords label={t('inward.rec.related')} links={[
+          // No number: an order this person may not read, so no link to it.
+          ...(receipt.orderNumber === null ? [] : [{ label: `${t('inward.rec.order')}: ${receipt.orderNumber}`, href: `/purchases/orders/${receipt.orderId}` }]),
+          ...bills.items.map((b) => ({ href: `/purchases/bills/${b.id}`, label: b.status === 'cancelled' ? t('inward.rec.bill.cancelled', { number: b.number ?? '' })
+            : b.number === null ? t('inward.rec.bill.draft') : t('inward.rec.bill', { number: b.number }) }))]} />}
         title={receipt.number === null ? t('inward.title.draft') : t('inward.title.number', { number: receipt.number })}
         fields={(
           <dl className="admin-facts" aria-label={t('inward.rec.facts')}>

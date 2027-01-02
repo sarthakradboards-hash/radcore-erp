@@ -731,4 +731,37 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
     await run((ctx) => postInvoiceNow(ctx, { id: again.id }));
     expect([await paid(again.id), await left(bookings[0] ?? '')]).toEqual(['20000.00', '0.00']);
   });
+
+  // RAD-278: what an invoice leaves of an advance is paid back from the delivered booking.
+  const booked = async (id: string) => run((ctx) => getBookingById(ctx, { id }));
+  const refundOf = (id: string, amount: string, as: Principal = staff) => failure(run(async (ctx) =>
+    refundBookingNow(ctx, { id, amount: m(amount), accountId: await systemId('bank'), businessDate: DATE }), as));
+
+  it('pays back what the invoice left of a delivered booking’s advance, under the same two keys (RAD-278)', async () => {
+    const { id, bookings: [booking = ''] } = await billBooked(['80000']);
+    await run((ctx) => postInvoiceNow(ctx, { id }));
+    expect((await booked(booking)).refundable).toBe(true);
+    expect(await refundOf(booking, '6500', person([PART]))).toContain('refund all');
+    expect(await refundOf(booking, '500', person())).toContain('refund part');
+    expect(await refundOf(booking, '500', person([PART]))).toBe('ok');
+    expect(await refundOf(booking, '6000')).toBe('ok');
+    const after = await booked(booking);
+    expect([after.status, after.advance.left]).toEqual(['delivered', '0.00']);
+  });
+
+  it('refunds nothing from a booking that is booked, not invoiced, or whose invoice is owed again (RAD-278)', async () => {
+    const { id, bookings: [booking = ''] } = await billBooked(['80000']);
+    const refused = async () => [(await booked(booking)).refundable, await refundOf(booking, '100')];
+    expect(await refused()).toEqual([false, 'wrong_status']); // delivered, its invoice a draft
+    await run((ctx) => postInvoiceNow(ctx, { id }));
+    const allocation = (await su.query<{ id: string }>('select id from radcore.payment_allocations where document_id = $1', [id])).rows[0]?.id ?? '';
+    await run((ctx) => reverseAllocation(ctx, { id: allocation, businessDate: DATE, reason: 'Test' }));
+    expect(await refused()).toEqual([false, 'wrong_status']); // applied by hand no more
+    await run((ctx) => cancelInvoiceNow(ctx, { id, businessDate: DATE, reason: 'Test' }), person(['invoices:cancel']));
+    expect(await refused()).toEqual([false, 'wrong_status']);
+    const live = `S-${tag()}`;
+    const at = await setup({ serials: [live] });
+    const other = (await book(at.lines[0]?.orderLineId ?? '', live, '100')).id;
+    expect([(await booked(other)).refundable, await refundOf(other, '100')]).toEqual([false, 'wrong_status']);
+  });
 });

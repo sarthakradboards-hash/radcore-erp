@@ -21,6 +21,7 @@ test('a new customer is created from an invoice, by name or with the form, and i
 
   await box.fill(`Arjun ${R}`);
   await page.getByRole('option', { name: `Create “Arjun ${R}”` }).click();
+  await page.getByRole('button', { name: 'Add customer' }).click();
   // Said once the list has refreshed and the box holds the new party.
   await expect(page.getByText(`Arjun ${R} is added`)).toBeAttached();
   await expect(box).toHaveValue(`Arjun ${R}`);
@@ -71,6 +72,7 @@ test('a new customer is created from a new quote, and the quote is saved for the
   const box = page.getByRole('combobox', { name: 'Customer' });
   await box.fill(`Kavya ${R}`);
   await page.getByRole('option', { name: `Create “Kavya ${R}”` }).click();
+  await page.getByRole('button', { name: 'Add customer' }).click();
   await expect(box).toHaveValue(`Kavya ${R}`);
   const line = page.getByRole('group', { name: /^Line 1\b/ });
   await line.getByRole('combobox', { name: 'Item' }).fill(`Quote part ${R}`);
@@ -128,7 +130,8 @@ test.describe('when the server refuses', () => {
     await page.route('**/api/parties', (route) => (route.request().method() === 'POST'
       ? route.fulfill(refuse(409, 'conflict', 'That party could not be added just now.')) : route.fallback()));
     await page.getByRole('option', { name: `Create “Ravi ${R}”` }).click();
-    const dialog = page.getByRole('dialog', { name: 'New party' });
+    const dialog = page.getByRole('dialog', { name: `Add “Ravi ${R}” as a new customer?` });
+    await dialog.getByRole('button', { name: 'Add customer' }).click();
     await expect(dialog).toContainText('That party could not be added just now.');
     await page.keyboard.press('Escape');
     // A pop-up that gives the cursor back doesn't open the list by itself (RAD-277).

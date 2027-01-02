@@ -100,6 +100,11 @@ async function judge(ctx: Ctx, b: Row, lines: readonly Line[], receipts: readonl
   accruals.push(...await jobWorkAccruals(ctx, b, lines, made));
   const supplier = await buyingFrom(ctx, b.partyId);
   const amounts = await amountsOf(ctx, supplier, b.supplierInvoiceDate, lines);
+  // 0 is a draft made without one (a commission bill, RAD-278): the rupee's tolerance would let a small bill post untyped.
+  // A bill of free goods rightly states 0.
+  if (dec(b.statedTotal).isZero() && amounts.lines.some((l) => dec(l.taxable).gt(0))) {
+    throw refuse('stated_total_needed', 'Enter the total on the supplier’s bill before posting it', ['statedTotal']);
+  }
   checkStated(amounts, b.statedTotal);
   const tolerance = dec(ctx.settings.get(BILL_TOLERANCE));
   const lineOver = lines.some((l) => {
