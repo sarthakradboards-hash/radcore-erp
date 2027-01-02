@@ -33,7 +33,7 @@ export const quickBill = {
   'sales.quick.tiles.hint': 'A barcode scanner types the code and presses Enter, which adds the item to the ticket.',
   'sales.quick.tiles.err': 'The products couldn’t be read.',
   'sales.quick.tiles.none': 'No product matches.',
-  'sales.quick.scan.none': 'No single product matches {code}. Any that match are shown: click the right one.',
+  'sales.quick.scan.none': 'Nothing added for {code}. If the right product is shown below, click it.',
   'sales.quick.scan.off': '{name} is not on sale any more, so it is not added.',
   'sales.quick.scan.added': '{name} added to the ticket',
   'sales.quick.tiles.skip': 'Skip to the ticket',
