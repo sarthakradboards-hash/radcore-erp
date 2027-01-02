@@ -78,11 +78,28 @@ async function seedCompany(superUrl: string): Promise<void> {
   }
 }
 
+/** An approver made in the same millisecond as the request counts as made after it (approvals.ts compares
+ * milliseconds), which a test can hit by chance. So in the run's database a user is stamped 1 ms early, after
+ * stamp_who_when (triggers fire by name). */
+async function usersMadeEarlier(superUrl: string): Promise<void> {
+  const c = admin(superUrl);
+  await c.connect();
+  try {
+    await c.query(`create schema test_only;
+      create function test_only.older_user() returns trigger language plpgsql
+        as $$ begin new.created_at := new.created_at - interval '1 millisecond'; return new; end $$;
+      create trigger test_older_user before insert on radcore.users for each row execute function test_only.older_user()`);
+  } finally {
+    await c.end();
+  }
+}
+
 export default async function setup() {
   const adminUrl = process.env['TEST_DATABASE_ADMIN_URL'];
   if (!adminUrl) return undefined;
   const db = await freshDatabase(adminUrl);
   await seedCompany(db.superUrl);
+  await usersMadeEarlier(db.superUrl);
   // Workers start after global setup, so they inherit these.
   process.env['TEST_DATABASE_URL'] = db.appUrl;
   process.env['TEST_DATABASE_OWNER_URL'] = db.ownerUrl;

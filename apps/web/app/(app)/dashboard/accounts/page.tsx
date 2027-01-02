@@ -2,11 +2,12 @@
 // The accounts dashboard (RAD-176, moved from /dashboard by RAD-211): key figures and charts from the reports the app already serves, each card shown only to a
 // role that holds the key its read needs, so a card never asks for what the server would refuse. Every figure is the
 // server's: the cards sum or compare them exactly (decimals), and never estimate. Stock value is on the stores dashboard.
-import { profitAndLossContract, ageingContract, balanceSheetContract, listMoneyAccounts, listToPay } from '@radcore/lib-accounts/contract';
+import { profitAndLossContract, ageingContract, balanceSheetContract, listGstFilings, listMoneyAccounts, listToPay } from '@radcore/lib-accounts/contract';
 import { getGstr3b } from '@radcore/lib-gst/contract';
 import { dec, financialYear, formatDate, formatMoney, indiaDate, sum, type Span } from '@radcore/lib-common';
+import Link from 'next/link';
 import { useMe } from '../../../../components/shell/session-provider.tsx';
-import { useApiQueries, useApiQuery } from '../../../../lib/api/query.ts';
+import { useApiList, useApiQueries, useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
 import { Area, Bars, ChartCard, StackedBars } from '../charts.tsx';
 import { Card, Failed, lastMonths, monthName, Opens, Tabs } from '../parts.tsx';
@@ -136,12 +137,17 @@ const HEADS = ['igst', 'cgst', 'sgst', 'cess'] as const;
 function GstFigure({ month }: { month: Span }) {
   const q = useApiQuery(getGstr3b, { month: month.label });
   const r = q.data?.t61;
+  // With no earlier 3B marked filed nothing is brought forward, and a bare 0 would not say why (RAD-278 D-043).
+  const filed = useApiList(listGstFilings, { filter: { return: 'gstr3b' } });
+  const noneFiled = !filed.isPending && filed.error === null && !filed.items.some((f) => !f.undone && f.month < month.label);
   return (
     <Card tint={3} label={t('dash.gstDue', { month: monthName(month) })}>
       {q.error !== null ? <Failed /> : r === undefined ? null : (
         <>
           <p className="dash-kpi-value"><Opens href={`/accounts/gst/gstr3b?month=${month.label}`}>{formatMoney(sum(HEADS.map((h) => r.cash[h])))}</Opens></p>
           <p className="dash-kpi-note">{t('dash.gstCarried', { amount: formatMoney(sum(HEADS.map((h) => r.carried[h]))) })}</p>
+          {noneFiled && dec(sum(HEADS.map((h) => r.carried[h]))).isZero()
+            ? <p className="dash-kpi-note">{t('dash.gstNoneFiled')} <Link href="/accounts/gst/filings">{t('dash.gstOpen')}</Link></p> : null}
         </>
       )}
     </Card>

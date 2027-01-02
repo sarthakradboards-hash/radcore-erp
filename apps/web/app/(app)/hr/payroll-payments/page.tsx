@@ -31,7 +31,7 @@ export default function PayrollPaymentsPage() {
   const [paying, setPaying] = useState<Month | null>(null);
   const columns: Column<Month>[] = [
     { id: 'month', header: t('hr.pr.col.month'), cell: (m) => monthText(m.month) },
-    { id: 'status', header: t('hr.pr.col.status'), cell: (m) => t(`hr.pr.status.${m.status}` as MessageKey) },
+    { id: 'status', header: t('hr.pr.col.status'), cell: (m) => (m.waits ? t('hr.pr.waits') : t(`hr.pr.status.${m.status}` as MessageKey)) },
     { id: 'left', header: t('hr.pp.col.left'), cell: (m) => m.unpaidCount },
     { id: 'total', header: t('hr.pp.col.leftTotal'), cell: (m) => (m.unpaidTotal === null ? '—' : formatMoney(m.unpaidTotal)) },
     { id: 'act', header: '', cell: (m) => (m.status === 'approved' && m.unpaidCount > 0 ? (

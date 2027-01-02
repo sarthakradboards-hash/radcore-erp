@@ -35,6 +35,9 @@ it('leaves names out on a phone only where they would not fit, and none of a nar
   };
   const six = ['Jan 33', 'Feb 33', 'Mar 33', 'Apr 33', 'May 33', 'Jun 33'];
   expect(shown(six)).toEqual(six);
-  expect(shown([...six, 'Jul 33', 'Aug 33', 'Sep 33', 'Oct 33', 'Nov 33', 'Dec 33'])).toEqual(['Jan 33', 'Mar 33', 'May 33', 'Jul 33', 'Sep 33', 'Nov 33']);
+  expect(shown([...six, 'Jul 33', 'Aug 33', 'Sep 33', 'Oct 33', 'Nov 33', 'Dec 33'])).toEqual(['Feb 33', 'Apr 33', 'Jun 33', 'Aug 33', 'Oct 33']);
+  // Dates are wide: the first and last of thirteen would stand past the drawing, so the names shown start further in.
+  const weeks = Array.from({ length: 13 }, (_, i) => `${String(i + 1).padStart(2, '0')}-11-2026`);
+  expect(shown(weeks)).toEqual(['03-11-2026', '07-11-2026', '11-11-2026']);
   expect(shown(['CGST', 'SGST', 'IGST', 'CESS'], true)).toHaveLength(4);
 });
