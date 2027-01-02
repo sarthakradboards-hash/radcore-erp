@@ -205,6 +205,27 @@ describe.skipIf(!url || !superUrl)('deliveries and delivery returns', () => {
     expect(await waits()).toEqual([1, [sent.id]]);
   });
 
+  // RAD-278: until its cancellation the invoice still bills the goods, so a return dated earlier would take them off twice.
+  it('dates a return, and the delivery\'s cancellation, no earlier than the cancellation that freed the goods', async () => {
+    const at = await setup({ stock: '1', rate: '30', ordered: '1' });
+    const sent = await deliver(at, '1');
+    // Drafted while nothing is billed, so only its posting can refuse it.
+    const early = await run(async (ctx) => addDeliveryReturn(ctx, { deliveryId: sent.id, locationId: at.placeId, businessDate: DATE, notes: null,
+      lines: [{ deliveryLineId: (await getDeliveryById(ctx, { id: sent.id })).lines[0]?.id ?? '', qty: q('1'), batches: [{ batchId: at.batchId, qty: q('1') }], serials: [] }] }));
+    const lineId = (await run((ctx) => getDeliveryById(ctx, { id: sent.id }))).lines[0]?.id ?? '';
+    const { id } = await run((ctx) => addInvoice(ctx, { partyId: at.partyId, businessDate: DATE, notes: null, lines: [{ deliveryLineId: lineId, qty: q('1') }] }));
+    await run((ctx) => postInvoiceNow(ctx, { id }), SYSTEM);
+    await run((ctx) => cancelInvoiceNow(ctx, { id, businessDate: today(), reason: 'Billed in error' }), SYSTEM);
+    const cancel = () => failure(run((ctx) => cancelDeliveryNow(ctx, { id: sent.id, businessDate: DATE, reason: 'Wrong customer' })));
+    expect([await failure(takeBack(at, sent.id, '1')), await failure(run((ctx) => postDeliveryReturnNow(ctx, { id: early.id }))), await cancel()])
+      .toEqual(['date_before_source', 'date_before_source', 'date_before_source']);
+    const back = await takeBack(at, sent.id, '1', [], today());
+    // A cancelled return frees its goods on its cancellation's day too.
+    await run((ctx) => cancelDeliveryReturnNow(ctx, { id: back.id, businessDate: today(), reason: 'Entered by mistake' }));
+    expect([await failure(takeBack(at, sent.id, '1')), await cancel()]).toEqual(['date_before_source', 'date_before_source']);
+    expect((await takeBack(at, sent.id, '1', [], today())).number).toMatch(/^DR\//);
+  });
+
   // RC-111 (ADR-007 §4): a delivery is dated neither after today nor before its order.
   it('dates a delivery no earlier than its order and no later than today', async () => {
     const at = await setup({ stock: '1', rate: '30', ordered: '1' });
