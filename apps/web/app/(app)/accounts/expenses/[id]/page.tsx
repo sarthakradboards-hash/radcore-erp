@@ -74,7 +74,7 @@ export default function ExpensePage() {
       <dl className="admin-facts" aria-label={t('books.expense.facts')}>
         <dt>{t('books.expense.supplier')}</dt><dd>{e.supplierName ?? t('books.expense.noSupplier')}</dd>
         <dt>{t('books.expense.gstin')}</dt><dd>{e.supplierGstin ?? t('books.expense.noGstin')}</dd>
-        <dt>{t('books.expense.supplierBill')}</dt><dd>{e.supplierInvoiceNumber}, {formatDate(e.supplierInvoiceDate)}</dd>
+        <dt>{t('books.expense.supplierBill')}</dt><dd>{e.supplierInvoiceNumber}, <span className="kit-date">{formatDate(e.supplierInvoiceDate)}</span></dd>
         <dt>{t('books.expense.col.date')}</dt><dd>{formatDate(e.businessDate)}</dd>
         <dt>{t('books.expense.col.paid')}</dt>
         <dd>{e.payFromAccountId === null ? t('books.expense.onCredit') : paidFrom ?? t('books.expense.atOnce')}</dd>

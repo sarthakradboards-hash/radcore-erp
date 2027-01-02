@@ -365,6 +365,8 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await expect(page.getByLabel('Return to').locator('option', { hasText: PLACE })).toHaveCount(0);
   await page.getByLabel('Return to').selectOption({ label: REJECTS });
   await back.getByRole('textbox', { name: /^Into / }).first().fill('1');
+  await back.getByLabel(`Condition of ${CHASSIS[0]}`).selectOption({ label: 'Used' });
+  await page.getByLabel('Why the goods came back').fill('E2E: refused on purpose');
   await btn(page, 'Save the return').click();
   await expect(page.getByRole('alert').filter({ hasText: 'come back through a credit note' })).toBeVisible();
   expect(pageProblems.splice(0)).toEqual([expect.stringMatching(/^HTTP 422: POST .*\/api\/sales\/delivery-returns$/)]);
@@ -404,6 +406,7 @@ test('quote, send, confirm, deliver part by chassis, invoice what was delivered,
   await page.getByLabel('Reason').fill('E2E: refused on purpose');
   const unit = page.getByRole('checkbox', { name: new RegExp(CHASSIS[0]!) });
   await unit.check();
+  await page.getByLabel(`Condition of ${CHASSIS[0]}`).selectOption({ label: 'Used' });
   await page.getByLabel('Goods come back to').selectOption({ label: REJECTS });
   await page.route('**/api/sales/credit-notes', (route) => route.request().method() !== 'POST' ? route.continue() : route.fulfill({
     status: 422, contentType: 'application/json', body: JSON.stringify({ code: 'not_on_source', message: 'Refused', requestId: 'r1',

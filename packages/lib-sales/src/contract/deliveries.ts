@@ -3,7 +3,7 @@
 // return takes some back before they're invoiced, into the batches they left with. Both post (stock, units, the
 // journal) and draw their numbers (DC, DR) last. Like every contract file it imports only zod, lib-common and other
 // libraries' contract entries (D5).
-import { cost, dateString, idString, listFilter, listInput, listOf, moneyString, piiRecord, quantityString, reason, sessionContract } from '@radcore/lib-common';
+import { cost, dateString, idString, listFilter, listInput, listOf, moneyString, piiRecord, quantityString, reason, sessionContract, UNIT_CONDITIONS } from '@radcore/lib-common';
 import { approvalContracts } from '@radcore/lib-platform/contract';
 import { z } from 'zod';
 import { shipToOut } from './documents.ts';
@@ -16,6 +16,8 @@ export const picks = {
   batches: z.array(z.object({ batchId: idString().nullable(), qty: quantityString() })).min(1, 'Pick the batches').max(50),
   serials: z.array(z.string().trim().min(1).max(60)).max(1000),
 };
+/** The state each returned unit is in (D-059), one entry for each of the line's serials. */
+export const conditions = z.array(z.object({ serialNo: z.string().trim().min(1).max(60), condition: z.enum(UNIT_CONDITIONS) })).max(1000);
 /** A line's batches as answered, each with its number ("batch unknown" has none), for a screen to name them (#293). */
 const numbered = { batches: z.array(z.object({ batchId: idString().nullable(), batchNo: z.string().nullable(), qty: quantityString() })) };
 /** What posting wrote: the cost it went out at (cost(), RC-164) and what it sold for, before and with GST. */
@@ -109,15 +111,15 @@ export const listToInvoice = sessionContract('GET', '/sales/deliveries/to-invoic
       qtyToInvoice: quantityString() })) })),
 });
 
-const returnLineIn = z.object({ deliveryLineId: idString(), qty: quantityString(), ...picks });
+const returnLineIn = z.object({ deliveryLineId: idString(), qty: quantityString(), ...picks, conditions: conditions.optional() });
 const deliveryReturn = z.object({
   id: idString(), number: z.string().nullable(), deliveryId: idString(), partyId: idString(), partyName: z.string(),
-  locationId: idString(), businessDate: dateString(), status, notes: z.string().nullable(),
+  locationId: idString(), businessDate: dateString(), status, notes: z.string().nullable(), reason: z.string().nullable(),
   // Each line with its item's SKU and name (auditor-3 on #288).
-  lines: z.array(returnLineIn.extend({ id: idString(), lineNo: z.number().int().positive(), itemId: idString(), sku: z.string(),
+  lines: z.array(returnLineIn.extend({ conditions, id: idString(), lineNo: z.number().int().positive(), itemId: idString(), sku: z.string(),
     name: z.string(), ...posted, ...numbered })),
 });
-const returnIn = z.object({ deliveryId: idString(), locationId: idString(), businessDate: dateString(), notes: notes(),
+const returnIn = z.object({ deliveryId: idString(), locationId: idString(), businessDate: dateString(), reason: reason(), notes: notes(),
   lines: lines(returnLineIn) });
 
 /** Delivery returns, newest first, a page at a time. */
@@ -138,11 +140,11 @@ export const getDeliveryReturn = sessionContract('GET', '/sales/delivery-returns
 });
 /** A new draft return of a posted delivery's lines, into the batches they left with. */
 export const createDeliveryReturn = sessionContract('POST', '/sales/delivery-returns', 'deliveries:write', {
-  input: returnIn, output: z.object({ id: idString() }), errors: [...DRAFT_ERRORS, 'not_a_rejects_place'],
+  input: returnIn, output: z.object({ id: idString() }), errors: [...DRAFT_ERRORS, 'not_a_rejects_place', 'condition_required'],
 });
 /** A draft return, rewritten whole. */
 export const updateDeliveryReturn = sessionContract('PUT', '/sales/delivery-returns/:id', 'deliveries:write', {
-  input: returnIn.extend({ id: idString() }), output: z.object({}), errors: [...DRAFT_ERRORS, 'not_a_rejects_place'],
+  input: returnIn.extend({ id: idString() }), output: z.object({}), errors: [...DRAFT_ERRORS, 'not_a_rejects_place', 'condition_required'],
 });
 /** A draft return, thrown away. */
 export const deleteDeliveryReturn = sessionContract('DELETE', '/sales/delivery-returns/:id', 'deliveries:write', {
@@ -151,7 +153,7 @@ export const deleteDeliveryReturn = sessionContract('DELETE', '/sales/delivery-r
 /** Posts a draft return (F5's variant): the goods come back at their share of what they went out at, and Goods
  * Delivered Not Invoiced releases the same; its number is drawn last. */
 export const postDeliveryReturn = sessionContract('POST', '/sales/delivery-returns/:id/post', 'deliveries:write', {
-  input: z.object({ id: idString() }), output: z.object({ number: z.string() }), errors: [...POST_ERRORS, 'not_a_rejects_place'],
+  input: z.object({ id: idString() }), output: z.object({ number: z.string() }), errors: [...POST_ERRORS, 'not_a_rejects_place', 'reason_required', 'condition_required'],
 });
 
 // Cancelling a posted delivery or return (RAD-114, ADR-007 §6), under its own key: the stock and entries mirrored on

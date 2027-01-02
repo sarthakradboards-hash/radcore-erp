@@ -67,8 +67,8 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
   const { id: deliveryId } = await api<{ id: string }>(r, 'post', '/sales/deliveries', { orderId, locationId: storeId, businessDate: today, notes: null,
     lines: [{ orderLineId: await lineOf('/sales/orders', orderId), ...goods }] });
   await api(r, 'post', `/sales/deliveries/${deliveryId}/post`, { id: deliveryId });
-  const { id: returnId } = await api<{ id: string }>(r, 'post', '/sales/delivery-returns', { deliveryId, locationId: rejectsId, businessDate: today, notes: null,
-    lines: [{ deliveryLineId: await lineOf('/sales/deliveries', deliveryId), ...goods }] });
+  const { id: returnId } = await api<{ id: string }>(r, 'post', '/sales/delivery-returns', { deliveryId, locationId: rejectsId, businessDate: today, reason: 'Came back', notes: null,
+    lines: [{ deliveryLineId: await lineOf('/sales/deliveries', deliveryId), ...goods, conditions: serials.map((serialNo) => ({ serialNo, condition: 'used' })) }] });
   await api(r, 'post', `/sales/delivery-returns/${returnId}/post`, { id: returnId });
 
   await page.goto('/stock/on-hand');

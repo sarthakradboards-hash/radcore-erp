@@ -12,7 +12,7 @@ import { Missing, StatusBar } from '../../../../../../components/ui/record/recor
 import { Table } from '../../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../../lib/api/query.ts';
 import { t } from '../../../../../../lib/i18n/index.ts';
-import { asWritten } from '../../../../admin/decimal.ts';
+import { asQuantity } from '../../../../admin/decimal.ts';
 import { CancelDocDialog, statusName, Value } from '../../../shared.tsx';
 
 /** Posted at once with its number, so the bar starts there; a cancelled one's runs on to Cancelled. */
@@ -20,8 +20,8 @@ const steps = (status: 'posted' | 'cancelled') => (status === 'cancelled' ? ['po
   .map((key) => ({ key, label: statusName(key) }));
 type Part = { qty: string; batches: readonly { batchNo: string | null; qty: string }[]; serials: readonly string[] };
 /** A part as one cell: its quantity, then its batches and units when there are any. */
-const partText = (p: Part) => (dec(p.qty).isZero() ? '' : [asWritten(p.qty),
-  ...p.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asWritten(b.qty)})`), ...p.serials].join(', '));
+const partText = (p: Part) => (dec(p.qty).isZero() ? '' : [asQuantity(p.qty),
+  ...p.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asQuantity(b.qty)})`), ...p.serials].join(', '));
 
 export default function JobWorkReceiptPage() {
   const { id } = useParams<{ id: string }>();
@@ -48,7 +48,7 @@ export default function JobWorkReceiptPage() {
       </dl>
       <Table caption={t('stock.lines')} rows={r.lines} rowKey={(l) => l.id} stack columns={[
         { header: t('stock.jobWork.receipt.input'), cell: (l) => <>{l.input.name} ({l.input.sku})</> },
-        { header: t('stock.jobWork.receipt.made'), cell: (l) => l.made === null ? '' : [`${l.made.name} (${l.made.sku}) ${asWritten(l.made.qty)}`, ...l.made.serials].join(', ') },
+        { header: t('stock.jobWork.receipt.made'), cell: (l) => l.made === null ? '' : [`${l.made.name} (${l.made.sku}) ${asQuantity(l.made.qty)}`, ...l.made.serials].join(', ') },
         { header: t('stock.jobWork.receipt.charge'), numeric: true, cell: (l) => l.made === null ? '' : formatMoney(l.made.charge) },
         { header: t('stock.jobWork.receipt.madeValue'), numeric: true, cell: (l) => l.made === null ? '' : <Value x={l.made.value} /> },
         { header: t('stock.jobWork.receipt.part.used'), cell: (l) => partText(l.used) },

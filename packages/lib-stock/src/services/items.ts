@@ -3,7 +3,7 @@
 import {
   after, batches, itemCategories, itemPictures, items, searchWords, stockMovementBatches, stockMovements, stockTx, units, unitsOfMeasure,
 } from '@radcore/db/stock';
-import { dec, type In, type Out, type Quantity, type Rate } from '@radcore/lib-common';
+import { asQuantity, dec, type In, type Out, type Quantity, type Rate } from '@radcore/lib-common';
 import { AppError, type Ctx, cursorOf, found, insertOne, pageRows, readyFile, viewLinks } from '@radcore/lib-platform';
 import { and, asc, desc, eq, inArray, isNotNull, or, sum as total } from 'drizzle-orm';
 import { z } from 'zod';
@@ -274,7 +274,7 @@ export async function changeItem(ctx: Ctx, { id, confirmStock, ...change }: In<t
     const held = await heldStock(ctx, { itemId: id });
     if (held.length > 0) {
       const qty = held.reduce((s, p) => s.plus(dec(p.qty)), dec('0'));
-      throw new AppError('stock_held', `This item still has ${qty.toString()} ${now.unit} in stock. Press Switch off again to switch it off anyway.`);
+      throw new AppError('stock_held', `This item still has ${asQuantity(qty)} ${now.unit} in stock. Press Switch off again to switch it off anyway.`);
     }
   }
   await checkRefs(tx, change);

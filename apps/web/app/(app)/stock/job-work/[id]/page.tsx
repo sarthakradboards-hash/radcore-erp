@@ -12,7 +12,7 @@ import { Missing, StatusBar } from '../../../../../components/ui/record/record.t
 import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiList, useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { asWritten } from '../../../admin/decimal.ts';
+import { asQuantity } from '../../../admin/decimal.ts';
 import { PrintButtons } from '../../../sales/print-buttons.tsx';
 import { CancelDocDialog, statusName, Value } from '../../shared.tsx';
 
@@ -47,13 +47,13 @@ export default function JobWorkChallanPage() {
       </dl>
       <Table caption={t('stock.lines')} rows={c.lines} rowKey={(l) => l.id} stack columns={[
         { header: t('stock.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
-        { header: t('stock.jobWork.sent'), numeric: true, cell: (l) => asWritten(l.qty) },
-        { header: t('stock.line.batch'), cell: (l) => l.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asWritten(b.qty)})`).join(', ') },
+        { header: t('stock.jobWork.sent'), numeric: true, cell: (l) => asQuantity(l.qty) },
+        { header: t('stock.line.batch'), cell: (l) => l.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asQuantity(b.qty)})`).join(', ') },
         { header: t('stock.line.serials'), cell: (l) => l.serials.join(', ') },
-        { header: t('stock.jobWork.used'), numeric: true, cell: (l) => asWritten(l.used) },
-        { header: t('stock.jobWork.back.col'), numeric: true, cell: (l) => asWritten(l.back) },
-        { header: t('stock.jobWork.lost'), numeric: true, cell: (l) => asWritten(l.lost) },
-        { header: t('stock.jobWork.left'), numeric: true, cell: (l) => asWritten(l.left) },
+        { header: t('stock.jobWork.used'), numeric: true, cell: (l) => asQuantity(l.used) },
+        { header: t('stock.jobWork.back.col'), numeric: true, cell: (l) => asQuantity(l.back) },
+        { header: t('stock.jobWork.lost'), numeric: true, cell: (l) => asQuantity(l.lost) },
+        { header: t('stock.jobWork.left'), numeric: true, cell: (l) => asQuantity(l.left) },
         { header: t('stock.line.value'), numeric: true, cell: (l) => <Value x={l.value} /> },
       ]} />
       <h2>{t('stock.jobWork.receipts')}</h2>

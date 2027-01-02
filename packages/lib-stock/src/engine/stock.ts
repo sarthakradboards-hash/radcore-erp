@@ -17,7 +17,7 @@ import {
   batches, stockMovementBatches, stockMovements, stockPositions, stockTx, unitEvents,
 } from '@radcore/db/stock';
 import { holdPeriod, postEntry } from '@radcore/lib-accounts';
-import { dec, roundMoney, roundQty, roundRate, type Money, type Quantity, type Rate } from '@radcore/lib-common';
+import { asQuantity, dec, roundMoney, roundQty, roundRate, type Money, type Quantity, type Rate } from '@radcore/lib-common';
 import { AppError, defineSetting, type Ctx } from '@radcore/lib-platform';
 import {
   checkHeld, checkUnits, lockUnits, oneCondition, refuseDamaged, refuseGone, serialKey, refuseUnstocked, serialisedItems, writeUnitEvents, type InUnitEvent,
@@ -161,7 +161,7 @@ function checkLines(lines: readonly (StockIn | StockOut | StockTransfer)[]) {
     const named = line.batches.reduce((s, b) => s.plus(dec(b.qty)), dec('0'));
     if (!named.eq(dec(line.qty))) {
       throw new AppError('batches_mismatch', 'The batches don’t add up to the quantity',
-        [{ path: ['lines', n, 'batches'], code: 'mismatch', message: `The batches hold ${named.toFixed()} of ${line.qty}` }]);
+        [{ path: ['lines', n, 'batches'], code: 'mismatch', message: `The batches hold ${asQuantity(named)} of ${asQuantity(line.qty)}` }]);
     }
   }
 }
@@ -347,7 +347,11 @@ export async function reverseStock(ctx: Ctx, p: { sourceTable: string; sourceId:
     const mirrorOut = mirrors.get(e.outMovementId ?? '') ?? '';
     const mirrorIn = mirrors.get(e.inMovementId ?? '') ?? '';
     if (kind === 'delivery_returned') undone.push({ ...unit, inMovementId: mirrorOut });
-    else if (kind === 'delivered') undone.push({ ...unit, outMovementId: mirrorIn, saleLineId: await lastSaleLine(ctx, e.itemId, e.serialNo) });
+    else if (kind === 'delivered') {
+      // A return that said the unit's state (D-059) gives back the one it had.
+      const before = e.condition === null ? undefined : await conditionBefore(ctx, e);
+      undone.push({ ...unit, outMovementId: mirrorIn, saleLineId: await lastSaleLine(ctx, e.itemId, e.serialNo), ...(before === undefined ? {} : { condition: before }) });
+    }
     // Back where it came from, out of where the move put it; a move that set its condition (into demo, F13) puts back
     // the one it had before.
     else if (kind === 'moved') {

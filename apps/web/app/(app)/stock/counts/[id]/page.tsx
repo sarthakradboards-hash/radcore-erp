@@ -16,9 +16,9 @@ import { Missing, StatusBar } from '../../../../../components/ui/record/record.t
 import { Table } from '../../../../../components/ui/table/table.tsx';
 import { useApiMutation, useApiQuery } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { asWritten } from '../../../admin/decimal.ts';
+import { asQuantity } from '../../../admin/decimal.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
-import { CancelDocDialog, docSteps, STOCK_MESSAGES, Value } from '../../shared.tsx';
+import { CancelDocDialog, docSteps, STOCK_MESSAGES, Value, WrittenOff } from '../../shared.tsx';
 
 type Dialogs = 'send' | 'delete' | 'cancel' | null;
 
@@ -51,9 +51,9 @@ export default function StockCountPage() {
       <Table caption={t('stock.lines')} rows={c.lines} rowKey={(l) => l.id} stack columns={[
         { header: t('stock.line.item'), cell: (l) => <>{l.name} ({l.sku})</> },
         { header: t('stock.line.batch'), cell: (l) => l.batchNo ?? t('stock.batch.none') },
-        { header: t('stock.count.found'), numeric: true, cell: (l) => asWritten(l.found) },
-        { header: t('stock.count.book'), numeric: true, cell: (l) => asWritten(l.book) },
-        { header: t('stock.count.difference'), numeric: true, cell: (l) => asWritten(l.difference) },
+        { header: t('stock.count.found'), numeric: true, cell: (l) => asQuantity(l.found) },
+        { header: t('stock.count.book'), numeric: true, cell: (l) => asQuantity(l.book) },
+        { header: t('stock.count.difference'), numeric: true, cell: (l) => asQuantity(l.difference) },
         { header: t('stock.line.serials'), cell: (l) => l.serials.join(', ') },
         { header: t('stock.line.value'), numeric: true, cell: (l) => <Value x={l.value} /> },
       ]} />
@@ -70,7 +70,9 @@ export default function StockCountPage() {
           ? <button type="button" className="kit-button" onClick={() => setDialog('cancel')}>{t('stock.cancelDoc')}</button> : null}
       </div>
       <ConfirmDialog open={dialog === 'send'} onOpenChange={shut} messages={STOCK_MESSAGES} title={t('stock.send.title')}
-        body={t('stock.send.body')} action={t('stock.send')} done={t('stock.sent')} onConfirm={async () => { await send.submit({ id }); }} />
+        body={t('stock.send.body')} action={t('stock.send')} done={t('stock.sent')} onConfirm={async () => { await send.submit({ id }); }}>
+        <WrittenOff lines={c.lines} />
+      </ConfirmDialog>
       <ConfirmDialog open={dialog === 'delete'} onOpenChange={shut} messages={STOCK_MESSAGES} title={t('stock.delete.title')}
         body={t('stock.delete.body')} action={t('stock.delete')} keep done={t('stock.deleted')}
         onConfirm={async () => { await remove.submit({ id }); router.push('/stock/counts'); }} />

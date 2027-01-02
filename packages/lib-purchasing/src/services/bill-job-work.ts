@@ -2,7 +2,7 @@
 // line whose made goods it bills, and clears what that receipt's charge accrued to Job Work Charges to be Billed, as a
 // goods line clears Goods Received Not Billed: a line taking a receipt line from b0 to b1 of the q it made, whose charge
 // was v, clears round(v × b1 / q) − round(v × b0 / q). Its price difference goes to the made item by ADR-006 §4.
-import { dec, formatDate, roundMoney, type Decimal } from '@radcore/lib-common';
+import { asQuantity, dec, formatDate, roundMoney, type Decimal } from '@radcore/lib-common';
 import { AppError } from '@radcore/lib-platform';
 import type { Ctx } from '@radcore/lib-platform';
 import type { purchaseBillLines } from '@radcore/db/purchasing';
@@ -34,7 +34,7 @@ export async function jobWorkAccruals(ctx: Ctx, b: Row, lines: readonly Line[], 
     const before = used.get(r.id) ?? dec('0');
     const madeQty = dec(r.madeQty ?? '0');
     if (before.plus(qty).gt(madeQty)) {
-      throw refuse('over_received', `Only ${madeQty.minus(before).toFixed()} of that job-work receipt line is left to bill`, ['lines', n, 'qty']);
+      throw refuse('over_received', `Only ${asQuantity(madeQty.minus(before))} of that job-work receipt line is left to bill`, ['lines', n, 'qty']);
     }
     used.set(r.id, before.plus(qty));
     out.push({ line, n, itemId: r.madeItemId, rejectsLocationId: '', accepted: qty, rejected: dec('0'),

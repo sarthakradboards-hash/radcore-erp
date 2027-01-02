@@ -11,10 +11,11 @@ import { Pii } from '../../../../../components/ui/masked.tsx';
 import { DataTable, type Column } from '../../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
-import { asPrice, asWritten } from '../../../admin/decimal.ts';
+import { asPrice, asQuantity } from '../../../admin/decimal.ts';
 import { Value } from '../../../stock/shared.tsx';
 import { ExportButton } from '../export-button.tsx';
 import { DatesForm, ReportPage, useAskedDates } from '../report-frame.tsx';
+import { dated } from '../../../../../components/ui/dated.tsx';
 
 const asked = z.object({ asAt: dateString() });
 type Valuation = z.output<typeof stockValuationContract.output>;
@@ -34,7 +35,7 @@ function StockValuation() {
   const columns: Column<Row>[] = [
     { id: 'item', header: t('stock.line.item'), cell: (r) => `${r.name} (${r.sku})` },
     { id: 'place', header: t('stock.place'), cell: (r) => r.locationName },
-    { id: 'qty', header: t('stock.onHand.qty'), numeric: true, cell: (r) => `${asWritten(r.qty)} ${r.unit}` },
+    { id: 'qty', header: t('stock.onHand.qty'), numeric: true, cell: (r) => `${asQuantity(r.qty)} ${r.unit}` },
     { id: 'rate', header: t('reports.valuation.rate'), numeric: true, cell: (r) => rate(r.rate) },
     { id: 'value', header: t('stock.line.value'), numeric: true, cell: (r) => <Value x={r.value} /> },
   ];
@@ -44,7 +45,7 @@ function StockValuation() {
       <SearchBox label={t('stock.onHand.search')} action={t('reports.show')} onSearch={setSearch} />
       {whole === undefined ? null : <ExportButton contract={stockValuationExport} filter={filter} />}
       {whole === undefined ? null : (
-        <p>{t('reports.valuation.total', { date: formatDate(whole.asAt) })} <strong><Value x={whole.totals.value} /></strong></p>
+        <p>{dated(t('reports.valuation.total', { date: formatDate(whole.asAt) }))} <strong><Value x={whole.totals.value} /></strong></p>
       )}
       <DataTable caption={t('reports.valuation.caption')} columns={columns} rowKey={(r) => `${r.itemId}:${r.locationId}`} list={list}
         empty={t('reports.none')} />
