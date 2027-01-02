@@ -89,7 +89,7 @@ export const deliveries = {
   'sales.return.form.delivery.add': 'Add its lines',
   'sales.return.form.place': 'Return to',
   'sales.return.place.failed': 'The places couldn’t be loaded.',
-  'sales.return.place.held': 'A returned vehicle waits in a Rejected place for inspection. To take other goods back elsewhere, remove the vehicle’s line.',
+  'sales.return.place.held': 'A returned vehicle waits in a Rejected place for inspection. To take only other goods back elsewhere, leave the vehicle unticked.',
   'sales.return.place.none': 'A returned vehicle waits in a Rejected place for inspection. Add one under Locations first.',
   'sales.return.form.lines.none': 'No lines yet. Choose a delivery and add its lines.',
   'sales.return.form.line.qty': 'Quantity coming back',

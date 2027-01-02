@@ -60,7 +60,9 @@ export function ReturnPlaceField({ current, usual, label, placeholder }: {
   current: string; /** Chosen at first, if it is on offer. */ usual?: string | undefined; label: string; placeholder: string;
 }) {
   const { control, getValues, resetField, setValue } = useFormContext<{ locationId: string; lines: { serials: string[]; serialised?: boolean | undefined }[] }>();
-  const held = useWatch({ control, name: 'lines' }).some((l) => l.serialised === true || l.serials.length > 0);
+  const lines = useWatch({ control, name: 'lines' });
+  // Vehicles only: held from the start. Beside other goods an unticked vehicle doesn't come along, so it holds nothing.
+  const held = lines.some((l) => l.serials.length > 0) || (lines.length > 0 && lines.every((l) => l.serialised === true));
   // Rejects are offered for anything, so a damaged one needn't go back where it sells.
   const any = usePlaces(current, 'rejected');
   const rejects = usePlaces('', undefined, 'rejected');

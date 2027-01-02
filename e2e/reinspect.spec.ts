@@ -81,8 +81,8 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
   await page.goto(`/sales/delivery-returns/new?deliveryId=${deliveryId}`);
   const line = page.getByRole('group', { name: /^Line 1:/ });
   await expect(line).toContainText('1 still out');
-  // A vehicle line offers rejects places only, before its unit is ticked.
-  await expect(page.getByLabel('Return to').locator('option', { hasText: STORE })).toHaveCount(0);
+  // Beside other goods an unticked vehicle holds no place.
+  await expect(page.getByLabel('Return to').locator('option', { hasText: STORE })).toHaveCount(1);
   await expect(page.getByRole('group', { name: /^Line 2:/ })).toContainText('E2E left at home');
   await expect(page.getByText('E2E service charge')).toHaveCount(0);
   await line.getByRole('checkbox', { name: new RegExp(CHASSIS) }).check();
@@ -98,6 +98,8 @@ test('a returned scooter is re-inspected out of rejects and can be sold again', 
   await page.goto(`/sales/delivery-returns/new?deliveryId=${deliveryId}`);
   await page.getByRole('button', { name: 'Remove line 2' }).click();
   await expect(line.getByLabel('Quantity coming back')).toBeFocused();
+  // The vehicle's line on its own offers rejects places only, before its unit is ticked.
+  await expect(page.getByLabel('Return to').locator('option', { hasText: STORE })).toHaveCount(0);
   await page.unrouteAll({ behavior: 'wait' });
   const { id: returnId } = await api<{ id: string }>(r, 'post', '/sales/delivery-returns', { deliveryId, locationId: rejectsId, businessDate: today, reason: 'Came back', notes: null,
     lines: [{ deliveryLineId: await lineOf('/sales/deliveries', deliveryId), ...goods, conditions: serials.map((serialNo) => ({ serialNo, condition: 'used' })) }] });
