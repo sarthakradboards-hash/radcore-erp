@@ -351,7 +351,8 @@ owes, `checkSale`'s own figure (Sarthak, 1 Jan, RAD-278).
     needs approval for every priced line.
   - **A quoted price is honoured** (D-075, RAD-278): a line from the order's quote is judged against the lower of its list
     rates, before GST, on the order's date and on the quote's day, and that rate and its version are stored on the line.
-    - The quote's day is its date, or the day it was entered if later, so back-dating a quote gains nothing.
+    - The quote's day is its date, or the day its lines were last written if later, so neither back-dating a quote nor
+      rewriting an old draft gains an old price.
     - The order must have been made (`created_at`) by the quote's valid-until date. A quote with none is valid until it's
       declined or expired.
     - A changed line keeps this only with the same item and customer, a rate after discount no lower than quoted and a
