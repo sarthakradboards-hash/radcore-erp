@@ -46,6 +46,13 @@ function NoListNote({ lines }: { lines: readonly { noListRate: boolean }[] }) {
   ) : null;
 }
 
+function NoGstNote({ note }: { note: string | null | undefined }) {
+  const may = useMe().permissions.includes('gst:write');
+  return note == null ? null : (
+    <p className="kit-field-hint">{note} {t('estimate.withoutGst')} {may ? <Link href="/admin/gst-rates">{t('estimate.gstRates')}</Link> : null}</p>
+  );
+}
+
 /** The same for the lines as typed, read a moment after the typing stops; nothing while a box isn't a number yet. */
 function TypedGst({ id, lines }: { id: string; lines: { kind: Row['kind']; itemId: string; count: number; rate: string }[] }) {
   const now = JSON.stringify(lines);
@@ -60,7 +67,7 @@ function TypedGst({ id, lines }: { id: string; lines: { kind: Row['kind']; itemI
   const [last, setLast] = useState<Gst>(null);
   if (q.data !== undefined && q.data.gst !== last) setLast(q.data.gst);
   // A read that failed shows nothing rather than an old total under new lines.
-  return valid && q.error === null ? <><WithGst gst={last} /><NoListNote lines={q.data?.lines ?? []} /></> : null;
+  return valid && q.error === null ? <><WithGst gst={last} /><NoGstNote note={q.data?.gstNote} /><NoListNote lines={q.data?.lines ?? []} /></> : null;
 }
 // The server's own words name the fitted part that was changed.
 const errorText = (e: unknown) => {
@@ -265,7 +272,7 @@ export function EstimateTab({ id, status }: { id: string; status: string }) {
           {data.lines.length === 0 ? <p>{t('estimate.none')}</p> : (
             <ul>{data.lines.map((l, n) => <li key={n}>{t('estimate.line', { name: l.name, n: String(l.count), amount: formatMoney(l.amount) })}{l.warranty ? ` ${t('estimate.warranty.tag')}` : ''}</li>)}</ul>
           )}
-          {data.lines.length === 0 ? null : <><p>{t('estimate.total', { total: formatMoney(data.total) })}</p><WithGst gst={data.gst} /><NoListNote lines={data.lines} /></>}
+          {data.lines.length === 0 ? null : <><p>{t('estimate.total', { total: formatMoney(data.total) })}</p><WithGst gst={data.gst} /><NoGstNote note={data.gstNote} /><NoListNote lines={data.lines} /></>}
           {data.status === null ? null : <p>{t(`estimate.status.${data.status}` as MessageKey, { n: String(data.version ?? '') })}</p>}
           {data.answer === null ? null : <p>{t(`estimate.answered.${data.answer.how}` as MessageKey)}{data.answer.reason === null ? '' : `: ${data.answer.reason}`}</p>}
           {may && status === 'approval' && data.version !== null ? <Answer id={id} version={data.version} /> : null}

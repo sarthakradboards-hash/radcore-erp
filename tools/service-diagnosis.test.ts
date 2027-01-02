@@ -119,7 +119,9 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     // A service line names a service item (not stocked, the migration's service charge), a part line a catalog part.
     const charge = (await as((ctx) => serviceItems(ctx))).find((c) => c.sku === 'SERVICE-CHARGE');
     expect(charge).toBeDefined();
-    // Typed lines show GST only where every HSN has a rate; the migration's service charge comes with none.
+    // Typed lines show GST only where every HSN has a rate; the migration's service charge comes with none, and is said.
+    const unrated = await as((ctx) => jobEstimate(ctx, { id, draft: [{ kind: 'service' as const, itemId: charge?.itemId ?? '', count: 1, rate: '300' as never }] }));
+    expect(unrated).toMatchObject({ gst: null, gstNote: expect.stringContaining('HSN 998719') });
     await run((ctx) => putGstRate(ctx, { hsn: '998719', effectiveFrom: '2025-04-01', rate: '18' as never, source: 'Test', note: null, reason: 'Test' }), person(['gst:write']));
     const lines = [{ kind: 'part' as const, itemId: fitting, count: 2, rate: '150' as never },
       { kind: 'service' as const, itemId: charge?.itemId ?? '', count: 1, rate: '300' as never }];
