@@ -90,7 +90,7 @@ test('a sale names its agent, and the scooter earns them commission', async ({ p
   await expect(row).toContainText('Not yet'); await expect(table).toContainText('₹0.00 of it due');
   const money = (await api<{ items: { id: string; cash: boolean }[] }>(r, 'get', `/money-accounts?input=${enc({})}`)).items.find((m) => !m.cash)!.id;
   const pay = async (amount: string) => {
-    const p = await api<{ id: string }>(r, 'post', '/payments', { kind: 'receipt', partyId: s.partyId, businessDate: today, amount, accountId: money, reference: `E2E UTR ${u}` });
+    const p = await api<{ id: string }>(r, 'post', '/payments', { kind: 'receipt', partyId: s.partyId, businessDate: today, amount, accountId: money, reference: `E2E UTR ${u} ${amount}` });
     await api(r, 'post', `/payments/${p.id}/allocations`, { id: p.id, businessDate: today, lines: [{ documentTable: 'invoices', documentId: invoice.id, amount }] }); await page.reload();
   };
   await pay('47249.00'); await expect(row, 'a rupee short is not paid').toContainText('Not yet'); await expect(table).toContainText('₹0.00 of it due');
