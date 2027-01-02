@@ -419,7 +419,7 @@ describe.skipIf(!url || !superUrl)('vehicle bookings', { timeout: 60_000 }, () =
       return run(async (ctx) => {
         const { lines } = await getDeliveryById(ctx, { id: deliveryId });
         const made = await addDeliveryReturn(ctx, { deliveryId, locationId: rejects, businessDate: DATE, reason: 'Faulty', notes: null,
-          lines: [{ deliveryLineId: lines[0]?.id ?? '', qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [serial] }] });
+          lines: [{ deliveryLineId: lines[0]?.id ?? '', qty: q('1'), batches: [{ batchId, qty: q('1') }], serials: [serial], conditions: [{ serialNo: serial, condition: 'used' }] }] });
         await postDeliveryReturnNow(ctx, { id: made.id });
         return made.id;
       });
