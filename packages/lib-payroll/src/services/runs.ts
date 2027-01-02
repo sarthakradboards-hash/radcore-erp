@@ -3,18 +3,19 @@
 // paying records batches. All sums are lib-common Decimal, rounded to paise once per figure, never floats.
 //   locks (ADR-014 §6): the period FOR SHARE → the payroll month → the series → the entry.
 // shortcut: no final month yet (H5); the payslip link and bank list are payslips.ts (P3).
-import { payrollBatches, payrollMonths, payrollTx, payslips, salaryAdvances, salaryHistory } from '@radcore/db/payroll';
+import { payrollBatches, payrollMonths, payrollTx, payslips, salaryHistory } from '@radcore/db/payroll';
 import { holdPeriod, JOURNAL_SERIES, moneyAccountRefusal, postEntry, reverseEntry } from '@radcore/lib-accounts';
 import { dec, period, roundMoney, sum } from '@radcore/lib-common';
 import { encashableHalves, exitOf, namesOf, paidDaysOf, RULES_CONFIRMED, setMonthClosed, settings as hrSettings,
   LATES_PER_HALF_DAY, WEEKLY_OFF, WEEKLY_OFF_NEEDS_PRESENCE } from '@radcore/lib-hr';
 import { AppError, awaitingApproval, holdSeries, principalId, requestApproval, today, type ApprovalSpec, type Ctx, aboutEach } from '@radcore/lib-platform';
-import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNotNull, isNull, lte } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
-import type { getPayrollMonth, listPayrollMonths, payMonth, prepareFinal, prepareMonth, reopenMonth } from '../contract-runs.ts';
+import type { getPayrollMonth, listPayrollMonths, payMonth, payrollChecks, prepareFinal, prepareMonth, reopenMonth } from '../contract-runs.ts';
 import { ENCASH_DIVISOR, MIN_BATCH, settings as payrollSettings } from '../settings.ts';
 import { PAYSLIP_EMAIL } from './payslip-email.ts';
+import { recoveries } from './recoveries.ts';
 import { loadRates, NO_STATUTORY, refuseIfPaidOver, type Statutory, statutoryFor } from './statutory.ts';
 
 type In<C extends { input: z.ZodType }> = z.output<C['input']>;
@@ -121,6 +122,15 @@ export async function prepare(ctx: Ctx, { month, inputs = [] }: In<typeof prepar
   return { id, count, without };
 }
 
+/** GET /payroll/checks: the month worked out as approval will check it, for what is missing only. */
+export async function checks(ctx: Ctx, { month }: In<typeof payrollChecks>): Promise<Out<typeof payrollChecks>> {
+  if (!ctx.can('pay:read')) throw new AppError('pay_read_needed', 'You need pay-reading rights to prepare a payroll month');
+  const [row] = await payrollTx(ctx).select().from(payrollMonths).where(and(eq(payrollMonths.month, month), isNull(payrollMonths.employeeId)));
+  const draft = row ?? ({ id: randomUUID(), month, employeeId: null, through: null, rules: rulesNow(ctx) } as Month);
+  const { unchecked } = await work(ctx, draft, new Map(), new Map());
+  return { rulesConfirmed: ctx.settings.get(RULES_CONFIRMED), missing: unchecked.toSorted() };
+}
+
 /** POST /payroll/finals: the leaver's own `final` month, paid to their last day, once that day has passed. */
 export async function prepareLeaver(ctx: Ctx, { employeeId, tds, adjustment, reason }: In<typeof prepareFinal>): Promise<Out<typeof prepareFinal>> {
   if (!ctx.can('pay:read')) throw new AppError('pay_read_needed', 'You need pay-reading rights to prepare a payroll month');
@@ -192,36 +202,6 @@ async function refuseIfStale(ctx: Ctx, row: Month, slips: readonly Slip[]): Prom
   }
   if (now.values.some((v) => !slips.some((p) => p.employeeId === v.employeeId))) throw stale;
   return now.unchecked;
-}
-
-/**
- * What each person's advances recover this month: each advance's per-month amount, up to what's left of it, first given
- * first. What's left comes from what any other prepared month already recovers, taken off the oldest advances first, so an
- * instalment is never taken twice by two months open at once. A final (`leaving`, its month) takes all of it, and doesn't count
- * an open regular month from its month on: that month still holds the leaver's old slip, which running it again zeroes.
- */
-async function recoveries(ctx: Ctx, ids: readonly string[], monthId: string, end: string, leaving: string | undefined): Promise<Map<string, string>> {
-  const out = new Map<string, string>();
-  if (ids.length === 0) return out;
-  const tx = payrollTx(ctx);
-  const given = await tx.select().from(salaryAdvances).where(and(inArray(salaryAdvances.employeeId, [...ids]), leaving !== undefined ? undefined : lte(salaryAdvances.givenOn, end)))
-    .orderBy(asc(salaryAdvances.givenOn), asc(salaryAdvances.id));
-  if (given.length === 0) return out;
-  const counted = await tx.select({ employeeId: payslips.employeeId, back: payslips.advanceRecovered, month: payrollMonths.month, status: payrollMonths.status, final: payrollMonths.employeeId }).from(payslips)
-    .innerJoin(payrollMonths, eq(payrollMonths.id, payslips.monthId))
-    .where(and(inArray(payslips.employeeId, [...ids]), ne(payrollMonths.id, monthId)));
-  const earlier = leaving === undefined ? counted : counted.filter((e) => !(e.status === 'open' && e.final === null && e.month >= leaving));
-  for (const id of new Set(given.map((g) => g.employeeId))) {
-    let back = sum(earlier.filter((e) => e.employeeId === id).map((e) => e.back));
-    let take = dec('0');
-    for (const a of given.filter((g) => g.employeeId === id)) {
-      const owed = dec(a.amount).minus(back.gt(a.amount) ? dec(a.amount) : back);
-      back = back.minus(back.gt(a.amount) ? dec(a.amount) : back);
-      take = take.plus(leaving !== undefined || owed.lt(a.perMonth) ? owed : dec(a.perMonth));
-    }
-    out.set(id, roundMoney(take));
-  }
-  return out;
 }
 
 const lastDay = async (ctx: Ctx, id: string): Promise<string> => {

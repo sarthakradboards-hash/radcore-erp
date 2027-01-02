@@ -4,7 +4,7 @@ export const hrStatutory = {
   // Paying over what payroll holds back (RAD-237).
   'hr.sp.title': 'Owed to the authorities',
   'hr.sp.intro': 'PF, ESIC, professional tax, LWF and salary TDS that approved months hold back, what has been paid over, and what is left. A payment is for one scheme and month, from a bank account, with its challan number.',
-  'hr.sp.cannot': 'Your role isn’t allowed to pay salaries or the PF, ESIC, professional tax, LWF and salary TDS dues. Ask an admin if you need to.',
+  'hr.sp.cannot': 'Your role isn’t allowed to pay salaries or the PF, ESIC, professional tax, LWF and salary TDS dues. Someone whose role may pay payroll does it; an admin sets that on the Roles screen.',
   'hr.sp.dues': 'Owed by scheme and month',
   'hr.sp.payments': 'Payments made',
   'hr.sp.none': 'Nothing is owed yet: an approved month holds these back.',
