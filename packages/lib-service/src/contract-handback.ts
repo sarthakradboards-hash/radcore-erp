@@ -20,7 +20,7 @@ const sold = z.object({ order: invoice, delivery: invoice, invoice, receipts: z.
 
 /** POST /jobs/:id/repair-done (jobs:work, at the person's scope): the job goes from `repair` to `ready`, repaired. */
 export const markRepairDone = sessionContract('POST', '/jobs/:id/repair-done', 'jobs:work', {
-  input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status'],
+  input: z.object({ id: idString() }), output: z.object({}), errors: ['wrong_status', 'parts_not_fitted'],
 });
 
 /** POST /jobs/:id/back-to-repair (jobs:work, at the person's scope): `ready` back to `repair`, with the reason (it failed the test at hand-back). */

@@ -20,6 +20,8 @@ import { t } from '../../../../lib/i18n/index.ts';
 import { ReturnPlaceField, usePlaces } from '../deliveries/shared.tsx';
 import { DocPicker, PickedField } from '../picked-field.tsx';
 import { useMoneyAccounts } from '../money-accounts.ts';
+import { Conditions } from '../delivery-returns/conditions.tsx';
+import { saidOf } from '../delivery-returns/condition-values.ts';
 import { CREDIT_MESSAGES, OPENING_CREDIT_MESSAGES } from './shared.tsx';
 import { asQuantity } from '../../admin/decimal.ts';
 import { batchKey, creditLines, creditSchema, lineIssues, openingCreditSchema, type CreditInput, type CreditLineInput, type CreditValues } from './credit-values.ts';
@@ -61,7 +63,7 @@ function AgainstInvoice({ id }: { id: string }) {
 /** One line's goods back: a quantity box, how many go back into each batch it left in, and for a serialised item its units still out,
  * ticked: the quantity and the batches follow what is ticked, since each unit says which batch it left in. */
 function GoodsBack({ index, invoiceId, invoiceLineId }: { index: number; invoiceId: string; invoiceLineId: string }) {
-  const { setValue } = useFormContext<CreditInput>();
+  const { getValues, setValue } = useFormContext<CreditInput>();
   const { field } = useController<CreditInput, `lines.${number}.serials`>({ name: `lines.${index}.serials` });
   const { invalid, error } = useBoxError(`lines.${index}.serials`);
   const invoice = useApiQuery(getInvoice, { id: invoiceId }, { enabled: invoiceId !== '' }).data;
@@ -76,6 +78,7 @@ function GoodsBack({ index, invoiceId, invoiceLineId }: { index: number; invoice
   const toggle = (serialNo: string) => {
     const next = picked.includes(serialNo) ? picked.filter((s) => s !== serialNo) : [...picked, serialNo];
     field.onChange(next);
+    setValue(`lines.${index}.conditions`, saidOf(next, getValues(`lines.${index}.conditions`)));
     // Each picked unit goes back into the batch it left in: the batches are the count of units in each.
     const counts = new Map<string, number>();
     for (const u of goods.units.filter((x) => next.includes(x.serialNo))) counts.set(batchKey(u.batchId), (counts.get(batchKey(u.batchId)) ?? 0) + 1);
@@ -102,6 +105,7 @@ function GoodsBack({ index, invoiceId, invoiceLineId }: { index: number; invoice
         </fieldset>
       )}
       {error}
+      <Conditions name={`lines.${index}.conditions`} />
       <fieldset>
         <legend>{t('sales.credit.form.batches')}</legend>
         <p className="kit-field-hint">{t('sales.credit.form.batches.hint')}</p>

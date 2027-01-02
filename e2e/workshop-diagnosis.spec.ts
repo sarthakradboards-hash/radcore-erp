@@ -5,12 +5,14 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { indiaDate } from '@radcore/lib-common';
 import type { APIRequestContext, Page } from '@playwright/test';
+import pg from 'pg';
 import { expect, expectAccessible, test } from './fixtures.ts';
 import { inMore, more } from './more.ts';
 import { apiSignIn, seedPerson } from './people.ts';
 import { openYearFor } from './seed-stock.ts';
 
 const R = randomUUID().slice(0, 6).toUpperCase();
+const SEED_URL = process.env['E2E_SEED_DATABASE_URL'] ?? 'postgres://radcore@127.0.0.1:5432/radcore_e2e';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', 'base64');
 let api: APIRequestContext;
 // Saving the job before its photo and signatures are checked answers 422 not_ready; the save is retried.
@@ -110,6 +112,9 @@ test('a diagnosis with parts: checklist ticked, parts that fit, diagnosis submit
   await expect(page.getByText('Write the diagnosis')).toBeVisible();
   await page.getByRole('textbox', { name: 'Diagnosis', exact: true }).fill('Motor worn; needs the fitting part');
   await page.getByRole('button', { name: 'Submit diagnosis' }).click();
+  // The estimate is what comes next, so its tab opens (W6); the diagnosis stays on its own.
+  await expect(page.getByRole('tab', { name: 'Estimate' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Diagnosis' }).click();
   await expect(page.getByText(/Diagnosed on/)).toBeVisible();
   await expect(page.getByText('Motor worn; needs the fitting part')).toBeVisible();
   // The job moved on to Estimate: the diagnosis is done.
@@ -173,8 +178,7 @@ async function toEstimate(page: Page, issue: string) {
   await page.getByRole('tab', { name: 'Diagnosis' }).click();
   await page.getByRole('textbox', { name: 'Diagnosis', exact: true }).fill('Motor worn');
   await page.getByRole('button', { name: 'Submit diagnosis' }).click();
-  await expect(page.getByText(/Diagnosed on/)).toBeVisible();
-  await page.getByRole('tab', { name: 'Estimate' }).click();
+  await expect(page.getByRole('tab', { name: 'Estimate' })).toHaveAttribute('aria-selected', 'true');
 }
 
 test('an estimate is priced, sent, revised and approved by phone', async ({ page }) => {
@@ -198,7 +202,7 @@ test('an estimate is priced, sent, revised and approved by phone', async ({ page
   await page.getByLabel('Rate of Service charge').fill('300');
   await page.getByRole('button', { name: 'Send estimate' }).click();
   await expect(page.getByText('Version 1 sent: waiting for the customer.')).toBeVisible();
-  await expect(page.getByText('Total ₹600.00')).toBeVisible();
+  await expect(page.getByText('Total ₹600.00 before GST')).toBeVisible();
   // Sent is frozen: revising opens a new version.
   await page.getByRole('button', { name: 'Revise estimate' }).click();
   await expect(page.getByText('Estimate version 2, being priced.')).toBeVisible();
@@ -418,16 +422,40 @@ test('the customer sees no estimate until it is sent, and a link that does not w
 });
 
 test('the amount to pay when the device is ready is the bill’s, GST and all', async ({ page }) => {
-  await toEstimate(page, 'Amount due');
+  const issue = `Amount due ${R}`;
+  await toEstimate(page, issue);
+  // A picked part that is off the lines is offered, and the keyboard follows it onto its new line.
+  await page.getByRole('button', { name: `Remove E2E fitting part ${R}` }).click();
+  await page.getByRole('button', { name: `Add part: E2E fitting part ${R}` }).click();
+  await expect(page.getByLabel(`Rate of E2E fitting part ${R}`)).toBeFocused();
   await page.getByLabel(`Rate of E2E fitting part ${R}`).fill('125');
   await page.getByRole('button', { name: 'Send estimate' }).click();
-  await expect(page.getByText('Total ₹250.00')).toBeVisible();
+  await expect(page.getByText('Total ₹250.00 before GST')).toBeVisible();
+  await expect(page.getByText('Total with GST ₹295.00')).toBeVisible();
   await page.getByLabel('How the answer came').selectOption('phone');
   await page.getByLabel('Answer', { exact: true }).selectOption('approved');
+  const answered = page.waitForResponse((r) => r.url().endsWith('/estimate/answer') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Record answer' }).click();
-  await page.getByRole('button', { name: 'Repair done' }).click();
+  await answered;
+  // Ready without the repair: fitting the part needs places and stock, which service-flow.spec.ts walks; here only the amount is read.
+  const su = new pg.Pool({ connectionString: SEED_URL, max: 1 });
+  try {
+    await su.query(`with p as (select set_config('app.principal', 'system:e2e-seed', true))
+      update radcore.jobs set status = 'ready', outcome = 'repaired' from p where issue = $1`, [issue]);
+  } finally { await su.end(); }
+  await page.reload();
+  const job = page.url();
   await page.getByRole('button', { name: 'Make a tracking link' }).click();
   await page.goto(await page.getByLabel('Tracking link').inputValue());
   // 250 plus 18% GST.
   await expect(page.getByText('Amount to pay when you collect: ₹295.00')).toBeVisible();
+  // At ready with its part unfitted, the job says so, offers no invoice, and goes back to repair (W1).
+  await page.goto(job);
+  await expect(page.getByText(`These parts on the estimate aren’t fitted: E2E fitting part ${R}.`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Create invoice' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Not ready: back to repair' }).click();
+  const back = page.getByRole('dialog', { name: 'Not ready: back to repair' });
+  await back.getByLabel('Reason').fill('The part was never fitted');
+  await back.getByRole('button', { name: 'Back to repair' }).click();
+  await expect(page.getByRole('button', { name: 'Repair done' })).toBeDisabled();
 });

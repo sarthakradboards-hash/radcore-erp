@@ -14,7 +14,10 @@ export const shareJob = sessionContract('POST', '/jobs/:id/links', 'jobs:share',
 const estimate = z.object({
   version: z.number().int(),
   lines: z.array(z.object({ lineNo: z.number().int(), name: z.string(), count: z.number().int(), rate: unitPriceString(), amount: moneyString() })),
+  /** Before GST. */
   total: moneyString(),
+  /** GST and the total with it, as the invoice would have them today; null where an HSN has no rate. */
+  gst: z.object({ tax: moneyString(), roundOff: moneyString({ signed: true }), total: moneyString() }).nullable(),
 });
 
 /** A job, for whoever holds its link (`service.track`): its number, where it stands, and the estimate while one is waiting. */

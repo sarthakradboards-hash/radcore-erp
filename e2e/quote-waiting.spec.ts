@@ -72,7 +72,7 @@ test('an expired quote warns and confirms, and its stopped order says it is wait
   await btn(page, 'Confirm').click();
   await expect(dialog(page)).toContainText('This quote is past its valid-until date.');
   await dialog(page).getByRole('button', { name: 'Confirm' }).click();
-  await expect(dialog(page).getByRole('alert').first()).toContainText('needs someone else to approve an override');
+  await expect(dialog(page).getByRole('alert').first()).toContainText('needs an approved override');
   // Closed without asking: the quote says its order waits, and still confirms it.
   await dialog(page).getByRole('button', { name: 'Cancel' }).click();
   await expect(page).toHaveURL(/\/sales\/orders\/[0-9a-f-]{36}$/);

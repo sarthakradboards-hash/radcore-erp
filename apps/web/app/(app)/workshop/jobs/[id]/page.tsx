@@ -78,6 +78,9 @@ const TABS: readonly { key: string; label: MessageKey; perm: string; render: (jo
   { key: 'history', label: 'jobs.card.history', perm: 'jobs:read', render: (job) => <History job={job} /> },
 ];
 
+/** The tab the current stage is worked on; any other stage opens on the first. */
+const STAGE_TAB: Partial<Record<string, string>> = { quote: 'estimate', approval: 'estimate', repair: 'parts', parts: 'parts' };
+
 const STEPS = ['at_counter', 'diagnosis', 'quote', 'approval', 'repair', 'ready', 'handed_back'] as const;
 
 /** A step's button, or Assign technician, leaves once it is done, taking the keyboard: the page's heading takes it (as the payment dialog does). */
@@ -138,6 +141,7 @@ export default function JobCardPage() {
         status={<StatusBar label={t('jobs.card.step')} steps={STEPS.map((key) => ({ key, label: t(`jobs.status.${key}` as MessageKey) }))} current={job.status} />}
         linked={track?.rest}
         title={t('jobs.card.title', { number: job.number ?? '' })} fields={<Overview job={job} holder={assign?.holder} />} tabsLabel={t('jobs.card.tabs')}
+        start={STAGE_TAB[job.status]} jumpTo={job.status === 'quote' ? 'estimate' : null}
         tabs={TABS.filter((x) => permissions.includes(x.perm)).map((x) => ({ key: x.key, label: t(x.label), content: x.render(job) }))} />
     </>
   );

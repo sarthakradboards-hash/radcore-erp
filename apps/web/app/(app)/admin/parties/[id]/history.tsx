@@ -242,7 +242,7 @@ export function PartyHistory({ partyId, bought, also }: Of & { bought: boolean }
       {/* A merged record's history is named in sight (D-073). */}
       <h2 id={headingId} className={also === undefined ? 'visually-hidden' : undefined}>{also === undefined ? t('admin.parties.history') : t('admin.parties.also', { name: also })}</h2>
       <Tabs.Root defaultValue={tabs[0].key} className="admin-tabs">
-        <Tabs.List aria-labelledby={headingId} className="record-tabs">
+        <Tabs.List aria-labelledby={headingId} className="record-tabs" onFocus={(e) => e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' })}>
           {tabs.map((tab) => <Tabs.Trigger key={tab.key} value={tab.key}>{t(tab.label)}</Tabs.Trigger>)}
         </Tabs.List>
         {tabs.map(({ key, List }) => <Tabs.Content key={key} value={key}><List partyId={partyId} also={also} /></Tabs.Content>)}

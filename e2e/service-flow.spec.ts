@@ -131,6 +131,9 @@ async function diagnose(page: Page) {
   await page.getByRole('tab', { name: 'Diagnosis' }).click();
   await page.getByRole('textbox', { name: 'Diagnosis', exact: true }).fill('Controller burnt');
   await page.getByRole('button', { name: 'Submit diagnosis' }).click();
+  // The estimate is what comes next, so its tab opens (W6); the diagnosis stays on its own.
+  await expect(page.getByRole('tab', { name: 'Estimate' })).toHaveAttribute('aria-selected', 'true');
+  await page.getByRole('tab', { name: 'Diagnosis' }).click();
   await expect(page.getByText(/Diagnosed on/)).toBeVisible();
 }
 
@@ -189,8 +192,13 @@ async function readyToBill(page: Page, browser: Browser, baseURL: string, custom
   await expect(page.getByRole('heading', { name: 'Parts picked' }).locator('xpath=following-sibling::ul[1]')).toContainText('× 1');
   await diagnose(page);
   await approve(page, '300');
+  // The estimate says what the invoice will ask, GST and all (W3): the Create invoice window's amount below.
+  await expect(page.getByText('Total with GST ₹590.00')).toBeVisible();
 
   // The part is fitted from stock, then Repair done from the header.
+  // Not before: Repair done waits for the part the estimate bills.
+  await expect(page.getByText(`Fit these parts first: E2E controller ${R}.`)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Repair done' })).toBeDisabled();
   await page.getByRole('tab', { name: 'Parts' }).click();
   await page.getByRole('button', { name: `Fit E2E controller ${R}` }).click();
   await expect(page.getByText('Fitted and issued from stock.').first()).toBeVisible();
@@ -236,6 +244,34 @@ test('the dialog waits for a slow estimate and opens with the amount', async ({ 
   await page.getByRole('button', { name: 'Create invoice' }).click();
   await expect(page.getByRole('dialog', { name: 'Create invoice' }).getByLabel('Amount')).toHaveValue('590.00');
   await page.unrouteAll({ behavior: 'ignoreErrors' });
+});
+
+test.describe('paying into an account', () => {
+  // The refused accounts read is the point of the first half.
+  test.use({ expectedStatuses: [403, 404, 409, 422] });
+  test('a bill is paid by UPI into an account, and is not offered to someone who can’t see the accounts', async ({ page, browser, baseURL }) => {
+    await readyToBill(page, browser, baseURL!, `Upi ${R}`, 'Pays by UPI');
+    const dialog = page.getByRole('dialog', { name: 'Create invoice' });
+    await page.route(/\/api\/money-accounts(\?|$)/, (route) => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'No' } } }));
+    await page.reload();
+    await page.getByRole('button', { name: 'Create invoice' }).click();
+    await expect(dialog.getByText('UPI can’t be offered here')).toBeVisible();
+    await expect(dialog.getByLabel('Payment now').getByRole('option', { name: 'UPI' })).toHaveCount(0);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.reload();
+    await page.getByRole('button', { name: 'Create invoice' }).click();
+    await dialog.getByLabel('Payment now').selectOption('upi');
+    await dialog.getByLabel('Amount').fill('590.00');
+    // A single account is chosen already: cleared, the bill asks for one.
+    // Wait for the accounts: one arriving later would be picked again.
+    await expect(dialog.getByLabel('Paid into').locator('option')).not.toHaveCount(1);
+    await dialog.getByLabel('Paid into').selectOption('');
+    await dialog.getByRole('button', { name: 'Create invoice' }).click();
+    await expect(dialog.getByText('Choose the account it is paid into')).toBeVisible();
+    await dialog.getByLabel('Paid into').selectOption({ index: 1 });
+    await dialog.getByRole('button', { name: 'Create invoice' }).click();
+    await expect(page.getByText(/Invoice .* made and the job handed back/).first()).toBeVisible();
+  });
 });
 
 test('a total that changed since the page read it is not the one the dialog opens with', async ({ page, browser, baseURL }) => {

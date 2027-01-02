@@ -191,7 +191,7 @@ test.describe('sales, then stores, then sales again', () => {
     // A first sale to a new customer has no credit and no price list to check against, so the order stops for an override.
     await btn(page, 'Confirm').click();
     await dialog(page).getByRole('button', { name: 'Confirm' }).click();
-    await expect(dialog(page).getByRole('alert').first()).toContainText('needs someone else to approve an override');
+    await expect(dialog(page).getByRole('alert').first()).toContainText('needs an approved override');
     await dialog(page).getByRole('button', { name: 'Ask for an override' }).click();
     await expect(dialog(page)).toHaveCount(0);
     await expect(page).toHaveURL(/\/sales\/orders\/[0-9a-f-]{36}$/);

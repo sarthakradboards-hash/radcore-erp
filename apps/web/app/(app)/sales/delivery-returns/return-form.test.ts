@@ -2,8 +2,8 @@ import { expect, it } from 'vitest';
 import { returnSchema } from './return-values.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
-const base = { deliveryId: id(1), locationId: id(2), businessDate: '2026-11-20', notes: '' };
-const line = (over: object) => ({ deliveryLineId: id(3), itemId: id(4), label: 'Helmet (H-1)', qty: '1', pick: { [id(5)]: '1' }, serials: [] as string[], ...over });
+const base = { deliveryId: id(1), locationId: id(2), businessDate: '2026-11-20', reason: 'Came back', notes: '' };
+const line = (over: object) => ({ deliveryLineId: id(3), itemId: id(4), label: 'Helmet (H-1)', qty: '1', pick: { [id(5)]: '1' }, serials: [] as string[], conditions: [] as { serialNo: string; condition: string }[], ...over });
 
 it('sends each batch the goods go back into with its quantity, "batch unknown" as a null batch, and leaves empty boxes out', () => {
   const out = returnSchema.parse({ ...base, lines: [line({ qty: '3', pick: { [id(5)]: '2', unknown: '1', [id(6)]: '' } })] });
@@ -23,5 +23,9 @@ it('needs a delivery, a place and a line, and carries the serials coming back', 
   expect(returnSchema.safeParse({ ...base, deliveryId: '', lines: [line({})] }).success).toBe(false);
   expect(returnSchema.safeParse({ ...base, locationId: '', lines: [line({})] }).success).toBe(false);
   expect(returnSchema.safeParse({ ...base, lines: [] }).success).toBe(false);
-  expect(returnSchema.parse({ ...base, lines: [line({ qty: '2', serials: ['SN-1', 'SN-2'] })] }).lines[0]?.serials).toEqual(['SN-1', 'SN-2']);
+  const back = (conditions: { serialNo: string; condition: string }[]) => returnSchema.safeParse({ ...base, lines: [line({ qty: '2', serials: ['SN-1', 'SN-2'], conditions })] });
+  const said = [{ serialNo: 'SN-1', condition: 'used' }, { serialNo: 'SN-2', condition: 'damaged' }];
+  expect(back(said).data?.lines[0]).toMatchObject({ serials: ['SN-1', 'SN-2'], conditions: said });
+  // One left unchosen is refused on its own box (D-059).
+  expect(back([said[0]!, { serialNo: 'SN-2', condition: '' }]).error?.issues[0]?.path.join('.')).toBe('lines.0.conditions.1.condition');
 });

@@ -87,7 +87,7 @@ export function ShipmentForm({ labelledBy, initial, onSubmit }: {
   labelledBy: string; initial: ShipmentValues; onSubmit: (input: ReturnType<typeof toInput>) => Promise<void>;
 }) {
   return (
-    <Form aria-labelledby={labelledBy} schema={schema} saved={false} messages={PURCHASE_MESSAGES} defaultValues={initial}
+    <Form aria-labelledby={labelledBy} schema={schema} saved={false} messages={{ ...PURCHASE_MESSAGES, version_changed: t('sales.err.stale') }} defaultValues={initial}
       onSubmit={(v) => onSubmit(toInput(v))}>
       <TextField name="reference" label={t('purchases.shipment.reference')} />
       <TextField name="businessDate" label={t('purchases.order.date')} type="date" />

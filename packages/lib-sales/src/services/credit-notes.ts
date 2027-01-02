@@ -16,13 +16,13 @@ import { creditLine, refundRoom, type CreditFigures } from './credit-note-rules.
 import { creditedOf, type Picks, picksOf, returnedOf } from './delivered.ts';
 import { swapped } from './swapped.ts';
 import { checkDate } from './document-rules.ts';
-import { atPath, checkStillOut, labelled } from './document-lines.ts';
+import { atPath, checkConditions, checkStillOut, labelled } from './document-lines.ts';
 
 type Status = 'draft' | 'posted' | 'cancelled';
 type Kind = 'value' | 'goods';
 /** A drafted line, as the contract takes it and the draft stores it. */
 export type NoteLineIn = { invoiceLineId?: string | undefined; openingInvoiceLineId?: string | undefined; itemId?: string | undefined; qty?: string | undefined; taxable?: string | undefined;
-  batches?: Picks['batches'] | undefined; serials?: string[] | undefined };
+  batches?: Picks['batches'] | undefined; serials?: string[] | undefined; conditions?: Picks['conditions'] };
 
 const header = { id: creditNotes.id, number: creditNotes.number, kind: creditNotes.kind, invoiceId: creditNotes.invoiceId,
   openingInvoiceId: creditNotes.openingInvoiceId, partyId: creditNotes.partyId, businessDate: creditNotes.businessDate, status: creditNotes.status, total: creditNotes.total };
@@ -65,6 +65,7 @@ async function checkPicks(ctx: Ctx, deliveryLineId: string, l: NoteLineIn, n: nu
     .where(eq(deliveryLines.id, deliveryLineId)));
   if (line === undefined) throw new Error(`delivery line ${deliveryLineId} is missing`);
   checkStillOut(l, picksOf(line.picks), (await returnedOf(ctx, [line])).get(line.id), n, 'hasn’t come back', notOnSource);
+  checkConditions(l.serials ?? [], l.conditions, n);
 }
 
 /**
@@ -209,7 +210,7 @@ export async function creditNoteShown(ctx: Ctx, { id }: In<typeof getCreditNote>
     lines: (await labelled(ctx, lines)).map((l) => ({ id: l.id, lineNo: l.lineNo, invoiceLineId: l.invoiceLineId, openingInvoiceLineId: l.openingInvoiceLineId, itemId: l.itemId,
       sku: l.sku, name: l.name, qty: l.qty, taxable: l.taxable,
       gstRate: l.gstRate, gstRateSource: l.gstRateSource, cgst: l.cgst, sgst: l.sgst, igst: l.igst, lineTotal: l.lineTotal, cost: l.cost,
-      ...(l.picks === null ? { batches: [], serials: [] } : picksOf(l.picks)) })) };
+      ...(l.picks === null ? { batches: [], serials: [], conditions: [] } : { ...picksOf(l.picks), conditions: picksOf(l.picks).conditions ?? [] }) })) };
 }
 
 /** POST /sales/credit-notes (credit_notes:write): a draft against a posted invoice the principal may see. */
@@ -235,7 +236,7 @@ export async function addCreditNote(ctx: Ctx, input: In<typeof createCreditNote>
     refundAccountId: input.refund?.accountId ?? null }).returning({ id: creditNotes.id }));
   await tx.insert(creditNoteLines).values(figures.map((f) => ({ creditNoteId: row.id, lineNo: f.lineNo, invoiceLineId: f.line.invoiceLineId ?? null,
     openingInvoiceLineId: f.line.openingInvoiceLineId ?? null, itemId: f.itemId, qty: f.line.qty ?? null, taxable: input.kind === 'value' ? f.taxable : null,
-    picks: input.kind === 'goods' ? { batches: f.line.batches ?? [], serials: f.line.serials ?? [] } : null })));
+    picks: input.kind === 'goods' ? { batches: f.line.batches ?? [], serials: f.line.serials ?? [], conditions: f.line.conditions ?? [] } : null })));
   return row;
 }
 
