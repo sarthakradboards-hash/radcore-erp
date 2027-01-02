@@ -59,6 +59,17 @@ export async function amountDue(ctx: Ctx, job: { id: string; status: string; out
   return (await withGst(ctx, await approvedLines(ctx, job.id)))?.total ?? null;
 }
 
+/** After a changed estimate is declined, what the approved one still bills (only the fitted parts where the job goes back
+ * unrepaired), so the declined total isn't read as the bill. Null otherwise, and where an HSN has no GST rate today. */
+export async function approvedStill(ctx: Ctx, job: { id: string; status: string; outcome: string | null }, latestStatus: string | undefined): Promise<string | null> {
+  if (latestStatus !== 'declined' || !['ready', 'repair', 'parts'].includes(job.status)) return null;
+  const lines = await approvedLines(ctx, job.id);
+  if (lines.length === 0) return null;
+  const fitted = job.outcome === 'not_repaired' ? new Set((await fittedOf(ctx, job.id)).map((p) => p.itemId)) : null;
+  const billed = fitted === null ? lines : lines.filter((l) => l.kind === 'part' && fitted.has(l.itemId));
+  return billed.length === 0 ? '0.00' : (await withGst(ctx, billed))?.total ?? null;
+}
+
 /** GET /jobs/:id/estimate. */
 export async function jobEstimate(ctx: Ctx, { id, draft }: In<typeof getEstimate>): Promise<Out<typeof getEstimate>> {
   const job = await jobFor(ctx, id);
@@ -88,7 +99,7 @@ export async function jobEstimate(ctx: Ctx, { id, draft }: In<typeof getEstimate
   return {
     warranty: job.warranty === 'warranty',
     version: estimate?.version ?? null, status: estimate === undefined ? null : (estimate.status === 'superseded' ? 'sent' : estimate.status) as Out<typeof getEstimate>['status'],
-    lines: out, total: total(out), gst, gstNote, amountDue: await amountDue(ctx, job), charges: (await serviceItems(ctx)).map((c) => ({ itemId: c.itemId, name: c.name })),
+    lines: out, total: total(out), gst, gstNote, amountDue: await amountDue(ctx, job), approvedStill: await approvedStill(ctx, job, estimate?.status), charges: (await serviceItems(ctx)).map((c) => ({ itemId: c.itemId, name: c.name })),
     answer: estimate?.answeredAt == null || estimate.answeredHow === null ? null
       : { at: estimate.answeredAt.toISOString(), how: estimate.answeredHow as 'phone' | 'in_person' | 'link', reason: estimate.declineReason },
   };

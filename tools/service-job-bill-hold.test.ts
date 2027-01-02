@@ -108,6 +108,7 @@ describe.skipIf(!url || !superUrl)('holding a job’s bill', { timeout: 60_000 }
     const { id, tech, head, fitting, counter, settings } = await readyToBill();
     await run((ctx) => viaRoute(changeEstimate, ctx, { id, reason: 'Dearer part' }), tech);
     await answered(id, head, 2, [{ itemId: fitting, count: 2, rate: '200' }], { result: 'declined', reason: 'Too much' });
+    expect((await run((ctx) => jobEstimate(ctx, { id }), head)).approvedStill).toBe('354.00');
     const done = await run((ctx) => viaRoute(handBackUnrepaired, ctx, { id, businessDate: ON(), payments: cash('354') }), counter, settings);
     expect((await sys('select total::text from radcore.invoices, p where id = $1', [done.invoice?.id])).rows).toEqual([{ total: '354.00' }]);
   });

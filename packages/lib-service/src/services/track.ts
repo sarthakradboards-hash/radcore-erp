@@ -9,7 +9,7 @@ import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { approveJobLink, confirmJobPhotos, declineJobLink, shareJob, startJobPhoto, startJobSignature, viewJobLink, viewJobReceipts } from '../contract.ts';
 import { TRACK_LINK_DAYS } from '../settings.ts';
 import { addJobPhoto } from './counter.ts';
-import { amountDue, dropSignature, lockJob, recordAnswer, sentVersion, withGst } from './estimates.ts';
+import { amountDue, approvedStill, dropSignature, lockJob, recordAnswer, sentVersion, withGst } from './estimates.ts';
 import { jobFor } from './jobs.ts';
 
 const ACTION = 'service.track';
@@ -45,6 +45,7 @@ export async function jobByLink(ctx: Ctx): Promise<Out<typeof viewJobLink>> {
     receipt: job.number === null ? null : { serialNo: job.serialNo, colour: job.colour, issue: job.issue, itemsLeft: job.itemsLeft },
     quotation,
     amountDue: await amountDue(ctx, job),
+    approvedStill: await approvedStill(ctx, job, latest?.status),
     canAddPhotos: job.status === 'diagnosis', photos: photos.length - (await pendingFiles(ctx, photos.map((p) => p.id))).length };
 }
 

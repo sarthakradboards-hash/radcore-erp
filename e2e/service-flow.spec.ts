@@ -245,7 +245,7 @@ test('a job in repair goes back to its estimate and is approved again', async ({
   const answered = page.waitForResponse((r) => r.url().endsWith('/estimate/answer') && r.request().method() === 'POST');
   await page.getByRole('button', { name: 'Record answer' }).click();
   await answered;
-  await expect(page.getByText('Repair', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Job stage' }).locator('[aria-current="step"]')).toContainText('Repair');
 });
 
 // RAD-264: the page already holds the estimate the Estimate tab read, from before the job was ready, so the dialog asks
