@@ -31,7 +31,7 @@ export const getEstimate = sessionContract('GET', '/jobs/:id/estimate', 'estimat
     /** Before GST. */
     total: moneyString(),
     /** GST and the total with it, as the invoice would have them today; null with no lines or where an HSN has no rate. */
-    gst: z.object({ tax: moneyString(), total: moneyString() }).nullable(),
+    gst: z.object({ tax: moneyString(), roundOff: moneyString(), total: moneyString() }).nullable(),
     /** What the hand-back bill will ask, GST and all, once the job is repaired and ready with its estimate approved; null before that, and where an HSN has no GST rate today. */
     amountDue: moneyString().nullable(),
     /** The service items a service line may name. */

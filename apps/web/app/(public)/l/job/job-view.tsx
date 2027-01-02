@@ -118,6 +118,7 @@ function Lines({ q, caption }: { q: Pick<NonNullable<View['quotation']>, 'lines'
       {q.gst === null ? null : (
         <>
           <p>{t('service.public.gst', { amount: formatMoney(q.gst.tax) })}</p>
+          {/[1-9]/.test(q.gst.roundOff) ? <p>{t('service.public.roundOff', { amount: formatMoney(q.gst.roundOff) })}</p> : null}
           <p><strong>{t('service.public.withGst', { total: formatMoney(q.gst.total) })}</strong></p>
         </>
       )}

@@ -243,6 +243,30 @@ test('the dialog waits for a slow estimate and opens with the amount', async ({ 
   await page.unrouteAll({ behavior: 'ignoreErrors' });
 });
 
+test.describe('paying into an account', () => {
+  // The refused accounts read is the point of the first half.
+  test.use({ expectedStatuses: [403] });
+  test('a bill is paid by UPI into an account, and is not offered to someone who can’t see the accounts', async ({ page, browser, baseURL }) => {
+    await readyToBill(page, browser, baseURL!, `Upi ${R}`, 'Pays by UPI');
+    const dialog = page.getByRole('dialog', { name: 'Create invoice' });
+    await page.route(/\/api\/money-accounts(\?|$)/, (route) => route.fulfill({ status: 403, json: { error: { code: 'forbidden', message: 'No' } } }));
+    await page.reload();
+    await page.getByRole('button', { name: 'Create invoice' }).click();
+    await expect(dialog.getByText('UPI can’t be offered here')).toBeVisible();
+    await expect(dialog.getByLabel('Payment now').getByRole('option', { name: 'UPI' })).toHaveCount(0);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+    await page.reload();
+    await page.getByRole('button', { name: 'Create invoice' }).click();
+    await dialog.getByLabel('Payment now').selectOption('upi');
+    await dialog.getByLabel('Amount').fill('590.00');
+    await dialog.getByRole('button', { name: 'Create invoice' }).click();
+    await expect(dialog.getByText('Choose the account it is paid into')).toBeVisible();
+    await dialog.getByLabel('Account').selectOption({ index: 1 });
+    await dialog.getByRole('button', { name: 'Create invoice' }).click();
+    await expect(page.getByText(/Invoice .* made and the job handed back/).first()).toBeVisible();
+  });
+});
+
 test('a total that changed since the page read it is not the one the dialog opens with', async ({ page, browser, baseURL }) => {
   let old = true;
   await page.route(ESTIMATE, async (route) => {

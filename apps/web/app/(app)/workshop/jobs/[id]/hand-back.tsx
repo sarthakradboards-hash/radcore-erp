@@ -20,7 +20,7 @@ import { t } from '../../../../../lib/i18n/index.ts';
 import { ConfirmDialog } from '../../../admin/shared.tsx';
 import { issueWords } from '../../../sales/issue-words.ts';
 import { QUICK_BILL_MESSAGES } from '../../../sales/quick-bill/shared.ts';
-import { useUpiAccounts } from '../../../sales/quick-bill/quick-bill-form.tsx';
+import { useMoneyAccounts } from '../../../sales/money-accounts.ts';
 import { PAYMENT_METHODS } from '../../../sales/quick-bill/quick-bill-values.ts';
 import { MESSAGES } from './steps.tsx';
 import { InvoiceDate } from '../../../sales/invoice-date.tsx';
@@ -48,17 +48,21 @@ function refusal(e: unknown): unknown {
 /** Payment is for a bill with something to pay: not a warranty close, and no amount or code when it is left for later. */
 function PaymentFields({ warranty }: { warranty: boolean }) {
   const method = useWatch({ name: 'method' });
-  const accounts = useUpiAccounts();
+  const accounts = useMoneyAccounts();
   if (warranty) return null;
+  // Without the accounts there is nothing to pay UPI or a transfer into, so neither is offered.
+  const methods = PAYMENT_METHODS.filter((m) => accounts !== 'hidden' || (m !== 'upi' && m !== 'bank'));
+  const banks = accounts === 'hidden' || accounts === null ? [] : accounts.filter((a) => !a.cash);
   return (
     <>
-      <SelectField name="method" label={t('jobs.bill.method')} options={[...PAYMENT_METHODS.map((m) => ({ value: m, label: t(`sales.quick.payment.method.${m}`) })),
+      <SelectField name="method" label={t('jobs.bill.method')} options={[...methods.map((m) => ({ value: m, label: t(`sales.quick.payment.method.${m}`) })),
         { value: 'later', label: t('jobs.bill.later') }]} />
+      {accounts === 'hidden' ? <p className="kit-field-hint">{t('sales.quick.payment.upi.hidden')}</p> : null}
       {method === 'later' ? null : <TextField name="amount" label={t('sales.invoice.pay.amount')} inputMode="decimal" autoComplete="off" />}
       {method === 'card' ? <TextField name="approvalCode" label={t('jobs.bill.code')} autoComplete="off" /> : null}
       {method === 'upi' || method === 'bank' ? (
         <>
-          <SelectField name="accountId" label={t('sales.quick.payment.account')} placeholder={t('sales.quick.payment.account.none')} options={accounts === 'hidden' ? [] : accounts} />
+          <SelectField name="accountId" label={t('sales.quick.payment.account')} placeholder={t('sales.quick.payment.account.none')} options={banks} />
           <TextField name="reference" label={t(`sales.quick.payment.reference.${method as 'upi' | 'bank'}`)} autoComplete="off" />
         </>
       ) : null}
@@ -72,7 +76,7 @@ const schema = z.object({
 }).superRefine((v, ctx) => {
   if (v.method === 'later') return;
   if (!moneyString().safeParse(v.amount).success) ctx.addIssue({ code: 'custom', path: ['amount'], message: t('books.pay.err.amount') });
-  if ((v.method === 'upi' || v.method === 'bank') && v.accountId === '') ctx.addIssue({ code: 'custom', path: ['accountId'], message: t('sales.quick.payment.account.none') });
+  if ((v.method === 'upi' || v.method === 'bank') && v.accountId === '') ctx.addIssue({ code: 'custom', path: ['accountId'], message: t('sales.quick.err.account') });
   if (v.method === 'card' && v.approvalCode === '') ctx.addIssue({ code: 'custom', path: ['approvalCode'], message: t('jobs.bill.code.err') });
 });
 type Values = z.output<typeof schema>;

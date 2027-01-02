@@ -209,7 +209,7 @@ function Below({ children }: { children: ReactNode }) {
 
 /** The accounts a UPI or bank payment is paid into: the money accounts that are not cash (GET /money-accounts, money_accounts:read), or
  * 'hidden' when the person can't read them. */
-export function useUpiAccounts(): { value: string; label: string }[] | 'hidden' {
+function useUpiAccounts(): { value: string; label: string }[] | 'hidden' {
   const q = useApiQuery(listMoneyAccounts, {});
   if (q.error !== null) return 'hidden';
   return (q.data?.items ?? []).filter((a) => !a.cash).map((a) => ({ value: a.id, label: a.name }));

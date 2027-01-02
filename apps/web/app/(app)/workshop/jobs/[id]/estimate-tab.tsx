@@ -4,7 +4,7 @@
 // not worth repairing. The card (getJob) refreshes with every save, since a move changes its status.
 import { FailedNote } from '../../../../../components/ui/page-state.tsx';
 import { formatMoney } from '@radcore/lib-common';
-import { answerEstimate, getEstimate, getJob, getJobSupply, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '@radcore/lib-service/contract';
+import { answerEstimate, getEstimate, getJob, getJobSupply, getJobWork, markNotWorthRepairing, putEstimate, reviseEstimate, sendEstimate } from '@radcore/lib-service/contract';
 import { useEffect, useRef, useState } from 'react';
 import { useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -31,6 +31,7 @@ function WithGst({ gst }: { gst: Gst }) {
   return gst === null ? null : (
     <>
       <p className="record-total">{t('estimate.gst', { amount: formatMoney(gst.tax) })}</p>
+      {/[1-9]/.test(gst.roundOff) ? <p className="record-total">{t('estimate.roundOff', { amount: formatMoney(gst.roundOff) })}</p> : null}
       <p className="record-total"><strong>{t('estimate.withGst', { total: formatMoney(gst.total) })}</strong></p>
     </>
   );
@@ -44,9 +45,12 @@ function TypedGst({ id, lines }: { id: string; lines: { kind: Row['kind']; itemI
     const timer = setTimeout(() => setSettled(now), 300);
     return () => clearTimeout(timer);
   }, [now]);
-  const ok = lines.length > 0 && putEstimate.input.shape.lines.safeParse(lines).success && settled === now;
-  const q = useApiQuery(getEstimate, { id, draft: ok ? lines : [] }, { enabled: ok });
-  return ok ? <WithGst gst={q.data?.gst ?? null} /> : null;
+  const valid = lines.length > 0 && putEstimate.input.shape.lines.safeParse(lines).success;
+  const q = useApiQuery(getEstimate, { id, draft: valid ? lines : [] }, { enabled: valid && settled === now });
+  // The last figures stay while the next are read, so the lines don't blink at each key.
+  const [last, setLast] = useState<Gst>(null);
+  if (q.data !== undefined && q.data.gst !== last) setLast(q.data.gst);
+  return valid ? <WithGst gst={last} /> : null;
 }
 const errorText = (e: unknown) => MESSAGES[(e as { code?: string }).code ?? ''] ?? t('service.err.unknown');
 
@@ -69,6 +73,7 @@ function Editor({ id, version, start, warranty, charges, error, setError }: {
   // Read as every other amount box is: commas that group digits are taken out (RAD-278 D-093).
   const rateOf = (r: Row) => (warranty ? '0' : plainAmount(r.rate));
   const body = () => ({ id, lines: rows.map((l) => ({ kind: l.kind, itemId: l.itemId, count: l.count, rate: rateOf(l) })) });
+  const work = useApiQuery(getJobWork, { id });
   const set = (n: number, change: Partial<Row>) => setRows(rows.map((r, i) => (i === n ? { ...r, ...change } : r)));
   const clearService = () => setBad((b) => { const rest = { ...b }; delete rest['service']; return rest; });
   const run = async (go: () => Promise<unknown>, done: string) => {
@@ -129,6 +134,14 @@ function Editor({ id, version, start, warranty, charges, error, setError }: {
       </ul>
       </InlineLines>
       <TypedGst id={id} lines={body().lines} />
+      {/* A part picked since this was saved is offered here, its rate to be typed. */}
+      {(work.data?.parts ?? []).filter((p) => !rows.some((r) => r.itemId === p.itemId)).map((p) => (
+        <p key={p.itemId}>
+          <button type="button" className="kit-button" onClick={() => setRows([...rows, { kind: 'part', itemId: p.itemId, count: p.count, rate: warranty ? '0' : '', warranty, name: p.name }])}>
+            {t('estimate.part.add', { name: p.name })}
+          </button>
+        </p>
+      ))}
       <div className="kit-field">
         <label htmlFor="add-service">{t('estimate.service.add')}</label>
         <select id="add-service" value={charge} aria-invalid={bad['service'] !== undefined}

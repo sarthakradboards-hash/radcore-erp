@@ -17,7 +17,7 @@ const estimate = z.object({
   /** Before GST. */
   total: moneyString(),
   /** GST and the total with it, as the invoice would have them today; null where an HSN has no rate. */
-  gst: z.object({ tax: moneyString(), total: moneyString() }).nullable(),
+  gst: z.object({ tax: moneyString(), roundOff: moneyString(), total: moneyString() }).nullable(),
 });
 
 /** A job, for whoever holds its link (`service.track`): its number, where it stands, and the estimate while one is waiting. */

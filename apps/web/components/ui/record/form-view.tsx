@@ -19,14 +19,17 @@ export function FormView({ actions, more, badge, status, linked, title, fields, 
   const has = (key: string | null | undefined) => tabs.some((x) => x.key === key);
   const [picked, setPicked] = useState(has(start) ? start ?? '' : tabs[0]?.key ?? '');
   const [jumped, setJumped] = useState(jumpTo);
+  // Opening a page is not a jump: the keyboard moves only once the stage has changed under the person.
+  const [moved, setMoved] = useState(false);
   if (jumped !== jumpTo) {
     setJumped(jumpTo);
+    setMoved(true);
     if (jumpTo != null && has(jumpTo)) setPicked(jumpTo);
   }
   // The button that finished the stage left with its tab: the keyboard goes to the tab opened for the next.
   useEffect(() => {
-    if (jumpTo != null && document.activeElement === document.body) document.querySelector<HTMLElement>('.record-tabs [aria-selected="true"]')?.focus();
-  }, [jumpTo, picked]);
+    if (moved && jumpTo != null && document.activeElement === document.body) document.querySelector<HTMLElement>('.record-tabs [aria-selected="true"]')?.focus();
+  }, [moved, jumpTo, picked]);
   return (
     <>
       <PageHead title={title} actions={actions} more={more} badge={badge === undefined ? undefined : <span className="kit-badge">{badge}</span>} />

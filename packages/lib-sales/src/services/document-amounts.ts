@@ -42,9 +42,9 @@ async function taxed(ctx: Ctx, on: string, lines: readonly Line[], intraState: b
 }
 
 /** What a job's bill of these lines will come to, for its estimate and tracking page (RAD-188): taxed as the bill is, shipped to the shop, so within the state. */
-export async function jobBillTotal(ctx: Ctx, on: string, lines: readonly Line[]): Promise<{ tax: Money; total: Money }> {
+export async function jobBillTotal(ctx: Ctx, on: string, lines: readonly Line[]): Promise<{ tax: Money; roundOff: Money; total: Money }> {
   const t = totalsOf(await taxed(ctx, on, lines, true));
-  return { tax: roundMoney(dec(t.cgst ?? '0').plus(t.sgst ?? '0')), total: t.total };
+  return { tax: roundMoney(dec(t.cgst ?? '0').plus(t.sgst ?? '0')), roundOff: roundMoney(dec(t.roundOff ?? '0')), total: t.total };
 }
 
 type StoredHeader = { placeOfSupply: string | null; taxable: string | null; cgst: string | null; sgst: string | null; igst: string | null;
