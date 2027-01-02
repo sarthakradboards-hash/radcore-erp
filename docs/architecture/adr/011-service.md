@@ -238,7 +238,8 @@ a conditional update on its status, so two moves can't both win.
   - **list rate:** each service item is on the price list like any item (W11's setup), and its rate on a line is
     judged as any line's is (ADR-007 §9): below the list is a discount, and no list rate is `no_list_rate`. The
     estimate shows the issues the bill would raise (the quick bill's preview), so the service head sees them before
-    sending;
+    sending. **The customer's approval of the estimate doesn't replace this check** (Sarthak, 2 Jan, RAD-278): at
+    billing, a part or service with no list price still needs approval;
   - **GSTR-1:** a service item's unit is `OTH` (GSTN's "Others"), which W5 seeds in `units_of_measure` as
     `('OTH', 'Others', 2)`, so Table 12 never meets `uqc_missing` (ADR-010 §3). Not `NA`: it breaks the units'
     three-letter rule and isn't on lib-gst's UQC list, so the file check would refuse it (`uqc_unknown`).

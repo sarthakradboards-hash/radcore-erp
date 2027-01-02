@@ -1,7 +1,7 @@
 'use client';
 // Payroll (RAD-216, ADR-014 §6): prepare a month, look at each person's pay, enter TDS and adjustments, and reopen an
 // approved month. Approving is on Pay approvals; paying is on Payroll payments. Everything here is pay:write's.
-import { dec, formatMoney, isMasked, type Masked } from '@radcore/lib-common';
+import { addDays, dec, formatMoney, indiaDate, isMasked, type Masked } from '@radcore/lib-common';
 import { getPayrollMonth, listPayrollMonths, prepareFinal, prepareMonth, reopenMonth } from '@radcore/lib-payroll/contract';
 import Link from 'next/link';
 import { Fragment, useState } from 'react';
@@ -41,7 +41,7 @@ export default function PayrollPage() {
   const prepare = useApiMutation(prepareMonth, { invalidates: [listPayrollMonths, getPayrollMonth] });
   const prepareLeaver = useApiMutation(prepareFinal, { invalidates: [listPayrollMonths, getPayrollMonth] });
   const reopen = useApiMutation(reopenMonth, { invalidates: [listPayrollMonths, getPayrollMonth] });
-  const [month, setMonth] = useState('');
+  const [month, setMonth] = useState(() => addDays(`${indiaDate(new Date()).slice(0, 7)}-01`, -1).slice(0, 7)); // last month
   const hint = useMonthHint(t('hr.att.monthHint'));
   const ready = useReady();
   // Where the box is plain text, a wrong month is said here rather than sent (RAD-277).
@@ -50,21 +50,26 @@ export default function PayrollPage() {
   const [half, setHalf] = useState(false);
   const missing = half ? 'kit.form.partialMonth' : wrong ? 'kit.form.wrongMonth' : null;
   const [problem, setProblem] = useState('');
+  const [left, setLeft] = useState<{ lead: string; who: readonly { employeeId: string; name: string }[] } | null>(null);
   const [editing, setEditing] = useState<Slip | null>(null);
   const [bank, setBank] = useState<string | null>(null);
   const [mail, setMail] = useState<Month | null>(null);
   const [reopening, setReopening] = useState<string | null>(null);
   const run = (m: string, inputs: z.input<typeof prepareMonth.input>['inputs']) => {
     setProblem('');
+    setLeft(null);
     return prepare.submit({ month: m, inputs }).then((r) => {
       setOpen(r.id);
-      announce(r.without.length === 0 ? t('hr.pr.prepared') : t('hr.pr.preparedWithout', { n: String(r.without.length) }));
-      if (r.without.length > 0) setProblem(t('hr.pr.without', { who: r.without.join(', ') }));
+      const none = r.without.length === 1 ? t('hr.pr.noSalaryOne') : t('hr.pr.noSalary', { n: String(r.without.length) });
+      const made = r.id === null ? t('hr.pr.nobody', { month: monthText(m) }) : t('hr.pr.prepared');
+      announce(r.without.length === 0 ? made : `${made} ${none}.`);
+      if (r.without.length > 0) setLeft({ lead: r.id === null ? `${made} ${none}` : none, who: r.without });
+      else if (r.id === null) setProblem(made);
     }, (e: unknown) => setProblem(failure(e)));
   };
   const columns: Column<Month>[] = [
     { id: 'month', header: t('hr.pr.col.month'), cell: (m) => (m.who === null ? monthText(m.month) : `${monthText(m.month)}: ${t('hr.pr.final', { who: m.who })}`) },
-    { id: 'status', header: t('hr.pr.col.status'), cell: (m) => t(`hr.pr.status.${m.status}` as MessageKey) },
+    { id: 'status', header: t('hr.pr.col.status'), cell: (m) => (m.waits ? t('hr.pr.waits') : t(`hr.pr.status.${m.status}` as MessageKey)) },
     { id: 'count', header: t('hr.pr.col.people'), cell: (m) => m.count },
     { id: 'total', header: t('hr.pr.col.total'), cell: (m) => (m.total === null ? '—' : formatMoney(m.total)) },
     { id: 'act', header: '', cell: (m) => (
@@ -86,7 +91,8 @@ export default function PayrollPage() {
     { id: 'adv', header: t('hr.pr.col.advance'), cell: (s) => figure(s.advanceRecovered) },
     { id: 'ded', header: t('hr.pr.col.statutory'), cell: (s) => (isMasked(s.pfEmployee) ? <Pii value={s.pfEmployee} /> : formatMoney(sum(s, ['pfEmployee', 'esicEmployee', 'pt', 'lwfEmployee']))) },
     { id: 'er', header: t('hr.pr.col.employer'), cell: (s) => (isMasked(s.pfEpf) ? <Pii value={s.pfEpf} /> : formatMoney(sum(s, ['pfEpf', 'pfEps', 'pfEdli', 'pfAdmin', 'esicEmployer', 'lwfEmployer']))) },
-    { id: 'net', header: t('hr.pr.col.net'), cell: (s) => figure(s.net) },
+    { id: 'net', header: t('hr.pr.col.net'), cell: (s) => (isMasked(s.net) || !dec(s.net).eq('0') ? figure(s.net) : <>{figure(s.net)}
+      <div className="kit-field-hint">{s.paidDays === '0' ? t('hr.pr.zero.noDays', { month: monthText(detail.data?.month ?? '') }) : t('hr.pr.zero.taken')}</div></>) },
     ...(detail.data?.status === 'open' && !isMasked(detail.data.payslips[0]?.tds ?? '0') ? [{ id: 'edit', header: '', cell: (s: Slip) => (
       <button type="button" className="kit-button" aria-label={t('hr.pr.editBtn', { name: s.name })} onClick={() => setEditing(s)}>{t('hr.pr.edit')}</button>
     ) }] : []),
@@ -101,10 +107,14 @@ export default function PayrollPage() {
           aria-describedby={[missing === null ? '' : 'pr-month-error', hint === undefined ? '' : 'pr-month-hint'].join(' ').trim() || undefined} 
           onChange={(e) => { setMonth(e.target.value); setHalf(e.target.validity.badInput); }} /></label>
         {hint === undefined ? null : <span id="pr-month-hint">{hint}</span>}{' '}
-        <button type="submit" className="kit-button" disabled={month === '' || wrong || prepare.isPending}>{t('hr.pr.prepare')}</button>
+        <div className="kit-actions"><button type="submit" className="kit-button kit-button-primary" disabled={!ready || month === '' || wrong || prepare.isPending}>{t('hr.pr.prepare')}</button></div>
       </form>
       {missing === null ? null : <p id="pr-month-error" role="status" className="kit-field-error">{t(missing)}</p>}
       {problem === '' ? null : <p role="alert" className="kit-form-alert">{problem}</p>}
+      {left === null ? null : (
+        <p role="alert" className="kit-form-alert">{left.lead}: {left.who.map((w, i) => (
+          <Fragment key={w.employeeId}>{i === 0 ? null : ', '}<Link href={`/hr/employees/${w.employeeId}`}>{w.name}</Link></Fragment>))}</p>
+      )}
       {months.error instanceof ApiError && months.error.status === 403
         ? <p role="status">{t('hr.pr.noAccess')}</p>
         : <DataTable caption={t('hr.pr.months')} columns={columns} rowKey={(m) => m.id} empty={t('hr.pr.none')} list={wholeList(months, (d) => d.items)} />}

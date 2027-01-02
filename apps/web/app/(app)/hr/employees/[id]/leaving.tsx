@@ -8,8 +8,8 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { z } from 'zod';
 import { useMe } from '../../../../../components/shell/session-provider.tsx';
+import { FormDialog } from '../../../../../components/ui/dialog/form-dialog.tsx';
 import { SelectField, TextField } from '../../../../../components/ui/form/fields.tsx';
-import { Form, SubmitButton } from '../../../../../components/ui/form/form.tsx';
 import { useApiMutation } from '../../../../../lib/api/query.ts';
 import { t } from '../../../../../lib/i18n/index.ts';
 import { useHeldLeads } from '../../../crm/held-leads.tsx';
@@ -19,7 +19,7 @@ import { failure, HR_MESSAGES } from '../../shared.ts';
 type Employee = z.output<typeof getEmployee.output>;
 const schema = z.object({ kind: z.string().min(1, t('hr.exit.err.kind')), lastDay: recordExit.input.shape.lastDay, reason: z.string().trim().max(300) });
 
-export function Leaving({ e }: { e: Employee }) {
+export function Leaving({ e, recording, close }: { e: Employee; recording: boolean; close: () => void }) {
   const may = useMe().permissions;
   const exit = useApiMutation(recordExit, { invalidates: [getEmployee] });
   const final = useApiMutation(prepareFinal, { invalidates: [] });
@@ -27,22 +27,21 @@ export function Leaving({ e }: { e: Employee }) {
   const [problem, setProblem] = useState('');
   const [made, setMade] = useState(false);
   const [pending, setPending] = useState<z.output<typeof schema> | null>(null);
+  const [draft, setDraft] = useState({ kind: '', lastDay: '', reason: '' });
   const [asking, setAsking] = useState(false);
   const today = indiaDate(new Date());
   const held = useHeldLeads(pending === null ? null : e.userId);
   if (e.exit === null) {
     if (!may.includes('employees:write')) return null;
     return (
-      <section className="kit-card" aria-labelledby="exit-title">
-        <h2 className="kit-card-title" id="exit-title">{t('hr.exit.title')}</h2>
-        <p>{t('hr.exit.intro')}</p>
-        <Form schema={schema} defaultValues={{ kind: '', lastDay: '', reason: '' }} saved={false} messages={HR_MESSAGES} onSubmit={(v) => { setPending(v); return Promise.resolve(false); }}>
+      <>
+        <FormDialog open={recording} onOpenChange={(o) => { if (!o) close(); }} title={t('hr.exit.save')} description={t('hr.exit.intro')} schema={schema} defaultValues={draft}
+          messages={HR_MESSAGES} cancel={t('admin.cancel')} action={t('hr.exit.save')} onSubmit={(v) => { setDraft(v); setPending(v); close(); return Promise.resolve(); }}>
           <SelectField name="kind" label={t('hr.exit.kind')} placeholder={t('hr.exit.kind.pick')}
             options={[{ value: 'resignation', label: t('hr.exit.resignation') }, { value: 'termination', label: t('hr.exit.termination') }]} />
           <TextField name="lastDay" label={t('hr.exit.lastDay')} type="date" />
           <TextField name="reason" label={t('hr.exit.reason')} autoComplete="off" />
-          <SubmitButton>{t('hr.exit.save')}</SubmitButton>
-        </Form>
+        </FormDialog>
         <ConfirmDialog open={pending !== null} onOpenChange={(o) => { if (!o) setPending(null); }} messages={HR_MESSAGES}
           title={t('hr.exit.confirm.title', { name: e.name })}
           body={t(pending !== null && pending.lastDay < today ? 'hr.exit.confirm.now' : 'hr.exit.confirm.body', { name: e.name, kind: t(`hr.exit.${pending?.kind === 'termination' ? 'termination' : 'resignation'}`), day: pending === null ? '' : formatDate(pending.lastDay) })}
@@ -54,7 +53,7 @@ export function Leaving({ e }: { e: Employee }) {
           }}>
           {held.block}
         </ConfirmDialog>
-      </section>
+      </>
     );
   }
   return (

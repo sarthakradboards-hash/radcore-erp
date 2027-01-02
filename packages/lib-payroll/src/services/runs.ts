@@ -8,7 +8,7 @@ import { holdPeriod, JOURNAL_SERIES, moneyAccountRefusal, postEntry, reverseEntr
 import { dec, period, roundMoney, sum } from '@radcore/lib-common';
 import { encashableHalves, exitOf, namesOf, paidDaysOf, RULES_CONFIRMED, setMonthClosed, settings as hrSettings,
   LATES_PER_HALF_DAY, WEEKLY_OFF, WEEKLY_OFF_NEEDS_PRESENCE } from '@radcore/lib-hr';
-import { AppError, holdSeries, principalId, requestApproval, today, type ApprovalSpec, type Ctx, aboutEach } from '@radcore/lib-platform';
+import { AppError, awaitingApproval, holdSeries, principalId, requestApproval, today, type ApprovalSpec, type Ctx, aboutEach } from '@radcore/lib-platform';
 import { and, asc, eq, gte, inArray, isNotNull, isNull, lte, ne } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { z } from 'zod';
@@ -79,13 +79,13 @@ async function work(ctx: Ctx, row: Month, kept: ReadonlyMap<string, Slip>, given
   const rates = await loadRates(ctx);
   const who = await namesOf(ctx, ids);
   const unchecked = new Set<string>();
-  const without: string[] = [];
+  const without: { employeeId: string; name: string }[] = [];
   const values: (typeof payslips.$inferInsert)[] = [];
   let left = dec('0');
   for (const w of worked) {
     const salary = salaries.filter((s) => s.employeeId === w.employeeId);
     if (salary.length === 0) {
-      without.push(`${w.code} ${w.name}`);
+      without.push({ employeeId: w.employeeId, name: `${w.code} ${w.name}` });
       if (final !== undefined) left = left.plus(recovery.get(w.employeeId) ?? '0');
       continue;
     }
@@ -132,7 +132,8 @@ export async function prepareLeaver(ctx: Ctx, { employeeId, tds, adjustment, rea
     throw new AppError('already_paid', 'Reopen that month, or finish paying it, then prepare the final settlement');
   }
   const inputs = tds === undefined && adjustment === undefined ? [] : [{ employeeId, tds: tds ?? '0', adjustment: adjustment ?? '0', reason }];
-  return run(ctx, exit.lastDay.slice(0, 7), employeeId, exit.lastDay, inputs);
+  const made = await run(ctx, exit.lastDay.slice(0, 7), employeeId, exit.lastDay, inputs);
+  return { ...made, id: made.id! }; // a final is made even with nothing to pay: it reports what's still owed
 }
 
 /** The regular months from `from` on that pay this person some days. */
@@ -150,15 +151,17 @@ async function regularMonths(ctx: Ctx, from: string, employeeId: string, lock = 
 
 async function run(ctx: Ctx, month: string, employeeId: string | null, through: string | null, inputs: readonly Given[]) {
   const tx = payrollTx(ctx);
-  let [row] = await tx.select().from(payrollMonths).where(employeeId === null ? and(eq(payrollMonths.month, month), isNull(payrollMonths.employeeId)) : eq(payrollMonths.employeeId, employeeId)).for('update');
+  const [row] = await tx.select().from(payrollMonths).where(employeeId === null ? and(eq(payrollMonths.month, month), isNull(payrollMonths.employeeId)) : eq(payrollMonths.employeeId, employeeId)).for('update');
   const me = principalId(ctx.principal);
   if (row !== undefined && row.status !== 'open') throw new AppError('month_not_open', 'This month is approved: reopen it to run it again');
-  if (row === undefined) {
-    [row] = await tx.insert(payrollMonths).values({ month, kind: employeeId === null ? 'regular' : 'final', employeeId, through, rules: rulesNow(ctx), preparedBy: me, preparers: [me] }).returning();
-  } else await tx.update(payrollMonths).set({ preparedBy: me, preparers: [...new Set([...row.preparers, me])] }).where(eq(payrollMonths.id, row.id));
-  if (row === undefined) throw new Error('the insert returned no row');
-  const before = await tx.select().from(payslips).where(eq(payslips.monthId, row.id));
-  const { values, without, advanceLeft, overpaidDays } = await work(ctx, row, new Map(before.map((p) => [p.employeeId, p])), new Map(inputs.map((i) => [i.employeeId, i])));
+  const fresh = row === undefined;
+  // A new month is worked out before it is stored, so one with nobody to pay is never made.
+  const draft = row ?? ({ id: randomUUID(), month, kind: employeeId === null ? 'regular' : 'final', employeeId, through, rules: rulesNow(ctx), preparedBy: me, preparers: [me] } as Month);
+  if (!fresh) await tx.update(payrollMonths).set({ preparedBy: me, preparers: [...new Set([...draft.preparers, me])] }).where(eq(payrollMonths.id, draft.id));
+  const before = await tx.select().from(payslips).where(eq(payslips.monthId, draft.id));
+  const { values, without, advanceLeft, overpaidDays } = await work(ctx, draft, new Map(before.map((p) => [p.employeeId, p])), new Map(inputs.map((i) => [i.employeeId, i])));
+  if (fresh && employeeId === null && values.length === 0) return { id: null, count: 0, without, advanceLeft, overpaidDays };
+  if (fresh) await tx.insert(payrollMonths).values(draft);
   for (const v of values) await tx.insert(payslips).values(v).onConflictDoUpdate({ target: [payslips.monthId, payslips.employeeId], set: v });
   // Someone no longer eligible (switched off since the last run) keeps no pay.
   const done = new Set(values.map((v) => v.employeeId));
@@ -166,8 +169,8 @@ async function run(ctx: Ctx, month: string, employeeId: string | null, through: 
     await tx.update(payslips).set({ paidHalves: 0, basic: '0', hra: '0', otherAllowances: '0', adjustment: '0', encashment: '0', adjustmentReason: null, tds: '0', advanceRecovered: '0', ...NO_STATUTORY, net: '0' })
       .where(eq(payslips.id, p.id));
   }
-  await requestApproval(ctx, monthSpec, row.id);
-  return { id: row.id, count: done.size, without, advanceLeft, overpaidDays };
+  await requestApproval(ctx, monthSpec, draft.id);
+  return { id: draft.id, count: done.size, without, advanceLeft, overpaidDays };
 }
 
 /** The ten statutory figures of a payslip, typed. */
@@ -360,10 +363,11 @@ export async function months(ctx: Ctx): Promise<Out<typeof listPayrollMonths>> {
   const sees = ctx.can('pay:read');
   const list = await tx.select().from(payrollMonths).orderBy(asc(payrollMonths.month));
   const slips = await tx.select({ monthId: payslips.monthId, net: payslips.net, batchId: payslips.batchId }).from(payslips);
+  const waiting = await awaitingApproval(ctx, monthSpec, list.flatMap((m) => (m.status === 'open' ? [m.id] : [])));
   const leavers = sees ? await namesOf(ctx, list.flatMap((m) => (m.employeeId === null ? [] : [m.employeeId]))) : new Map<string, { name: string }>();
   return { items: list.map((m) => {
     const mine = slips.filter((s) => s.monthId === m.id); const open = mine.filter((s) => s.batchId === null && dec(s.net).gt(0));
-    return { id: m.id, month: m.month, kind: m.kind as 'regular', who: m.employeeId === null ? null : leavers.get(m.employeeId)?.name ?? null, status: m.status as 'open', count: mine.length, unpaidCount: open.length,
+    return { id: m.id, month: m.month, kind: m.kind as 'regular', who: m.employeeId === null ? null : leavers.get(m.employeeId)?.name ?? null, status: m.status as 'open', count: mine.length, unpaidCount: open.length, waits: waiting.has(m.id),
       // D-20: a total of fewer than min_batch payslips is one or two people's pay.
       total: sees || mine.length >= rule(m.rules, MIN_BATCH) ? roundMoney(sum(mine.map((s) => s.net))) : null,
       // The unpaid total beside the whole one would show what was paid: so neither side of it may be under the minimum.

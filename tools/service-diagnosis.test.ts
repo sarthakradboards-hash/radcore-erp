@@ -4,6 +4,7 @@
 // to ready, not repaired, with its reason. Only the assigned technician works it, only in diagnosis, and no answer has a
 // price. Each test makes its own model, parts and job.
 import { randomUUID } from 'node:crypto';
+import { putGstRate } from '@radcore/lib-gst';
 import { linkPrincipal, revokeLink, type Ctx, type FileStore, type Principal } from '@radcore/lib-platform';
 import { runInTransaction } from '@radcore/lib-platform/runtime';
 import { answerEstimateNow, approveByLink, confirmPhotosByLink, cantFix, declineByLink, jobByLink, shareJobLink, diagnose, jobEstimate, notWorthRepairing, reviseEstimateNow, sendEstimateNow, setEstimate, jobById, jobPartsPicker, jobWork, setChecklist, setJobChecks, setJobParts, setJobType } from '@radcore/lib-service';
@@ -118,6 +119,8 @@ describe.skipIf(!url || !superUrl)('diagnosing a job', { timeout: 60_000 }, () =
     // A service line names a service item (not stocked, the migration's service charge), a part line a catalog part.
     const charge = (await as((ctx) => serviceItems(ctx))).find((c) => c.sku === 'SERVICE-CHARGE');
     expect(charge).toBeDefined();
+    // Typed lines show GST only where every HSN has a rate; the migration's service charge comes with none.
+    await run((ctx) => putGstRate(ctx, { hsn: '998719', effectiveFrom: '2025-04-01', rate: '18' as never, source: 'Test', note: null, reason: 'Test' }), person(['gst:write']));
     const lines = [{ kind: 'part' as const, itemId: fitting, count: 2, rate: '150' as never },
       { kind: 'service' as const, itemId: charge?.itemId ?? '', count: 1, rate: '300' as never }];
     expect(await code(as((ctx) => sendEstimateNow(ctx, { id })))).toBe('empty_estimate');
