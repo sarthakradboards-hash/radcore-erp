@@ -220,6 +220,12 @@ Other documents keep their dates, within the period lock.
 
   The user reverses those first. The receipts themselves are never touched (RC-126). The mirror entry is dated the
   cancellation's day (ADR-006 F10).
+- **Cancelled to be billed again:** cancel the invoice on **its own date**, then post the new one on the goods' day (§4).
+  Sales, GST and Goods Delivered Not Invoiced then agree on every day. A later cancellation date is allowed, but both
+  invoices stand in the books from the goods' day until then: Goods Delivered Not Invoiced dips below zero by the goods'
+  cost, and sales count twice, across a month end too. From the cancellation's date the books are right, and the books
+  check agrees throughout. Once the period lock covers the goods' day, neither can be dated there, so correct the invoice
+  with a credit note instead of cancelling it.
 - **Cancelling a delivery** is allowed only while nothing on it has been invoiced or taken back (ADR-006 §4).
 - **Cancelling a credit note** mirrors it exactly. Goods that came back on it go out again at the value they came
   back at, never as a new sale or a new return (RC-207).

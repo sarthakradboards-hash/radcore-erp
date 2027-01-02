@@ -307,6 +307,15 @@ no new entry kind.
 
 - **Due only once the customer has paid** the invoice in full, judged when the draft is made. Until then its commission
   carries forward.
+- **Paid, for commission, means with the customer's own money.** One rule serves the list and the bill:
+  - counted: payments applied to the invoice, an advance carried over from Vyapar, and a credit note of **another**
+    invoice that is itself paid by this rule;
+  - the invoice's own credit notes lower what's left to pay but are no payment, so an invoice settled by them alone isn't
+    paid;
+  - not counted: a credit note of an unpaid invoice, or of a Vyapar opening invoice;
+  - two invoices can't vouch for each other, and the answer never depends on which invoices are judged together.
+
+  A paid invoice's credit can't pass on more than the customer paid for it, since its notes never exceed its total.
 - **What goes on it,** invoice by invoice: what's due now, less what the agent's live bills already hold for it.
   - Due is the sum of the invoice's commission rows up to the month's end while it's paid, and 0 while it isn't, a
     cancelled invoice included.
