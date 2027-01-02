@@ -18,7 +18,7 @@ import { keepInView } from '../../../../components/ui/form/keep-in-view.ts';
 import { later } from '../../../../components/ui/live-region.tsx';
 import { useApiQuery } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asPrice, asWritten } from '../../admin/decimal.ts';
+import { asPrice, asQuantity, asWritten } from '../../admin/decimal.ts';
 import { usePlaces } from '../deliveries/shared.tsx';
 import { batchKey, StockPick } from '../deliveries/stock-pick.tsx';
 import { customerMasters, useCustomerSearch } from '../../masters-create.tsx';
@@ -120,8 +120,8 @@ function TicketLine({ index, figures, onRemove, onSplit }: { index: number; figu
         <p className="bill-amount"><span>{t('sales.quick.line.gst', { rate: asWritten(priced.gstRate) })}</span><strong>{formatMoney(priced.lineTotal)}</strong></p>
       )}
       {price?.taxInclusive === true ? <p className="kit-field-hint">{t('sales.quick.line.rate.inclusive')}</p> : null}
-      {here === null ? null : <p className="kit-field-hint">{t('sales.delivery.form.onHand', { n: asWritten(here) })}</p>}
-      {short?.gt(0) === true ? <p role="status" className="auth-notice">{t('sales.delivery.form.short', { n: asWritten(short.toString()) })}</p> : null}
+      {here === null ? null : <p className="kit-field-hint">{t('sales.delivery.form.onHand', { n: asQuantity(here) })}</p>}
+      {short?.gt(0) === true ? <p role="status" className="auth-notice">{t('sales.delivery.form.short', { n: asQuantity(short.toString()) })}</p> : null}
       {only ? null : <div className="bill-pick"><StockPick index={index} itemId={itemId} onSplit={onSplit} /></div>}
     </fieldset>
   );
@@ -173,11 +173,12 @@ function SoldLine({ index, figures }: { index: number; figures: Figures | null }
   const line = useWatch({ control, name: `lines.${index}` });
   const name = useApiQuery(getItem, { id: line.itemId }).data?.name ?? t('loading');
   const priced = figures?.lines[index];
+  const qty = line.qty.trim();
   const discount = line.discountPercent.trim();
   const off = moneyString().safeParse(discount).success && dec(discount).gt(0) ? asWritten(discount) : null;
   return (
     <li className="bill-amount">
-      <span>{name} · {line.qty.trim()} × {formatMoney(line.rate.trim())}{off === null ? '' : ` · ${t('sales.quick.sold.discount', { discount: off })}`}</span>
+      <span>{name} · {quantityString().safeParse(qty).success ? asQuantity(qty) : qty} × {formatMoney(line.rate.trim())}{off === null ? '' : ` · ${t('sales.quick.sold.discount', { discount: off })}`}</span>
       <strong>{priced?.itemId === line.itemId ? formatMoney(priced.lineTotal) : ''}</strong>
     </li>
   );

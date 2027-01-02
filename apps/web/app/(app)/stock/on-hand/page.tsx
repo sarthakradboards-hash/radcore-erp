@@ -13,7 +13,7 @@ import { SearchBox } from '../../../../components/ui/form/search-box.tsx';
 import { DataTable, type Column } from '../../../../components/ui/table/data-table.tsx';
 import { useApiList } from '../../../../lib/api/query.ts';
 import { t } from '../../../../lib/i18n/index.ts';
-import { asWritten } from '../../admin/decimal.ts';
+import { asQuantity } from '../../admin/decimal.ts';
 import { ChoiceSelect } from '../../admin/shared.tsx';
 import { usePlaces, Value } from '../shared.tsx';
 
@@ -21,16 +21,16 @@ type Row = z.output<typeof listStockOnHand.output>['items'][number];
 const columns: Column<Row>[] = [
   { id: 'item', header: t('stock.line.item'), cell: (r) => `${r.name} (${r.sku})` },
   { id: 'place', header: t('stock.place'), cell: (r) => r.locationName },
-  { id: 'qty', header: t('stock.onHand.qty'), numeric: true, cell: (r) => `${asWritten(r.qty)} ${r.unit}${dec(r.held).gt(0)
-    ? ` · ${t('stock.onHand.held', { held: asWritten(r.held), free: asWritten(dec(r.qty).minus(r.held).toString()) })}` : ''}` },
-  { id: 'batches', header: t('stock.line.batch'), cell: (r) => r.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asWritten(b.qty)})`).join(', ') },
+  { id: 'qty', header: t('stock.onHand.qty'), numeric: true, cell: (r) => `${asQuantity(r.qty)} ${r.unit}${dec(r.held).gt(0)
+    ? ` · ${t('stock.onHand.held', { held: asQuantity(r.held), free: asQuantity(dec(r.qty).minus(r.held).toString()) })}` : ''}` },
+  { id: 'batches', header: t('stock.line.batch'), cell: (r) => r.batches.map((b) => `${b.batchNo ?? t('stock.batch.none')} (${asQuantity(b.qty)})`).join(', ') },
   { id: 'value', header: t('stock.line.value'), numeric: true, cell: (r) => <Value x={r.value} /> },
 ];
 
 const shortColumns: Column<z.output<typeof listBelowMinimum.output>['items'][number]>[] = [
   { id: 'item', header: t('stock.line.item'), cell: (r) => <Link href={`/admin/items/${r.itemId}`}>{r.name} ({r.sku})</Link> },
-  { id: 'qty', header: t('stock.onHand.qty'), numeric: true, cell: (r) => `${asWritten(r.qty)} ${r.unit}` },
-  { id: 'min', header: t('stock.onHand.min'), numeric: true, cell: (r) => asWritten(r.minQty) },
+  { id: 'qty', header: t('stock.onHand.qty'), numeric: true, cell: (r) => `${asQuantity(r.qty)} ${r.unit}` },
+  { id: 'min', header: t('stock.onHand.min'), numeric: true, cell: (r) => asQuantity(r.minQty) },
 ];
 
 /** The items short of their minimum (D-033): one row per item, as an item with none on hand has no place to show. */

@@ -5,7 +5,7 @@
 import { after, creditNotes, deliveries, deliveryLines, invoiceAmendments, invoiceEmails, invoiceLines, invoices, invoiceTexts, salesOrderLines, salesOrders, salesTx } from '@radcore/db/sales';
 import { vDocumentPaid } from '@radcore/db/views';
 import { companyForInvoice, listFilterOf, paymentStatusOf, paymentStatusWhere, receiptsApplied } from '@radcore/lib-accounts';
-import { dec, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
+import { asQuantity, dec, roundMoney, sum, type In, type Money, type Out } from '@radcore/lib-common';
 import {
   AppError, type Ctx, cursorOf, DATED_PAGE_KEY, insertOne, listScope, principalId, principalsOf, rowOf, today, wrongStatus,
   resolvedTexts,
@@ -109,7 +109,7 @@ export async function checkedLines(ctx: Ctx, partyId: string, lines: readonly Li
     const out = dec(line.qty).minus(dec(was.qty));
     if (dec(l.qty).gt(out)) {
       throw new AppError('over_quantity', 'That’s more than is still to invoice on this delivery',
-        [{ path: ['lines', n, 'qty'], code: 'over_quantity', message: `${out.toFixed()} still to invoice` }]);
+        [{ path: ['lines', n, 'qty'], code: 'over_quantity', message: `${asQuantity(out)} still to invoice` }]);
     }
     const rate = l.rate ?? line.rate;
     const discountPercent = l.discountPercent ?? line.discountPercent;

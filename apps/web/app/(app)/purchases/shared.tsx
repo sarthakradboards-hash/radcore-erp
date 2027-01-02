@@ -10,7 +10,7 @@ import { useMe } from '../../../components/shell/session-provider.tsx';
 import { Pii } from '../../../components/ui/masked.tsx';
 import { Table } from '../../../components/ui/table/table.tsx';
 import { t } from '../../../lib/i18n/index.ts';
-import { asWritten } from '../admin/decimal.ts';
+import { asQuantity, asWritten } from '../admin/decimal.ts';
 import { onLine, textCell, withTexts } from '../sales/text-rows.tsx';
 
 type Order = z.output<typeof getPurchaseOrder.output>;
@@ -80,8 +80,8 @@ export function OrderLines({ number, lines, texts, currency = null }: {
   return (
     <Table caption={number === null ? t('purchases.lines') : t('purchases.lines.of', { number })} rows={withTexts(lines, texts)} rowKey={(e) => e.id} stack columns={[
       { header: t('purchases.line.item'), cell: (e) => (e.line === undefined ? textCell(e.text) : <>{e.line.name} ({e.line.sku})</>) },
-      { header: t('purchases.line.qty'), numeric: true, cell: onLine<L>((l) => <>{asWritten(l.qty)} {l.unit}</>) },
-      { header: t('purchases.line.received'), numeric: true, cell: onLine<L>((l) => asWritten(l.received)) },
+      { header: t('purchases.line.qty'), numeric: true, cell: onLine<L>((l) => <>{asQuantity(l.qty)} {l.unit}</>) },
+      { header: t('purchases.line.received'), numeric: true, cell: onLine<L>((l) => asQuantity(l.received)) },
       { header: t('purchases.line.rate'), numeric: true, cell: onLine<L>((l) => (currency === null || l.foreignRate === null ? showCost(l.rate, formatRate)
         : <>{showCost(l.rate, formatRate)} ({currency} {showCost(l.foreignRate, asWritten)})</>)) },
       { header: t('sales.amounts.taxable'), numeric: true, cell: onLine<L>((l) => money(l.amounts.taxable)) },

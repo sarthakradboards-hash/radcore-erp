@@ -9,7 +9,7 @@ import { DataTable, type Column } from '../../../../../components/ui/table/data-
 import { useApiList } from '../../../../../lib/api/query.ts';
 import { t, type MessageKey } from '../../../../../lib/i18n/index.ts';
 import { PAGES } from '../../../stock/documents.ts';
-import { asWritten } from '../../decimal.ts';
+import { asQuantity } from '../../decimal.ts';
 
 type Row = z.output<typeof listStockMovements.output>['items'][number];
 
@@ -30,9 +30,9 @@ export function History({ itemId }: { itemId: string }) {
     { id: 'date', header: t('admin.items.history.date'), cell: (r) => formatDate(r.businessDate) },
     { id: 'document', header: t('admin.items.history.document'), cell: document },
     { id: 'place', header: t('admin.items.history.place'), cell: (r) => r.locationName },
-    { id: 'in', header: t('admin.items.history.in'), numeric: true, cell: (r) => (r.direction === 'in' ? asWritten(r.qty) : '') },
-    { id: 'out', header: t('admin.items.history.out'), numeric: true, cell: (r) => (r.direction === 'out' ? asWritten(r.qty) : '') },
-    { id: 'balance', header: t('admin.items.history.balance'), numeric: true, cell: (r) => asWritten(r.balance) },
+    { id: 'in', header: t('admin.items.history.in'), numeric: true, cell: (r) => (r.direction === 'in' ? asQuantity(r.qty) : '') },
+    { id: 'out', header: t('admin.items.history.out'), numeric: true, cell: (r) => (r.direction === 'out' ? asQuantity(r.qty) : '') },
+    { id: 'balance', header: t('admin.items.history.balance'), numeric: true, cell: (r) => asQuantity(r.balance) },
     { id: 'batch', header: t('admin.items.history.batch'), cell: (r) => r.batches.map((b) => b.batchNo ?? t('admin.items.history.noBatch')).join(', ') },
     { id: 'value', header: t('admin.items.history.value'), numeric: true, cell: (r) => (isMasked(r.value) ? <Pii value={r.value} /> : formatMoney(r.value)) },
   ];
