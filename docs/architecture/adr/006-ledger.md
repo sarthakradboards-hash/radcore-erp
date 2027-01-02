@@ -870,7 +870,7 @@ The same day, one pad comes back unused, and is refunded in cash.
 - Sums over movements are read on every posting. At a dealership's volumes that's one indexed range read per item
   and location [estimated]. If it gets slow, a per-day closing snapshot can be added without changing a rule.
 
-**Questions for the CA** (docs/source/10-Questions-for-CA-and-Counsel.md). The design works either way, but these
+**Questions for the CA** ([all of them](../../ca-questions.md)). The design works either way, but these
 fix figures:
 - CA-09: whether goods may leave before the invoice, which decides how long Goods Delivered Not Invoiced stays open.
 - CA-25 and CA-27: that own cost for serialised units, and a moving average per location for the rest, are acceptable
