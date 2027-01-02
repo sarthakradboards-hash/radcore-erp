@@ -305,14 +305,37 @@ Commission is worked out as an invoice posts and taken back by a credit note or 
 lib-sales). **An agent's month becomes a draft purchase bill for a service,** and posts as any such bill does: there's
 no new entry kind.
 
-- **What goes on it:** one charge line for everything the agent has earned up to the month's end that no live bill
-  holds, with what came back taken off. Nothing is made while that's 0 or less, so it carries to the next month.
+- **Due only once the customer has paid** the invoice in full, judged when the draft is made. Until then its commission
+  carries forward.
+- **Paid, for commission, means with the customer's own money.** One rule serves the list and the bill:
+  - counted: payments applied to the invoice, an advance carried over from Vyapar, and a credit note of **another**
+    invoice that is itself paid by this rule;
+  - the invoice's own credit notes lower what's left to pay but are no payment, so an invoice settled by them alone isn't
+    paid;
+  - not counted: a credit note of an unpaid invoice, or of a Vyapar opening invoice;
+  - two invoices can't vouch for each other, and the answer never depends on which invoices are judged together.
+
+  A paid invoice's credit can't pass on more than the customer paid for it, since its notes never exceed its total.
+- **What goes on it,** invoice by invoice: what's due now, less what the agent's live bills already hold for it.
+  - Due is the sum of the invoice's commission rows up to the month's end while it's paid, and 0 while it isn't, a
+    cancelled invoice included.
+  - So each commission is billed once. A payment reversed, a credit note or a cancellation after billing comes back as a
+    minus on the next draft, and a customer who pays again puts it back.
+  - For example: 500.00 is billed in May. In June the payment is reversed, so June's draft takes off 500.00. In July the
+    customer pays again, so July's adds 500.00.
+- **One charge line for the total.** If that's 0 or less, no bill is made and nothing is recorded, so the minus carries to
+  the next month.
+- **Months go forward:** a month before the latest one on the agent's live bills is refused (`later_month_billed`), since
+  that bill already took in everything earlier. The same month can be drafted again, for what has been paid since.
 - **It's only a draft.** A person enters the agent's bill number and date, attaches the agent's bill or signed
   statement, and posts it. GST, credit, TDS and the payment limit are those rules' own, at their present defaults
   (D-08).
-- **Each commission row is on one live bill at most.** Deleting the draft or cancelling the bill frees its rows.
+- **What a bill holds** is recorded per invoice, with its sign, as the draft is made, holding the agent's row so that two
+  drafts can't take the same commission. A live bill is a draft or a posted one: once the draft is deleted or the bill
+  cancelled, its amounts no longer count, and the next draft picks them up. An amount changed by hand on the draft isn't
+  followed; delete the draft and make it again.
 - **Where it lives:** in lib-service, the lowest library that may call both lib-sales (what's owed) and lib-purchasing
-  (the draft), as ADR-001 §3 says. lib-sales keeps which rows a bill holds. It needs `agents:read` and `bills:write`.
+  (the draft), as ADR-001 §3 says. lib-sales keeps what each bill holds. It needs `agents:read` and `bills:write`.
 - **CA-54** confirms the document, the month and the tax deducted. Its answer changes the TDS row or the bill's date.
 
 ### 8. Supplier returns and debit notes (M4-05, RC-129)

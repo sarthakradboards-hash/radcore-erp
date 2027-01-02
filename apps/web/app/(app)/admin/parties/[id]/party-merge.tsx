@@ -13,7 +13,7 @@ import { PickedField } from '../../../sales/picked-field.tsx';
 import { MESSAGES } from '../../shared.tsx';
 import { partyStateName } from '../party-fields.tsx';
 
-const into = setPartyMerge.input.shape.into.unwrap();
+const into = z.string().min(1, t('admin.parties.merge.choose'));
 const reason = setPartyMerge.input.shape.reason;
 
 /** `undo`: this record is merged already. The dialog is drawn only while open. */

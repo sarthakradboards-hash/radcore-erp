@@ -126,14 +126,16 @@ export async function stockValuation(ctx: Ctx, input: In<typeof stockValuationCo
 const unitColumns = {
   id: units.id, serialNo: units.serialNo, serialKey: units.serialKey, chassisNo: units.chassisNo, itemId: units.itemId, sku: items.sku,
   name: items.name, ownership: units.ownership, locationId: units.locationId, locationName: locations.name, condition: units.condition,
-  batchNo: batches.batchNo, promisedTo: units.promisedTo,
+  batchNo: batches.batchNo, promisedTo: units.promisedTo, cost: units.cost,
 };
 const unitsFrom = (ctx: Ctx) => stockTx(ctx).select(unitColumns).from(units).innerJoin(items, eq(items.id, units.itemId))
   .leftJoin(locations, eq(locations.id, units.locationId)).leftJoin(batches, eq(batches.id, units.batchId));
 const unitOut = (u: { id: string; serialNo: string; chassisNo: string | null; itemId: string; sku: string; name: string; ownership: string;
-  locationId: string | null; locationName: string | null; condition: string; batchNo: string | null; promisedTo: string | null }) => ({
+  locationId: string | null; locationName: string | null; condition: string; batchNo: string | null; promisedTo: string | null;
+  cost: string | null }) => ({
   id: u.id, serialNo: u.serialNo, chassisNo: u.chassisNo, itemId: u.itemId, sku: u.sku, name: u.name, ownership: ownershipOf.parse(u.ownership),
   locationId: u.locationId, locationName: u.locationName, condition: conditionOf.parse(u.condition), batchNo: u.batchNo, promised: u.promisedTo !== null,
+  cost: u.cost === null ? null : roundMoney(u.cost),
 });
 
 /** GET /stock/units: by serial, `search` a prefix of a serial or a chassis number. */

@@ -73,7 +73,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   // takes the second factor, like gst:write.
   { key: 'tds:read', module: 'TDS', label: 'See TDS sections, rates and deductions', allOnly: true },
   { key: 'tds:write', module: 'TDS', label: 'Add and correct TDS rates, which every deduction uses', secondFactor: true },
-  { key: 'payments:approve', module: 'Payments', label: 'Approve another person’s cash past the day’s limit', secondFactor: true },
+  { key: 'payments:approve', module: 'Payments', label: 'Approve another person’s cash past the day’s limit', secondFactor: true, allOnly: true },
   // One posted receipt, printed by its id (the architect on RAD-120): no balance on it, so not receivables:read; all-only,
   // since payments isn't a scoped table.
   { key: 'receipts:print', module: 'Payments', label: 'Print customer receipts', allOnly: true },
@@ -83,7 +83,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
     records: ['@radcore/db/accounts#partyManagers'] },
   { key: 'journal:read', module: 'Journal', label: 'See the chart of accounts and the journal' },
   { key: 'journal:post', module: 'Journal', label: 'Post a manual journal', secondFactor: true },
-  { key: 'journal:approve', module: 'Journal', label: 'Approve a manual journal', secondFactor: true },
+  { key: 'journal:approve', module: 'Journal', label: 'Approve a manual journal', secondFactor: true, allOnly: true },
   { key: 'journal:reverse', module: 'Journal', label: 'Reverse a journal entry', secondFactor: true },
   // The period lock and year close (M5-09, ADR-009 §6, §9): company rows, not owned records, so all-only. The lock moves
   // either way alone (D-104); reopening a year needs a second person's books:unlock (D-06). Both have the second factor.
@@ -105,7 +105,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
     secondFactor: true },
   { key: 'prices:read', module: 'Prices', label: 'See price lists and discount limits' },
   { key: 'prices:write', module: 'Prices', label: 'Draft price lists, which price nothing until approved' },
-  { key: 'prices:approve', module: 'Prices', label: 'Approve another person’s price list, and set discount limits', secondFactor: true },
+  { key: 'prices:approve', module: 'Prices', label: 'Approve another person’s price list, and set discount limits', secondFactor: true, allOnly: true },
   { key: 'sales:read', module: 'Sales', label: 'See quotes, orders, deliveries, delivery returns, invoices and credit notes',
     records: sales('salesQuotes', 'salesOrders', 'deliveries', 'deliveryReturns', 'invoices', 'creditNotes') },
   // Apart from sales:read (RAD-278, D-112): the counter reads its invoices without the company's sales by month.
@@ -173,7 +173,7 @@ export const PERMISSIONS: readonly Permission[] = Object.freeze([
   { key: 'pii:read', module: 'Personal data', label: 'See personal details unmasked' },
   { key: 'pay:read', module: 'Personal data', label: 'See salaries and bank details', onlyRoles: ['admin', 'owner', 'hr'], secondFactor: true },
   { key: 'pay:write', module: 'Personal data', label: 'Propose salary and bank changes, and prepare a payroll month', onlyRoles: ['admin', 'owner', 'hr'], secondFactor: true },
-  { key: 'payroll:approve', module: 'Personal data', label: 'Approve salary and bank changes, and approve or reopen a payroll month', onlyRoles: ['admin', 'owner'], secondFactor: true },
+  { key: 'payroll:approve', module: 'Personal data', label: 'Approve salary and bank changes, and approve or reopen a payroll month', onlyRoles: ['admin', 'owner'], secondFactor: true, allOnly: true },
   { key: 'payroll:setup', module: 'Personal data', label: 'Change and confirm the PF, ESIC, professional tax and LWF rates', onlyRoles: ['admin'], secondFactor: true },
   { key: 'payroll:pay', module: 'Personal data', label: 'Record payroll payments and give advances', onlyRoles: ['admin', 'accounts'], secondFactor: true },
   { key: 'photo_files:read', module: 'Files', label: 'See job photos' },
