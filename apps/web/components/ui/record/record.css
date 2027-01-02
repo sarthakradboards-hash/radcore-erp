@@ -89,6 +89,10 @@
 .record-fields { display: grid; gap: var(--space-3); min-inline-size: 0; }
 .record-fields > p { margin-block: 0; }
 .record-sheet [role="tabpanel"][data-state="inactive"] { display: none; }
+/* Clear of the tab line, with section titles in the small heading (RAD-278). */
+.record-sheet [role="tabpanel"] { padding-block-start: var(--space-3); }
+.record-sheet [role="tabpanel"] h2 { font-size: var(--text-md); margin-block: var(--space-3) var(--space-2); }
+.record-sheet [role="tabpanel"] > :first-child { margin-block-start: 0; }
 @media (min-width: 64rem) {
   .record-fields > dl { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
   .record-lines fieldset { grid-template-columns: minmax(14rem, 3fr) repeat(auto-fit, minmax(7rem, 1fr)); }
