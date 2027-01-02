@@ -49,6 +49,14 @@ const isBillOf = (lines: readonly PartyLine[]) => {
   return (table: string) => tables.has(table);
 };
 
+/** Whether the party owes nothing and has no unused advance or credit: no open bill and a nil balance (D-073). */
+export async function owesNothing(ctx: Ctx, id: string): Promise<boolean> {
+  const on = today();
+  const lines = await debtorsLines(ctx, on, [id]);
+  const bills = openBills(lines, { isBill: isBillOf(lines), paid: await paidOnBills(ctx, lines), creditDays: 0, today: on });
+  return bills.length === 0 && dec(collect(lines, bills).outstanding).isZero();
+}
+
 /** What a party owes today: its Debtors lines to today, its open bills and the sums (for its statement and a reminder). */
 export async function partyOwed(ctx: Ctx, id: string, key: 'receivables:read' | 'receivables:remind') {
   const party = await found(accountsTx(ctx).select({ id: parties.id, name: parties.name, creditDays: parties.creditDays, owner: partyManagers.owner })

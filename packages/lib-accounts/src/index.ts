@@ -52,9 +52,10 @@ export {
 } from './services/allocations.ts';
 export type { Receivable } from './rules/receivable.ts';
 export {
-  addDeskCustomer, addParty, changeParty, getPartyById, holdParty, isDeskCustomer, listPartiesPage, partiesWithPhone, isFranchisee, partyIdsNamed, partyNames, partyWithGstin, partyWithPhone, setCreditTerms,
+  addDeskCustomer, addParty, changeParty, getPartyById, holdParty, isDeskCustomer, samePerson, listPartiesPage, partiesWithPhone, isFranchisee, partyIdsNamed, partyNames, partyWithGstin, partyWithPhone, setCreditTerms,
   systemPartyId,
 } from './services/parties.ts';
+export { mergeParty, partyMerges } from './services/party-merge.ts';
 export { listFilterOf } from './services/list-filter.ts';
 // Moving from Vyapar (RAD-162): the import steps, for the API's routes and the worker's import job.
 export { findParties } from './services/find.ts';

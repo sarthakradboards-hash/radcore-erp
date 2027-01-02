@@ -166,7 +166,7 @@ export const createParty = sessionContract('POST', '/parties', 'parties:write', 
  * will be. A party is switched off (`active: false`), never deleted (ADR-005 §3). */
 export const updateParty = sessionContract('PATCH', '/parties/:id', 'parties:write', {
   input: z.object(partyFields).partial().extend({ id: idString(), overseas: z.boolean().optional(), active: z.boolean().optional() }),
-  output: z.object({}), errors: ['gstin_taken', 'system_party', 'contacts_hidden'],
+  output: z.object({}), errors: ['gstin_taken', 'system_party', 'contacts_hidden', 'merged_party'],
 });
 
 /** PUT /parties/:id/credit (parties:manage): the party's credit days and limit, null for none, with the person's
@@ -376,6 +376,7 @@ export * from './contract-expenses.ts';
 export * from './contract-transfers.ts';
 export * from './contract-bank.ts';
 export * from './contract-tds.ts';
+export * from './contract-merge.ts';
 export * from './contract-filings.ts';
 export * from './contract-gst-payments.ts';
 export * from './contract-gst-adjustments.ts';

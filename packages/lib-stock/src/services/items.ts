@@ -19,7 +19,7 @@ type Tx = ReturnType<typeof stockTx>;
 const itemColumns = {
   id: items.id, sku: items.sku, name: items.name, categoryId: items.categoryId, hsn: items.hsn, unit: items.unit,
   barcode: items.barcode, serialised: items.serialised, hasChassis: items.hasChassis, active: items.active,
-  purchasePrice: items.purchasePrice, weightKg: items.weightKg,
+  purchasePrice: items.purchasePrice, weightKg: items.weightKg, minQty: items.minQty,
 };
 const field = (path: string, code: string, message: string) => [{ path: [path], code, message }];
 

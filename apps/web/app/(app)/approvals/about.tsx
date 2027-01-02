@@ -53,7 +53,9 @@ export function About({ kind, row }: { kind: string; row: Row }) {
   const a = row.about;
   const { doc, cash, line } = about(kind, row);
   const asked = <span className="approvals-asked">{dated(t('approvals.asked', { who: who(row), when: formatMoment(row.requestedAt) }))}</span>;
-  if (a === null) return <div className="approvals-what"><strong>{doc}</strong><span>{t('approvals.hidden')}</span>{asked}</div>;
+  if (a === null) {
+    return <div className="approvals-what"><strong>{doc}</strong><span>{row.blocked ?? t('approvals.hidden')}</span>{asked}</div>;
+  }
   const why = [...(FIXED.includes(kind) ? [t(`approvals.fixed.${kind}` as Key)] : []), ...a.why.filter((w) => w !== cash).map((w) => reason(kind, w, a.date))];
   return (
     <div className="approvals-what">

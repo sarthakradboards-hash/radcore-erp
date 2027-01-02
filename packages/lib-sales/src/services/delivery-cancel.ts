@@ -17,6 +17,7 @@ import { eq } from 'drizzle-orm';
 import type { cancelDelivery, cancelDeliveryReturn } from '../contract.ts';
 import { deliveryOf } from './deliveries.ts';
 import { netDelivered, orderDelivered, picksOf, returnedOf } from './delivered.ts';
+import { swapsOf } from './swapped.ts';
 import { bookingsBack, lockLiveBookings } from './booking-holds.ts';
 import { returnOf } from './delivery-returns.ts';
 import { checkDate } from './document-rules.ts';
@@ -56,6 +57,10 @@ export async function cancelDeliveryNow(ctx: Ctx, { id, businessDate, reason }: 
   const tx = salesTx(ctx);
   const lines = await tx.select({ id: deliveryLines.id, orderLineId: deliveryLines.orderLineId, picks: deliveryLines.picks }).from(deliveryLines)
     .where(eq(deliveryLines.deliveryId, id));
+  // A swapped serial (D-068) left on the swap's own movements, which this cancellation wouldn't undo.
+  if ((await swapsOf(ctx, lines.map((l) => l.id))).length > 0) {
+    throw new AppError('serial_swapped', 'A serial on this delivery was corrected, so it can’t be cancelled: use a delivery return');
+  }
   // Its lines' bookings, after the order and before the units (the architect on RAD-117).
   const booked = await lockLiveBookings(ctx, lines.map((l) => l.orderLineId));
   if ([...(await returnedOf(ctx, lines)).values()].some((g) => dec(g.qty).gt(0))) {
