@@ -4,7 +4,7 @@ import type { z } from 'zod';
 import { t } from '../../../../lib/i18n/index.ts';
 import { SALES_MESSAGES } from '../shared.tsx';
 
-export const OUTCOMES = TEST_RIDE_OUTCOMES;
+const OUTCOMES = TEST_RIDE_OUTCOMES;
 export type RideRow = z.output<typeof listTestRides.output>['items'][number];
 
 /** A ride's refusals: the shared words, with `wrong_status` said for a ride (an outcome is recorded once, and before its time
